@@ -2368,18 +2368,17 @@
       breakdownEnd(v, input, w, rw) + '</section>';
   }
   function breakdownEnd(v, input, w, rw) {
-    var note = localNoteText(lastWarnings);
+    var note = isNyHome(input) ? nyHomeNoteText(input.year, localNoteText(lastWarnings)) : localNoteText(lastWarnings);
     return '<div class="tax-total"><span>Total tax</span><span data-sum="total_tax">' + escapeHtml(fmtMoney(v.total_tax)) + '</span></div>' +
       '<p class="hint" id="gross-line">On total income of ' + w.cell('gross_income') + '</p>' +
-      (isNyHome(input) ? '<p class="hint" id="provisional-note">' + escapeHtml(nyHomeNoteText(input.year, note)) + '</p>' :
-        note ? '<p class="hint" id="provisional-note">' + escapeHtml(note) + '</p>' : '') +
+      (note ? '<p class="hint" id="law-note">' + escapeHtml(note) + '</p>' : '') +
       (separateNow() ? '<h3>Each return</h3>' + returnsTable(input, w, rw, anyWithholding(input), 'returns-full') : '');
   }
-  // At a New York home the page itself says the latest year's state numbers follow current law (draft ruling 8: the engine
+  // At a New York home the page itself says when the state numbers are provisional (PARAMS ny.provisional; draft ruling 8: the engine
   // gives no such warning for a New York resident return). The city and Yonkers notes come from the engine's warnings.
   function nyHomeNoteText(year, localNote) {
-    var latest = SUPPORTED_YEARS[SUPPORTED_YEARS.length - 1];
-    var state = year === latest ? 'New York has not published ' + year + ' tax forms yet, so the ' + year + ' New York tax here follows the current law and may change a little.' : '';
+    var p = root.TaxEngine && root.TaxEngine.PARAMS && root.TaxEngine.PARAMS[year];
+    var state = p && p.ny && p.ny.provisional ? 'New York has not published ' + year + ' tax forms yet, so the ' + year + ' New York tax here follows the current law and may change a little.' : '';
     return [state, localNote].filter(Boolean).join(' ');
   }
   // Per-return shares of a nonresident return, filing separately: "Share earned in New Jersey: on your return 40%".
@@ -3048,7 +3047,8 @@
     var c = homeCtx(input), one = onePersonNow(), h = '';
     function table(title, id, keys) {
       return '<h3>' + title + '</h3><div class="table-scroll"><table class="compare" id="' + id + '"><tbody>' + keys.map(function (k) {
-        return '<tr><th scope="row">' + k[1] + '</th><td class="num">' + w.cell(k[0], k[2]) + '</td></tr>';
+        var kind = k[2] === 'balance' && separateNow() ? 'balance-column' : k[2];
+        return '<tr><th scope="row">' + k[1] + '</th><td class="num">' + w.cell(k[0], kind) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     }
     if (c.nyc) {
@@ -3311,6 +3311,7 @@
     [/^(Spouse \d) owes Additional Medicare Tax that the employer did not withhold/, 'addl-medicare-separate', function (m) { return spouseField(m[1], 'salary'); }],
     [/^NY withholding entered but neither spouse works in NY/, 'ny-wh-no-ny', function () { return 's0-work'; }],
     [AMT_ITEMIZED_LIMIT_WARNING, 'amt-itemized-limit', function () { return 'property-tax'; }],
+    [/^Provisional: NY 2026 forms not yet published/, 'local-provisional', function () { return 'home'; }],
     [NYC_PROVISIONAL, 'local-provisional', function () { return 'home'; }],
     [YONKERS_PROVISIONAL, 'local-provisional', function () { return 'home'; }],
     [UNKNOWN_HOME_WARNING, 'home', function () { return 'home'; }],
