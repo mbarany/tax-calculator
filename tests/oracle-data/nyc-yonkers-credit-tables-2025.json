@@ -17,7 +17,7 @@
     {"over": 17500, "not_over": 20000, "by_household_size": [8, 15, 23, 30, 38, 45, 53], "each_additional_over_7": 8},
     {"over": 20000, "not_over": 22500, "by_household_size": [5, 10, 15, 20, 25, 30, 35], "each_additional_over_7": 5}], "no_credit_over": 22500},
   "nyc_school_fixed": {"agi_not_over": 250000, "single": 63, "separate": 63, "hoh": 63, "joint": 125},
-  "nyc_school_rate_reduction": {"taxable_not_over": 500000,
+  "nyc_school_rate_reduction": {"taxable_not_over": 500000, "income_not_over": 500000, "income_note": "IT-201-I 2025 line 69a: 'or your income (see below) is more than $500,000, you do not qualify'; income = federal AGI (IT-201 line 19) minus IRA distributions (research 19)",
     "joint": {"t1": 21600, "low_rate": 0.00171, "base": 37, "high_rate": 0.00228},
     "single": {"t1": 12000, "low_rate": 0.00171, "base": 21, "high_rate": 0.00228},
     "separate": {"t1": 12000, "low_rate": 0.00171, "base": 21, "high_rate": 0.00228},

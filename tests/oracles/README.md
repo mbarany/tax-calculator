@@ -11,7 +11,7 @@ support for 2024 was dropped. Last full run 2026-12-10.
 
 ```
 cd tests/oracles                   # from the repository root
-./run_all.sh                       # everything, 2025 and 2026, all statuses; about 25 minutes (PolicyEngine dominates)
+./run_all.sh                       # everything, 2025 and 2026, all statuses and homes; about 70 minutes (PolicyEngine dominates)
 ```
 
 Step by step (same thing):
@@ -19,13 +19,21 @@ Step by step (same thing):
 ```
 PY=.venv/bin/python                # or any Python with the packages below
 $PY extract_tables.py              # only if data/official_tables.json is missing (needs the official text extracts, below)
-$PY scenarios.py                   # out/scenarios_<year>.json: 625 households a year (joint 152, single 151, hoh 172, separate 150)
+$PY scenarios.py                   # out/scenarios_<year>.json: 2,189 households a year (625 New Jersey home: joint 152, single 151,
+                                   # hoh 172, separate 150; 1,440 New York homes: 120 per home and status; 124 New Jersey home
+                                   # with a Yonkers job)
 for y in 2025 2026; do node run_engine.js $y; done  # out/engine_<year>.json
 node check_tables.js               # exhaustive official-table checks -> out/tables.json (a few seconds)
 $PY run_oracles.py 2025 --status joint                                # joint -> out/oracles_2025.json
 $PY run_oracles.py 2025 --status single,hoh,separate --chunk 1/8      # one of 8 parallel chunks -> out/oracles_2025_<status>.part1of8.json
-$PY compare.py                     # out/comparisons.csv, out/tool_comparisons.csv and results.md
+$PY run_oracles.py 2025 --homes --chunk 1/8                          # home households -> out/homes_2025.part1of8.json
+$PY compare.py                     # out/comparisons.csv, out/tool_comparisons.csv, out/home_exclusions.csv and results.md
 ```
+
+Homes (draft spec `docs/spec-new-york-residents-draft.md`): `home_checks.py` builds the engine and tool rows (which tool
+checks which line: its `COVERAGE` list, printed in results.md section H1), `home_diagnoses.py` diagnoses them (class A =
+calculator rule wrong, B = tool wrong or modelling something else, C = undecidable), `data/home_unchecked.md` lists the
+pieces no tool checks. `run_engine.js` also writes `out/params_<year>.json`, read only to rebuild a tool's own method.
 
 `ONLY_OTS=1 $PY run_oracles.py 2025` reruns only OpenTaxSolver into the existing `out/oracles_2025.json` (seconds).
 `run_oracles.py YEAR S04 S40` runs a subset into `out/oracles_<year>[_<status>]_partial.json` (for debugging; compare.py

@@ -126,7 +126,8 @@ def nyc_tax_2025(ti, st):
 def nyc_school(ti, agi, st):
     rr = CT["nyc_school_rate_reduction"][st]
     fixed = CT["nyc_school_fixed"][st] if agi <= CT["nyc_school_fixed"]["agi_not_over"] else 0
-    if ti > CT["nyc_school_rate_reduction"]["taxable_not_over"]: return fixed
+    # line 69a: 'or your income (see below) is more than $500,000, you do not qualify'; income = federal AGI minus IRA distributions
+    if ti > CT["nyc_school_rate_reduction"]["taxable_not_over"] or agi > CT["nyc_school_rate_reduction"]["income_not_over"]: return fixed
     return fixed + (rhu(ti * rr["low_rate"]) if ti <= rr["t1"] else rhu(rr["base"] + (ti - rr["t1"]) * rr["high_rate"]))
 
 
@@ -171,7 +172,7 @@ def engine_rows(y, scen, eng, rows_out, ctx, excluded):
         for r in row["returns"]:
             i = r["i"]; v, d = eng_ret(en, st, i)
             rid = sid if st != "separate" else f"{sid}#{i + 1}"
-            ctx[(y, rid)] = dict(values=v, detail=d, input=inp, status=st, home=home, ret=r, i=i)
+            ctx[(y, rid)] = dict(values=v, detail=d, input=inp, status=st, home=home, ret=r, i=i, fmode=fmode)
             a = lambda line, ev, o, ov, note="": A(rid, st, home, line, ev, o, ov, note)
             p = pick(r, "pe", fmode); t = pick(r, "tc", fmode)
             ppl = r["people"]
@@ -332,6 +333,7 @@ def engine_rows(y, scen, eng, rows_out, ctx, excluded):
 def nj_home_rows(y, a, X, rid, st, v, d, r, p, o, ykf, inp):
     """New Jersey home with a Yonkers job: NJ-1040 lines (PE, OTS), the IT-203 resident-basis line 38 (PE NY run), Y-203 line 6
     (PE NY resident-basis run, wages over 30,000; hand table for every wage)."""
+    if r.get("pe_njp"): p = dict(p, **{k: val for k, val in r["pe_njp"].items() if k.startswith("nj_")})
     for line, key in [("nj_gross_income", "nj_agi"), ("nj_exemptions", "nj_total_exemptions"), ("nj_taxable_income", "nj_taxable_income"),
                       ("nj_tax_before_credits", "nj_main_income_tax"), ("nj_property_deduction", "nj_property_tax_deduction"),
                       ("nj_property_credit", "nj_property_tax_credit"), ("nj_ctc", "nj_ctc"), ("nj_eitc", "nj_eitc"), ("nj_care_credit", "nj_cdcc")]:
@@ -372,7 +374,8 @@ def tool_rows(y, scen):
             rid = sid if st != "separate" else f"{sid}#{r['i'] + 1}"
             SC.TCTX[(y, rid)] = r
             p = pick(r, "pe", "std"); t = pick(r, "tc", "std"); o = r.get("ots") or {}; ony = o.get("ny")
-            if p and t: T(rid, st, home, "fed_total_tax", "PE", SC.pe_fed_total(p), "TC", SC.tc_fed_total(t))
+            if p and t and st != "separate":   # separate: each tool is compared with the engine in the pair-chosen mode instead
+                T(rid, st, home, "fed_total_tax", "PE", SC.pe_fed_total(p), "TC", SC.tc_fed_total(t))
             if y == 2025 and p and g(p, "ny_taxable_income") is not None:
                 T(rid, st, home, "ny_tax_before_credits", "PE", p["ny_main_income_tax"] + (g(p, "ny_supplemental_tax") or 0),
                   "Official NYS table / IT-201-I worksheets (hand)", ny_base_2025(rhu(p["ny_taxable_income"]), rhu(g(p, "ny_agi")), st), income=rhu(p["ny_taxable_income"]))
@@ -387,9 +390,10 @@ def tool_rows(y, scen):
                 if home == "NYC" and g(ony, "L47a") is not None:
                     T(rid, st, home, "nyc_tax_before_credits", "OTS IT-201", ony["L47a"], "Official NYC table / rate schedule (hand)",
                       nyc_tax_2025(rhu(ony["L47"]), st), income=rhu(ony["L47"]))
-                if p and g(p, "ny_taxable_income") is not None and st != "separate":
-                    for line, pk, ok in [("ny_taxable_income", "ny_taxable_income", "L38"), ("ny_tax_before_credits", "ny_main_income_tax", "L39")]:
-                        T(rid, st, home, line, "PE", g(p, pk), "OTS IT-201", g(ony, ok))
+                ots_item = rhu(g(ony, "L34") or 0) != {"joint": 16050, "single": 8000, "hoh": 11200, "separate": 8000}[st]
+                if p and g(p, "ny_taxable_income") is not None and st != "separate" and not (ots_item and (g(ony, "L19") or 0) > IT196_TH[st]):
+                    T(rid, st, home, "ny_taxable_income", "PE", g(p, "ny_taxable_income"), "OTS IT-201", g(ony, "L38"))
+                    T(rid, st, home, "ny_tax_before_credits", "PE", p["ny_main_income_tax"] + (g(p, "ny_supplemental_tax") or 0), "OTS IT-201", g(ony, "L39"))
                     if home == "NYC":
                         for line, pk, ok in [("nyc_tax_before_credits", "nyc_income_tax_before_credits", "L47a")]:
                             T(rid, st, home, line, "PE", g(p, pk), "OTS IT-201", g(ony, ok))

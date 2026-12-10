@@ -613,16 +613,25 @@ def run_home_row(s):
             r["pe"] = {key(m): pe_home(u, inp, salt, "NY", home, m) for m in modes}
         else:
             r["pe"] = {key(m): pe_home(u, inp, salt, "NJ", home, m) for m in modes}
+            if st == "separate" and inp["propertyTax"]:
+                # NJ property lines: PE halves real_estate_taxes for a cohabiting separate filer itself, so it gets the full amount here
+                r["pe_njp"] = pe_home(dict(u, ptax_fed=inp["propertyTax"]), inp, salt, "NJ", home, "std")
             if any(p["ws"] == "NY" for p in r["people"]):   # NY resident basis (IT-203 line 38 = IT-201 line 39) and Y-203 line 6 as a NY resident
                 r["pe_nyres"] = {"free": pe_home(u, inp, salt, "NY", "NY", None)}
         r["tc"] = {key(m): tc_home(u, salt, m) for m in modes}
         if YEAR == 2025:
             try:
                 if home in ("NY", "NYC", "Yonkers"): r["ots"] = ots_home(u, salt, home)
-                elif st == "joint":
-                    r["ots"] = ots(inp, salt, en) if en and "error" not in en else None
-                else:
-                    r["ots"] = ots_unit(u, salt, ei["coj9a"])
+                else:   # New Jersey home: box 9a = New York + Yonkers tax when the engine files one NJ-COJ schedule (draft 9A)
+                    rv, rd = (en["values"], en["detail"]) if st != "separate" else (en["returns"][u["i"]]["values"], en["detail"]["returns"][u["i"]])
+                    scheds = (((rd.get("nj") or {}).get("propertyAndCoj") or {}).get("columnB") or {}).get("schedules") or []
+                    yk = float(rv.get("yonkers_tax") or 0) if len(scheds) == 1 else 0.0
+                    r["ots_coj9a"] = {"ny": float(rv.get("ny_tax") or 0), "yonkers": yk, "schedules": len(scheds)}
+                    if st == "joint":
+                        en2 = dict(en, values=dict(en["values"], ny_tax=float(en["values"].get("ny_tax") or 0) + yk))
+                        r["ots"] = ots(inp, salt, en2)
+                    else:
+                        r["ots"] = ots_unit(u, salt, ei["coj9a"] + yk)
             except Exception as e: r["ots_error"] = f"{type(e).__name__}: {e}"[:300]
         row["returns"].append(r)
     return row

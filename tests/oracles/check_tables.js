@@ -357,13 +357,13 @@ for (const year of [2025, 2026]) {
     const name = `computeTaxes NYC home ${st}: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges`;
     const rr = CT.nyc_school_rate_reduction[st];
     const tis = [0, 1, 5000, rr.t1 - 1, rr.t1, rr.t1 + 1, 100000, 249999, 499999, 500000, 500001, 800000];
-    const agis = [249999, 250000, 250001];
+    const agis = [249999, 250000, 250001, 499999, 500000, 500001];
     const cases = tis.map((ti) => ti + STD[st] + ex).concat(agis);
     for (const salary of cases) {
       const { v } = homeRun('NYC', st, salary, deps);
       const ti = v.nyc_taxable_income, agi = v.fed_agi;
       const fixed = agi <= CT.nyc_school_fixed.agi_not_over ? CT.nyc_school_fixed[st] : 0;
-      const rate = ti > CT.nyc_school_rate_reduction.taxable_not_over ? 0
+      const rate = ti > CT.nyc_school_rate_reduction.taxable_not_over || agi > CT.nyc_school_rate_reduction.income_not_over ? 0
         : ti <= rr.t1 ? Math.round(ti * rr.low_rate + 1e-9) : Math.round(rr.base + (ti - rr.t1) * rr.high_rate + 1e-9);
       rec(name, v.nyc_school_credit === fixed + rate, { agi, ti, engine: v.nyc_school_credit, official: fixed + rate, fixed, rate });
     }

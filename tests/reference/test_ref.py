@@ -2792,62 +2792,288 @@ for _k, _nbad in sorted(_inv_bad.items()):
     check("draft invariant %s (seeded, %d bad)" % (_k, _nbad), _nbad, 0)
 
 
-# ---------------- ruling 3: married filing separately loop that does not settle (draft orchestrator rulings) --------
-# Each household below flips the New York pair choice every pass. Mechanism: federal AGI is above the separate IT-196
-# limitation start (204,400), so IT-196 line 45 moves with line 5 (state and local taxes paid) through the Worksheet 2
-# ratio; the pair choice moves the New York tax of each return by about 500 in opposite directions, which moves the
-# next pass's line 5, which reverses the pair comparison. Passes traced (stop key = per return state and local taxes
-# paid in cents; federal choice, New York choice):
-#   NY home 2025:  1 std/std (56814.73, 31716.73); 2 std/itemize (57338.73, 31191.73); 3 = pass 1; ... 59 = pass 1;
-#                  60 = pass 2; frozen std/itemize: 61 (57338.73, 31193.73), 62 (57338.73, 31193.73) -> settles.
-#   NYC home 2026: 1 itemize/std (54414.11, 91597.11); 2 itemize/itemize (55127.11, 90883.11); alternates to 60;
-#                  frozen itemize/itemize: 61 (55127.11, 90885.11), 62 same -> settles.
-#   Yonkers 2026:  1 std/std (66910.11, 33735.02); 2 std/itemize (67321.11, 33323.02); alternates to 60;
-#                  frozen std/itemize: 61 (67321.11, 33324.02), 62 same -> settles.
-#   NJ home 2026:  1 std/std (48040.11, 48700.11); 2 std/itemize (47993.11, 48746.11); alternates to 60;
-#                  frozen std/itemize: 61 (47994.11, 48746.11), 62 same -> settles.
-# Ruling: report pass 62 (the last pass run) and warn once. The old rule (one frozen pass) reported pass 61.
-_R3 = [
+# ---------------- federal and state loop: research 27 rule text L1 to L8 (draft ruling 12, withdraws ruling 3) --------
+# Carried values per return (L1): NY, NJ, NYC, Yonkers tax paid, federal care credit, in cents; separate: A then B.
+# Pass k (L3): state returns read c(k-1), federal returns read c(k). Stop at the first c(k) equal to an earlier c(j)
+# (L4); the cycle is passes j+1..k. A cycle within 1.00 per element reports its lowest total_tax pass, then lowest
+# federal tax, then earliest, with no warning (L5); otherwise warn, and separate reruns each fixed pair-choice
+# combination from c(0) and reports the cheapest pass of the combinations whose cycle is within a dollar (L6).
+_NC = ref.NOT_CONVERGED
+
+
+def _cents(c):
+    return [float(x) for x in c]
+
+
+def _loop_one(r):
+    L = r["detail"]["loop"]
+    return [_cents(c) for c in L["carried"]], tuple(L["cycle"]), L["reported"]
+
+
+def _runs(r):
+    """separate: per run (free, then fixed combinations) the cycle and per pass (federal, NY, carried values)."""
+    return [(x["fixed"], tuple(x["cycle"]), [(p[0], p[1], _cents(p[2])) for p in x["passes"]])
+            for x in r["detail"]["runs"]]
+
+
+_PICK = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "diff",
+                                    "mfs-unsettled-pins.json")))["households"]
+
+# (1) Settles on pass 1: single, NJ home, NJ job, NJ withholding entered (2,500.55), nothing else. c(0) = (0, 2500.55,
+# 0, 0, 0) = c(1): j = 0, k = 1, pass 1 reported, no warning.
+_r = ref.compute({"year": 2025, "filingStatus": "single", "spouses": [
+    {"workState": "NJ", "salary": 80000, "withheld": {"fed": None, "ny": None, "nj": 2500.55}}]})
+checkeq("loop L4: settles on pass 1 (c(1) = c(0))", _loop_one(_r)[1:] + (_NC in _r["warnings"],), ((0, 1), 1, False))
+checkeq("loop L2: starting values = withholding entered, 0 elsewhere", _loop_one(_r)[0],
+        [[0, 2500.55, 0, 0, 0], [0, 2500.55, 0, 0, 0]])
+
+# (2) Research 27 section 1b (#102106), joint, New York City home, 2025: NJ 1,736.58 and Yonkers 111.27 withheld (raw
+# cents), care credit 381. Passes (NY, NJ, NYC, Yonkers, care):
+#   c(0) (0, 1736.58, 0, 111.27, 0)
+#   c(1) (5089, ..., 16955, ..., 381)  total 160,033
+#   c(2) (5064, ..., 16942, ..., 381)  total 160,007, federal 88,395
+#   c(3) (5063, ..., 16942, ..., 381)  total 160,007, federal 88,396
+#   c(4) (5064, ...)  = c(2): cycle passes 3 and 4 (j = 2, k = 4), NY tax moves by 1.00 -> within a dollar (L5)
+# Equal total_tax 160,007; lower federal tax 88,395 is pass 4 -> report pass 4, no warning. The reference before
+# this rule (federal step read c(k-1), limit 60) reported 160,008 with the warning; the engine reported 160,007.
+_inp = {"year": 2025, "spouses": [
+    {"workState": "NY", "salary": 42502.12, "k401": 17978.41, "withheld": {"fed": None, "ny": None, "nj": None,
+                                                                          "nyc": None, "yonkers": 111.27}},
+    {"workState": "NJ", "salary": 486896.08, "withheld": {"fed": 35333.36, "ny": None, "nj": 1736.58}}],
+    "dependents": [{"age": 12, "student": True}], "childcare": 1905.29, "ltGains": 150.35, "donations": 18416.21,
+    "mortgageInterest": 55007.32, "options": {"ny2026CharityUsesFederalFloor": True}, "hsaCoverage": "self",
+    "filingStatus": "joint", "home": "NYC"}
+_inp1b = _inp
+_r = ref.compute(_inp)
+_c, _cy, _rep = _loop_one(_r)
+checkeq("loop 1b joint NYC: carried values", _c, [[0, 1736.58, 0, 111.27, 0], [5089, 1736.58, 16955, 111.27, 381],
+                                                  [5064, 1736.58, 16942, 111.27, 381], [5063, 1736.58, 16942, 111.27, 381],
+                                                  [5064, 1736.58, 16942, 111.27, 381]])
+checkeq("loop 1b joint NYC: cycle 3-4, totals per pass", (_cy, [tuple(t) for t in _r["detail"]["loop"]["totals"]]),
+        ((2, 4), [(160033, 88383), (160007, 88395), (160007, 88396), (160007, 88395)]))
+checkeq("loop 1b joint NYC: reports pass 4 (equal total, lower federal), no warning",
+        (_rep, V(_r, "total_tax", "fed_total_tax", "ny_tax"), _NC in _r["warnings"]), (4, (160007, 88395, 5064), False))
+
+# (3) Research 27 section 1a (#95805), separate, New York State home, 2025: spouse B itemizes, choices stay itemize /
+# itemize; B's NY tax 11,699 (pass 1), 11,693, 11,694, 11,693 = c(2) at pass 4: cycle passes 3-4 within a dollar.
+# Household (total_tax, federal) per pass: (60138, 34571), (60133, 34572), (60134, 34572), (60133, 34572). Pass 3
+# carries NY tax 11,694 and totals 60,134; pass 4 totals 60,133 -> pass 4 reported, B's NY tax 11,693. No warning.
+# Before: warning, total 60,133 (same value).
+_inp = {"year": 2025, "spouses": [{"workState": "none", "salary": 0},
+                                  {"workState": "NY", "salary": 241513.11, "healthPremiums": 5633.81, "hsa": 8530.29,
+                                   "age55": True}],
+        "dcfsa": {"amount": 7500, "spouse": 1},
+        "dependents": [{"age": 7, "student": False, "claimedBy": 0}, {"age": 23, "student": False, "claimedBy": 0},
+                       {"age": 12, "student": False}, {"age": 4, "student": True, "claimedBy": 0}],
+        "ordDividends": 1.17, "qualDividends": 0.86, "stGains": 72.48, "ltGains": 1.61, "propertyTax": 14873.1,
+        "mortgageInterest": 56587.07, "hsaCoverage": "family", "filingStatus": "separate", "home": "NY"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop 1a separate NY: one free run, cycle 3-4, choices itemize / itemize",
+        (len(_ru), _ru[0][1], [(p[0], p[1], p[2][5]) for p in _ru[0][2]]),
+        (1, (2, 4), [("itemize", "itemize", 11699), ("itemize", "itemize", 11693), ("itemize", "itemize", 11694),
+                     ("itemize", "itemize", 11693)]))
+checkeq("loop 1a separate NY: totals per pass", [tuple(t) for t in _r["detail"]["runs"][0]["totals"]],
+        [(60138, 34571), (60133, 34572), (60134, 34572), (60133, 34572)])
+checkeq("loop 1a separate NY: total, B's NY tax, no warning",
+        (V(_r, "total_tax", "fed_total_tax"), rv(_r, 1)["ny_tax"], _NC in _r["warnings"]), ((60133, 34572), 11693, False))
+
+# (4) Research 27 section 1c (#128385), separate, Yonkers home, 2025: no fixed point with itemize / itemize (NY tax
+# cliff at NY taxable income 215,400). Free run, A's (NY, NJ withheld 658.34, NYC, Yonkers): pass 1 (13463, 2255),
+# 2 (12924, 2165), 3 (13445, 2252), 4 = pass 2 -> cycle 3-4, NY tax spread 521 -> L6. Fixed combinations:
+#   standard / standard: (13597, 2277) twice -> settles at pass 2      qualifies
+#   standard / itemize : same 2-cycle as the free run                    does not qualify
+#   itemize  / standard: (13597, 2277) twice -> settles at pass 2      qualifies
+#   itemize  / itemize : same 2-cycle                                    does not qualify
+# Cheapest qualifying pass: federal itemize with NY standard, total 64,804 (engine before 64,270, reference before
+# 64,076, both inconsistent passes of the cycle). Warning once.
+_inp = {"year": 2025, "spouses": [
+    {"workState": "NY", "salary": 233499.31, "healthPremiums": 3876.1, "withheld": {"fed": 2979.26, "ny": None,
+                                                                                    "nj": 658.34}},
+    {"workState": "none", "salary": 0}],
+    "dependents": [{"age": 3, "student": False, "claimedBy": 0}, {"age": 16, "student": False, "claimedBy": -1},
+                   {"age": 12, "student": False, "claimedBy": None}, {"age": 4, "student": False, "claimedBy": -1}],
+    "childcare": 5956.75, "interest": 1.08, "ordDividends": 1.26, "qualDividends": 1.13, "donations": 18.87,
+    "mortgageInterest": 27949.96, "filingStatus": "separate",
+    "allocation": {"investmentShareA": True, "propertyTaxShareA": 0.25, "mortgageShareA": True, "childcareSpouse": 1},
+    "home": "Yonkers"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop 1c Yonkers: runs and cycles", [(f, cy) for f, cy, _ in _ru],
+        [(None, (2, 4)), (("standard", "standard"), (1, 2)), (("standard", "itemize"), (2, 4)),
+         (("itemize", "standard"), (1, 2)), (("itemize", "itemize"), (2, 4))])
+checkeq("loop 1c Yonkers: free run A's NY and Yonkers tax per pass", [(p[2][0], p[2][3]) for p in _ru[0][2]],
+        [(13463, 2255), (12924, 2165), (13445, 2252), (12924, 2165)])
+checkeq("loop 1c Yonkers: reports federal itemize / NY standard, 64,804, warned once",
+        (_r["detail"]["combination"], _r["detail"]["pairChoice"], _r["values"]["total_tax"], _r["warnings"].count(_NC),
+         rv(_r, 0)["ny_tax"], rv(_r, 0)["yonkers_tax"]),
+        (("itemize", "standard"), {"federal": "itemize", "ny": "standard"}, 64804, 1, 13597, 2277))
+
+# (5) Research 27 section 1d (#186637), separate, NY home, 2026: both pair choices flip. Free run (A's NY tax, B's):
+# 1 itemize / standard (13484, 62097), 2 standard / itemize (12709, 62460), 3 = pass 1 -> cycle 2-3, spread 775 -> L6.
+#   standard / standard: settles pass 2 at (13484, 62097)
+#   standard / itemize : (13219, 62592), (13204, 62460), same -> settles pass 3
+#   itemize  / standard: settles pass 2 at (13484, 62097)                -> total 461,533, the lowest
+#   itemize  / itemize : settles pass 3 at (13204, 62460)
+# Before: engine 461,618 (standard / itemize), reference 461,683 (itemize / itemize). Warning once.
+_inp = {"year": 2026, "spouses": [{"workState": "NY", "salary": 227498.05}, {"workState": "NY", "salary": 914523.07}],
+        "propertyTax": 9143.12, "mortgageInterest": 15098.99, "options": {"ny2026CharityUsesFederalFloor": True},
+        "allocation": {"propertyTaxShareA": 0.1538415989387989, "mortgageShareA": 1}, "filingStatus": "separate",
+        "home": "NY"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop 1d both choices flip: free run choices and NY taxes",
+        [(p[0], p[1], p[2][0], p[2][5]) for p in _ru[0][2]],
+        [("itemize", "standard", 13484, 62097), ("standard", "itemize", 12709, 62460),
+         ("itemize", "standard", 13484, 62097)])
+checkeq("loop 1d: cycles per run", [(f, cy) for f, cy, _ in _ru],
+        [(None, (1, 3)), (("standard", "standard"), (1, 2)), (("standard", "itemize"), (2, 3)),
+         (("itemize", "standard"), (1, 2)), (("itemize", "itemize"), (2, 3))])
+checkeq("loop 1d: household total_tax at each qualifying combination's fixed point",
+        [int(x["totals"][-1][0]) for x in _r["detail"]["runs"][1:]], [461535, 461618, 461533, 461683])
+checkeq("loop 1d: reports federal itemize / NY standard, 461,533, warned once",
+        (_r["detail"]["combination"], _r["values"]["total_tax"], _r["warnings"].count(_NC)),
+        (("itemize", "standard"), 461533, 1))
+
+# (6) Three-pass cycle (#186665, mfs-unsettled-nyc-pin, separate, NYC home, 2026). Free run (A NY, A NYC, B NY, B NYC):
+#   1 itemize / standard (34548, 19423, 58294, 32860)
+#   2 itemize / itemize  (35004, 19681, 57837, 32602)
+#   3 itemize / itemize  (35003, 19681, 57838, 32602)
+#   4 itemize / standard = pass 1 -> cycle passes 2, 3, 4 (j = 1, k = 4), spread 456 -> L6.
+# Combinations: */standard settle at pass 2 on pass 1's values; */itemize settle at pass 4 (35003, 19681, 57839,
+# 32602). Cheapest: federal itemize / NY standard, total 613,170. Warning once.
+_inp = {"year": 2026, "spouses": [{"workState": "NY", "salary": 512341.66}, {"workState": "NY", "salary": 859002.54}],
+        "propertyTax": 3973.59, "mortgageInterest": 33591.5, "options": {"ny2026CharityUsesFederalFloor": True},
+        "allocation": {"propertyTaxShareA": 0.7159979640902832, "mortgageShareA": 0}, "filingStatus": "separate",
+        "home": "NYC"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop three-pass cycle: free run", (_ru[0][1], [(p[0], p[1], p[2][0], p[2][2], p[2][5], p[2][7])
+                                                         for p in _ru[0][2]]),
+        ((1, 4), [("itemize", "standard", 34548, 19423, 58294, 32860), ("itemize", "itemize", 35004, 19681, 57837, 32602),
+                  ("itemize", "itemize", 35003, 19681, 57838, 32602), ("itemize", "standard", 34548, 19423, 58294, 32860)]))
+checkeq("loop three-pass cycle: reports itemize / standard, 613,170, warned once",
+        (_r["detail"]["combination"], _r["values"]["total_tax"], _r["warnings"].count(_NC)),
+        (("itemize", "standard"), 613170, 1))
+
+# (7) Corrected from ruling 3 (withdrawn by ruling 12). These four households used to pin "freeze pass 60's choices,
+# report the last pass run" (pass 62). Under L1 to L8 the free run (A's, B's NY tax; federal / NY choice) is:
+#   NY home 2025:  1 std/std (56429, 31331); 2 std/itemize (56953, 30806); 3 = pass 1 -> cycle 2-3, spread 524 -> L6.
+#   NYC home 2026: 1 itemize/std (34548, 58294); 2 itemize/itemize (35003, 57838); 3 = pass 1 -> L6.
+#   Yonkers 2026:  1 std/std (56931, 3934); 2 std/itemize (57283, 3581); 3 = pass 1 -> L6.
+#   NJ home 2026:  1 std/std (47597, 48257); 2 std/itemize (47550, 48303); 3 = pass 1 -> L6.
+# In each, the */standard combinations settle at pass 2 on pass 1's values and the */itemize ones settle at pass 4 (the
+# old frozen fixed point, within a cent of it). Reported: the cheapest qualifying pass. NY 2025: standard / standard
+# 530,963 (old 530,964, NY itemize). NYC 2026: itemize / standard 613,170 (old 613,171). Yonkers and NJ: standard /
+# standard ties standard / itemize on total_tax and federal tax (549,645; 584,550), so the earlier combination wins.
+# Values per return (ny_tax, ny_deduction, fed_total_tax, nj_total_tax, nyc_tax, yonkers_tax).
+_R12 = [
     ({"year": 2025, "filingStatus": "separate", "home": "NY", "spouses": [{"workState": "NY", "salary": 831781},
       {"workState": "NY", "salary": 465390}], "propertyTax": 14634, "mortgageInterest": 10679,
       "allocation": {"propertyTaxShareA": 0.07, "mortgageShareA": 0}},
-     ("standard", "itemize"), [(56953, 347, 270324, 0, 0, 0), (30808, 15645, 131462, 0, 0, 0)], 530964),
+     ("standard", "standard"), [(56429, 8000, 270324, 0, 0, 0), (31331, 8000, 131462, 0, 0, 0)], 530963),
     ({"year": 2026, "filingStatus": "separate", "home": "NYC", "spouses": [{"workState": "NY", "salary": 512342},
       {"workState": "NY", "salary": 859003}], "propertyTax": 3974, "mortgageInterest": 33592,
       "allocation": {"propertyTaxShareA": 0.72, "mortgageShareA": 0}},
-     ("itemize", "itemize"), [(35003, 1355, 152385, 0, 19681, 0), (57839, 14640, 272011, 0, 32603, 0)], 613171),
+     ("itemize", "standard"), [(34548, 8000, 152385, 0, 19423, 0), (58294, 8000, 272011, 0, 32860, 0)], 613170),
     ({"year": 2026, "filingStatus": "separate", "home": "Yonkers", "spouses": [{"workState": "NY", "salary": 839106},
       {"workState": "NJ", "salary": 477596}], "propertyTax": 12170, "mortgageInterest": 16507,
       "allocation": {"propertyTaxShareA": 0.63, "mortgageShareA": 0}},
-     ("standard", "itemize"), [(57283, 2859, 272021, 0, 0, 9595), (3582, 13148, 135009, 28233, 0, 600)], 549645),
+     ("standard", "standard"), [(56931, 8000, 272021, 0, 0, 9536), (3934, 8000, 135009, 28233, 0, 659)], 549645),
     ({"year": 2026, "filingStatus": "separate", "home": "NJ", "spouses": [{"workState": "NY", "salary": 702845},
       {"workState": "NY", "salary": 712483}], "propertyTax": 24590, "mortgageInterest": 16412,
       "allocation": {"propertyTaxShareA": 0.23, "mortgageShareA": 1}},
-     ("standard", "itemize"), [(47551, 8678, 220379, 0, 0, 0), (48303, 7335, 224031, 0, 0, 0)], 584550),
+     ("standard", "standard"), [(47597, 8000, 220379, 0, 0, 0), (48257, 8000, 224031, 0, 0, 0)], 584550),
 ]
-_NC = "state-tax / federal fixed point did not converge"
-for _inp, _frozen, _want, _tot in _R3:
-    _nm = "ruling 3 %s %d" % (_inp["home"], _inp["year"])
+for _inp, _choice, _want, _tot in _R12:
+    _nm = "loop L6 (was ruling 3) %s %d" % (_inp["home"], _inp["year"])
     _r = ref.compute(_inp)
-    _ps = _r["detail"]["passes"]
-    checkeq(_nm + ": New York choice flips every free pass",
-            all(_ps[i][1] != _ps[i + 1][1] for i in range(ref.ITERATION_LIMIT - 1)), True)
-    checkeq(_nm + ": pass 59 reproduces pass 1, pass 60 pass 2", (_ps[58], _ps[59]), (_ps[0], _ps[1]))
-    checkeq(_nm + ": frozen passes keep pass 60's choices",
-            all(p[:2] == _frozen for p in _ps[ref.ITERATION_LIMIT:]) and _ps[ref.ITERATION_LIMIT - 1][:2] == _frozen, True)
-    checkeq(_nm + ": settles on the stop key with choices fixed, 62 passes",
-            (_r["detail"]["settled"], _r["detail"]["iterations"], _ps[-1][2] == _ps[-2][2]), (True, 62, True))
+    _ru = _runs(_r)
+    checkeq(_nm + ": free run is a 2-cycle that flips the NY choice",
+            (_ru[0][1], [p[1] for p in _ru[0][2]]), ((1, 3), ["standard", "itemize", "standard"]))
+    checkeq(_nm + ": combinations settle (standard NY at pass 2, itemize NY at pass 4)",
+            [cy for _, cy, _p in _ru[1:]], [(1, 2), (3, 4), (1, 2), (3, 4)])
     checkeq(_nm + ": warned once", _r["warnings"].count(_NC), 1)
-    checkeq(_nm + ": pair choice reported", (_r["detail"]["pairChoice"]["federal"], _r["detail"]["pairChoice"]["ny"]), _frozen)
-    checkeq(_nm + ": values of the last pass (ny_tax, ny_deduction, fed_total_tax, nj_total_tax, nyc_tax, yonkers_tax)",
+    checkeq(_nm + ": pair choice reported", (_r["detail"]["pairChoice"]["federal"], _r["detail"]["pairChoice"]["ny"]),
+            _choice)
+    checkeq(_nm + ": values (ny_tax, ny_deduction, fed_total_tax, nj_total_tax, nyc_tax, yonkers_tax)",
             [tuple(rv(_r, j)[k] for k in ("ny_tax", "ny_deduction", "fed_total_tax", "nj_total_tax", "nyc_tax",
                                           "yonkers_tax")) for j in (0, 1)], _want)
     checkeq(_nm + ": total_tax", _r["values"]["total_tax"], _tot)
-# a separate household that settles reports no warning and stops at the first repeated stop key
-_r = ref.compute(dict(_R3[0][0], mortgageInterest=40000))
-checkeq("ruling 3 settled household: no warning, settled, last two stop keys equal",
-        (_NC in _r["warnings"], _r["detail"]["settled"], _r["detail"]["passes"][-1][2] == _r["detail"]["passes"][-2][2]),
-        (False, True, True))
+# a separate household that settles reports no warning, one run, and stops at the first repeat (pass 2 = pass 1)
+_r = ref.compute(dict(_R12[0][0], mortgageInterest=40000))
+checkeq("loop settled separate household: no warning, one run, settled",
+        (_NC in _r["warnings"], len(_r["detail"]["runs"]), _r["detail"]["settled"],
+         _r["detail"]["runs"][0]["cycle"][1] - _r["detail"]["runs"][0]["cycle"][0]), (False, 1, True, 1))
+
+# (8) L7: a limit below the first repeat reports the last pass and warns; L8: the rerun uses the same limit.
+_r = ref.compute(_R12[0][0], pass_limit=2)
+checkeq("loop L7: limit 2 before the repeat at pass 3 -> warned once, 2 passes", (_r["warnings"].count(_NC),
+        _r["detail"]["iterations"], _r["detail"]["runs"][0]["cycle"][0]), (1, 2, None))
+# one return: research 1b repeats at pass 4; limit 3 reports pass 3 (160,007, federal 88,396) and warns
+_r = ref.compute(_inp1b, pass_limit=3)
+checkeq("loop L7: joint 1b with limit 3 reports pass 3 and warns",
+        (_r["detail"]["loop"]["reported"], V(_r, "total_tax", "fed_total_tax"), _r["warnings"].count(_NC)),
+        (3, (160007, 88396), 1))
+
+
+# (9) Property: the answer does not depend on the limit (L7: generated households repeat by pass 5). Seeded
+# households of every status and home, biased to the loop region (high NY wages, mortgages near the standard
+# deductions, withholding with cents), plus every mfs-unsettled pin. Limits 6, 50, 51, 100 must give identical
+# values, per-return values, warnings and pair choices.
+def _loop_households(n, seed=2712):
+    rnd = _random.Random(seed)
+    out = []
+    statuses, homes = ("joint", "single", "hoh", "separate"), ("NJ", "NY", "NYC", "Yonkers")
+    for i in range(n):
+        st, hm = statuses[i % 4], homes[(i // 4) % 4]
+        sps = []
+        for _s in range(1 if st in ("single", "hoh") and rnd.random() < 0.7 else 2):
+            ws = rnd.choice(("NY", "NY", "NJ", "none"))
+            sal = round(rnd.choice((rnd.uniform(0, 120000), rnd.uniform(150000, 950000))), 2) if ws != "none" else 0
+            w = {"fed": None, "ny": None, "nj": None}
+            if rnd.random() < 0.2:
+                w["ny"] = round(rnd.uniform(0, 30000), 2)
+            if rnd.random() < 0.2:
+                w["nj"] = round(rnd.uniform(0, 8000), 2)
+            if rnd.random() < 0.1:
+                w["nyc" if rnd.random() < 0.5 else "yonkers"] = round(rnd.uniform(0, 2000), 2)
+            sps.append({"workState": ws, "salary": sal, "withheld": w})
+        deps = [{"age": rnd.randrange(0, 20), "student": False} for _d in range(rnd.choice((0, 0, 1, 2)))]
+        inp = {"year": rnd.choice((2025, 2026)), "filingStatus": st, "home": hm, "spouses": sps, "dependents": deps,
+               "childcare": round(rnd.uniform(0, 12000), 2) if deps else 0,
+               "propertyTax": round(rnd.uniform(0, 30000), 2), "mortgageInterest": round(rnd.uniform(0, 40000), 2),
+               "donations": round(rnd.choice((0, rnd.uniform(0, 20000))), 2),
+               "options": {"ny2026CharityUsesFederalFloor": rnd.random() < 0.5}}
+        if st == "separate":
+            inp["allocation"] = {"propertyTaxShareA": round(rnd.random(), 2), "mortgageShareA": rnd.choice((0, 1, 0.5))}
+        out.append(inp)
+    return out
+
+
+def _limit_view(inp, lim):
+    r = ref.compute(inp, pass_limit=lim)
+    return json.dumps([r["values"], [x["values"] for x in r.get("returns", [])], sorted(r["warnings"]),
+                       r["detail"].get("pairChoice")], sort_keys=True, default=str)
+
+
+def _limit_check(inp):
+    return [_limit_view(inp, lim) for lim in (6, 50, 51, 100)]
+
+
+_LH = _loop_households(3200) + _PICK
+_LV = None
+if __name__ == "__main__":      # worker processes find _limit_check in __main__; fork is unavailable on some platforms
+    import multiprocessing as _mp
+    if "fork" in _mp.get_all_start_methods():
+        with _mp.get_context("fork").Pool() as _pool:
+            _LV = _pool.map(_limit_check, _LH, chunksize=50)
+if _LV is None:
+    _LV = [_limit_check(h) for h in _LH]
+_bad = [i for i, v in enumerate(_LV) if len(set(v)) != 1]
+_nwarn = sum(1 for v in _LV if _NC in v[-1])
+checkeq("loop L7 property: %d households (every status and home), limits 6 / 50 / 51 / 100 identical, %d warn"
+        % (len(_LH), _nwarn), _bad, [])
 
 # ruling 7: IT-112-R line 26 and NJ-1040NR line 41 are 0 when column A is 0 or less
 _r = nyh(2025, "single", "NY", [("NJ", 0)])

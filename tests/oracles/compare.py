@@ -5,6 +5,7 @@ from collections import defaultdict, OrderedDict
 from diagnoses import diagnose_all, klass, set_context, diagnose_tool_rows
 import status_checks as SC_
 import home_checks as HC_
+from collections import Counter
 
 YEARS = (2025, 2026)
 
@@ -293,6 +294,22 @@ md = ["# Engine vs external oracles: results", "",
       f"separately (docs/spec.md). Last full run of the outside calculators: {LAST_FULL_RUN}. Tax year 2024",
       "results were removed when support for 2024 was dropped (the calculator covers 2025 and 2026 only).", ""]
 md += ["## 0. Unexplained differences (listed first)", ""]
+def _grouped(rows, title):
+    out = [title, ""]
+    if not rows: return out + ["None.", ""]
+    g = OrderedDict()
+    for r in rows:
+        g.setdefault((r["diagnosis"].split(" (")[0][:400], r["line"]), []).append(r)
+    out += ["| Line | Comparisons | Years | Example (year, return, oracle, engine, oracle value) | Diagnosis |", "|---|---|---|---|---|"]
+    for (dg, ln), rs in g.items():
+        ex = rs[0]
+        out.append(f"| {ln} | {len(rs)} | {', '.join(sorted({str(x['year']) for x in rs}))} | {ex['year']} {ex['id']} {ex['oracle']}: "
+                   f"{ex['engine']} vs {ex['oracle_value']} | {rs[0]['diagnosis']} |")
+    return out + [""]
+md += _grouped([r for r in HROWS if not r["match"] and r["class"] == "A"],
+               "Homes: calculator rule wrong (class A; the draft rule, the official quote and the dollar effect are in the diagnosis):")
+md += _grouped([r for r in HROWS if not r["match"] and r["class"] == "C"],
+               "Homes: cannot be decided from the official text read (class C):")
 md += ["Homes (New York State, New York City, Yonkers, New Jersey with a Yonkers job; section H), engine against a tool, an official",
        "table or a hand line, with no explanation (class d):", ""]
 if unexpl_h:
@@ -354,23 +371,38 @@ md += ["## H. Homes: New York State, New York City, Yonkers, and New Jersey with
        "| Output | Checked by | Not checked, and why |", "|---|---|---|"]
 md += [f"| {a} | {b} | {c_ or ''} |" for a, b, c_ in HC_.COVERAGE]
 md += ["", "### H2. Agree / explained / unexplained per home, year and tool (engine comparisons)", "",
-       "| Year | Home | Tool | Households | Comparisons | Agree | Explained | Unexplained |", "|---|---|---|---|---|---|---|---|"]
+       "Explained = class B (the tool is wrong or models something else; evidence in the diagnosis). A = calculator rule wrong. C = cannot "
+       "be decided from the official text read. Unexplained = no rule (class d).", "",
+       "| Year | Home | Tool | Households | Comparisons | Agree | Explained (B) | Calculator wrong (A) | Undecidable (C) | Unexplained |",
+       "|---|---|---|---|---|---|---|---|---|---|"]
 for y in YEARS:
     for hk in ("NYS", "NYC", "YK", "NJY"):
         for tool in ("PE", "TC", "OTS", "Official table / hand"):
             rs = [r for r in HROWS if r["year"] == y and hkey(r["id"]) == hk and TOOL(r["oracle"]) == tool]
             if not rs: continue
             hh = len({r["id"].split("#")[0] for r in rs}); m = sum(r["match"] for r in rs)
-            un = sum(1 for r in rs if not r["match"] and r["class"] == "d")
-            md.append(f"| {y} | {HOMENAME[hk]} | {tool} | {hh} | {len(rs)} | {m} | {len(rs) - m - un} | {un} |")
-md += ["", "### H3. Per line (engine comparisons, both years)", "", "| Year | Home | Line | Oracle | Comparisons | Agree | Differ |", "|---|---|---|---|---|---|---|"]
+            cnt = lambda k: sum(1 for r in rs if not r["match"] and r["class"] == k)
+            md.append(f"| {y} | {HOMENAME[hk]} | {tool} | {hh} | {len(rs)} | {m} | {cnt('B')} | {cnt('A')} | {cnt('C')} | {cnt('d')} |")
+md += ["", "### H3. Per line and oracle (engine comparisons): agree / compared, per home", "",
+       "| Year | Line | Oracle | New York State | New York City | Yonkers | New Jersey, Yonkers job |", "|---|---|---|---|---|---|---|"]
 agg = OrderedDict()
-for r in sorted(HROWS, key=lambda r: (r["year"], hkey(r["id"]), r["line"], r["oracle"])):
-    a = agg.setdefault((r["year"], hkey(r["id"]), r["line"], r["oracle"]), [0, 0]); a[0] += 1; a[1] += r["match"]
-md += [f"| {y} | {hk} | {ln} | {o} | {n} | {m} | {n - m} |" for (y, hk, ln, o), (n, m) in agg.items()]
-md += ["", "### H4. Every engine difference (homes)", "", "| Year | Status | Scenario | Line | Oracle | Engine | Oracle value | Diff | Class | Diagnosis |", "|---|---|---|---|---|---|---|---|---|---|"]
-md += [f"| {r['year']} | {r['status']} | {r['id']} | {r['line']} | {r['oracle']} | {r['engine']} | {r['oracle_value']} | {r['diff']} | {r['class']} | {r['diagnosis']} |"
-       for r in HROWS if not r["match"]]
+for r in sorted(HROWS, key=lambda r: (r["year"], r["line"], r["oracle"])):
+    a = agg.setdefault((r["year"], r["line"], r["oracle"]), {}).setdefault(hkey(r["id"]), [0, 0]); a[0] += 1; a[1] += r["match"]
+cell = lambda a: f"{a[1]}/{a[0]}" if a else ""
+md += [f"| {y} | {ln} | {o} | {cell(h.get('NYS'))} | {cell(h.get('NYC'))} | {cell(h.get('YK'))} | {cell(h.get('NJY'))} |" for (y, ln, o), h in agg.items()]
+def _cause(dg):
+    import re
+    s = dg.split(" (")[0] if dg.startswith("CONSEQ") else dg
+    return re.sub(r"[-+]?\d[\d,]*\.?\d*", "#", s)[:160]
+md += ["", "### H4. Engine differences (homes), grouped by line, tool and cause", "",
+       "Every row is in `out/comparisons.csv` (columns home, diagnosis, class); numbers inside a cause are shown as #.", "",
+       "| Line | Oracle | Class | Comparisons | Diff range | Example | Cause |", "|---|---|---|---|---|---|---|"]
+g4 = OrderedDict()
+for r in sorted((r for r in HROWS if not r["match"]), key=lambda r: (r["line"], r["oracle"], r["class"])):
+    g4.setdefault((r["line"], r["oracle"], r["class"], _cause(r["diagnosis"])), []).append(r)
+for (ln, o, k, cs), rs in g4.items():
+    ds = [x["diff"] for x in rs if isinstance(x["diff"], (int, float))]
+    md.append(f"| {ln} | {o} | {k} | {len(rs)} | {min(ds)} to {max(ds)} | {rs[0]['year']} {rs[0]['id']} | {rs[0]['diagnosis'][:300]} |")
 md += ["", "### H5. Tools against each other and against the official 2025 tables (homes, no engine)", "",
        "| Year | Home | Line | Left | Right | Comparisons | Agree | Differ | Unexplained |", "|---|---|---|---|---|---|---|---|---|"]
 agg = OrderedDict()
@@ -378,9 +410,14 @@ for r in sorted(HTOOL, key=lambda r: (r["year"], hkey(r["id"]), r["line"], r["le
     a = agg.setdefault((r["year"], hkey(r["id"]), r["line"], r["left"], r["right"]), [0, 0, 0]); a[0] += 1; a[1] += r["match"]
     a[2] += (not r["match"] and r["class"] == "d")
 md += [f"| {y} | {hk} | {ln} | {le} | {ri} | {n} | {m} | {n - m} | {u} |" for (y, hk, ln, le, ri), (n, m, u) in agg.items()]
-md += ["", "Every tool difference (homes):", "", "| Year | Scenario | Line | Left | Value | Right | Value | Diff | Class | Diagnosis |", "|---|---|---|---|---|---|---|---|---|---|"]
-md += [f"| {r['year']} | {r['id']} | {r['line']} | {r['left']} | {r['left_value']} | {r['right']} | {r['right_value']} | {r['diff']} | {r['class']} | {r['diagnosis']} |"
-       for r in HTOOL if not r["match"]]
+md += ["", "Classes of the tool differences (homes): " + ", ".join(f"{k} {v}" for k, v in sorted(Counter(r['class'] for r in HTOOL if not r['match']).items()))]
+md += ["", "Tool differences (homes), grouped (every row in `out/tool_comparisons.csv`):", "",
+       "| Line | Left | Right | Class | Comparisons | Example | Cause |", "|---|---|---|---|---|---|---|"]
+g5 = OrderedDict()
+for r in sorted((r for r in HTOOL if not r["match"]), key=lambda r: (r["line"], r["left"], r["right"], r["class"])):
+    g5.setdefault((r["line"], r["left"], r["right"], r["class"], _cause(r["diagnosis"])), []).append(r)
+for (ln, le, ri, k, cs), rs in g5.items():
+    md.append(f"| {ln} | {le} | {ri} | {k} | {len(rs)} | {rs[0]['year']} {rs[0]['id']}: {rs[0]['left_value']} vs {rs[0]['right_value']} | {rs[0]['diagnosis'][:300]} |")
 md += ["", "### H6. Comparisons left out on purpose (homes), grouped by reason", "",
        "Each is a line a tool cannot check for the stated, evidenced reason; none is counted above. Full list: `out/home_exclusions.csv`.", "",
        "| Comparison | Reason | Returns | Examples |", "|---|---|---|---|"]
@@ -472,7 +509,7 @@ md.append("")
 EXTRA = os.path.join(HERE, "data", "results_notes.md")
 if os.path.exists(EXTRA): md += open(EXTRA).read().splitlines()
 open(os.path.join(HERE, "results.md"), "w").write("\n".join(md) + "\n")
-print(len(HROWS), "home engine comparisons;", sum(1 for r in HROWS if not r["match"]), "differ;", len(unexpl_h), "unexplained;",
+print(len(HROWS), "home engine comparisons;", sum(1 for r in HROWS if not r["match"]), "differ;", dict(Counter(r["class"] for r in HROWS if not r["match"])), "by class;",
       len(HTOOL), "home tool comparisons;", len(unexpl_ht), "unexplained")
 print(len(ROWS), "engine comparisons;", sum(1 for r in ROWS if not r["match"]), "mismatches; by class:",
       {c: sum(n for (k, _), n in summ.items() if k == c) for c in "abcd"})

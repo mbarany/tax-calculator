@@ -109,6 +109,11 @@ const NEW_WARNING = /^(Unknown home |Spouse [12] has a Yonkers job marked|You ha
 // ruling 6: warning order is not part of the contract, so whole lists compare sorted
 const sortedWarnings = x => JSON.stringify((Array.isArray(x.warnings) ? x.warnings : []).map(String).sort());
 const newWarnings = x => (Array.isArray(x.warnings) ? x.warnings.filter(w => NEW_WARNING.test(String(w))).map(String).sort() : []);
+// Loop rule L1 to L8 (research 27, draft ruling 12) says when to add "the did-not-converge warning" but not its words,
+// so each implementation keeps its own wording; the per-household comparison is whether it is present.
+const NOT_CONVERGED = { engine: 'Federal / state interaction did not converge.',
+  reference: 'state-tax / federal fixed point did not converge' };
+const notConverged = (x, side) => Array.isArray(x.warnings) && x.warnings.map(String).includes(NOT_CONVERGED[side]);
 const swapAB = k => (k.endsWith('_a') ? k.slice(0, -2) + '_b' : k.endsWith('_b') ? k.slice(0, -2) + '_a' : k);
 const baseKey = k => k.replace(/^returns\[\d\]\./, '');
 const orderIdx = k => { const i = ORDER.indexOf(baseKey(k)); return i < 0 ? -1 : i; };
@@ -130,6 +135,7 @@ function diffKeys(inp, e, r) {
   } else if (e.returns !== undefined || r.returns !== undefined) diffs.push('returns');
   if (e.home !== r.home && (e.home !== undefined || homeOf(inp) !== 'NJ' || inp.home !== undefined)) diffs.push('home');
   if (JSON.stringify(newWarnings(e)) !== JSON.stringify(newWarnings(r))) diffs.push('warnings(new)');
+  if (notConverged(e, 'engine') !== notConverged(r, 'reference')) diffs.push('warnings(did-not-converge)');
   return diffs.sort((a, b) => orderIdx(a) - orderIdx(b) || (a.startsWith('returns') ? 1 : 0) - (b.startsWith('returns') ? 1 : 0));
 }
 
@@ -265,9 +271,9 @@ function main() {
     mism.push({ id: s.id, set: s.set, label: s.label, status: st, home: hm, earliest: diffs[0], diffs, tags,
       root: tags[0] || (hm !== 'NJ' || isHomeSet(s.set) ? `HOME_${hm.toUpperCase()}_${st.toUpperCase()}:${baseKey(diffs[0])}`
         : st === 'joint' ? 'UNCLASSIFIED:' + diffs[0] : `STATUS_${st.toUpperCase()}:${baseKey(diffs[0])}`), input: s.input,
-      engine: pick(e, diffs), reference: pick(r, diffs) });
+      engine: pick(e, diffs, 'engine'), reference: pick(r, diffs, 'reference') });
   });
-  function pick(x, ks) {
+  function pick(x, ks, side) {
     const o = {};
     ks.forEach(k => {
       const m = k.match(/^returns\[(\d)\]\.(.+)$/);
@@ -276,6 +282,7 @@ function main() {
       else if (k === 'returns') o[k] = Array.isArray(x.returns) ? `${x.returns.length} returns` : x.returns;
       else if (k === 'home') o[k] = x.home;
       else if (k === 'warnings(new)') o[k] = newWarnings(x);
+      else if (k === 'warnings(did-not-converge)') o[k] = notConverged(x, side);
       else o[k] = x.values[k];
     });
     return o;
@@ -508,8 +515,7 @@ function main() {
   console.log(MU.summary);
 }
 
-// ---------------------------------------------------------------- married filing separately loops (ruling 3)
-const NOT_SETTLED = 'state-tax / federal fixed point did not converge';
+// ---------------------------------------------------------------- married filing separately loops (research 27 loop rule, ruling 12)
 function mfsUnsettledSection(scen, eng, ref, mism) {
   const mismIds = new Set(mism.map(m => m.id));
   const G = {};
@@ -517,8 +523,8 @@ function mfsUnsettledSection(scen, eng, ref, mism) {
   scen.forEach((s, i) => {
     if (!isMfsUnsettledSet(s.set)) return;
     n++;
-    const we = !eng[i].error && (eng[i].warnings || []).includes(NOT_SETTLED);
-    const wr = !ref[i].error && (ref[i].warnings || []).includes(NOT_SETTLED);
+    const we = !eng[i].error && notConverged(eng[i], 'engine');
+    const wr = !ref[i].error && notConverged(ref[i], 'reference');
     if (we) e++; if (wr) r++; if (we && wr) both++;
     const ok = !mismIds.has(s.id) && !eng[i].error && !ref[i].error;
     if (ok) agree++;
@@ -527,7 +533,7 @@ function mfsUnsettledSection(scen, eng, ref, mism) {
     o.n++; if (ok) o.agree++; if (we) o.e++; if (wr) o.r++;
   });
   const line = `married filing separately loop set: ${n} scenarios, did-not-converge warning engine ${e}, reference ${r}, both ${both}; full agreement ${agree}/${n}`;
-  const md = ['## Married filing separately loops that may not settle (ruling 3; sets mfs-unsettled-*)', '',
+  const md = ['## Married filing separately loops that may not settle (research 27 loop rule, ruling 12; sets mfs-unsettled-*)', '',
     'Seeded draws in the region where a pair choice can flip each pass (itemized deductions near the separate standard deductions, large state taxes, one and two New York returns, four homes, two years), plus households known to flip (`mfs-unsettled-*-pin`, from `tests/diff/mfs-unsettled-pins.json`).', '',
     `Did-not-converge warning: engine ${e} of ${n}, reference ${r} of ${n}, both ${both}. Full agreement ${agree} of ${n}.`, '',
     '| Set, year | Scenarios | Full agreement | Engine warns | Reference warns |', '|---|---|---|---|---|',

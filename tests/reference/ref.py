@@ -2109,7 +2109,42 @@ def _out(v):
     return out
 
 
-ITERATION_LIMIT = 60
+# ---------------- federal and state loop: research 27 rule text L1 to L8 (draft ruling 12) ----------------
+ITERATION_LIMIT = 100          # L7; compute(..., pass_limit=n) overrides it (tests only)
+NOT_CONVERGED = "state-tax / federal fixed point did not converge"
+
+
+def _carry_key(c):
+    """L4: carried values compared element by element in cents."""
+    return tuple(rhu(x, 2) for x in c)
+
+
+def _run_loop(c0, one_pass, limit):
+    """L2 to L4 and L7. one_pass(c(k-1)) -> (pass result, c(k)). Returns (passes, j, k): passes[i] is
+    (result, c(i+1)); the cycle is passes j+1..k (list indices j..k-1); j is None when the limit stopped it."""
+    seen = {_carry_key(c0): 0}
+    passes = []
+    c = c0
+    for k in range(1, limit + 1):
+        res, c = one_pass(c)
+        passes.append((res, c))
+        key = _carry_key(c)
+        if key in seen:
+            return passes, seen[key], k
+        seen[key] = k
+    return passes, None, limit
+
+
+def _within_a_dollar(cycle):
+    """L5: for every carried element, largest minus smallest over the passes of the cycle is at most 1.00."""
+    cs = [c for _, c in cycle]
+    return all(max(col) - min(col) <= 1 for col in zip(*cs))
+
+
+def _pick(cands, score):
+    """L5 / L6 order: lowest household total_tax, then lowest sum of fed_total_tax, then the caller's order (the
+    candidates are listed in it: combination, then pass). score(result) -> (total_tax, fed sum) as output values."""
+    return min(range(len(cands)), key=lambda i: score(cands[i]) + (i,))
 
 
 def _amt_limit_warning(FED, warnings):
@@ -2127,7 +2162,7 @@ def _yonkers_cap_warning(NY, warnings):
                         % _fmt_money(rhu(y["tax"])))
 
 
-def _compute_one(year, status, opts, H, warnings, home="NJ"):
+def _compute_one(year, status, opts, H, warnings, home="NJ", limit=None):
     """Joint (today's flow, unchanged) and one-person statuses: one return."""
     inv = {k: H[k] for k in ("childcare", "interest", "orddiv", "qualdiv", "stg", "ltg", "donations", "proptax",
                              "mortgage")}
@@ -2148,28 +2183,42 @@ def _compute_one(year, status, opts, H, warnings, home="NJ"):
              "part2_earned": (lambda e: (e[0], e[0])) if one else (lambda e: e)}
     R = Return(year, status, opts, H["sp"], H["deps"], inv, other, warnings)
 
-    # ---------------- fixed point over state taxes paid and the federal care credit -------
-    g = R.first_guesses()
-    g_care = R.care_tent
-    it = 0
-    for it in range(ITERATION_LIMIT):
-        # draft section 6: state and local income tax paid = NY + NJ + NYC + Yonkers (NJ home: the last two are 0
-        # unless entered or a Yonkers worker is on the return, so today's values and stop rule are unchanged)
-        state_inc = g[0] + g[1] + g[2] + g[3] + R.state_contrib
-        NY = R.ny(state_inc)
-        NJ = R.nj_nr_view() if R.ny_home else R.nj(NY, g_care)
-        FED = R.fed(state_inc)
-        n = R.guesses(NY, NJ)
-        if (n, FED["care"]) == (g, g_care):
-            break
-        g, g_care = n, FED["care"]
+    # ---------------- federal and state loop (research 27 rule text L1 to L8) -------
+    limit = ITERATION_LIMIT if limit is None else limit
+
+    def one_pass(c):
+        # L3 (a): state and local returns read c(k-1): line 5a for IT-196 = the four tax-paid values + payroll
+        # contributions (NY + NJ + NYC + Yonkers, draft section 6); the NJ care credit reads c(k-1)'s care credit
+        NY = R.ny(c[0] + c[1] + c[2] + c[3] + R.state_contrib)
+        NJ = R.nj_nr_view() if R.ny_home else R.nj(NY, c[4])
+        n = R.guesses(NY, NJ)                                           # (b) tax paid of c(k)
+        FED = R.fed(n[0] + n[1] + n[2] + n[3] + R.state_contrib)        # (c) federal reads c(k)
+        return (NY, NJ, FED), n + (FED["care"],)                        # (d) care credit of c(k)
+
+    c0 = R.first_guesses() + (ZERO,)                                    # L2
+    passes, j, k = _run_loop(c0, one_pass, limit)
+
+    def score(p):
+        v = R.values(*p[0])
+        return (rhu(v["total_tax"]), rhu(v["fed_total_tax"]))
+
+    if j is None:                                                       # L7
+        rep = k - 1
+        warnings.append(NOT_CONVERGED)
     else:
-        warnings.append("state-tax / federal fixed point did not converge")
+        cycle = passes[j:k]
+        rep = j + _pick(cycle, score)                                   # L5 (a settled loop has one pass)
+        if not _within_a_dollar(cycle):                                 # L6, one return
+            warnings.append(NOT_CONVERGED)
+    NY, NJ, FED = passes[rep][0]
     _amt_limit_warning(FED, warnings)
     _yonkers_cap_warning(NY, warnings)
     v = R.values(NY, NJ, FED)
     d = R.detail(NY, FED)
-    d["iterations"] = it + 1
+    # detail only (L8: not part of the contract): carried values per pass, cycle j..k, reported pass number
+    d["iterations"] = len(passes)
+    d["loop"] = {"carried": [c0] + [c for _, c in passes], "cycle": (j, k), "reported": rep + 1,
+                 "totals": [score(p) for p in passes] if j is None or k - j > 1 else None}
     return v, d, R
 
 
@@ -2235,7 +2284,7 @@ def _separate_households(inp, year, H, warnings):
             "prelim": prelim}
 
 
-def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
+def _compute_separate(year, opts, H, inp, warnings, home="NJ", limit=None):
     """Married filing separately: two returns in one loop (spec sections 1, 6, 8, 9, 11)."""
     A = _separate_households(inp, year, H, warnings)
     sp, dcfsa_sp, ccs = H["sp"], H["dcfsa_sp"], A["ccs"]
@@ -2269,17 +2318,19 @@ def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
     # NJ home: today's sum of New York tax; NY home: New York + city + Yonkers tax of both returns (draft 8B)
     pair_sum = (lambda c: sum((x["tax"] + x["local"] for x in c), ZERO)) if ny_home else \
         (lambda c: c[0]["tax"] + c[1]["tax"])
-    g = [R.first_guesses() for R in rets]
+    limit = ITERATION_LIMIT if limit is None else limit
+    ny_modes = ("standard", "itemize") if both_ny else (None,)
 
-    def run_pass(g, frozen):
+    def one_pass(c, fixed=None):
+        """L3 for both returns. c = return A's five carried values then return B's (L1). fixed: (federal, New
+        York) pair choices held by L6, else None (each pass makes its own choices)."""
+        g = (c[0:5], c[5:10])
         state = [g[r][0] + g[r][1] + g[r][2] + g[r][3] + rets[r].state_contrib for r in (0, 1)]
-        # New York pair rule (only when both spouses have a New York return) [OPEN 6, 7]
+        # (a) state and local returns read c(k-1); the New York pair choice of this pass is made here [OPEN 6, 7]
         if both_ny:
-            cases = {}
-            for mode in ("standard", "itemize"):
-                cases[mode] = [rets[r].ny(state[r], mode) for r in (0, 1)]
-            if frozen:
-                ny_choice = frozen[1]
+            cases = {mode: [rets[r].ny(state[r], mode) for r in (0, 1)] for mode in (fixed[1:] if fixed else ny_modes)}
+            if fixed:
+                ny_choice = fixed[1]
             else:
                 ny_choice = "itemize" if pair_sum(cases["itemize"]) < pair_sum(cases["standard"]) else "standard"
             NY = cases[ny_choice]
@@ -2289,48 +2340,54 @@ def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
         if ny_home:
             NJ = [rets[r].nj_nr_view() for r in (0, 1)]
         else:
-            NJ = [rets[r].nj(NY[r], ZERO) for r in (0, 1)]      # federal care credit is 0 on separate returns
-        # Federal pair rule: both standard or both itemize, lower combined fed_total_tax, tie -> standard
-        fcases = {mode: [rets[r].fed(state[r], mode) for r in (0, 1)] for mode in ("standard", "itemize")}
-        if frozen:
-            fed_choice = frozen[0]
+            NJ = [rets[r].nj(NY[r], g[r][4]) for r in (0, 1)]   # care credit of c(k-1) (0: not allowed separately)
+        n = [rets[r].guesses(NY[r], NJ[r]) for r in (0, 1)]    # (b) tax paid of c(k)
+        state_k = [n[r][0] + n[r][1] + n[r][2] + n[r][3] + rets[r].state_contrib for r in (0, 1)]
+        # (c) federal returns read c(k); federal pair rule: both standard or both itemize, lower combined
+        # fed_total_tax, tie -> standard
+        if fixed:
+            fed_choice = fixed[0]
+            FED = [rets[r].fed(state_k[r], fed_choice) for r in (0, 1)]
         else:
+            fcases = {mode: [rets[r].fed(state_k[r], mode) for r in (0, 1)] for mode in ("standard", "itemize")}
             fed_choice = "itemize" if (fcases["itemize"][0]["total"] + fcases["itemize"][1]["total"] <
                                        fcases["standard"][0]["total"] + fcases["standard"][1]["total"]) else "standard"
-        FED = fcases[fed_choice]
-        new_g = [rets[r].guesses(NY[r], NJ[r]) for r in (0, 1)]
-        return NY, NJ, FED, (fed_choice, ny_choice), new_g
+            FED = fcases[fed_choice]
+        c_k = n[0] + (FED[0]["care"],) + n[1] + (FED[1]["care"],)          # (d)
+        return (NY, NJ, FED, (fed_choice, ny_choice)), c_k
 
-    def stop_key(g):
-        """Ruling 3 stop key: per return, the state and local taxes paid that the next pass reads (federal
-        Schedule A line 5a and IT-196), in cents. Federal AGI, the federal EIC and the household credit inputs that
-        the state returns and the pair rules read are fixed before the loop; the federal care credit is 0 here."""
-        return tuple(rhu(g[r][0] + g[r][1] + g[r][2] + g[r][3] + rets[r].state_contrib, 2) for r in (0, 1))
+    def score(p):
+        NY_, NJ_, FED_, _ = p[0]
+        vs = [rets[r].values(NY_[r], NJ_[r], FED_[r]) for r in (0, 1)]
+        tt = sum((v[x] for v in vs for x in ("fed_total_tax", "payroll_total", "ny_tax", "nj_total_tax", "nyc_tax",
+                                               "yonkers_tax")), ZERO)
+        return (rhu(tt), rhu(vs[0]["fed_total_tax"] + vs[1]["fed_total_tax"]))
 
-    # draft ruling 3 (replaces spec section 3 step 3 "one more pass"): N passes with free pair choices; if pass N
-    # does not reproduce pass N-1, fix the pair choices of pass N and run up to N further passes until a pass
-    # reproduces the previous one on the stop key. Report the last pass run; warn once either way.
-    it = 0
-    settled = False
-    passes = []          # detail only: (federal choice, New York choice, stop key) per pass
-    for it in range(ITERATION_LIMIT):
-        NY, NJ, FED, choice, new_g = run_pass(g, None)
-        settled = stop_key(new_g) == stop_key(g)
-        g = new_g
-        passes.append(choice + (stop_key(g),))
-        if settled:
-            break
-    if not settled:
-        frozen = choice
-        for _ in range(ITERATION_LIMIT):
-            NY, NJ, FED, choice, new_g = run_pass(g, frozen)
-            it += 1
-            settled = stop_key(new_g) == stop_key(g)
-            g = new_g
-            passes.append(choice + (stop_key(g),))
-            if settled:
-                break
-        warnings.append("state-tax / federal fixed point did not converge")
+    c0 = rets[0].first_guesses() + (ZERO,) + rets[1].first_guesses() + (ZERO,)      # L2
+    passes, j, k = _run_loop(c0, one_pass, limit)
+    runs = [{"fixed": None, "passes": passes, "cycle": (j, k)}]
+    combo = None
+    if j is None:                                                       # L7
+        report = passes[k - 1]
+        warnings.append(NOT_CONVERGED)
+    elif _within_a_dollar(passes[j:k]):                                 # L5
+        report = passes[j + _pick(passes[j:k], score)]
+    else:                                                               # L6
+        cands = []
+        for fixed in [(f, m) for f in ("standard", "itemize") for m in ny_modes]:
+            ps, jj, kk = _run_loop(c0, lambda c, fixed=fixed: one_pass(c, fixed), limit)
+            runs.append({"fixed": fixed, "passes": ps, "cycle": (jj, kk)})
+            if jj is not None and _within_a_dollar(ps[jj:kk]):
+                cands += [(fixed, p) for p in ps[jj:kk]]
+        if cands:
+            i = _pick(cands, lambda x: score(x[1]))
+            combo, report = cands[i]
+        else:
+            report = passes[j + _pick(passes[j:k], score)]
+        warnings.append(NOT_CONVERGED)
+    NY, NJ, FED, choice = report[0]
+    settled = j is not None and k - j == 1
+    it = sum(len(x["passes"]) for x in runs) - 1
 
     vals = [rets[r].values(NY[r], NJ[r], FED[r]) for r in (0, 1)]
     for r in (0, 1):
@@ -2380,7 +2437,12 @@ def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
     hv["nj_nr_income_pct"] = None                               # draft section 11
     detail = {"returns": [rets[r].detail(NY[r], FED[r]) for r in (0, 1)], "rets": rets,
               "pairChoice": {"federal": choice[0], "ny": choice[1]}, "iterations": it + 1,
-              "passes": passes, "settled": settled,
+              # detail only (L8): per run (free, then each fixed combination) the choices and carried values per
+              # pass in cents and the cycle (j, k); the reported pass and the combination it came from
+              "runs": [{"fixed": x["fixed"], "cycle": x["cycle"], "passes": [p[0][3] + (_carry_key(p[1]),)
+                                                                              for p in x["passes"]],
+                        "totals": None if settled else [score(p) for p in x["passes"]]} for x in runs],
+              "carried0": _carry_key(c0), "combination": combo, "settled": settled,
               "claimedBy": A["claim"], "childcareSpouse": ccs, "shares": A["shares"]}
     return hv, vals, detail
 
@@ -2419,7 +2481,8 @@ def _provisional_warnings(year, home, rets, warnings):
         warnings.append("Yonkers 2026 tax is provisional: 2026 forms not yet published.")
 
 
-def compute(inp, _with_savings=True):
+def compute(inp, _with_savings=True, pass_limit=None):
+    """pass_limit: the L7 limit for this call and its donation rerun (tests only); None = ITERATION_LIMIT."""
     warnings = []
     year = int(inp.get("year"))
     if year not in PARAMS:
@@ -2432,16 +2495,16 @@ def compute(inp, _with_savings=True):
     H = _prepare(inp, year, status, warnings, home)
     rets = None
     if status == "separate":
-        v, rets, detail = _compute_separate(year, opts, H, inp, warnings, home)
+        v, rets, detail = _compute_separate(year, opts, H, inp, warnings, home, pass_limit)
         R_list = detail.pop("rets")
     else:
-        v, detail, R1 = _compute_one(year, status, opts, H, warnings, home)
+        v, detail, R1 = _compute_one(year, status, opts, H, warnings, home, pass_limit)
         R_list = [R1]
     _provisional_warnings(year, home, R_list, warnings)
     if _with_savings:
         inp0 = copy.deepcopy(inp)
         inp0["donations"] = 0
-        r0 = compute(inp0, False)
+        r0 = compute(inp0, False, pass_limit)          # L8: the rerun follows L1 to L7 on its own
         v["donation_savings"] = r0["values"]["total_tax"] - v["total_tax"]
         if rets is not None:
             for r in (0, 1):

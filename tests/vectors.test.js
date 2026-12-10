@@ -22,7 +22,8 @@ function check(name, actual, expected, disputed) {
 }
 
 // Household builder. Spouse spec: [workState, salary, extras]
-function run(year, o) {
+function run(year, o) { return E.computeTaxes(buildInput(year, o)); }
+function buildInput(year, o) {
   const sp = (o.spouses || []).map(s => Object.assign({ workState: 'none', salary: 0, k401: 0, healthPremiums: 0,
     withheld: { fed: null, ny: null, nj: null } }, s));
   while (sp.length < 2) sp.push({ workState: 'none', salary: 0, withheld: { fed: null, ny: null, nj: null } });
@@ -30,7 +31,7 @@ function run(year, o) {
     year, spouses: sp, dcfsa: { amount: 0, spouse: 0 }, dependents: [], childcare: 0, interest: 0,
     ordDividends: 0, qualDividends: 0, stGains: 0, ltGains: 0, donations: 0, propertyTax: 0, mortgageInterest: 0
   }, o, { spouses: sp });
-  return E.computeTaxes(input);
+  return input;
 }
 const kids = (...ages) => ages.map(a => ({ age: a, student: false }));
 function checkVals(prefix, res, exp, disputedMap) {
@@ -2617,53 +2618,205 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     checkVals('ruling 9 IT-270', r9, { investment_income: 10001, fed_agi: 40000, nyc_base_tax: 679, nyc_elimination_credit: 679 });
   }
 
-  // ---- Orchestrator ruling 3: married filing separately loop that does not settle ----
-  // In each household below the New York pair choice flips every pass: itemizing lowers New York tax, which (withholding
-  // blank) lowers Schedule A line 5a and so IT-196 line 5 in the next pass, which ties the two New York sums, and a tie is
-  // standard; standard raises the tax again. Passes 1 to 50 alternate; pass 50 itemizes. Then both choices stay as pass 50
-  // made them and fixed passes run until one reproduces the previous on the stop key (or 50 more passes).
+  // ---- Research 27 loop rule L1 to L8 (NY residents draft ruling 12, which withdraws ruling 3) ----
+  // These four households pinned ruling 3 (keep the choices of pass 50, run fixed passes). Corrected to the loop rule.
+  // Trace notation: pass k, choices federal/NY, carried c(k) A then B (NY, NJ, NYC, Yonkers paid, care credit; only
+  // the moving values are shown), household total_tax. "SS", "SI", "IS", "II" = pair-choice combination fixed by L6
+  // (federal then New York), each run from c(0).
   {
     const sep = (year, home, spouses, o) => run(year, Object.assign({ home, filingStatus: 'separate', spouses: spouses.map(([ws, salary, wh]) =>
       ({ workState: ws, salary, withheld: Object.assign({ fed: null, ny: null, nj: null }, wh || {}) })) }, o));
     const nc = r => r.warnings.filter(w => w === 'Federal / state interaction did not converge.').length;
-    // (a) NJ home, 2026, both work in NY. Passes (line 5a A/B; NY tax A/B; NY pair sums standard/itemize):
-    //   odd passes: 5a 4,140/18,367, standard, NY 3,760 + 17,924 = 21,684; itemize sum 21,684 -> tie -> standard.
-    //   even passes: read 4,140/18,367 -> itemize sum 21,683 < 21,684 -> itemize, NY 3,910/17,773, 5a 4,290/18,216.
-    //   Pass 51 (itemize fixed) reads 4,290/18,216: NY B 17,774, 5a 4,290/18,217. Pass 52 reads 4,290/18,217: the same
-    //   values -> stop key repeats, pass 52 reported. NY tax 3,910 + 17,774 = 21,684; federal 10,371 + 53,861 = 64,232.
+    // (a) NJ home, 2026, both work in NY. Free run: pass 1 itemize/standard, NY A/B 3,760/17,924, total 108,244;
+    //   pass 2 itemize/itemize, NY 3,910/17,773, total 108,210; pass 3 = c(1) -> cycle passes 2-3, B's NY paid spans
+    //   151 dollars -> wider than a dollar (L6). SS: pass 2 = c(1), settles, 111,798. SI: c(3) = c(2), cycle pass 3,
+    //   111,798. IS: settles, 108,244. II: pass 1 NY 3,910/17,827; pass 2 17,774; pass 3 = c(2) -> cycle pass 3:
+    //   NY 3,910 + 17,774 = 21,684, federal 10,371 + 53,861 = 64,232, total 108,211, the lowest -> reported, warning.
+    //   Passes run 3 + 2 + 3 + 2 + 3 = 13. Values as ruling 3 (52 passes there).
     const a = sep(2026, 'NJ', [['NY', 80687], ['NY', 269669]], { mortgageInterest: 18969, propertyTax: 736,
       allocation: { mortgageShareA: 0.2502536326646805, propertyTaxShareA: 0.6639791501220316, donationShareA: 0.13092484744265676 } });
-    checkVals('ruling 3 (a) NJ 2026', a, { ny_tax: 21684, fed_total_tax: 64232, nj_total_tax: -50, ny_deduction: 15437, total_tax: 108211 });
-    check('ruling 3 (a) per return NY', a.returns.map(q => q.values.ny_tax).join('/'), '3910/17774');
-    check('ruling 3 (a) choices', JSON.stringify(a.detail.pairChoice), '{"federal":"itemize","ny":"itemize"}');
-    check('ruling 3 (a) passes', a.detail.iterations, 52); check('ruling 3 (a) warning once', nc(a), 1);
-    // (b) NJ home, 2025. odd passes: 5a 9,408/18,096, NY 9,022 + 17,710 = 26,732 standard (itemize 26,732, tie);
-    //   even: itemize 26,731, NY 9,328/17,403, 5a 9,714/17,789. Pass 51 reads 9,714/17,789: NY B 17,404, 5a 17,790,
-    //   B's NY deduction 12,466. Pass 52 reads 9,714/17,790: same key, B's deduction 12,467 -> reported.
-    //   Superseded rule (one more pass) reported pass 51: ny_deduction 15,366; now 2,900 + 12,467 = 15,367.
+    checkVals('loop L6 (a) NJ 2026', a, { ny_tax: 21684, fed_total_tax: 64232, nj_total_tax: -50, ny_deduction: 15437, total_tax: 108211 });
+    check('loop L6 (a) per return NY', a.returns.map(q => q.values.ny_tax).join('/'), '3910/17774');
+    check('loop L6 (a) choices', JSON.stringify(a.detail.pairChoice), '{"federal":"itemize","ny":"itemize"}');
+    check('loop L6 (a) passes', a.detail.iterations, 13); check('loop L6 (a) warning once', nc(a), 1);
+    // (b) NJ home, 2025. Free: pass 1 I/S NY 9,022/17,710 (135,142); pass 2 I/I 9,328/17,403 (135,067); pass 3 = c(1),
+    //   wider. SS settles 140,695; SI cycle pass 3 140,695; IS settles 135,142; II: pass 2 NY B 17,404, pass 3 = c(2):
+    //   cycle pass 3, B's NY deduction 12,467, total 135,068, lowest -> reported. 2,900 + 12,467 = 15,367. 13 passes.
     const b = sep(2025, 'NJ', [['NY', 158366], ['NY', 267533]], { dependents: [{ age: 8, claimedBy: 1 }], mortgageInterest: 21308, propertyTax: 122,
       allocation: { mortgageShareA: 0.18004356627352536, propertyTaxShareA: 0.25321941263973713, donationShareA: 0.2788921312894672 } });
-    checkVals('ruling 3 (b) NJ 2025', b, { ny_tax: 26732, fed_total_tax: 80702, ny_deduction: 15367, total_tax: 135068 });
-    check('ruling 3 (b) per return NY deduction', b.returns.map(q => q.values.ny_deduction).join('/'), '2900/12467');
-    check('ruling 3 (b) passes', b.detail.iterations, 52); check('ruling 3 (b) warning once', nc(b), 1);
-    // (c) NJ home, 2026: even with both choices fixed (itemize) line 5a of A alternates 16,465 / 16,466 (rounding of
-    //   NY tax 16,022 / 16,023 feeding IT-196 line 5), so no fixed pass repeats; 50 fixed passes run (51 to 100) and
-    //   pass 100 is reported: 5a 16,465, NY A 16,022 (deduction 12,069), federal A 47,992 (itemized 33,297).
-    //   NY 16,022 + 4,100 = 20,122; federal 47,992 + 11,097 = 59,089. Superseded rule reported pass 51 (20,123, 59,088).
+    checkVals('loop L6 (b) NJ 2025', b, { ny_tax: 26732, fed_total_tax: 80702, ny_deduction: 15367, total_tax: 135068 });
+    check('loop L6 (b) per return NY deduction', b.returns.map(q => q.values.ny_deduction).join('/'), '2900/12467');
+    check('loop L6 (b) passes', b.detail.iterations, 13); check('loop L6 (b) warning once', nc(b), 1);
+    // (c) NJ home, 2026. Free: pass 1 I/S NY A 16,301 (101,335); pass 2 I/I 16,022 (101,358); pass 3 = c(1), wider.
+    //   SS settles at pass 2: 104,937. SI: passes 2, 3, 4 NY A 16,022, 16,023, 16,022 -> cycle passes 3-4 (within a
+    //   dollar): 104,937 / 104,936. IS settles at pass 2: NY 16,301 + 3,822 = 20,123, federal 47,902 + 11,163 = 59,065,
+    //   total 101,335. II: cycle passes 3-4 within a dollar, 101,358 / 101,358. Lowest: IS, both New York returns
+    //   standard (8,000 each = 16,000). 15 passes. Superseded ruling 3 result (pass 100 of the fixed II passes):
+    //   ny_tax 20,122, fed_total_tax 59,089, ny_deduction 14,924, fed_itemized_total 40,637, total_tax 101,358.
     const c = sep(2026, 'NJ', [['NY', 253240], ['NY', 81822]], { mortgageInterest: 16836, propertyTax: 2851,
       allocation: { mortgageShareA: 0.8768973068799824, propertyTaxShareA: 0.7258023754693568, donationShareA: 0.43509610393084586 } });
-    checkVals('ruling 3 (c) NJ 2026', c, { ny_tax: 20122, fed_total_tax: 59089, ny_deduction: 14924, fed_itemized_total: 40637, total_tax: 101358 });
-    check('ruling 3 (c) passes', c.detail.iterations, 100); check('ruling 3 (c) warning once', nc(c), 1);
-    // (d) Yonkers home, 2026, NY pair = state + city + Yonkers. Odd passes: 5a 16,184/26,904, standard (sums 45,611 tie);
-    //   even: itemize 45,610, NY 28,089/10,977, Yonkers 4,705/1,839, 5a 16,135/27,246. Pass 51 reads 16,135/27,246:
-    //   NY A 28,090 (deduction 12,278), 5a unchanged; pass 52 repeats -> reported. NY 28,090 + 10,977 = 39,067;
-    //   Yonkers 4,705 + 1,839 = 6,544; federal 111,340 + 30,826 = 142,166.
+    checkVals('loop L6 (c) NJ 2026', c, { ny_tax: 20123, fed_total_tax: 59065, ny_deduction: 16000, fed_itemized_total: 40638, total_tax: 101335 });
+    check('loop L6 (c) choices', JSON.stringify(c.detail.pairChoice), '{"federal":"itemize","ny":"standard"}');
+    check('loop L6 (c) passes', c.detail.iterations, 15); check('loop L6 (c) warning once', nc(c), 1);
+    // (d) Yonkers home, 2026, NY pair = state + city + Yonkers. Free: pass 1 I/S NY A/B 28,383/10,684, Yonkers paid
+    //   4,754/1,790 (220,421); pass 2 I/I NY 28,089/10,977, Yonkers 4,705/1,839 (220,420); pass 3 = c(1), wider.
+    //   SS settles 225,063; SI cycle pass 3 225,063; IS settles at pass 2: total 220,421, federal 111,340 + 30,826 =
+    //   142,166; II cycle pass 3 (NY A 28,090): total 220,421, federal 142,166. Equal total and federal: the earlier
+    //   combination, IS, is reported: NY 28,383/10,684 (sum 39,067), standard 8,000 each, Yonkers 6,544. 13 passes.
+    //   Superseded ruling 3 result (II pass 52): per return NY 28,090/10,977, ny_deduction 15,304.
     const d = sep(2026, 'Yonkers', [['NY', 422343, { ny: 10987 }], ['NY', 190085, { nj: 13987 }]], { dependents: [{ age: 8, claimedBy: 1 }],
       mortgageInterest: 23689, propertyTax: 335,
       allocation: { mortgageShareA: 0.8364021482411772, propertyTaxShareA: 0.5218691183254123, donationShareA: 0.4302485797088593 } });
-    checkVals('ruling 3 (d) Yonkers 2026', d, { ny_tax: 39067, yonkers_tax: 6544, fed_total_tax: 142166, ny_deduction: 15304, total_tax: 220421 });
-    check('ruling 3 (d) per return NY', d.returns.map(q => q.values.ny_tax).join('/'), '28090/10977');
-    check('ruling 3 (d) passes', d.detail.iterations, 52); check('ruling 3 (d) warning once', nc(d), 1);
+    checkVals('loop L6 (d) Yonkers 2026', d, { ny_tax: 39067, yonkers_tax: 6544, fed_total_tax: 142166, ny_deduction: 16000, total_tax: 220421 });
+    check('loop L6 (d) per return NY', d.returns.map(q => q.values.ny_tax).join('/'), '28383/10684');
+    check('loop L6 (d) choices', JSON.stringify(d.detail.pairChoice), '{"federal":"itemize","ny":"standard"}');
+    check('loop L6 (d) passes', d.detail.iterations, 13); check('loop L6 (d) warning once', nc(d), 1);
+    // L7 with an injected limit of 2: the free run of (a) has no repeat by pass 2 -> pass 2 (I/I, NY 3,910/17,773,
+    //   total 108,210) reported with the warning, no L6 rerun.
+    const a2 = I.computeTaxesWithLimit(buildInput(2026, { home: 'NJ', filingStatus: 'separate', spouses: [
+      { workState: 'NY', salary: 80687 }, { workState: 'NY', salary: 269669 }], mortgageInterest: 18969, propertyTax: 736,
+      allocation: { mortgageShareA: 0.2502536326646805, propertyTaxShareA: 0.6639791501220316, donationShareA: 0.13092484744265676 } }), 2);
+    checkVals('loop L7 limit 2 (a)', a2, { ny_tax: 21683, total_tax: 108210 });
+    check('loop L7 limit 2 (a) per return NY', a2.returns.map(q => q.values.ny_tax).join('/'), '3910/17773');
+    check('loop L7 limit 2 (a) passes', a2.detail.iterations, 2); check('loop L7 limit 2 (a) warning once', nc(a2), 1);
+  }
+
+  // ---- Research 27 loop rule: new vectors (found by search under the rule; inputs verbatim) ----
+  const loopCases = [];                                   // also run through the pass-limit property below
+  {
+    const keep = inp => { loopCases.push(JSON.parse(JSON.stringify(inp))); return inp; };
+    const nc = r => r.warnings.filter(w => w === 'Federal / state interaction did not converge.').length;
+    const sp0 = (ws, salary, wh, extra) => Object.assign({ workState: ws, salary, k401: 0, workInYonkers: false,
+      withheld: Object.assign({ fed: null, ny: null, nj: null, nyc: null }, wh || {}) }, extra || {});
+    // (1) Joint, New York City home, 2025: 1 dollar rounding two-cycle (research 27 1b kind). Carried NY, NJ, NYC,
+    //   Yonkers paid, care credit (NJ paid is the 9,551.69 entered, Yonkers 2,064 constant, care 0):
+    //   pass 1 NY 28,156, NYC 27,220, total 295,530; pass 2 28,021 / 27,144, 295,319; pass 3 28,022 / 27,145, 295,321;
+    //   pass 4 28,021 / 27,145, 295,320; pass 5 28,022 / 27,145 = c(3) -> cycle passes 4-5, within a dollar (L5):
+    //   lowest total is pass 4 (295,320; pass 2 is lower but not in the cycle). No warning.
+    const j1 = E.computeTaxes(keep({ year: 2025, home: 'NYC', filingStatus: 'joint', spouses: [sp0('NY', 412700, null, { workInYonkers: true }),
+      sp0('NJ', 308677, { nj: 9551.69 })], dependents: [], childcare: 7695, mortgageInterest: 27191, propertyTax: 12770, donations: 0,
+      interest: 2967, allocation: { mortgageShareA: 0.6705880519002676, propertyTaxShareA: 0.813157265773043, donationShareA: 0.8338788473047316 } }));
+    checkVals('loop L5 joint NYC two-cycle', j1, { ny_tax: 28021, nyc_tax: 27145, yonkers_tax: 2064, fed_total_tax: 183951, total_tax: 295320 });
+    check('loop L5 joint NYC passes', j1.detail.iterations, 5); check('loop L5 joint NYC no warning', nc(j1), 0);
+    // (2) Separate, New York State home, 2025: rounding two-cycle, choices itemize/itemize every pass (1a kind).
+    //   Pass 1 NY A/B 20,347 / 2,388 (190,809); pass 2 20,248 / 2,349 (190,671); pass 3 20,249 / 2,349 (190,672);
+    //   pass 4 = c(2) -> cycle passes 3-4, within a dollar: pass 4 reported, 190,671. No warning, no L6 rerun.
+    const s2 = E.computeTaxes(keep({ year: 2025, home: 'NY', filingStatus: 'separate', spouses: [sp0('NY', 297063), sp0('NJ', 266959)],
+      dependents: [], childcare: 3463, mortgageInterest: 22708, propertyTax: 3487, donations: 0, interest: 805,
+      allocation: { mortgageShareA: 0.071727434406057, propertyTaxShareA: 0.34382271487265825, donationShareA: 0.7405413843225688 } }));
+    checkVals('loop L5 separate NY two-cycle', s2, { ny_tax: 22597, fed_total_tax: 121745, nj_total_tax: 14819, total_tax: 190671 });
+    check('loop L5 separate NY per return NY', s2.returns.map(q => q.values.ny_tax).join('/'), '20248/2349');
+    check('loop L5 separate NY choices', JSON.stringify(s2.detail.pairChoice), '{"federal":"itemize","ny":"itemize"}');
+    check('loop L5 separate NY passes', s2.detail.iterations, 4); check('loop L5 separate NY no warning', nc(s2), 0);
+    // (3) Separate, New York State home, 2026: New York tax jump, no fixed point with New York itemize (1c kind).
+    //   Free run, choices itemize/itemize every pass: B's NY tax 1,137, 855, 1,123, 856, 1,123 -> c(5) = c(3), cycle
+    //   passes 4-5, B's NY paid spans 267 dollars (totals 93,175 / 93,378). SS settles at pass 2 (100,167); SI cycles
+    //   like the free run (wider, does not qualify); IS settles at pass 2: NY 5,521 / 711, federal 10,943 + 40,544 =
+    //   51,487, total 94,043; II cycles like the free run (does not qualify). Reported: IS, 94,043, warning. 19 passes.
+    const s3 = E.computeTaxes(keep({ year: 2026, home: 'NY', filingStatus: 'separate', spouses: [sp0('NY', 110619), sp0('NJ', 221955, { nyc: 167.25 })],
+      dependents: [{ age: 2, claimedBy: 1 }], childcare: 0, mortgageInterest: 26821, propertyTax: 11639, donations: 0, interest: 0,
+      allocation: { mortgageShareA: 0.7608805289492011, propertyTaxShareA: 0.8985171418171376, donationShareA: 0.4815511438064277 } }));
+    checkVals('loop L6 NY tax jump', s3, { ny_tax: 6232, fed_total_tax: 51487, total_tax: 94043 });
+    check('loop L6 NY tax jump per return NY', s3.returns.map(q => q.values.ny_tax).join('/'), '5521/711');
+    check('loop L6 NY tax jump choices', JSON.stringify(s3.detail.pairChoice), '{"federal":"itemize","ny":"standard"}');
+    check('loop L6 NY tax jump passes', s3.detail.iterations, 19); check('loop L6 NY tax jump warning once', nc(s3), 1);
+    // (4) Separate, New Jersey home, 2026, only B works in New York (no New York pair choice): no combination settles.
+    //   Free (federal itemize every pass): B's NY tax 13,053, 12,709, 13,046, 12,709 -> c(4) = c(2), cycle passes
+    //   3-4, spans 337 dollars. Federal standard fixed and federal itemize fixed give the same New York cycle (wider):
+    //   none qualifies -> the first cycle, chosen as in L5: pass 3 158,385, pass 4 158,048 -> pass 4, warning. 12 passes.
+    const s4 = E.computeTaxes(keep({ year: 2026, home: 'NJ', filingStatus: 'separate', spouses: [sp0('NJ', 285438), sp0('NY', 223647, { nj: 7047.63 })],
+      dependents: [], childcare: 2725, mortgageInterest: 27426, propertyTax: 9611, donations: 0, interest: 0,
+      allocation: { mortgageShareA: 0.9218640883918852, propertyTaxShareA: 0.05779847549274564, donationShareA: 0.24348753527738154 } }));
+    checkVals('loop L6 none settles', s4, { ny_tax: 12709, fed_total_tax: 98066, nj_total_tax: 15661, total_tax: 158048 });
+    check('loop L6 none settles choices', JSON.stringify(s4.detail.pairChoice), '{"federal":"itemize","ny":null}');
+    check('loop L6 none settles passes', s4.detail.iterations, 12); check('loop L6 none settles warning once', nc(s4), 1);
+    // (5) Separate, New York State home, 2026: both pair choices flip (1d kind). Free: pass 1 standard/standard, NY A/B
+    //   7,672 / 3,279 (163,277); pass 2 itemize/itemize, 8,033 / 2,917 (163,274); pass 3 = c(1) -> cycle passes 2-3.
+    //   SS settles 163,277 (federal 104,789); SI: pass 2 B 2,918, pass 3 = c(2) -> 163,277 (federal 104,789); IS settles
+    //   163,362; II: pass 1 B 3,010, pass 2 2,918, pass 3 = c(2) -> 163,275, federal 23,454 + 81,333 = 104,787, the
+    //   lowest -> reported, warning; 13 passes. Rerun without donations settles at pass 2 (itemize/standard, 163,580):
+    //   donation_savings 163,580 - 163,275 = 305.
+    const s5 = E.computeTaxes(keep({ year: 2026, home: 'NY', filingStatus: 'separate', spouses: [sp0('NY', 141197, { nyc: 3099.41 }),
+      sp0('NJ', 335426, { nyc: 1237.66 })], dependents: [{ age: 12, claimedBy: 1 }], childcare: 0, mortgageInterest: 11466, propertyTax: 8271,
+      donations: 2089, interest: 0, allocation: { mortgageShareA: 0, propertyTaxShareA: 0.09105212450958788, donationShareA: 0.7736172946169972 } }));
+    checkVals('loop L6 both choices flip', s5, { ny_tax: 10951, fed_total_tax: 104787, nj_total_tax: 19081, total_tax: 163275, donation_savings: 305 });
+    check('loop L6 both choices flip per return NY', s5.returns.map(q => q.values.ny_tax).join('/'), '8033/2918');
+    check('loop L6 both choices flip choices', JSON.stringify(s5.detail.pairChoice), '{"federal":"itemize","ny":"itemize"}');
+    check('loop L6 both choices flip passes', s5.detail.iterations, 13); check('loop L6 both choices flip warning once', nc(s5), 1);
+    // (6) Separate, New Jersey home, 2025: three-pass cycle. Free: pass 1 standard/standard NY A/B 23,041 / 20,913
+    //   (238,341); pass 2 standard/itemize 22,747 / 21,206 (238,340); pass 3 standard/itemize 22,748 / 21,205
+    //   (238,340); pass 4 standard/standard = c(1) -> cycle passes 2-4 (three passes), A spans 294 dollars. SS settles
+    //   238,341; SI: 22,803 / 21,260, 22,748 / 21,205, 22,748 / 21,206, then = c(2) -> cycle passes 3-4 within a dollar,
+    //   238,341 / 238,340 (federal 162,279); IS settles 239,962; II cycle 239,962 / 239,961. Reported: SI pass 4,
+    //   238,340, warning. 16 passes.
+    const s6 = E.computeTaxes(keep({ year: 2025, home: 'NJ', filingStatus: 'separate', spouses: [sp0('NY', 344369, { nj: 11913.34 }),
+      sp0('NY', 314291, { nj: 5280.28 })], dependents: [{ age: 13, claimedBy: 1 }], childcare: 0, mortgageInterest: 10665, propertyTax: 12656,
+      donations: 0, interest: 0, allocation: { mortgageShareA: 0.9921096474863589, propertyTaxShareA: 0.57, donationShareA: 0.9774817293509841 } }));
+    checkVals('loop L6 three-pass cycle', s6, { ny_tax: 43953, fed_total_tax: 162279, total_tax: 238340 });
+    check('loop L6 three-pass cycle per return NY', s6.returns.map(q => q.values.ny_tax).join('/'), '22748/21205');
+    check('loop L6 three-pass cycle choices', JSON.stringify(s6.detail.pairChoice), '{"federal":"standard","ny":"itemize"}');
+    check('loop L6 three-pass cycle passes', s6.detail.iterations, 16); check('loop L6 three-pass cycle warning once', nc(s6), 1);
+    // (7) Settles on pass 1: head of household, New Jersey home, 2026, NJ withholding 10,345.20 entered, no New York
+    //   job, no care credit (no dependent): c(0) = (0, 10,345.20, 0, 0, 0) and pass 1 gives the same -> j = 0 = k - 1.
+    const h7 = E.computeTaxes(keep({ year: 2026, home: 'NJ', filingStatus: 'hoh', spouses: [sp0('NJ', 416283, { nj: 10345.2 }),
+      { workState: 'none', salary: 0, withheld: { fed: null, ny: null, nj: null } }], dependents: [], childcare: 6227, mortgageInterest: 7898,
+      propertyTax: 1186, donations: 0, interest: 3179,
+      allocation: { mortgageShareA: 0.44387964019551873, propertyTaxShareA: 0.9941644186619669, donationShareA: 0.7650412833318114 } }));
+    checkVals('loop L4 settles on pass 1', h7, { fed_total_tax: 107388, nj_total_tax: 22538, total_tax: 148310 });
+    check('loop L4 settles on pass 1 passes', h7.detail.iterations, 1); check('loop L4 settles on pass 1 no warning', nc(h7), 0);
+    // (8) L8: the main run settles within a dollar, the donation_savings rerun does not. Separate, New York City home,
+    //   2025. Main: pass 1 itemize/standard (222,709); pass 2 itemize/itemize B NY 2,958 (222,513); pass 3 2,959
+    //   (222,514); pass 4 = c(2) -> pass 4, 222,513, no warning. Rerun without donations: pass 1 standard/standard
+    //   (222,715); pass 2 standard/itemize (222,714); pass 3 = c(1), wider -> SS settles 222,715 (federal 133,055);
+    //   SI cycle 222,715 (federal 133,055); IS 222,999; II 222,862 -> SS (equal to SI, earlier combination), 222,715.
+    //   donation_savings 222,715 - 222,513 = 202; the rerun's warning is not shown.
+    const s8 = E.computeTaxes(keep({ year: 2025, home: 'NYC', filingStatus: 'separate', spouses: [sp0('NJ', 235846, { nj: 3701.1 }), sp0('NJ', 338867)],
+      dependents: [], childcare: 7244, mortgageInterest: 9250, propertyTax: 13689, donations: 847, interest: 0,
+      allocation: { mortgageShareA: 0.5383456549607217, propertyTaxShareA: 0.0373914681840688, donationShareA: 0.26964705996215343 } }));
+    checkVals('loop L8 donation rerun', s8, { fed_total_tax: 132917, total_tax: 222513, donation_savings: 202 });
+    check('loop L8 donation rerun passes', s8.detail.iterations, 4); check('loop L8 donation rerun no warning', nc(s8), 0);
+    // L7 with an injected limit of 4 on (1): no repeat by pass 4 -> pass 4 reported with the warning.
+    const j1l = I.computeTaxesWithLimit({ year: 2025, home: 'NYC', filingStatus: 'joint', spouses: [sp0('NY', 412700, null, { workInYonkers: true }),
+      sp0('NJ', 308677, { nj: 9551.69 })], dependents: [], childcare: 7695, mortgageInterest: 27191, propertyTax: 12770, donations: 0,
+      interest: 2967, allocation: { mortgageShareA: 0.6705880519002676, propertyTaxShareA: 0.813157265773043, donationShareA: 0.8338788473047316 } }, 4);
+    check('loop L7 limit 4 joint total', j1l.values.total_tax, 295320); check('loop L7 limit 4 joint warning', nc(j1l), 1);
+    check('loop L7 default limit', I.ITERATION_LIMIT, 100);
+  }
+
+  // ---- Research 27 loop rule: the result does not depend on the pass limit (6, 50, 51, 100) ----
+  {
+    let seed = 20261210; const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const pick = a => a[Math.floor(r() * a.length)];
+    const N = 3200, statuses = ['joint', 'single', 'hoh', 'separate'], homes = ['NJ', 'NY', 'NYC', 'Yonkers'];
+    let differ = 0, warned = 0, cycled = 0; const examples = [];
+    const run1 = (inp, k) => {
+      const outs = [6, 50, 51, 100].map(n => JSON.stringify(I.computeTaxesWithLimit(JSON.parse(JSON.stringify(inp)), n)));
+      const pub = JSON.stringify(E.computeTaxes(JSON.parse(JSON.stringify(inp))));
+      if (outs.some(o => o !== pub)) { differ++; if (examples.length < 3) examples.push(k); }
+      const res = JSON.parse(pub);
+      if (res.warnings.some(w => /did not converge/.test(w))) warned++;
+      if (res.detail.iterations > 2) cycled++;
+    };
+    loopCases.forEach((inp, k) => run1(inp, 'case' + k));
+    for (let k = 0; k < N; k++) {
+      const status = statuses[k % 4], home = homes[Math.floor(k / 4) % 4], two = status === 'joint' || status === 'separate';
+      const wh = () => r() < 0.75 ? null : Math.round(r() * 1500000) / 100;
+      const person = () => ({ workState: pick(['NY', 'NJ', 'NY', 'none']), salary: Math.round(20000 + r() * 400000), k401: 0,
+        workInYonkers: r() < 0.2, withheld: { fed: null, ny: wh(), nj: wh(), nyc: r() < 0.2 ? Math.round(r() * 400000) / 100 : null,
+          yonkers: r() < 0.1 ? Math.round(r() * 200000) / 100 : null } });
+      const sps = two ? [person(), person()] : [person(), { workState: 'none', salary: 0, withheld: { fed: null, ny: null, nj: null } }];
+      if (sps[0].workState === 'none') sps[0].workState = 'NY';
+      const inp = { year: pick([2025, 2026]), home, filingStatus: status, spouses: sps,
+        dependents: r() < 0.5 ? [] : [{ age: Math.floor(r() * 17), claimedBy: pick([0, 1]) }], childcare: r() < 0.5 ? 0 : Math.round(r() * 8000),
+        mortgageInterest: Math.round(r() * 30000), propertyTax: Math.round(r() * 15000), donations: r() < 0.5 ? 0 : Math.round(r() * 6000),
+        interest: r() < 0.5 ? 0 : Math.round(r() * 5000), allocation: { mortgageShareA: r(), propertyTaxShareA: r(), donationShareA: r() } };
+      run1(inp, k);
+    }
+    check(`loop limit 6/50/51/100 identical on ${N} households and ${loopCases.length} loop vectors (examples ${examples.join(',')})`, differ, 0);
+    // The sample must reach the loop's harder paths, or the property says little.
+    check('loop limit sample has multi-pass households', cycled > 100, true);
+    check('loop limit sample includes non-settling households', warned >= 4, true);
+    console.log(`loop limit property: ${N} households, ${cycled} ran more than 2 passes, ${warned} warn did-not-converge`);
   }
 
   // ---- IT-112-R line 24 proration: NJ wages above federal wages of the NJ worker (health premiums stay in NJ wages) ----

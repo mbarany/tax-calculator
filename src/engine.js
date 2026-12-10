@@ -1030,8 +1030,8 @@
 
   // R09 sec 1c (IRC 152(c)(3)(A)): EIC qualifying child is under 19, or a student under 24.
   var EIC_CHILD_AGE_LIMIT = 19, EIC_STUDENT_AGE_LIMIT = 24;
-  // Fixed-point loop limit N (spec section 6 loop; the separate continuation of ruling 3 runs at most N more passes).
-  var ITERATION_LIMIT = 50;
+  // Federal and state loop limit per run of rules L2 to L4 (research 27 rule L7; NY residents draft ruling 12).
+  var ITERATION_LIMIT = 100;
 
   // ---------------------------------------------------------------------------
   // FEDERAL TAX FUNCTIONS
@@ -1924,11 +1924,13 @@
   // contributions, rounded once (spec "Withholding and balances"). Blank withholding is replaced by the computed tax.
   // NY residents draft section 6: New York City and Yonkers taxes are local income taxes on the same line, with the
   // same blank-withholding rule; t = { ny, nyc, yonkers, nj } computed taxes of this return.
+  // Research 27 rule L1: the four tax-paid values of one return (New York State, New Jersey, New York City, Yonkers).
+  function taxPaidParts(R, t) {
+    return [R.rawNy === null ? max0(t.ny) : R.rawNy, R.rawNj === null ? max0(t.nj) : R.rawNj,
+            R.rawNyc === null ? max0(t.nyc) : R.rawNyc, R.rawYonkers === null ? max0(t.yonkers) : R.rawYonkers];
+  }
   function statePaid(R, t) {
-    var nyP = R.rawNy === null ? max0(t.ny) : R.rawNy;
-    var njP = R.rawNj === null ? max0(t.nj) : R.rawNj;
-    var nycP = R.rawNyc === null ? max0(t.nyc) : R.rawNyc;
-    var ykP = R.rawYonkers === null ? max0(t.yonkers) : R.rawYonkers;
+    var parts = taxPaidParts(R, t), nyP = parts[0], njP = parts[1], nycP = parts[2], ykP = parts[3];
     var out = { ny: nyP, nj: njP, line5a: roundHalfUp(nyP + njP + nycP + ykP + R.stateContribs) };
     if (R.localApplies) { out.nyc = nycP; out.yonkers = ykP; }
     return out;
@@ -2558,7 +2560,7 @@
   // ---------------------------------------------------------------------------
   // CORE
   // ---------------------------------------------------------------------------
-  function computeCore(input) {
+  function computeCore(input, iterationLimit) {
     var warnings = [];
     function warn(m) { if (warnings.indexOf(m) < 0) warnings.push(m); }
     var h = prepare(input, warn);
@@ -2587,8 +2589,8 @@
     var pairRule = h.layout.pairRule, H = h.homeLayout, Y = P.yonkers;
     // At a NY home every return has an IT-201, so the separate pair rule always applies (draft section 8B).
     var nyPair = pairRule && returns.every(function (R) { return R.hasNyReturn; });
-    var ny = null, nj = null, fed = null, prevKey = null, iterations = 0;
-    var careGuess = returns.map(function () { return 0; });
+    var ny = null, nj = null, fed = null, iterations = 0;
+    var careGuess = null;
     // Written where the first NY return is computed, as before filing statuses (warning order).
     // Ruling 8: not for IT-201 (NY home); the page carries that note.
     if (N.provisional && !H.nyResident && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
@@ -2608,7 +2610,7 @@
       var x = ny[i];
       return { ny: x.tax, nyc: x.nycTax || 0, yonkers: x.resident ? x.yonkersTax : (x.yk ? x.yk.tax : 0), nj: nj[i].total };
     }
-    var paid = returns.map(function (R) { return statePaid(R, { ny: 0, nyc: 0, yonkers: 0, nj: 0 }); });
+    var paid = null;
     var choice = { federal: null, ny: null };
     // New York part of one return for one deduction mode (section 1 steps 2 to 4). NJ home: IT-203, then Y-203 and
     // its cap for a Yonkers worker. NY home: IT-201 with IT-112-R, city lines and Yonkers taxes.
@@ -2623,10 +2625,13 @@
     }
     // Pair comparison: a NJ home compares IT-203 tax (today); a NY home state, city and Yonkers tax (section 8B).
     function nyPairTax(x) { return x.resident ? x.tax + x.nycTax + x.yonkersTax : x.tax; }
-    // One pass over every return. fixed: reuse the pair choices of the previous pass instead of choosing again.
-    function runPass(fixed) {
-      if (nyPair && fixed) {
-        ny = returns.map(function (R, i) { return nyPart(R, i, choice.ny); });
+    // Research 27 rule L3, one pass: reads c(k-1) (paid[i].line5a for IT-196 line 5, careGuess for the NJ care credit),
+    // runs the state and local returns (New York pair choice made here), sets c(k)'s tax-paid values, then the federal
+    // returns on c(k) (federal pair choice made here) and c(k)'s care credit. fix: both pair choices fixed (rule L6).
+    function runPass(fix) {
+      if (nyPair && fix) {
+        ny = returns.map(function (R, i) { return nyPart(R, i, fix.ny); });
+        choice.ny = fix.ny;
       } else if (nyPair) {
         var nyc = pairChoose(function (m) { return returns.map(function (R, i) { return nyPart(R, i, m); }); }, nyPairTax);
         ny = nyc.results; choice.ny = nyc.choice;
@@ -2635,8 +2640,9 @@
       }
       nj = returns.map(function (R, i) { return H.njResident ? njReturn(R, ny[i], careGuess[i], ny[i].yk || null) : nonres[i]; });
       paid = returns.map(function (R, i) { return statePaid(R, taxes(i)); });
-      if (pairRule && fixed) {
-        fed = returns.map(function (R, i) { return fedReturn(R, paid[i], choice.federal); });
+      if (pairRule && fix) {
+        fed = returns.map(function (R, i) { return fedReturn(R, paid[i], fix.federal); });
+        choice.federal = fix.federal;
       } else if (pairRule) {
         var fc = pairChoose(function (m) { return returns.map(function (R, i) { return fedReturn(R, paid[i], m); }); },
                             function (x) { return x.total; });
@@ -2646,46 +2652,75 @@
       }
       careGuess = fed.map(function (f) { return f.careAllowed; });
     }
-    // Ruling 3 stop key: every value one computation reads from another in the next pass, in cents: Schedule A line 5a
-    // and its jurisdiction parts (federal and IT-196 line 5), the federal care credit allowed (NJ care credit), and
-    // each return's taxes the pair rules weigh (federal total, New York pair tax).
-    function stopKey() {
-      return returns.map(function (R, i) {
-        var p = paid[i];
-        return [p.line5a, p.ny, p.nj, p.nyc || 0, p.yonkers || 0, fed[i].careAllowed, fed[i].total, nyPairTax(ny[i])]
-          .map(function (x) { return cents(x).toFixed(2); }).join('|');
-      }).join('/');
+    // Rule L1: per return, the four tax-paid values then the federal care credit allowed, in cents; A's then B's.
+    function carried(t) {
+      var c = [];
+      returns.forEach(function (R, i) {
+        taxPaidParts(R, t ? t(i) : { ny: 0, nj: 0, nyc: 0, yonkers: 0 }).forEach(function (x) { c.push(cents(x)); });
+        c.push(t ? cents(careGuess[i]) : 0);
+      });
+      return c;
     }
-    var converged = false;
-    for (var it = 0; it < ITERATION_LIMIT; it++) {
-      iterations = it + 1;
-      runPass(false);
-      // Stop rule (section 1): a NJ home compares today's values, plus the Yonkers tax of a return with a Yonkers
-      // worker; a NY home also compares the city and Yonkers taxes.
-      var key = returns.map(function (R, i) {
-        var t = taxes(i), k = [ny[i].tax, nj[i].total, fed[i].total, fed[i].careAllowed, paid[i].line5a];
-        if (H.nyResident) k.push(t.nyc, t.yonkers);
-        else if (R.yonkersWorkers.length) k.push(t.yonkers);
-        return k.join('|');
-      }).join('/') + '/' + choice.federal + '/' + choice.ny;
-      if (key === prevKey) { converged = true; break; }
-      prevKey = key;
-    }
-    if (!converged) {
-      warn('Federal / state interaction did not converge.');
-      // Orchestrator ruling 3 (NY residents draft): a separate pair that does not settle keeps every pair choice as
-      // pass N made it and runs fixed passes until one reproduces the previous on the stop key, or N more passes.
-      // The last pass run is reported. Joint and one-person returns keep today's rule.
-      if (pairRule) {
-        var prevStop = stopKey();
-        for (var extra = 0; extra < ITERATION_LIMIT; extra++) {
-          runPass(true); iterations++;
-          var stop = stopKey();
-          if (stop === prevStop) break;
-          prevStop = stop;
-        }
+    // Rules L2 to L4 (and L7): one run from c(0), stopping at the first c(k) equal in cents to an earlier c(j).
+    function runLoop(fix) {
+      careGuess = returns.map(function () { return 0; });                       // L2: care credit 0
+      paid = returns.map(function (R) { return statePaid(R, { ny: 0, nyc: 0, yonkers: 0, nj: 0 }); });
+      var seen = {}, passes = [];
+      seen[carried(null).join('|')] = 0;
+      for (var k = 1; k <= iterationLimit; k++) {
+        runPass(fix); iterations++;
+        var c = carried(taxes);
+        passes.push({ pass: k, c: c, ny: ny, nj: nj, fed: fed, paid: paid, choice: { federal: choice.federal, ny: choice.ny } });
+        var key = c.join('|');
+        if (seen[key] !== undefined) return { cycle: passes.slice(seen[key]), limitHit: false };
+        seen[key] = k;
       }
+      return { cycle: null, last: passes[passes.length - 1], limitHit: true };
     }
+    // Rule L5: every carried value spans at most 1.00 over the passes of the cycle.
+    function withinDollar(cycle) {
+      return cycle[0].c.every(function (x, e) {
+        var lo = x, hi = x;
+        cycle.forEach(function (p) { lo = Math.min(lo, p.c[e]); hi = Math.max(hi, p.c[e]); });
+        return hi - lo <= 1.00 + 1e-9;
+      });
+    }
+    function quiet() {}
+    function passTaxes(p) {
+      var rv = returns.map(function (R, i) { return returnValues(R, h, p.ny[i], p.nj[i], p.fed[i], quiet); });
+      var total = returns.length === 1 ? rv[0].total_tax : householdValues(rv, h).total_tax;
+      return { total: total, fed: rv.reduce(function (a, v) { return a + v.fed_total_tax; }, 0) };
+    }
+    // Lowest household total_tax; equal: lowest sum of fed_total_tax; equal: the earlier candidate in list order.
+    function lowestTax(candidates) {
+      var best = null, bestT = null;
+      candidates.forEach(function (p) {
+        var t = passTaxes(p);
+        if (best === null || t.total < bestT.total || (t.total === bestT.total && t.fed < bestT.fed)) { best = p; bestT = t; }
+      });
+      return best;
+    }
+    var report, didNotConverge = false;
+    var first = runLoop(null);
+    if (first.limitHit) {                                                       // L7: pass at the limit, warning
+      report = first.last; didNotConverge = true;
+    } else if (withinDollar(first.cycle)) {                                     // L5 (a settled loop is a cycle of one)
+      report = lowestTax(first.cycle);
+    } else if (!pairRule) {                                                     // L6, one return
+      report = lowestTax(first.cycle); didNotConverge = true;
+    } else {                                                                    // L6, married filing separately
+      var qualifying = [];
+      ['standard', 'itemize'].forEach(function (fc) {
+        (nyPair ? ['standard', 'itemize'] : [null]).forEach(function (nc) {
+          var run = runLoop({ federal: fc, ny: nc });
+          if (!run.limitHit && withinDollar(run.cycle)) qualifying = qualifying.concat(run.cycle);
+        });
+      });
+      report = qualifying.length ? lowestTax(qualifying) : lowestTax(first.cycle);
+      didNotConverge = true;
+    }
+    if (didNotConverge) warn('Federal / state interaction did not converge.');
+    ny = report.ny; nj = report.nj; fed = report.fed; paid = report.paid; choice = report.choice;
 
     var rv = returns.map(function (R, i) { return returnValues(R, h, ny[i], nj[i], fed[i], warn); });
     var rd = returns.map(function (R, i) { return returnDetail(R, ny[i], nj[i], fed[i], paid[i]); });
@@ -2710,13 +2745,15 @@
     return out;
   }
 
-  function computeTaxes(input) {
-    var res = computeCore(input);
+  function computeTaxes(input) { return computeTaxesWithLimit(input, ITERATION_LIMIT); }
+  // Tests only: the loop limit of rule L7 injected; the public input contract is unchanged.
+  function computeTaxesWithLimit(input, iterationLimit) {
+    var res = computeCore(input, iterationLimit);
     var saving = 0, rerun = null;
     if (res._donations > 0) {
       var copy = JSON.parse(JSON.stringify(input));
       copy.donations = 0;
-      rerun = computeCore(copy);
+      rerun = computeCore(copy, iterationLimit);                               // rule L8: the loop rule on its own
       saving = rerun.values.total_tax - res.values.total_tax;
     }
     res.values.donation_savings = saving;
@@ -2741,7 +2778,8 @@
       statusParams: statusParams, STATUS_LAYOUT: STATUS_LAYOUT, HOME_LAYOUT: HOME_LAYOUT,
       esccCredit: esccCredit, nyCare2026: nyCare2026, it215Resident: it215Resident, it112r: it112r,
       yonkersSurchargeOf: yonkersSurchargeOf, yonkersEarnings: yonkersEarnings, nycTax: nycTax, nycEicRate: nycEicRate,
-      nycElimination: nycElimination, nyCareTableLookup: nyCareTableLookup
+      nycElimination: nycElimination, nyCareTableLookup: nyCareTableLookup,
+      computeTaxesWithLimit: computeTaxesWithLimit, ITERATION_LIMIT: ITERATION_LIMIT
     }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
