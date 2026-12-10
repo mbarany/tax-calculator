@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A single-page tax estimate for New Jersey residents (all year) filing jointly, single, head of household or married filing separately, each person working in New York, in New Jersey, or not working. Tax years 2025 and 2026. Joint is the default filing status. It computes federal income tax, New York nonresident tax (IT-203), New Jersey resident tax (NJ-1040, with the credit for tax paid to New York), and payroll taxes (Social Security, Medicare, NY disability and paid family leave, NJ UI/WF/TDI/FLI). The deliverable is one HTML file, `tax-calculator.html`, built from `src/`. It is an estimate, not tax advice.
+A single-page tax estimate for households living all year in New Jersey, New York State, New York City or Yonkers, filing jointly, single, head of household or married filing separately, each person working in New York (optionally at a Yonkers job), in New Jersey, or not working. Tax years 2025 and 2026. Joint and a New Jersey home are the defaults. It computes federal income tax and payroll taxes (Social Security, Medicare, NY disability and paid family leave, NJ UI/WF/TDI/FLI) and, by home: New Jersey home: New York nonresident tax (IT-203) and New Jersey resident tax (NJ-1040, with the credit for tax paid to New York and Yonkers); New York home: New York resident tax (IT-201) with the New York City tax or the Yonkers surcharge, New Jersey nonresident tax (NJ-1040NR) and New York's credit for it (IT-112-R). A Yonkers job adds the Yonkers earnings tax (Y-203) at any home but Yonkers. The deliverable is one HTML file, `tax-calculator.html`, built from `src/`. It is an estimate, not tax advice.
 
 ## Commands
 
@@ -14,14 +14,14 @@ A single-page tax estimate for New Jersey residents (all year) filing jointly, s
 | `node tests/e2e.test.js` | Types households into the real page in headless Chrome, compares every shown number | slow |
 | `npm run build`, `npm run test:fast`, `npm run test:slow`, `npm test` | `test:fast` = vectors + reference + ui; `test:slow` = diff + e2e; `test` = both | |
 
-Outside-tool checks (`tests/oracles/run_all.sh`, about 20 minutes, needs a Python venv) are not in the npm scripts; see `tests/oracles/README.md`.
+Outside-tool checks (`tests/oracles/run_all.sh`, about 70 minutes, needs a Python venv) are not in the npm scripts; see `tests/oracles/README.md`.
 
 ## Architecture in brief
 
-- `src/engine.js`: pure function `computeTaxes(input) -> { filingStatus, values, warnings, detail }` (plus `returns` per spouse for married filing separately). No DOM, no dependencies. Exposed as `module.exports` and `globalThis.TaxEngine` (with `PARAMS` and `_internal` helpers for tests).
-- `PARAMS[year]`: every year-specific number, grouped `fed`, `payroll`, `ny`, `nj`, `limits`, `hsa`, `healthFsaLimit`. Each value has a comment citing a research file and source id. Status-dependent amounts and rule flags live in `PARAMS[year].{fed,ny,nj}.byStatus` (`joint`, `single`, `hoh`, `separate`); joint values are also copied to group level for older callers.
-- `prepare(input, warn)` cleans and clamps input (negatives to 0, limits, the pre-tax salary clamp); `STATUS_LAYOUT` decides the returns (one, or two for separate); `computeCore` builds each return and runs one fixed-point loop over all of them (separate: the both-itemize-or-neither pair rules); `computeTaxes` adds `donation_savings` by rerunning without donations.
-- Rule 4 below extends to statuses: a status difference is a value or flag in `byStatus`; code compares the status only in `STATUS_LAYOUT`.
+- `src/engine.js`: pure function `computeTaxes(input) -> { filingStatus, home, values, warnings, detail }` (plus `returns` per spouse for married filing separately). No DOM, no dependencies. Exposed as `module.exports` and `globalThis.TaxEngine` (with `PARAMS` and `_internal` helpers for tests).
+- `PARAMS[year]`: every year-specific number, grouped `fed`, `payroll`, `ny`, `nj`, `nyc` (New York City), `yonkers`, `limits`, `hsa`, `healthFsaLimit`. Each value has a comment citing a research file and source id. Status-dependent amounts and rule flags live in `PARAMS[year].{fed,ny,nj,nyc}.byStatus` (`joint`, `single`, `hoh`, `separate`); joint values are also copied to group level for older callers.
+- `prepare(input, warn)` cleans and clamps input (negatives to 0, limits, the pre-tax salary clamp); `STATUS_LAYOUT` decides the returns (one, or two for separate); `HOME_LAYOUT` decides which state and local returns each has (`DEFAULT_HOME` is `NJ`); `computeCore` builds each return and runs the federal and state loop over all of them (`docs/spec.md` section 1, rules L1 to L8; separate: the both-itemize-or-neither pair rules); `computeTaxes` adds `donation_savings` by rerunning without donations.
+- Rule 4 below extends to statuses and homes: a status difference is a value or flag in `byStatus`, compared only in `STATUS_LAYOUT`; a home difference is a flag in `HOME_LAYOUT`, the only place the code looks at the home.
 - `build.js`: replaces the one `/*__ENGINE__*/` marker in `src/page.html` with the engine wrapped in a function. `ENGINE=stub` uses `src/engine.stub.js` instead. Also replaces the one `<!--__BUILD__-->` marker with the build date and commit link (`BUILD_DATE`, `BUILD_SHA` override; checked as a date and as hex).
 - `src/page.html`: the form and results. `gatherInput()` maps fields to engine keys; `SUPPORTED_YEARS` lists the years; state is saved per year in `localStorage` (key `nj-ny-tax-calculator`, `STORAGE_VERSION` 3). Engine warnings are rewritten to plain words (`WARNING_REWRITES`) and linked to fields (`WARNING_KINDS`).
 - `tests/reference/ref.py`: a second, independent implementation of the same rules in Python (Decimal arithmetic).
@@ -64,6 +64,6 @@ Full detail: `docs/architecture.md`.
 | Adding or removing a tax year | `docs/how-to/add-a-year.md` |
 | Adding an input field | `docs/how-to/add-an-input.md` |
 | Export and import file format | `docs/export-format.md` |
-| Wider coverage: done and next (New York residents draft) | `docs/roadmap.md`, `docs/spec-new-york-residents-draft.md` |
+| Wider coverage: done and next | `docs/roadmap.md` |
 
 Do not read the research files whole (about 1.2 MB). Use `docs/research/INDEX.md` to pick the file and heading.
