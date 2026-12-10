@@ -1,10 +1,16 @@
 # tax-calculator
 [![license](https://img.shields.io/github/license/mbarany/tax-calculator.svg)](http://github.com/mbarany/tax-calculator/blob/main/LICENSE)
 
-A single-page tax estimate for people who live in New Jersey and work in New York or New Jersey, or do not work,
-filing jointly, single, as head of household or married filing separately. It covers tax years 2025 and 2026 and
-estimates federal income tax, New York nonresident tax, New Jersey resident tax (with the credit for tax paid to
-New York) and payroll taxes.
+A single-page tax estimate for people who live all year in New Jersey, New York State, New York City or Yonkers,
+and work in New York, in New Jersey, at a job in Yonkers, or do not work. It covers filing jointly, single, as head of
+household or married filing separately, for tax years 2025 and 2026.
+
+It estimates federal income tax, payroll taxes, and the state and local taxes that go with where you live and work:
+
+- Living in New Jersey: New Jersey tax, New York tax on pay from a New York job, and the credit New Jersey gives for it.
+- Living in New York: New York State tax, New York City tax or the Yonkers resident tax, New Jersey tax on pay from a
+  New Jersey job, and the credit New York gives for it.
+- A job in Yonkers, for someone who does not live there: the Yonkers tax on that pay.
 
 Use it here: https://mbarany.github.io/tax-calculator/
 
@@ -49,8 +55,8 @@ The tests also need Python 3 and, for the end-to-end test, Google Chrome.
 - Two independent implementations: `src/engine.js` and a separate Python reference in `tests/reference/`.
   `tests/diff/run.js` generates tens of thousands of households from a fixed seed (bracket edges, grids and random
   draws) and requires both to agree on every output.
-- Official-source audit: every rate, limit and table was checked against the published IRS, New York and New Jersey
-  documents (`tests/audit/`).
+- Official-source audit: every rate, limit and table was checked against the published IRS, New York, New York City,
+  Yonkers and New Jersey documents (`tests/audit/`).
 - Outside calculators: results are compared with tools this project did not write, plus every row of the official tax
   tables (`tests/oracles/`).
 - Hand-prepared returns: worked returns done line by line from the official forms before reading the engine.
