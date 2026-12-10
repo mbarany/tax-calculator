@@ -7,9 +7,14 @@ const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
 const { execFileSync } = require('child_process');
-const { build } = require('../build.js');
+const { build, renderPage, resolveStamp, stampHtml, COMMIT_URL_BASE, BUILD_PLACEHOLDER } = require('../build.js');
 
 const ROOT = path.join(__dirname, '..');
+// A fixed build stamp so the built page is the same on every machine and every day.
+const FIXED_BUILD_DATE = '2026-12-10';
+const FIXED_BUILD_SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+process.env.BUILD_DATE = FIXED_BUILD_DATE;
+process.env.BUILD_SHA = FIXED_BUILD_SHA;
 const built = build();
 const html = fs.readFileSync(built.out, 'utf8');
 const template = fs.readFileSync(path.join(ROOT, 'src', 'page.html'), 'utf8');
@@ -2279,6 +2284,69 @@ test('footer on every tab: estimate wording, source link, years covered from the
   assert.ok(foot.includes('<a href="https://github.com/mbarany/tax-calculator" id="source-link">Source and how it is checked</a>'));
   assert.ok(template.indexOf('<footer class="site-foot"') > template.indexOf('</main>'), 'outside the tab panels, so it shows on every tab');
   assert.strictEqual(p.el('years-covered').textContent, 'Covers 2025, 2026');
+});
+test('build stamp: one placeholder, in the footer after the years line', () => {
+  assert.strictEqual(template.split(BUILD_PLACEHOLDER).length, 2);
+  const foot = template.slice(template.indexOf('<footer class="site-foot"'), template.indexOf('</footer>', template.indexOf('<footer class="site-foot"')));
+  assert.ok(foot.includes('<span id="years-covered"></span></p>\n  <p id="build-info">' + BUILD_PLACEHOLDER + '</p>'), foot);
+  assert.ok(!html.includes(BUILD_PLACEHOLDER), 'placeholder replaced in the built page');
+});
+test('build stamp: the built page shows the fixed date and a link to the full commit', () => {
+  const link = '<a href="' + COMMIT_URL_BASE + FIXED_BUILD_SHA + '" id="build-commit">a1b2c3d</a>';
+  assert.ok(html.includes('<p id="build-info">Built 2026-12-10 from ' + link + '</p>'), html.match(/<p id="build-info">.*<\/p>/)[0]);
+  assert.strictEqual(COMMIT_URL_BASE, SOURCE_URL + '/commit/');
+  assert.deepStrictEqual(built.stamp, { date: FIXED_BUILD_DATE, sha: FIXED_BUILD_SHA, dirty: false });
+});
+test('build stamp: three wordings (commit, commit with local changes, no commit)', () => {
+  const link = '<a href="' + COMMIT_URL_BASE + FIXED_BUILD_SHA + '" id="build-commit">a1b2c3d</a>';
+  assert.strictEqual(stampHtml({ date: '2026-12-10', sha: FIXED_BUILD_SHA, dirty: false }), 'Built 2026-12-10 from ' + link);
+  assert.strictEqual(stampHtml({ date: '2026-12-10', sha: FIXED_BUILD_SHA, dirty: true }), 'Built 2026-12-10 from ' + link + ', with local changes');
+  assert.strictEqual(stampHtml({ date: '2026-12-10', sha: null, dirty: false }), 'Built 2026-12-10, local build');
+  assert.strictEqual(stampHtml({ date: '2026-12-10', sha: 'A1B2C3D', dirty: false }),
+    'Built 2026-12-10 from <a href="' + COMMIT_URL_BASE + 'a1b2c3d" id="build-commit">a1b2c3d</a>', 'uppercase hex is lowercased');
+  for (const v of [stampHtml({ date: '2026-12-10', sha: FIXED_BUILD_SHA, dirty: true }), stampHtml({ date: '2026-12-10', sha: null })]) {
+    assert.ok(!v.includes('—') && !/target|ping/.test(v), v);
+  }
+});
+test('build stamp: where the commit comes from (BUILD_SHA, then GITHUB_SHA, then git) and the date in UTC', () => {
+  const head = 'f'.repeat(40);
+  const git = (clean = true) => args => args[0] === 'rev-parse' ? head + '\n' : (clean ? '' : ' M src/page.html\n');
+  const lateEvening = new Date('2026-12-10T23:30:00-05:00');
+  assert.deepStrictEqual(resolveStamp({}, git(), lateEvening), { date: '2026-12-11', sha: head, dirty: false }, 'UTC date');
+  assert.deepStrictEqual(resolveStamp({}, git(false), lateEvening), { date: '2026-12-11', sha: head, dirty: true }, 'tracked changes');
+  assert.deepStrictEqual(resolveStamp({ GITHUB_SHA: 'b'.repeat(40) }, git(false), lateEvening), { date: '2026-12-11', sha: 'b'.repeat(40), dirty: false });
+  assert.deepStrictEqual(resolveStamp({ GITHUB_SHA: 'b'.repeat(40), BUILD_SHA: 'c'.repeat(40), BUILD_DATE: '2025-01-02' }, git(), lateEvening),
+    { date: '2025-01-02', sha: 'c'.repeat(40), dirty: false });
+  const missing = () => { const e = new Error('spawn git ENOENT'); e.code = 'ENOENT'; throw e; };
+  assert.deepStrictEqual(resolveStamp({}, missing, lateEvening), { date: '2026-12-11', sha: null, dirty: false }, 'git missing');
+  const notRepo = () => { throw new Error('fatal: not a git repository'); };
+  assert.deepStrictEqual(resolveStamp({}, notRepo, lateEvening), { date: '2026-12-11', sha: null, dirty: false }, 'not a repository');
+  assert.deepStrictEqual(resolveStamp({}, () => '<script>alert(1)</script>', lateEvening), { date: '2026-12-11', sha: null, dirty: false }, 'odd git output');
+  const statusFails = args => { if (args[0] === 'rev-parse') return head; throw new Error('status failed'); };
+  assert.deepStrictEqual(resolveStamp({}, statusFails, lateEvening), { date: '2026-12-11', sha: head, dirty: false });
+});
+test('build stamp: a malformed BUILD_SHA, GITHUB_SHA or BUILD_DATE stops the build; nothing reaches the page', () => {
+  const badShas = ['xyz1234', 'a1b2c3', 'a1b2c3d"><script>alert(1)</script>', 'a1b2c3d onmouseover=alert(1)', 'g'.repeat(40), 'a'.repeat(65), '../../evil', 'a1b2c3d\n'.repeat(2)];
+  for (const bad of badShas) {
+    assert.throws(() => resolveStamp({ BUILD_SHA: bad, BUILD_DATE: '2026-12-10' }, () => 'a'.repeat(40)), /BUILD_SHA must be/, bad);
+    assert.throws(() => resolveStamp({ GITHUB_SHA: bad, BUILD_DATE: '2026-12-10' }, () => 'a'.repeat(40)), /GITHUB_SHA must be/, bad);
+    assert.throws(() => stampHtml({ date: '2026-12-10', sha: bad }), /must be/, bad);
+    assert.throws(() => renderPage({ stamp: { date: '2026-12-10', sha: bad, dirty: false } }), /must be/, bad);
+  }
+  for (const bad of ['2026-12-1', '2026/12/10', '10-12-2026', '2026-02-30', '2026-13-01', '2026-12-10<b>', '<img src=x>', 'today']) {
+    assert.throws(() => resolveStamp({ BUILD_DATE: bad, BUILD_SHA: FIXED_BUILD_SHA }), /BUILD_DATE must be/, bad);
+    assert.throws(() => stampHtml({ date: bad, sha: null }), /must be/, bad);
+  }
+  const out = fs.readFileSync(built.out, 'utf8');
+  assert.ok(!/<script>alert|onmouseover|evil/.test(out), 'the written page is untouched');
+});
+test('build stamp: a template without the build placeholder, or with two, is refused', () => {
+  const real = fs.readFileSync;
+  for (const [label, edit] of [['none', t => t.replace(BUILD_PLACEHOLDER, '')], ['two', t => t.replace(BUILD_PLACEHOLDER, BUILD_PLACEHOLDER + BUILD_PLACEHOLDER)]]) {
+    fs.readFileSync = (p, ...rest) => { const v = real(p, ...rest); return String(p).endsWith(path.join('src', 'page.html')) ? edit(v) : v; };
+    try { assert.throws(() => renderPage({ stamp: { date: '2026-12-10', sha: null } }), /Expected exactly one <!--__BUILD__-->/, label); }
+    finally { fs.readFileSync = real; }
+  }
 });
 test('head: title, description, language, viewport and an inline icon', () => {
   assert.ok(/<html lang="en">/.test(template));
