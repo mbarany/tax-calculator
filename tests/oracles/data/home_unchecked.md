@@ -1,0 +1,11 @@
+No outside tool computes these pieces (research 21 section 5: PolicyEngine-US 2.201.4 has no IT-112-R, no IT-203, no NJ-1040NR
+and no Schedule NJ-COJ; OpenTaxSolver takes IT-201 lines 41, 55 and 56 and NJ-1040 box 9a as inputs). The evidence for them is
+internal, listed here.
+
+| Piece | Internal evidence | Result |
+|---|---|---|
+| NJ-1040NR (New York home, a New Jersey job): lines 15 A/B, 29A/B, 38 to 42, the income percentage | research 23 household (b), hand-worked from the NJ-1040NR instructions; `check_tables.js` section 7 runs it through `computeTaxes` (keys `nj_gross_income`, `nj_nr_source_income`, `nj_exemptions`, `nj_taxable_income`, `nj_tax_before_credits`, `nj_nr_income_pct`, `nj_total_tax`) | every key equal |
+| IT-112-R (resident credit for New Jersey tax), IT-201 line 41 | research 23 household (b) lines 22A, 22B, 24 to 34; same check (`ny_resident_credit` 3,963, `ny_income_taxed_by_nj` 102,000, `ny_tax` 2,998) | every key equal |
+| Y-203 earnings tax for a New Jersey resident, and the resident-basis cap (draft 8E.2, 8E.3) | research 23 household (d) Y-203 lines 1 to 6 and the limitation; same check (`yonkers_earnings_tax` 400, `yonkers_wages_a` 80,000); Y-203 line 6 per person against the Y-203 2025 exclusion table on every home household (section H3, "Hand Y-203"), and the exclusion table edges in `check_tables.js` section 6g. The resident-basis IT-203 line 38 is also compared with a PolicyEngine run at a New York home (section H3, "PE (resident basis)"). The cap itself and the OPEN 10 reading (line 41 = 0 on the resident basis) have no outside check | every key equal; cap not checked by a tool |
+| Schedule NJ-COJ with Yonkers tax (one or two schedules, draft 9A) | research 23 household (d): one schedule, line 1 80,000, box 9a 4,184, Worksheet I 256; same check (`nj_coj_credit` 2,354, `nj_property_deduction` 11,000, `nj_uses_property_deduction` true, `nj_total_tax` 1,722). The two-schedule branch (Yonkers taxes less than New York) has no worked return and no outside check | every key equal; two-schedule branch not checked |
+| Yonkers resident surcharge with an NJ-1040NR (line 46 after the resident credit) | follows IT-201 line 46, which the research 23 household (b) check covers; PolicyEngine comparisons on such returns are left out (section H6) | not checked by a tool |

@@ -1443,7 +1443,7 @@ for y in (2025, 2026):
     b = run(hf(y, [("NY", D("123456.78"), 0, {"healthPremiums": 2000}), ("NJ", 54321, 0)], dependents=[{"age": 4}],
                childcare=6000, interest=300))
     check("health FSA %d healthFsa missing == 0: values" % y, a["values"] == b["values"], True)
-    check("health FSA %d healthFsa missing == 0: warnings" % y, a["warnings"] == b["warnings"], True)
+    check("health FSA %d healthFsa missing == 0: warnings" % y, sorted(a["warnings"]) == sorted(b["warnings"]), True)
     check("health FSA %d keys 0 when no health FSA" % y, tuple(a["values"][k] for k in HFSA_KEYS), (0, 0, 0))
     # negative -> 0 with the usual warning
     r = run(hf(y, [("NJ", 50000, -25), ("none", 0)]))
@@ -1951,7 +1951,7 @@ _base = {"year": 2025, "spouses": [{"workState": "NY", "salary": 120000}, {"work
          "dependents": [{"age": 5}], "interest": 1000, "propertyTax": 9000}
 _j0 = ref.compute(dict(_base))
 _j1 = ref.compute(dict(_base, filingStatus="joint"))
-checkeq("invariant 1: joint == missing filingStatus", (_j0["values"], _j0["warnings"]), (_j1["values"], _j1["warnings"]))
+checkeq("invariant 1: joint == missing filingStatus", (_j0["values"], sorted(_j0["warnings"])), (_j1["values"], sorted(_j1["warnings"])))
 _u = ref.compute(dict(_base, filingStatus="married"))
 checkeq("unknown filingStatus: joint values", _u["values"], _j0["values"])
 checkeq("unknown filingStatus: warning", _u["warnings"], ['Unknown filing status "married"; married filing jointly used.'])
@@ -1960,8 +1960,8 @@ _s0 = ref.compute(dict(_base, filingStatus="single", dependents=[]))
 _s1 = ref.compute(dict(_base, filingStatus="single", dependents=[],
                        spouses=[_base["spouses"][0], {"workState": "XX", "salary": -5, "hsa": "abc"}],
                        dcfsa={"amount": 0, "spouse": 1}, allocation={"investmentShareA": 7}))
-checkeq("invariant 2: single ignores spouses[1], dcfsa.spouse, allocation", (_s0["values"], _s0["warnings"]),
-      (_s1["values"], _s1["warnings"]))
+checkeq("invariant 2: single ignores spouses[1], dcfsa.spouse, allocation", (_s0["values"], sorted(_s0["warnings"])),
+      (_s1["values"], sorted(_s1["warnings"])))
 _hh = ref.compute(dict(_base, filingStatus="hoh", dependents=[]))
 checkeq("invariant 9: hoh no dependents warning", _hh["warnings"],
       ["Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway."])
@@ -2678,7 +2678,8 @@ check("SALT NJ home NYC refund warning",
 
 # ---------------- input handling: unknown home, Yonkers flag, refunded withholding warnings (draft section 3) ----------------
 _u = nyh(2025, "joint", "nyc", [("NY", 50000), ("none", 0)])
-checkeq("unknown home", (_u["home"], _u["warnings"][:1]), ("NJ", ['Unknown home "nyc"; New Jersey used.']))
+# ruling 6: warnings compare as a sorted list (order is not part of the contract)
+checkeq("unknown home", (_u["home"], sorted(_u["warnings"])), ("NJ", ['Unknown home "nyc"; New Jersey used.']))
 checkeq("unknown home values = NJ", _u["values"], nyh(2025, "joint", "NJ", [("NY", 50000), ("none", 0)])["values"])
 checkeq("home missing = NJ", nyh(2026, "hoh", None, [("NJ", 70000)], [3])["values"],
         nyh(2026, "hoh", "NJ", [("NJ", 70000)], [3])["values"])
@@ -2687,9 +2688,9 @@ _yw = nyh(2025, "joint", "NY", [("NJ", 50000, {"workInYonkers": True}), ("NY", 1
 checkeq("Yonkers flag outside NY", (_yw["warnings"], V(_yw, "yonkers_earnings_tax", "yonkers_wages_a", "yonkers_wages_b")),
         (["Spouse 1 has a Yonkers job marked but does not work in New York; ignored."], (0, 0, 0)))
 _ww = nyh(2025, "single", "NY", [("NY", 50000, {"withheld": {"yonkers": 100, "nj": 50, "nyc": 0}})])
-checkeq("refund warnings", _ww["warnings"],
-        ["Yonkers tax withheld, but nobody on this return owes Yonkers tax; it is all refunded.",
-         "New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded."])
+checkeq("refund warnings", sorted(_ww["warnings"]),
+        sorted(["Yonkers tax withheld, but nobody on this return owes Yonkers tax; it is all refunded.",
+         "New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded."]))
 checkeq("refunded balances", V(_ww, "yonkers_withheld", "yonkers_balance", "nj_withheld", "nj_balance", "nyc_withheld"),
         (100, -100, 50, -50, 0))
 _sw = nyh(2025, "separate", "NYC", [("NY", 50000), ("NY", 30000)], [2], childcare=1000)
@@ -2748,9 +2749,17 @@ for _n in range(160):
                                                       k not in ("nyc_withheld", "nyc_balance")))
             _ib("5 surcharge zero", _home == "Yonkers" or x["yonkers_surcharge"] == 0)
             _ib("5 earnings zero at Yonkers", _home != "Yonkers" or x["yonkers_earnings_tax"] == 0)
-            _ib("9 earnings tax at most 0.5%", x["yonkers_earnings_tax"] <= R0((x["yonkers_wages_a"] + x["yonkers_wages_b"]) * D("0.005")))
+            # ruling 4: Form Y-203 is per person, so the bound is each person's round(0.5% of own Yonkers wages); a
+            # joint total may exceed 0.5% of the combined wages by 1 dollar (two halves rounded up)
+            _ib("9 earnings tax at most 0.5% per person", x["yonkers_earnings_tax"] <=
+                R0(x["yonkers_wages_a"] * D("0.005")) + R0(x["yonkers_wages_b"] * D("0.005")) and
+                x["yonkers_earnings_tax"] <= R0((x["yonkers_wages_a"] + x["yonkers_wages_b"]) * D("0.005")) + 1 and
+                (x["yonkers_wages_a"] > 3000 or x["yonkers_wages_b"] > 3000 or x["yonkers_earnings_tax"] == 0))
             _ib("10 NJ-1040NR pct", x["nj_nr_income_pct"] is None or 0 <= x["nj_nr_income_pct"] <= 1)
             _ib("13 refundable", x["ny_tax"] >= 0 or x["ny_escc"] + x["ny_care_credit"] + x["ny_eitc"] > x["ny_base_tax"])
+            # ruling 5: city tax after the household credit, less the elimination credit, is never below 0 (line 54 -
+            # line 70a); nyc_tax itself can be below 0 (school and elimination credits are refundable)
+            _ib("13 city part", x["nyc_base_tax"] - x["nyc_elimination_credit"] >= 0)
             if _home != "NJ":
                 _ib("15 line 62", x["ny_tax"] + x["nyc_tax"] + x["yonkers_tax"] ==
                     x["ny_base_tax"] + x["nyc_base_tax"] + x["yonkers_surcharge"] + x["yonkers_earnings_tax"]
@@ -2781,6 +2790,86 @@ for _n in range(160):
         _ib("11 joint swap", all(_sw2[sw(k)] == _o[k] for k in _o))
 for _k, _nbad in sorted(_inv_bad.items()):
     check("draft invariant %s (seeded, %d bad)" % (_k, _nbad), _nbad, 0)
+
+
+# ---------------- ruling 3: married filing separately loop that does not settle (draft orchestrator rulings) --------
+# Each household below flips the New York pair choice every pass. Mechanism: federal AGI is above the separate IT-196
+# limitation start (204,400), so IT-196 line 45 moves with line 5 (state and local taxes paid) through the Worksheet 2
+# ratio; the pair choice moves the New York tax of each return by about 500 in opposite directions, which moves the
+# next pass's line 5, which reverses the pair comparison. Passes traced (stop key = per return state and local taxes
+# paid in cents; federal choice, New York choice):
+#   NY home 2025:  1 std/std (56814.73, 31716.73); 2 std/itemize (57338.73, 31191.73); 3 = pass 1; ... 59 = pass 1;
+#                  60 = pass 2; frozen std/itemize: 61 (57338.73, 31193.73), 62 (57338.73, 31193.73) -> settles.
+#   NYC home 2026: 1 itemize/std (54414.11, 91597.11); 2 itemize/itemize (55127.11, 90883.11); alternates to 60;
+#                  frozen itemize/itemize: 61 (55127.11, 90885.11), 62 same -> settles.
+#   Yonkers 2026:  1 std/std (66910.11, 33735.02); 2 std/itemize (67321.11, 33323.02); alternates to 60;
+#                  frozen std/itemize: 61 (67321.11, 33324.02), 62 same -> settles.
+#   NJ home 2026:  1 std/std (48040.11, 48700.11); 2 std/itemize (47993.11, 48746.11); alternates to 60;
+#                  frozen std/itemize: 61 (47994.11, 48746.11), 62 same -> settles.
+# Ruling: report pass 62 (the last pass run) and warn once. The old rule (one frozen pass) reported pass 61.
+_R3 = [
+    ({"year": 2025, "filingStatus": "separate", "home": "NY", "spouses": [{"workState": "NY", "salary": 831781},
+      {"workState": "NY", "salary": 465390}], "propertyTax": 14634, "mortgageInterest": 10679,
+      "allocation": {"propertyTaxShareA": 0.07, "mortgageShareA": 0}},
+     ("standard", "itemize"), [(56953, 347, 270324, 0, 0, 0), (30808, 15645, 131462, 0, 0, 0)], 530964),
+    ({"year": 2026, "filingStatus": "separate", "home": "NYC", "spouses": [{"workState": "NY", "salary": 512342},
+      {"workState": "NY", "salary": 859003}], "propertyTax": 3974, "mortgageInterest": 33592,
+      "allocation": {"propertyTaxShareA": 0.72, "mortgageShareA": 0}},
+     ("itemize", "itemize"), [(35003, 1355, 152385, 0, 19681, 0), (57839, 14640, 272011, 0, 32603, 0)], 613171),
+    ({"year": 2026, "filingStatus": "separate", "home": "Yonkers", "spouses": [{"workState": "NY", "salary": 839106},
+      {"workState": "NJ", "salary": 477596}], "propertyTax": 12170, "mortgageInterest": 16507,
+      "allocation": {"propertyTaxShareA": 0.63, "mortgageShareA": 0}},
+     ("standard", "itemize"), [(57283, 2859, 272021, 0, 0, 9595), (3582, 13148, 135009, 28233, 0, 600)], 549645),
+    ({"year": 2026, "filingStatus": "separate", "home": "NJ", "spouses": [{"workState": "NY", "salary": 702845},
+      {"workState": "NY", "salary": 712483}], "propertyTax": 24590, "mortgageInterest": 16412,
+      "allocation": {"propertyTaxShareA": 0.23, "mortgageShareA": 1}},
+     ("standard", "itemize"), [(47551, 8678, 220379, 0, 0, 0), (48303, 7335, 224031, 0, 0, 0)], 584550),
+]
+_NC = "state-tax / federal fixed point did not converge"
+for _inp, _frozen, _want, _tot in _R3:
+    _nm = "ruling 3 %s %d" % (_inp["home"], _inp["year"])
+    _r = ref.compute(_inp)
+    _ps = _r["detail"]["passes"]
+    checkeq(_nm + ": New York choice flips every free pass",
+            all(_ps[i][1] != _ps[i + 1][1] for i in range(ref.ITERATION_LIMIT - 1)), True)
+    checkeq(_nm + ": pass 59 reproduces pass 1, pass 60 pass 2", (_ps[58], _ps[59]), (_ps[0], _ps[1]))
+    checkeq(_nm + ": frozen passes keep pass 60's choices",
+            all(p[:2] == _frozen for p in _ps[ref.ITERATION_LIMIT:]) and _ps[ref.ITERATION_LIMIT - 1][:2] == _frozen, True)
+    checkeq(_nm + ": settles on the stop key with choices fixed, 62 passes",
+            (_r["detail"]["settled"], _r["detail"]["iterations"], _ps[-1][2] == _ps[-2][2]), (True, 62, True))
+    checkeq(_nm + ": warned once", _r["warnings"].count(_NC), 1)
+    checkeq(_nm + ": pair choice reported", (_r["detail"]["pairChoice"]["federal"], _r["detail"]["pairChoice"]["ny"]), _frozen)
+    checkeq(_nm + ": values of the last pass (ny_tax, ny_deduction, fed_total_tax, nj_total_tax, nyc_tax, yonkers_tax)",
+            [tuple(rv(_r, j)[k] for k in ("ny_tax", "ny_deduction", "fed_total_tax", "nj_total_tax", "nyc_tax",
+                                          "yonkers_tax")) for j in (0, 1)], _want)
+    checkeq(_nm + ": total_tax", _r["values"]["total_tax"], _tot)
+# a separate household that settles reports no warning and stops at the first repeated stop key
+_r = ref.compute(dict(_R3[0][0], mortgageInterest=40000))
+checkeq("ruling 3 settled household: no warning, settled, last two stop keys equal",
+        (_NC in _r["warnings"], _r["detail"]["settled"], _r["detail"]["passes"][-1][2] == _r["detail"]["passes"][-2][2]),
+        (False, True, True))
+
+# ruling 7: IT-112-R line 26 and NJ-1040NR line 41 are 0 when column A is 0 or less
+_r = nyh(2025, "single", "NY", [("NJ", 0)])
+checkeq("ruling 7: no income, NJ-1040NR line 41 and resident credit 0",
+        (_r["values"]["ny_resident_credit"], _r["values"]["nj_nr_income_pct"] in (None, 0)), (0, True))
+
+# ruling 9: elimination credit investment income = IT-270-I line D: 1040 line 2b + line 3b + line 7a if above 0, each
+# rounded as its form line. Interest 4,000.40 + dividends 3,000.40 + gains 2,999.40 + 0.40 (each rounds down) = 9,999
+# on the form lines, so the credit is allowed; the raw sum 10,000.60 rounds to 10,001 and would fail the 10,000 test.
+_e = nyh(2025, "single", "NYC", [("NY", 20000)], [3], interest=D("4000.40"), ordDividends=D("3000.40"),
+         stGains=D("2999.40"), ltGains=D("0.40"))
+checkeq("ruling 9: investment income display is the raw sum rounded", _e["values"]["investment_income"], 10001)
+check("ruling 9: elimination credit allowed on the form lines (9,999)", _e["values"]["nyc_elimination_credit"] > 0, True)
+_e2 = nyh(2025, "single", "NYC", [("NY", 20000)], [3], interest=D("4001"), ordDividends=D("3000"), stGains=D("3000"))
+checkeq("ruling 9: form lines 10,001 -> no elimination credit", _e2["values"]["nyc_elimination_credit"], 0)
+
+# ruling 6: the new withholding inputs are labelled in words when negative
+_n = nyh(2025, "single", "NYC", [("NY", 50000, {"withheld": {"nyc": -5, "yonkers": -1}})])
+checkeq("ruling 6: withholding labels", sorted(w for w in _n["warnings"] if "negative" in w),
+        ["spouse A New York City withholding was negative; set to 0", "spouse A Yonkers withholding was negative; set to 0"])
+_u = nyh(2025, "joint", 2.0, [("NY", 50000), ("none", 0)])
+checkeq("ruling 6: unknown home shown by its string form", sorted(_u["warnings"]), ['Unknown home "2"; New Jersey used.'])
 
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))

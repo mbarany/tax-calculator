@@ -1537,6 +1537,63 @@ function homeSets() {
   return all;
 }
 
+// ---------------------------------------------------------------- married filing separately loops that may not settle
+// Orchestrator ruling 3 (docs/spec-new-york-residents-draft.md, last section): a pair choice that flips each pass. Aimed
+// at the region where it happens: itemized deductions near the separate standard deduction on federal (15,750 in
+// 2025, 16,100 in 2026, docs/spec.md 14.1) and on New York (8,000, draft 14.1), large state taxes (federal AGI above
+// the separate IT-196 limitation start, 204,400, so IT-196 line 45 moves with the tax paid), one and two New York
+// returns, all four homes, both years. No implementation is called; plain seeded draws.
+const MU_HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
+const MU_FED_STD = { 2025: 15750, 2026: 16100 };
+const MU_NY_STD = 8000;
+const MU_PER_HOME_YEAR = 260;
+const MU_MIXES = { NJ: [['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'NY'], ['NY', 'none'], ['none', 'NY']],
+  NY: [['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'NY'], ['NY', 'none'], ['NJ', 'NJ']] };
+function muDraw(R, year, home) {
+  const mix = R.pick(MU_MIXES[home === 'NJ' ? 'NJ' : 'NY']);
+  const sps = mix.map(ws => {
+    if (ws === 'none') return spouse('none', 0);
+    const sal = R.chance(0.8) ? R.logu(205000, 1200000) : R.logu(40000, 205000);
+    const extra = ws === 'NY' && R.chance(0.2) ? { workInYonkers: true } : {};
+    if (R.chance(0.1)) extra.k401 = R.int(0, 23500);
+    return spouse(ws, sal, extra);
+  });
+  // one return's computed tax drives the loop; entered withholding fixes it, so it is rare and on one spouse only
+  if (R.chance(0.12)) { const s = sps[R.int(0, 1)]; s.withheld = Object.assign({}, s.withheld, { [R.pick(['ny', 'nj', 'nyc', 'yonkers'])]: R.odd(0, 30000) }); }
+  const target = R.pick(['fed', 'ny', 'both']);
+  // federal: SALT at the 5,000 separate floor plus mortgage and gifts near the standard deduction (x2 households)
+  const fedNear = 2 * (MU_FED_STD[year] - 5000) + R.odd(-6000, 6000);
+  const nyNear = 2 * MU_NY_STD + R.odd(-8000, 12000);
+  const o = { dependents: Array.from({ length: R.pick([0, 0, 1, 2]) }, () => kid(R.int(0, 17))) };
+  if (target === 'fed') { o.mortgageInterest = Math.max(0, fedNear); o.propertyTax = R.odd(0, 20000); }
+  else if (target === 'ny') { o.propertyTax = R.odd(0, nyNear); o.mortgageInterest = Math.max(0, Math.round((nyNear - o.propertyTax) * 100) / 100); }
+  else { o.mortgageInterest = Math.max(0, fedNear); o.propertyTax = Math.max(0, Math.round((nyNear - o.mortgageInterest) * 100) / 100); }
+  if (R.chance(0.3)) o.donations = R.odd(0, 6000);
+  o.allocation = { propertyTaxShareA: R.chance(0.3) ? R.pick([0, 1, 0.5]) : Math.round(R() * 100) / 100,
+    mortgageShareA: R.chance(0.5) ? R.pick([0, 1]) : Math.round(R() * 100) / 100, donationShareA: R.pick([0, 0.5, 1]) };
+  const inp = fsInput(year, 'separate', sps, o);
+  inp.home = home;
+  return inp;
+}
+function mfsUnsettledSets() {
+  const R = rng(20321210);
+  const all = [];
+  for (const year of H_YEARS) for (const home of MU_HOMES) for (let i = 0; i < MU_PER_HOME_YEAR; i++) {
+    all.push({ set: `mfs-unsettled-${home.toLowerCase()}-region`, label: `${home} separate ${year} loop region #${i}`, input: muDraw(R, year, home) });
+  }
+  // Households where the pair choice is known to flip every pass (the flip window is about 40 dollars of mortgage, too
+  // narrow for blind draws); inputs only, from tests/diff/mfs-unsettled-pins.json.
+  const pins = JSON.parse(fs.readFileSync(path.join(__dirname, 'mfs-unsettled-pins.json'), 'utf8')).households;
+  pins.forEach((h, i) => {
+    const sps = h.spouses.map(x => spouse(x.workState, x.salary, x.workInYonkers === true ? { workInYonkers: true } : {}));
+    const inp = fsInput(h.year, 'separate', sps, { propertyTax: h.propertyTax, mortgageInterest: h.mortgageInterest,
+      allocation: h.allocation });
+    inp.home = h.home;
+    all.push({ set: `mfs-unsettled-${inp.home.toLowerCase()}-pin`, label: `${inp.home} separate ${inp.year} pair choice flips each pass #${i}`, input: inp });
+  });
+  return all;
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -1574,6 +1631,8 @@ function generate(opts) {
   // Where the household lives (New York State, New York City, Yonkers homes; NJ homes with a Yonkers job): appended
   // last, own seed. generate({ homes: false }) leaves them out.
   if (!opts || opts.homes !== false) all.push(...homeSets());
+  // Married filing separately loops that may not settle (ruling 3): appended last, own seed.
+  if (!opts || opts.homes !== false) all.push(...mfsUnsettledSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }

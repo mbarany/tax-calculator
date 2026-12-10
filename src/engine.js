@@ -1030,6 +1030,8 @@
 
   // R09 sec 1c (IRC 152(c)(3)(A)): EIC qualifying child is under 19, or a student under 24.
   var EIC_CHILD_AGE_LIMIT = 19, EIC_STUDENT_AGE_LIMIT = 24;
+  // Fixed-point loop limit N (spec section 6 loop; the separate continuation of ruling 3 runs at most N more passes).
+  var ITERATION_LIMIT = 50;
 
   // ---------------------------------------------------------------------------
   // FEDERAL TAX FUNCTIONS
@@ -1240,7 +1242,8 @@
   function nyCare2026(R, nyagi, N) {
     var C = N.care, d = { kids: R.careKids, credit: 0 };
     if (!C.standalone || !N.it216Allowed || R.careKids === 0) return d;
-    d.expenses = max0(R.qualifiedCare - R.dcfsa);
+    // Ruling 1: cost inputs in whole dollars, as on IT-216 (qualifiedCare is already rounded).
+    d.expenses = max0(R.qualifiedCare - roundHalfUp(R.dcfsa));
     d.cap = C.caps[Math.min(R.careKids, C.caps.length) - 1];
     d.earned = R.ownWages.length > 1 ? Math.min(R.ownWages[0], R.ownWages[1]) : R.ownWages[0];
     d.capped = max0(Math.min(d.expenses, d.cap, d.earned));
@@ -1365,7 +1368,8 @@
       w2[7] = roundHalfUp(w2[5] * w2[6]);
       L.care = w2[7];
     }
-    var el = nycElimination(agi, R.deps.length, R.investmentIncome, L[54], L.care, L[70], C);
+    // Ruling 9 (R19 S8 line D): Form 1040 lines 2b + 3b + line 7 if more than zero, each as its rounded form line.
+    var el = nycElimination(agi, R.deps.length, R.line2b + R.line3b + max0(R.line7), L[54], L.care, L[70], C);
     L['70a'] = el ? el[11] : 0;
     var tax = L[54] - L.care - L[69] - L['69a'] - L[70] - L['70a'];
     return { L: L, worksheet2: w2, it270: el, tax: tax };
@@ -2586,7 +2590,8 @@
     var ny = null, nj = null, fed = null, prevKey = null, iterations = 0;
     var careGuess = returns.map(function () { return 0; });
     // Written where the first NY return is computed, as before filing statuses (warning order).
-    if (N.provisional && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
+    // Ruling 8: not for IT-201 (NY home); the page carries that note.
+    if (N.provisional && !H.nyResident && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
     // NY residents draft section 14: the city and Yonkers provisional notes, once each, when that part is computed.
     if (P.nyc.provisional && H.nycResident) warn('New York City 2026 tax is provisional: 2026 forms not yet published.');
     if (Y.provisional && (H.yonkersResident || returns.some(function (R) { return R.yonkersWorkers.length > 0; }))) {
@@ -2641,8 +2646,18 @@
       }
       careGuess = fed.map(function (f) { return f.careAllowed; });
     }
+    // Ruling 3 stop key: every value one computation reads from another in the next pass, in cents: Schedule A line 5a
+    // and its jurisdiction parts (federal and IT-196 line 5), the federal care credit allowed (NJ care credit), and
+    // each return's taxes the pair rules weigh (federal total, New York pair tax).
+    function stopKey() {
+      return returns.map(function (R, i) {
+        var p = paid[i];
+        return [p.line5a, p.ny, p.nj, p.nyc || 0, p.yonkers || 0, fed[i].careAllowed, fed[i].total, nyPairTax(ny[i])]
+          .map(function (x) { return cents(x).toFixed(2); }).join('|');
+      }).join('/');
+    }
     var converged = false;
-    for (var it = 0; it < 50; it++) {
+    for (var it = 0; it < ITERATION_LIMIT; it++) {
       iterations = it + 1;
       runPass(false);
       // Stop rule (section 1): a NJ home compares today's values, plus the Yonkers tax of a return with a Yonkers
@@ -2658,9 +2673,18 @@
     }
     if (!converged) {
       warn('Federal / state interaction did not converge.');
-      // Draft spec section 1 step 3: a separate pair that does not settle gets one more pass with both pair
-      // choices fixed as the last pass made them; that pass is reported. Joint and one-person returns keep today's rule.
-      if (pairRule) { runPass(true); iterations++; }
+      // Orchestrator ruling 3 (NY residents draft): a separate pair that does not settle keeps every pair choice as
+      // pass N made it and runs fixed passes until one reproduces the previous on the stop key, or N more passes.
+      // The last pass run is reported. Joint and one-person returns keep today's rule.
+      if (pairRule) {
+        var prevStop = stopKey();
+        for (var extra = 0; extra < ITERATION_LIMIT; extra++) {
+          runPass(true); iterations++;
+          var stop = stopKey();
+          if (stop === prevStop) break;
+          prevStop = stop;
+        }
+      }
     }
 
     var rv = returns.map(function (R, i) { return returnValues(R, h, ny[i], nj[i], fed[i], warn); });

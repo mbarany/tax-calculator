@@ -18,7 +18,13 @@ const E = require('../../src/engine.js');
 const { generate, NJ_LOW_T } = require('./gen.js');
 const DIAG = require('./diagnoses.js');
 
-const DIR = __dirname;
+// Every file this harness writes goes next to run.js, whatever the working directory (realpath: no symlinked copy).
+const DIR = path.dirname(fs.realpathSync(__filename));
+function outPath(name) {
+  const p = path.resolve(DIR, name);
+  if (path.dirname(p) !== DIR) throw new Error(`refusing to write outside ${DIR}: ${p}`);
+  return p;
+}
 const REF_RUNNER = path.join(DIR, 'ref_runner.py');
 
 // Reference in chunks: one output string for 180,000 results with detail passes node's string limit.
@@ -96,9 +102,12 @@ const SEPARATE_SPECIAL = new Set(['gross_income', 'total_tax', 'take_home', 'eff
 // draft section 3 check 0b: "NY", "NYC", "Yonkers" exactly; anything else (missing, null, unknown) is New Jersey.
 const HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
 const homeOf = inp => (typeof inp.home === 'string' && HOMES.includes(inp.home) ? inp.home : 'NJ');
-const isHomeSet = set => set.startsWith('home-') || set.startsWith('nj-yonkers-');
+const isHomeSet = set => set.startsWith('home-') || set.startsWith('nj-yonkers-') || isMfsUnsettledSet(set);
+const isMfsUnsettledSet = set => set.startsWith('mfs-unsettled-');
 // Warnings the draft adds (section 3, 8E.3, 14); compared as a sorted list (the draft does not fix their order).
-const NEW_WARNING = /^(Unknown home |Spouse [12] has a Yonkers job marked|You have a Yonkers job marked|New York City tax withheld|Yonkers tax withheld|Yonkers earnings tax reduced|New York City 2026 tax is provisional|Yonkers 2026 tax is provisional|Filing separately while living together)/;
+const NEW_WARNING = /^(Unknown home |Spouse [12] has a Yonkers job marked|You have a Yonkers job marked|New York City tax withheld|Yonkers tax withheld|Yonkers earnings tax reduced|New York City 2026 tax is provisional|Yonkers 2026 tax is provisional|Filing separately while living together|spouse [AB] (New York City|Yonkers) withholding was negative)/;
+// ruling 6: warning order is not part of the contract, so whole lists compare sorted
+const sortedWarnings = x => JSON.stringify((Array.isArray(x.warnings) ? x.warnings : []).map(String).sort());
 const newWarnings = x => (Array.isArray(x.warnings) ? x.warnings.filter(w => NEW_WARNING.test(String(w))).map(String).sort() : []);
 const swapAB = k => (k.endsWith('_a') ? k.slice(0, -2) + '_b' : k.endsWith('_b') ? k.slice(0, -2) + '_a' : k);
 const baseKey = k => k.replace(/^returns\[\d\]\./, '');
@@ -325,7 +334,7 @@ function main() {
   const setCounts = {}; scen.forEach(s => { setCounts[s.set] = (setCounts[s.set] || 0) + 1; });
   const mismSet = new Set(mism.map(m => m.id));
   const setAgree = {}; scen.forEach((s, i) => { if (!mismSet.has(s.id) && !eng[i].error && !ref[i].error) setAgree[s.set] = (setAgree[s.set] || 0) + 1; });
-  fs.writeFileSync(path.join(DIR, 'mismatches.json'), JSON.stringify({
+  fs.writeFileSync(outPath('mismatches.json'), JSON.stringify({
     generated: 'node tests/diff/run.js', total, agree, failures,
     groups: groupList.map(g => ({ root: g.root, title: g.diag ? g.diag.title : null, wrong: g.diag ? g.diag.wrong : null, count: g.count, earliestKeys: g.earliestKeys,
       smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
@@ -482,18 +491,48 @@ function main() {
   L.push('## Filing-status invariants (engine and reference)', '');
   L.push(...FSI.md, '');
   L.push(...homeSection(scen, eng, ref, mism));
+  const MU = mfsUnsettledSection(scen, eng, ref, mism);
+  L.push(...MU.md);
   L.push('## New York home invariants (docs/spec-new-york-residents-draft.md section 13; engine and reference)', '');
   L.push(...HI.md, '');
   L.push('## Engine invariants (joint households)', '');
   L.push(...INV.md);
   if (staleAnchors.length) L.push('', `Stale code anchors (implementation changed after diagnosis; re-check these groups): ${[...new Set(staleAnchors)].join('; ')}.`);
   L.push('', `Run time: ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
-  fs.writeFileSync(path.join(DIR, 'report.md'), L.join('\n') + '\n');
+  fs.writeFileSync(outPath('report.md'), L.join('\n') + '\n');
   console.log(`scenarios ${total}, agree ${agree} (${(100 * agree / total).toFixed(2)}%), mismatches ${mism.length}, groups ${groupList.length}, failures ${failures.length}`);
   groupList.forEach(g => console.log(`  ${String(g.count).padStart(5)}  ${g.root}  [${g.earliestKeys.slice(0, 3).map(x => x.join(':')).join(' ')}]`));
   console.log(INV.summary.join('\n'));
   console.log(FSI.summary.join('\n'));
   console.log(HI.summary.join('\n'));
+  console.log(MU.summary);
+}
+
+// ---------------------------------------------------------------- married filing separately loops (ruling 3)
+const NOT_SETTLED = 'state-tax / federal fixed point did not converge';
+function mfsUnsettledSection(scen, eng, ref, mism) {
+  const mismIds = new Set(mism.map(m => m.id));
+  const G = {};
+  let n = 0, e = 0, r = 0, both = 0, agree = 0;
+  scen.forEach((s, i) => {
+    if (!isMfsUnsettledSet(s.set)) return;
+    n++;
+    const we = !eng[i].error && (eng[i].warnings || []).includes(NOT_SETTLED);
+    const wr = !ref[i].error && (ref[i].warnings || []).includes(NOT_SETTLED);
+    if (we) e++; if (wr) r++; if (we && wr) both++;
+    const ok = !mismIds.has(s.id) && !eng[i].error && !ref[i].error;
+    if (ok) agree++;
+    const k = `${s.set} ${s.input.year}`;
+    const o = G[k] = G[k] || { n: 0, agree: 0, e: 0, r: 0 };
+    o.n++; if (ok) o.agree++; if (we) o.e++; if (wr) o.r++;
+  });
+  const line = `married filing separately loop set: ${n} scenarios, did-not-converge warning engine ${e}, reference ${r}, both ${both}; full agreement ${agree}/${n}`;
+  const md = ['## Married filing separately loops that may not settle (ruling 3; sets mfs-unsettled-*)', '',
+    'Seeded draws in the region where a pair choice can flip each pass (itemized deductions near the separate standard deductions, large state taxes, one and two New York returns, four homes, two years), plus households known to flip (`mfs-unsettled-*-pin`, from `tests/diff/mfs-unsettled-pins.json`).', '',
+    `Did-not-converge warning: engine ${e} of ${n}, reference ${r} of ${n}, both ${both}. Full agreement ${agree} of ${n}.`, '',
+    '| Set, year | Scenarios | Full agreement | Engine warns | Reference warns |', '|---|---|---|---|---|',
+    ...Object.keys(G).sort().map(k => `| ${k} | ${G[k].n} | ${G[k].agree} | ${G[k].e} | ${G[k].r} |`), ''];
+  return { md, summary: line };
 }
 
 // ---------------------------------------------------------------- payroll HSA scenarios
@@ -875,7 +914,7 @@ function statusSection(scen, eng, ref, mism) {
       const tot = TOT_KEYS.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]) &&
         (!sep || [0, 1].every(j => eng[i].returns && eng[i].returns[j] && equalVal(k, eng[i].returns[j].values[k], ref[i].returns[j].values[k]))));
       if (tot) o.tot++;
-      if (JSON.stringify(eng[i].warnings) === JSON.stringify(ref[i].warnings)) o.warnSame++;
+      if (sortedWarnings(eng[i]) === sortedWarnings(ref[i])) o.warnSame++;
     }
   });
   L.push('Separate households compare the household values and both returns (keys `returns[0].x`, `returns[1].x`); every status compares the result\'s `filingStatus`. "unknown" = a filingStatus value that is not one of the four, computed as joint.', '');
@@ -989,7 +1028,7 @@ function statusInvariants(scen, eng, ref) {
       const b = base[v.i], x = rer[j], id = scen[v.i].id;
       if (b.error || x.error) { note(side, v.kind, null, id); return; }
       if (v.kind === 'joint-explicit' || v.kind === 'one-person') {
-        note(side, v.kind, sameValues(b.values, x.values) && JSON.stringify(b.warnings) === JSON.stringify(x.warnings), id);
+        note(side, v.kind, sameValues(b.values, x.values) && sortedWarnings(b) === sortedWarnings(x), id);
       } else if (v.kind === 'swap') {
         const ok = Array.isArray(b.returns) && Array.isArray(x.returns) && b.returns.length === 2 && x.returns.length === 2 &&
           sameValues(b.values, x.values, swapAB) &&
@@ -1140,7 +1179,6 @@ function homeInvariants(scen, eng, ref) {
   };
   const has = (x, ks) => x && x.values && ks.every(k => k in x.values);
   const retsOf = (x, st) => (st === 'separate' ? (Array.isArray(x.returns) && x.returns.length === 2 ? x.returns.map(r => r.values) : null) : [x.values]);
-  const r0 = x => Math.round(x);
   const PAYROLL = ORDER.filter(k => /^(ss|medicare|ny_sdi|ny_pfl|nj_ui|nj_tdi|nj_fli)_[ab]$/.test(k) || k === 'payroll_total');
   const NJ_KEEP = new Set(['nj_withheld', 'nj_balance', 'nj_wages_a', 'nj_wages_b', 'nj_uses_property_deduction', 'nj_nr_income_pct']);
   const pre = k => ORDER.filter(x => x.startsWith(k));
@@ -1161,13 +1199,16 @@ function homeInvariants(scen, eng, ref) {
         note(side, '5', (hm === 'NYC' || pre('nyc_').every(k => k === 'nyc_withheld' || k === 'nyc_balance' || v[k] === 0)) &&
           (hm === 'Yonkers' || v.yonkers_surcharge === 0) && (hm !== 'Yonkers' || v.yonkers_earnings_tax === 0) &&
           (v.yonkers_wages_a + v.yonkers_wages_b > 0 || v.yonkers_earnings_tax === 0), id);
-        // Y-203 rounds each person's tax (line 6), so the bound is per person: sum of round(0.5% x wages)
-        note(side, '9', v.yonkers_earnings_tax <= r0(0.005 * v.yonkers_wages_a) + r0(0.005 * v.yonkers_wages_b) &&
+        // ruling 4: Y-203 is per person (line 6 rounded half up), so the bound is the sum of each person's
+        // round(0.5% x own wages); a joint total may exceed 0.5% of the combined wages by 1 dollar. Integer half-up.
+        const half = w => Math.floor((5 * w + 500) / 1000);
+        note(side, '9', v.yonkers_earnings_tax <= half(v.yonkers_wages_a) + half(v.yonkers_wages_b) &&
+          v.yonkers_earnings_tax <= half(v.yonkers_wages_a + v.yonkers_wages_b) + 1 &&
           (v.yonkers_wages_a > 3000 || v.yonkers_wages_b > 3000 || v.yonkers_earnings_tax === 0), id);
         note(side, '10', v.nj_nr_income_pct === null || (v.nj_nr_income_pct >= 0 && v.nj_nr_income_pct <= 1), id);
         if (hm !== 'NJ') {
           note(side, '13', (v.ny_tax >= 0 || v.ny_escc + v.ny_care_credit + v.ny_eitc > v.ny_base_tax) &&
-            (v.nyc_tax >= 0 || v.ny_care_credit + v.nyc_care_credit + v.nyc_school_credit + v.nyc_eitc > 0), id);
+            v.nyc_base_tax - v.nyc_elimination_credit >= 0, id);       // ruling 5: line 54 - line 70a >= 0
           note(side, '15', v.ny_tax + v.nyc_tax + v.yonkers_tax === v.ny_base_tax + v.nyc_base_tax + v.yonkers_surcharge +
             v.yonkers_earnings_tax - v.ny_escc - v.ny_care_credit - v.ny_eitc - v.nyc_care_credit - v.nyc_school_credit - v.nyc_eitc -
             v.nyc_elimination_credit, id);
@@ -1192,7 +1233,7 @@ function homeInvariants(scen, eng, ref) {
         const v = V[j], x = rer[j];
         if (v.kind === 'nj-missing') {
           note(side, '2', b.error || x.error ? null : ORDER.every(k => equalVal(k, b.values[k], x.values[k])) &&
-            JSON.stringify(b.warnings) === JSON.stringify(x.warnings), id);
+            sortedWarnings(b) === sortedWarnings(x), id);
         } else if (v.kind === 'homes') homes[v.home] = x;
         else if (v.kind === 'payroll') note(side, '8', b.error || x.error ? null : PAYROLL.every(k => b.values[k] === x.values[k]), id);
         else if (v.kind === 'swap') note(side, '11', b.error || x.error ? null : ORDER.every(k => equalVal(k, b.values[k], x.values[swapAB(k)])), id);
@@ -1215,10 +1256,10 @@ function homeInvariants(scen, eng, ref) {
     6: '6. federal independence: with all withholding entered, every fed_ value is the same at the four homes (sampled)',
     7: '7. same state, different city: identical ny_ values at NYS / NYC / Yonkers homes, identical yonkers_ at NYS / NYC (joint and one-person; sampled)',
     8: '8. payroll keys equal the NJ-home result without Yonkers jobs (sampled)',
-    9: '9. Yonkers earnings tax at most the sum of each person\'s round(0.5% of Yonkers wages), 0 when no Yonkers wages above 3,000',
+    9: '9. Yonkers earnings tax at most the sum of each person\'s round(0.5% of own Yonkers wages) and at most round(0.5% of the combined wages) + 1, 0 when no Yonkers wages above 3,000',
     10: '10. nj_nr_income_pct between 0 and 1',
     11: '11. New York home, joint swap leaves every value the same (_a/_b exchanged; sampled)',
-    13: '13. ny_tax below 0 only through lines 63 to 65; nyc_tax below 0 only through lines 64, 69, 69a, 70',
+    13: '13. ny_tax below 0 only through lines 63 to 65; city tax after the household credit less the elimination credit (line 54 - line 70a) never below 0',
     14: '14. NJ home, all New York workers in Yonkers: nj_coj_credit at most ny_tax + yonkers_earnings_tax and at most NJ tax (bound part only; line 43 and the L1 limit are not output keys)',
     15: '15. New York home: ny_tax + nyc_tax + yonkers_tax = line 62 - lines 63 to 70a'
   };

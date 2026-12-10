@@ -2565,6 +2565,107 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   // 106,000 x .0637 - 2,126.25 = 4,625.95 (whole dollars 4,626).
   check('R20 separate line 40', I.njTax(106000, SP(2025, 'separate').nj), 4626);
 
+  // ---- 2026 NJ-1040NR Tax Table rows quoted in research/20 S2 (the booklet's own table, columns "1 or 3" and "2, 4, or 5").
+  // The full table (2,000 rows x 2 columns, both ends of every row) was checked against njTax and against the 2026 resident
+  // table in tests/oracle-data/nj-table-status-2026.json on 2026-12-10: 0 differences.
+  for (const [lo, s, j] of [[39850, 713, 628], [59500, 1796, 1038], [70100, 2382, 1299], [99950, 4242, 2749], [19950, 280, 280], [14950, 210, 210]]) {
+    for (const x of [lo, lo + 49]) {
+      check(`R20 S2 2026 NR table ${lo} single col (${x})`, I.njTax(x, SP(2026, 'single').nj), s);
+      check(`R20 S2 2026 NR table ${lo} joint col (${x})`, I.njTax(x, SP(2026, 'joint').nj), j);
+    }
+  }
+
+  // ---- research/19 worked check 9 as a full household: NYC care credit = state credit 1,000 x 1.0000 x .735 ----
+  {
+    // HOH, NYC, 2025, wages 25,100 (FAGI 25,100), children 1 and 3 (both under 4), childcare 3,138.
+    // IT-216: line 5 = min(3,138, cap 6,000 for two) = 3,138; line 8 = 3,138; line 10 = .29 (FAGI 25,100);
+    // line 11 = round(3,138 x .29 = 910.02) = 910; line 13 = 1.099; line 14 = round(910 x 1.099 = 1,000.09) = 1,000.
+    // Worksheet 2: line 4 = under-4 children 2 / children under 13 2 = 1.0000; line 6 = .735 (row 25,000 to 25,500);
+    // city care = round(1,000 x 1.0000 x .735) = 735.
+    // City: line 47 = 25,100 - 11,200 - 2 x 1,000 = 11,900; table row 11,900-11,950 midpoint 11,925 x .03078 = 367.05 -> 367;
+    // household credit 0 (FAGI over the table); school 63 + round(.00171 x 11,900 = 20.35) = 20 -> 83;
+    // city EIC = round(6,778 x .15 = 1,016.7) = 1,017; IT-270 base 367 - 735 - 1,017 <= 0 -> 0;
+    // nyc_tax = 367 - 735 - 83 - 1,017 = -1,468.
+    const c9 = homeRun(2025, 'NYC', { filingStatus: 'hoh', spouses: [{ workState: 'NY', salary: 25100 }], dependents: kids(1, 3), childcare: 3138 });
+    checkVals('R19 9 household', c9, { fed_agi: 25100, ny_care_credit: 1000, nyc_taxable_income: 11900, nyc_tax_before_credits: 367,
+      nyc_household_credit: 0, nyc_base_tax: 367, nyc_school_credit: 83, nyc_eitc: 1017, nyc_care_credit: 735,
+      nyc_elimination_credit: 0, nyc_tax: -1468, fed_eitc: 6778 });
+    check('R19 9 household IT-216 line 11', c9.detail.it201.care.it216[11], 910);
+    check('R19 9 household Worksheet 2 line 4', c9.detail.nyc.worksheet2[4], 1);
+    check('R19 9 household Worksheet 2 line 6', c9.detail.nyc.worksheet2[6], 0.735);
+  }
+
+  // ---- Orchestrator ruling 1: 2026 care credit cost inputs in whole dollars ----
+  {
+    // HOH, NY, 2026, wages 50,000, child 5, childcare 4,000, dependent care FSA 1,007.50. Federal AGI = round(48,992.50) = 48,993.
+    // Expenses = 4,000 - round(1,007.50) = 4,000 - 1,008 = 2,992 (not 2,992.50); pct = .55 - .0000025 x (48,993 - 15,000)
+    // = .4650175; credit = round(2,992 x .4650175 = 1,391.33) = 1,391 (2,992.50 would give 1,391.56 -> 1,392).
+    const r1 = homeRun(2026, 'NY', { filingStatus: 'hoh', spouses: [{ workState: 'NY', salary: 50000 }], dependents: kids(5),
+      childcare: 4000, dcfsa: { amount: 1007.5, spouse: 0 } });
+    check('ruling 1 expenses whole dollars', r1.detail.it201.care.c2.expenses, 2992);
+    check('ruling 1 credit', r1.values.ny_care_credit, 1391);
+  }
+
+  // ---- Orchestrator ruling 9: IT-270 investment income from the form lines (2b + 3b + line 7 if above 0) ----
+  {
+    // Joint, NYC, 2025, wages 30,000, two dependents aged 20 and 21, interest 5,000.40, ordinary dividends 5,000.40.
+    // Line 2b = 5,000, line 3b = 5,000, line 7 = 0: investment income 10,000, not over 10,000 -> credit allowed (the display
+    // value round(10,000.80) = 10,001 would have failed the gate). FAGI 40,000, threshold 46,350 (joint, 2): excess 0,
+    // fraction 1.0000; base = line 54 679 - 0 - 0 = 679; credit = 679.
+    const r9 = homeRun(2025, 'NYC', { spouses: [{ workState: 'NY', salary: 30000 }], dependents: kids(20, 21),
+      interest: 5000.40, ordDividends: 5000.40 });
+    checkVals('ruling 9 IT-270', r9, { investment_income: 10001, fed_agi: 40000, nyc_base_tax: 679, nyc_elimination_credit: 679 });
+  }
+
+  // ---- Orchestrator ruling 3: married filing separately loop that does not settle ----
+  // In each household below the New York pair choice flips every pass: itemizing lowers New York tax, which (withholding
+  // blank) lowers Schedule A line 5a and so IT-196 line 5 in the next pass, which ties the two New York sums, and a tie is
+  // standard; standard raises the tax again. Passes 1 to 50 alternate; pass 50 itemizes. Then both choices stay as pass 50
+  // made them and fixed passes run until one reproduces the previous on the stop key (or 50 more passes).
+  {
+    const sep = (year, home, spouses, o) => run(year, Object.assign({ home, filingStatus: 'separate', spouses: spouses.map(([ws, salary, wh]) =>
+      ({ workState: ws, salary, withheld: Object.assign({ fed: null, ny: null, nj: null }, wh || {}) })) }, o));
+    const nc = r => r.warnings.filter(w => w === 'Federal / state interaction did not converge.').length;
+    // (a) NJ home, 2026, both work in NY. Passes (line 5a A/B; NY tax A/B; NY pair sums standard/itemize):
+    //   odd passes: 5a 4,140/18,367, standard, NY 3,760 + 17,924 = 21,684; itemize sum 21,684 -> tie -> standard.
+    //   even passes: read 4,140/18,367 -> itemize sum 21,683 < 21,684 -> itemize, NY 3,910/17,773, 5a 4,290/18,216.
+    //   Pass 51 (itemize fixed) reads 4,290/18,216: NY B 17,774, 5a 4,290/18,217. Pass 52 reads 4,290/18,217: the same
+    //   values -> stop key repeats, pass 52 reported. NY tax 3,910 + 17,774 = 21,684; federal 10,371 + 53,861 = 64,232.
+    const a = sep(2026, 'NJ', [['NY', 80687], ['NY', 269669]], { mortgageInterest: 18969, propertyTax: 736,
+      allocation: { mortgageShareA: 0.2502536326646805, propertyTaxShareA: 0.6639791501220316, donationShareA: 0.13092484744265676 } });
+    checkVals('ruling 3 (a) NJ 2026', a, { ny_tax: 21684, fed_total_tax: 64232, nj_total_tax: -50, ny_deduction: 15437, total_tax: 108211 });
+    check('ruling 3 (a) per return NY', a.returns.map(q => q.values.ny_tax).join('/'), '3910/17774');
+    check('ruling 3 (a) choices', JSON.stringify(a.detail.pairChoice), '{"federal":"itemize","ny":"itemize"}');
+    check('ruling 3 (a) passes', a.detail.iterations, 52); check('ruling 3 (a) warning once', nc(a), 1);
+    // (b) NJ home, 2025. odd passes: 5a 9,408/18,096, NY 9,022 + 17,710 = 26,732 standard (itemize 26,732, tie);
+    //   even: itemize 26,731, NY 9,328/17,403, 5a 9,714/17,789. Pass 51 reads 9,714/17,789: NY B 17,404, 5a 17,790,
+    //   B's NY deduction 12,466. Pass 52 reads 9,714/17,790: same key, B's deduction 12,467 -> reported.
+    //   Superseded rule (one more pass) reported pass 51: ny_deduction 15,366; now 2,900 + 12,467 = 15,367.
+    const b = sep(2025, 'NJ', [['NY', 158366], ['NY', 267533]], { dependents: [{ age: 8, claimedBy: 1 }], mortgageInterest: 21308, propertyTax: 122,
+      allocation: { mortgageShareA: 0.18004356627352536, propertyTaxShareA: 0.25321941263973713, donationShareA: 0.2788921312894672 } });
+    checkVals('ruling 3 (b) NJ 2025', b, { ny_tax: 26732, fed_total_tax: 80702, ny_deduction: 15367, total_tax: 135068 });
+    check('ruling 3 (b) per return NY deduction', b.returns.map(q => q.values.ny_deduction).join('/'), '2900/12467');
+    check('ruling 3 (b) passes', b.detail.iterations, 52); check('ruling 3 (b) warning once', nc(b), 1);
+    // (c) NJ home, 2026: even with both choices fixed (itemize) line 5a of A alternates 16,465 / 16,466 (rounding of
+    //   NY tax 16,022 / 16,023 feeding IT-196 line 5), so no fixed pass repeats; 50 fixed passes run (51 to 100) and
+    //   pass 100 is reported: 5a 16,465, NY A 16,022 (deduction 12,069), federal A 47,992 (itemized 33,297).
+    //   NY 16,022 + 4,100 = 20,122; federal 47,992 + 11,097 = 59,089. Superseded rule reported pass 51 (20,123, 59,088).
+    const c = sep(2026, 'NJ', [['NY', 253240], ['NY', 81822]], { mortgageInterest: 16836, propertyTax: 2851,
+      allocation: { mortgageShareA: 0.8768973068799824, propertyTaxShareA: 0.7258023754693568, donationShareA: 0.43509610393084586 } });
+    checkVals('ruling 3 (c) NJ 2026', c, { ny_tax: 20122, fed_total_tax: 59089, ny_deduction: 14924, fed_itemized_total: 40637, total_tax: 101358 });
+    check('ruling 3 (c) passes', c.detail.iterations, 100); check('ruling 3 (c) warning once', nc(c), 1);
+    // (d) Yonkers home, 2026, NY pair = state + city + Yonkers. Odd passes: 5a 16,184/26,904, standard (sums 45,611 tie);
+    //   even: itemize 45,610, NY 28,089/10,977, Yonkers 4,705/1,839, 5a 16,135/27,246. Pass 51 reads 16,135/27,246:
+    //   NY A 28,090 (deduction 12,278), 5a unchanged; pass 52 repeats -> reported. NY 28,090 + 10,977 = 39,067;
+    //   Yonkers 4,705 + 1,839 = 6,544; federal 111,340 + 30,826 = 142,166.
+    const d = sep(2026, 'Yonkers', [['NY', 422343, { ny: 10987 }], ['NY', 190085, { nj: 13987 }]], { dependents: [{ age: 8, claimedBy: 1 }],
+      mortgageInterest: 23689, propertyTax: 335,
+      allocation: { mortgageShareA: 0.8364021482411772, propertyTaxShareA: 0.5218691183254123, donationShareA: 0.4302485797088593 } });
+    checkVals('ruling 3 (d) Yonkers 2026', d, { ny_tax: 39067, yonkers_tax: 6544, fed_total_tax: 142166, ny_deduction: 15304, total_tax: 220421 });
+    check('ruling 3 (d) per return NY', d.returns.map(q => q.values.ny_tax).join('/'), '28090/10977');
+    check('ruling 3 (d) passes', d.detail.iterations, 52); check('ruling 3 (d) warning once', nc(d), 1);
+  }
+
   // ---- IT-112-R line 24 proration: NJ wages above federal wages of the NJ worker (health premiums stay in NJ wages) ----
   {
     const r = homeRun(2025, 'NY', { spouses: [{ workState: 'NJ', salary: 110000, k401: 8000, healthPremiums: 2000 },
@@ -2590,8 +2691,13 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     // 2026 (derived table, 2025 city rates): 473 + .0515 x 325 = 489.74 -> 490; 490 - 45 = 445; city 286.
     const a6 = homeRun(2026, 'NYC', { filingStatus: 'single', spouses: [{ workState: 'NY', salary: 20000 }] });
     checkVals('hand single NYC 20,000 2026', a6, { ny_tax_before_credits: 490, ny_tax: 445, nyc_tax: 286 });
-    check('provisional NY 2026', a6.warnings.includes('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.'), true);
+    // Orchestrator ruling 8: no New York State provisional warning for an IT-201 (the page carries that note); the
+    // city note stays. (Was true before the ruling.)
+    check('no NY State provisional on IT-201 2026', a6.warnings.includes('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.'), false);
     check('provisional NYC 2026', a6.warnings.includes('New York City 2026 tax is provisional: 2026 forms not yet published.'), true);
+    // Ruling 8 keeps the IT-203 note at a NJ home.
+    const nj6 = homeRun(2026, 'NJ', { filingStatus: 'single', spouses: [{ workState: 'NY', salary: 20000 }] });
+    check('NY State provisional on IT-203 2026', nj6.warnings.includes('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.'), true);
     check('no NYC provisional 2025', a.warnings.length, 0);
     // Joint Yonkers, 150,000 (one NY worker): TI 133,950; AGI over 107,650, worksheet 1: L3 = 7,367.25,
     // L4 = 1,202 + .055 x 106,050 = 7,034.75, L5 = 332.50, L7 = 42,350 / 50,000 = .8470, L8 = 281.6275 -> 7,316.
@@ -2755,6 +2861,8 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
           // 9: earnings tax at most 0.5% of Yonkers wages; 0 when every Yonkers wage is at most 3,000.
           const yw = v.yonkers_wages_a + v.yonkers_wages_b;
           if (v.yonkers_earnings_tax > Math.round(yw * 0.005) + 1) fail('9 at most 0.5%');
+          // Ruling 4: per person (Form Y-203 is per person), each at most round half up of 0.5% of that person's wages.
+          if (v.yonkers_earnings_tax > Math.round(v.yonkers_wages_a * 0.005) + Math.round(v.yonkers_wages_b * 0.005)) fail('9 per person');
           if (v.yonkers_wages_a <= 3000 && v.yonkers_wages_b <= 3000 && v.yonkers_earnings_tax !== 0) fail('9 under 3,000');
           // 10: percentage between 0 and 1.
           if (v.nj_nr_income_pct !== null && !(v.nj_nr_income_pct >= 0 && v.nj_nr_income_pct <= 1)) fail('10 pct range');

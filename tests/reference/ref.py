@@ -1369,7 +1369,9 @@ def _prepare(inp, year, status, warnings, home="NJ"):
         wh = s.get("withheld") or {}
         withheld = {}
         for j in ("fed", "ny", "nj", "nyc", "yonkers"):     # draft section 2: withheld.nyc, withheld.yonkers
-            withheld[j] = None if wh.get(j) is None else m(wh.get(j), "%s withheld.%s" % (tag, j))
+            # ruling 6: the new inputs are labelled in words
+            label = {"nyc": "New York City withholding", "yonkers": "Yonkers withholding"}.get(j, "withheld." + j)
+            withheld[j] = None if wh.get(j) is None else m(wh.get(j), "%s %s" % (tag, label))
         # spec: Wage definitions: payroll HSA h is out of box 1 and SS / Medicare wages (12 Table B), and NOT
         # out of NJ wages (12 s4: NJ does not recognize HSAs; cafeteria salary reductions are NJ wages).
         # spec: Wage definitions: health FSA is treated exactly like health premiums (out of box 1, FICA and NY wages;
@@ -1701,7 +1703,7 @@ class Return:
             L47 = max(ZERO, NJ["total"])
             l24 = rhu(L47 * min(D(1), b / NJ["l29b"])) if NJ["l29b"] > 0 else L47     # [OPEN 26]
             l25 = l39 - l40
-            l26 = rhu(b / a, NR["it112r_decimals"]) if a != 0 else ZERO               # [OPEN 13]
+            l26 = rhu(b / a, NR["it112r_decimals"]) if a > 0 else ZERO                # [OPEN 13], ruling 7
             l27 = rhu(l25 * l26)
             l30 = min(l24, l27)
             l33r = l39 - l40
@@ -1747,7 +1749,9 @@ class Return:
             if agi <= CITY["care_max_agi"] and n4 > 0 and l64 > 0:      # [OPEN 15] equal expenses per child
                 L4 = rhu(min(D(1), D(n4) / D(n13)), 4)
                 care = rhu(l64 * L4 * nyc_care_pct(year, agi))
-            inv = rhu(self.interest + self.orddiv + self.stg + self.ltg)
+            # ruling 9, IT-270-I line D (19 S5): Form 1040 line 2b + line 3b + line 7a if more than zero, each as its
+            # form line (tax-exempt interest is out of scope)
+            inv = self.l2b + self.l3b + max(ZERO, self.l7)
             l70a = nyc_elimination(year, status, agi, len(self.deps), inv, l54, care, l70)
             city = {"l47": l47, "l47a": l47a, "l48": l48, "l54": l54, "l69": l69, "l69a": l69a, "l70": l70,
                     "care": care, "l70a": l70a, "tax": l54 - care - l69 - l69a - l70 - l70a}
@@ -2266,8 +2270,6 @@ def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
     pair_sum = (lambda c: sum((x["tax"] + x["local"] for x in c), ZERO)) if ny_home else \
         (lambda c: c[0]["tax"] + c[1]["tax"])
     g = [R.first_guesses() for R in rets]
-    prev_choice = None
-    frozen = None
 
     def run_pass(g, frozen):
         state = [g[r][0] + g[r][1] + g[r][2] + g[r][3] + rets[r].state_contrib for r in (0, 1)]
@@ -2299,20 +2301,36 @@ def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
         new_g = [rets[r].guesses(NY[r], NJ[r]) for r in (0, 1)]
         return NY, NJ, FED, (fed_choice, ny_choice), new_g
 
+    def stop_key(g):
+        """Ruling 3 stop key: per return, the state and local taxes paid that the next pass reads (federal
+        Schedule A line 5a and IT-196), in cents. Federal AGI, the federal EIC and the household credit inputs that
+        the state returns and the pair rules read are fixed before the loop; the federal care credit is 0 here."""
+        return tuple(rhu(g[r][0] + g[r][1] + g[r][2] + g[r][3] + rets[r].state_contrib, 2) for r in (0, 1))
+
+    # draft ruling 3 (replaces spec section 3 step 3 "one more pass"): N passes with free pair choices; if pass N
+    # does not reproduce pass N-1, fix the pair choices of pass N and run up to N further passes until a pass
+    # reproduces the previous one on the stop key. Report the last pass run; warn once either way.
     it = 0
-    converged = False
+    settled = False
+    passes = []          # detail only: (federal choice, New York choice, stop key) per pass
     for it in range(ITERATION_LIMIT):
         NY, NJ, FED, choice, new_g = run_pass(g, None)
-        if new_g == g and choice == prev_choice:
-            converged = True
+        settled = stop_key(new_g) == stop_key(g)
+        g = new_g
+        passes.append(choice + (stop_key(g),))
+        if settled:
             break
-        g, prev_choice = new_g, choice
-    if not converged:
-        # [OPEN 14]: freeze both pair choices at the last pass and run one more pass
-        frozen = prev_choice
-        NY, NJ, FED, choice, new_g = run_pass(g, frozen)
+    if not settled:
+        frozen = choice
+        for _ in range(ITERATION_LIMIT):
+            NY, NJ, FED, choice, new_g = run_pass(g, frozen)
+            it += 1
+            settled = stop_key(new_g) == stop_key(g)
+            g = new_g
+            passes.append(choice + (stop_key(g),))
+            if settled:
+                break
         warnings.append("state-tax / federal fixed point did not converge")
-        it += 1
 
     vals = [rets[r].values(NY[r], NJ[r], FED[r]) for r in (0, 1)]
     for r in (0, 1):
@@ -2362,8 +2380,22 @@ def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
     hv["nj_nr_income_pct"] = None                               # draft section 11
     detail = {"returns": [rets[r].detail(NY[r], FED[r]) for r in (0, 1)], "rets": rets,
               "pairChoice": {"federal": choice[0], "ny": choice[1]}, "iterations": it + 1,
+              "passes": passes, "settled": settled,
               "claimedBy": A["claim"], "childcareSpouse": ccs, "shares": A["shares"]}
     return hv, vals, detail
+
+
+def _string_form(v):
+    """Ruling 6: the value shown by its string form, as the page's script shows it (true, 2, 1.5, a,b)."""
+    if v is True or v is False:
+        return "true" if v else "false"
+    if isinstance(v, float) and v == int(v):
+        return str(int(v))
+    if isinstance(v, list):
+        return ",".join("" if x is None else _string_form(x) for x in v)
+    if isinstance(v, dict):
+        return "[object Object]"
+    return str(v)
 
 
 def _home(inp, warnings):
@@ -2374,8 +2406,7 @@ def _home(inp, warnings):
         return "NJ"
     if isinstance(v, str) and v in HOMES:
         return v
-    shown = "true" if v is True else "false" if v is False else str(v)
-    warnings.append('Unknown home "%s"; New Jersey used.' % shown)
+    warnings.append('Unknown home "%s"; New Jersey used.' % _string_form(v))
     return "NJ"
 
 

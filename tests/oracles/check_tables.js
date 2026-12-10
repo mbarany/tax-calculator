@@ -291,6 +291,188 @@ for (const year of [2025, 2026]) {
   }
 }
 
+// 6. Homes (docs/spec-new-york-residents-draft.md sections 8B, 8D, 8E): 2025 New York State and New York City Tax Tables for
+// IT-201 filers (tests/oracle-data/ny-it201-tables-2025.json, checked against the official page), and the city and Yonkers
+// credit tables quoted in research 19 (tests/oracle-data/nyc-yonkers-credit-tables-2025.json). Full computeTaxes runs at a
+// New York home: one New York earner (spouse 1), so federal AGI = salary and IT-201 line 38 = salary - standard deduction -
+// 1,000 x dependents; a head of household gets one dependent aged 17 (no Empire State child credit, no care credit).
+{
+  const IT = JSON.parse(fs.readFileSync(path.join(OD, 'ny-it201-tables-2025.json')));
+  const CT = JSON.parse(fs.readFileSync(path.join(OD, 'nyc-yonkers-credit-tables-2025.json')));
+  const COL = { single: 2, separate: 2, joint: 3, hoh: 4 };
+  const STD = { joint: 16050, single: 8000, hoh: 11200, separate: 8000 };   // IT-201-I 2025 standard deduction table (research 18)
+  const homeRun = (home, st, salary, deps = [], extra = {}) => {
+    const inp = { ...base(2025, 'NY', salary), home, filingStatus: st, dependents: deps, ...extra };
+    if (st === 'separate') inp.spouses[1] = { ...inp.spouses[0], salary: 0, workState: 'none' };
+    const res = E.computeTaxes(inp);
+    return { v: st === 'separate' ? res.returns[0].values : res.values, d: st === 'separate' ? res.detail.returns[0] : res.detail, res };
+  };
+  const hohDep = [{ age: 17, student: false }];
+  for (const st of ['joint', 'single', 'hoh', 'separate']) {
+    const deps = st === 'hoh' ? hohDep : [];
+    const ex = deps.length * 1000;
+    // 6a. NYS table, IT-201 line 39 at the start and the last dollar of every row
+    const nN = `computeTaxes NYS home ${st}: IT-201 line 39 at every 2025 New York State Tax Table row (row start and row end - 1)`;
+    const nC = `computeTaxes NYC home ${st}: IT-201 line 47a at every 2025 New York City Tax Table row (row start and row end - 1)`;
+    for (const [tab, name, home, key] of [[IT.nys, nN, 'NY', 'ny_tax_before_credits'], [IT.nyc, nC, 'NYC', 'nyc_tax_before_credits']]) {
+      for (const r of tab) for (const ti of [r[0], r[1] - 1]) {
+        if (ti < 0) continue;
+        const { v } = homeRun(home, st, ti + STD[st] + ex, deps);
+        const lineTi = key === 'ny_tax_before_credits' ? v.ny_taxable_income : v.nyc_taxable_income;
+        rec(name, lineTi === ti && v[key] === r[COL[st]], { ti, engine_ti: lineTi, engine: v[key], official: r[COL[st]] });
+      }
+    }
+  }
+  // 6b. NYC household credit tables 4 to 6 (line 48 before the cap; the engine reports min(table, line 47a)), every row edge
+  const cell = (row, size) => (size <= 7 ? row.by_household_size[size - 1] : row.by_household_size[6] + (size - 7) * row.each_additional_over_7);
+  const edges = (t) => t.rows.flatMap((r) => [[r.over == null ? 1 : r.over + 1, r], [r.not_over, r]]).concat([[t.no_credit_over + 1, null]]);
+  const ten = (n) => Array.from({ length: n }, () => ({ age: 10, student: false }));
+  for (const [st, tab] of [['single', CT.nyc_household_table4_single], ['joint', CT.nyc_household_table5_mfj_hoh], ['hoh', CT.nyc_household_table5_mfj_hoh]]) {
+    const name = `computeTaxes NYC home ${st}: NYC household credit table ${st === 'single' ? 4 : 5} (line 48, every row edge${st === 'single' ? '' : ', household size 1-9'})`;
+    const dRange = st === 'single' ? [0] : st === 'hoh' ? [1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5, 6, 7];
+    for (const [x, r] of edges(tab)) for (const d of dRange) {
+      const size = st === 'single' ? 1 : d + (st === 'joint' ? 2 : 1);
+      const table = r ? (st === 'single' ? r.credit : cell(r, size)) : 0;
+      const { v } = homeRun('NYC', st, x, ten(d));
+      const want = Math.min(table, v.nyc_tax_before_credits);
+      rec(name, v.nyc_household_credit === want, { fagi: x, size, engine: v.nyc_household_credit, official_table: table, line47a: v.nyc_tax_before_credits });
+    }
+  }
+  {
+    const name = 'computeTaxes NYC home separate: NYC household credit table 6 (line 48 on each return, combined federal AGI at every row edge, household size 2-9)';
+    for (const [x, r] of edges(CT.nyc_household_table6_mfs)) for (let d = 0; d <= 7; d++) {
+      const inp = { ...base(2025, 'NY', Math.ceil(x / 2)), home: 'NYC', filingStatus: 'separate', dependents: ten(d) };
+      inp.spouses[1] = { ...inp.spouses[0], salary: Math.floor(x / 2) };
+      const res = E.computeTaxes(inp);
+      for (const i of [0, 1]) {
+        const v = res.returns[i].values, table = r ? cell(r, d + 2) : 0;
+        rec(name, v.nyc_household_credit === Math.min(table, v.nyc_tax_before_credits),
+            { combined_fagi: x, size: d + 2, return: i, engine: v.nyc_household_credit, official_table: table, line47a: v.nyc_tax_before_credits });
+      }
+    }
+  }
+  // 6c. NYC school tax credit, fixed amount (AGI 250,000 edge) and rate reduction (city taxable income bands), by status
+  for (const st of ['joint', 'single', 'hoh', 'separate']) {
+    const deps = st === 'hoh' ? hohDep : [], ex = deps.length * 1000;
+    const name = `computeTaxes NYC home ${st}: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges`;
+    const rr = CT.nyc_school_rate_reduction[st];
+    const tis = [0, 1, 5000, rr.t1 - 1, rr.t1, rr.t1 + 1, 100000, 249999, 499999, 500000, 500001, 800000];
+    const agis = [249999, 250000, 250001];
+    const cases = tis.map((ti) => ti + STD[st] + ex).concat(agis);
+    for (const salary of cases) {
+      const { v } = homeRun('NYC', st, salary, deps);
+      const ti = v.nyc_taxable_income, agi = v.fed_agi;
+      const fixed = agi <= CT.nyc_school_fixed.agi_not_over ? CT.nyc_school_fixed[st] : 0;
+      const rate = ti > CT.nyc_school_rate_reduction.taxable_not_over ? 0
+        : ti <= rr.t1 ? Math.round(ti * rr.low_rate + 1e-9) : Math.round(rr.base + (ti - rr.t1) * rr.high_rate + 1e-9);
+      rec(name, v.nyc_school_credit === fixed + rate, { agi, ti, engine: v.nyc_school_credit, official: fixed + rate, fixed, rate });
+    }
+  }
+  // 6d. NYC EIC rate table (IT-215-I 2025 rate worksheet), every row edge and inside each ramp, through the engine's rate function
+  {
+    const C = E._internal.statusParams(2025, 'joint').nyc;
+    const name = 'nycEicRate 2025: NYC EIC rate table (IT-215-I 2025), row edges +/- 1 and ramp points';
+    const off = (x) => {
+      const r = CT.nyc_eic_rate_table.find((q) => (q.from == null || x >= q.from) && (q.under == null || x < q.under));
+      if (r.line2 == null) return r.rate;
+      return Math.round((r.rate - Math.round((x - r.line2) * CT.nyc_eic_ramp_multiplier * 1e4) / 1e4) * 1e4) / 1e4;
+    };
+    const xs = new Set([0, 1, 4999]);
+    for (const r of CT.nyc_eic_rate_table) for (const e of [r.from, r.under]) if (e != null) for (const k of [-1, 0, 1]) xs.add(e + k);
+    for (const r of CT.nyc_eic_rate_table) if (r.line2 != null) for (let x = r.from; x < r.under; x += 97) xs.add(x);
+    for (const x of [...xs].sort((a, b) => a - b)) { const e = E._internal.nycEicRate(x, C); rec(name, Math.abs(e - off(x)) < 1e-9, { x, engine: e, official: off(x) }); }
+  }
+  // 6e. NYC care credit limitation table (IT-216-I 2025 p.7), every row edge, through the engine's table lookup
+  {
+    const C = E._internal.statusParams(2025, 'joint').nyc;
+    const name = 'nyCareTableLookup 2025: NYC child and dependent care credit limitation table (IT-216-I 2025 p.7), row edges';
+    const off = (x) => CT.nyc_care_limitation_table.find((r) => (r[0] == null || x > r[0]) && (r[1] == null || x <= r[1]))[2];
+    for (const r of CT.nyc_care_limitation_table) for (const e of [r[0], r[1]]) if (e != null) for (const k of [-1, 0, 1]) {
+      const x = e + k, got = E._internal.nyCareTableLookup(x, C.careTable);
+      rec(name, Math.abs(got - off(x)) < 1e-9, { x, engine: got, official: off(x) });
+    }
+    for (const x of [-5000, 0]) rec(name, Math.abs(E._internal.nyCareTableLookup(x, C.careTable) - 0.75) < 1e-9, { x, engine: E._internal.nyCareTableLookup(x, C.careTable), official: 0.75 });
+  }
+  // 6f. IT-270 income thresholds (by status column and dependents), through the engine's elimination credit at threshold
+  //     edges: AGI = threshold gives the full credit (line 3 = 0, line 5 = 1), threshold + 1 gives 0.9998, + 5,001 gives none
+  {
+    const name = 'nycElimination 2025: IT-270-I 2025 line 2 income thresholds (threshold, +1, +5,000, +5,001; 1 to 9 dependents)';
+    for (const st of ['joint', 'single', 'hoh', 'separate']) {
+      const C = E._internal.statusParams(2025, st).nyc;
+      const th = st === 'joint' ? CT.nyc_elimination_thresholds.joint : CT.nyc_elimination_thresholds.single_hoh_separate;
+      for (let n = 1; n <= 9; n++) {
+        const T0 = th[Math.min(n, th.length) - 1];
+        for (const [dx, want] of [[0, 1000], [1, Math.round(1000 * Math.round(((5000 - 1) / 5000) * 1e4) / 1e4)], [5000, 0], [5001, 0]]) {
+          const el = E._internal.nycElimination(T0 + dx, n, 0, 1000, 0, 0, C);
+          const got = el ? el[11] : 0;
+          rec(name, got === want, { status: st, dependents: n, agi: T0 + dx, threshold: T0, engine: got, official: want });
+        }
+      }
+    }
+  }
+  // 6f2. New York State household credit tables 1 to 3 on IT-201 line 40 (NYS home; the engine reports min(table, line 39))
+  {
+    const H = JSON.parse(fs.readFileSync(path.join(OD, 'ny-household-credit-2025.json')));
+    const hEdges = (t) => t.rows.flatMap((r) => [[r.over == null ? 1 : r.over + 1, r], [r.not_over, r]]).concat([[t.no_credit_over + 1, null]]);
+    for (const [st, key] of [['single', 'table1_single'], ['joint', 'table2_mfj_hoh_qss'], ['hoh', 'table2_mfj_hoh_qss'], ['separate', 'table3_mfs']]) {
+      const name = `computeTaxes NYS home ${st}: IT-201 line 40 household credit (IT-201-I 2025 table ${key.slice(5, 6)}), every row edge`;
+      const dRange = st === 'single' ? [0] : st === 'hoh' ? [1, 3, 6, 8] : [0, 2, 5, 7];
+      for (const [x, r] of hEdges(H[key])) for (const d of dRange) {
+        const inp = { ...base(2025, 'NY', st === 'separate' ? Math.ceil(x / 2) : x), home: 'NY', filingStatus: st, dependents: ten(d) };
+        if (st === 'separate') inp.spouses[1] = { ...inp.spouses[0], salary: Math.floor(x / 2) };
+        const res = E.computeTaxes(inp);
+        const size = st === 'single' ? 1 : d + (st === 'hoh' ? 1 : 2);
+        const table = r ? ('credit' in r ? r.credit : cell(r, size)) : 0;
+        for (const i of st === 'separate' ? [0, 1] : [0]) {
+          const v = st === 'separate' ? res.returns[i].values : res.values;
+          rec(name, v.ny_household_credit === Math.min(table, v.ny_tax_before_credits),
+              { fagi: x, size, return: i, engine: v.ny_household_credit, official_table: table, line39: v.ny_tax_before_credits });
+        }
+      }
+    }
+  }
+  // 6g. Y-203 2025 exclusion table (12 months) and line 6 rate, through computeTaxes at a NYS home with a Yonkers job
+  {
+    const name = 'computeTaxes NYS home single: Y-203 2025 line 4 exclusion table and line 6 (0.5%), Yonkers wages at every band edge';
+    const ex = (w) => CT.yonkers_y203_exclusion_12_months.find((r) => w > r.over && (r.not_over == null || w <= r.not_over));
+    for (const w of [1, 2999, 3000, 3001, 9999, 10000, 10001, 19999, 20000, 20001, 29999, 30000, 30001, 45000, 200000]) {
+      const inp = { ...base(2025, 'NY', w), home: 'NY', filingStatus: 'single' };
+      inp.spouses[0] = { ...inp.spouses[0], workInYonkers: true };
+      const res = E.computeTaxes(inp), y = res.detail.yonkers;
+      const p = y && y.people && y.people[0];
+      const want = Math.round(Math.max(0, w - (ex(w) ? ex(w).exclusion : 0)) * CT.yonkers_y203_rate + 1e-9);
+      rec(name, p && p['6'] === want, { wages: w, engine_line4: p && p['4'], engine_line6: p && p['6'], official_line6: want });
+    }
+  }
+}
+
+// 7. Pieces no outside tool checks (NJ-1040NR, IT-112-R, Y-203 at a New Jersey home, NJ-COJ with Yonkers): the hand-worked
+// returns of docs/research/23-worked-returns-new-york-residents.md, households (b) and (d), every key the research lists.
+{
+  const sp = (ws, salary, k401, extra = {}) => ({ workState: ws, salary, k401, healthPremiums: 0, withheld: { fed: null, ny: null, nj: null }, ...extra });
+  const hb = { ...base(2025, 'NJ', 0), home: 'NY', filingStatus: 'joint',
+    spouses: [sp('NJ', 110000, 8000), sp('NY', 70000, 3000, { healthPremiums: 3000 })],
+    dependents: [{ age: 3, student: false }, { age: 8, student: false }], childcare: 6000, interest: 1500, ordDividends: 2000,
+    qualDividends: 1500, ltGains: 3000, propertyTax: 14000, mortgageInterest: 16000, donations: 4000 };
+  const hd = { ...base(2025, 'NJ', 0), home: 'NJ', filingStatus: 'joint',
+    spouses: [sp('NY', 85000, 5000, { workInYonkers: true }), sp('NJ', 60000, 2000)],
+    dependents: [{ age: 10, student: false }], interest: 500, propertyTax: 11000 };
+  const want = {
+    b: { fed_total_tax: 12609, payroll_total: 14644, ny_tax: 2998, nyc_tax: 0, yonkers_tax: 0, nj_total_tax: 3963, total_tax: 34214,
+         ny_deduction: 34000, ny_taxable_income: 136500, ny_tax_before_credits: 7508, ny_resident_credit: 3963, ny_income_taxed_by_nj: 102000,
+         ny_escc: 307, ny_care_credit: 240, ny_eitc: 0, nj_gross_income: 175500, nj_nr_source_income: 102000, nj_exemptions: 5000,
+         nj_taxable_income: 170500, nj_tax_before_credits: 6818, nj_nr_income_pct: 0.5812 },
+    d: { fed_total_tax: 11168, payroll_total: 11974, ny_tax: 3784, yonkers_earnings_tax: 400, yonkers_tax: 400, nj_total_tax: 1722, total_tax: 29048,
+         ny_tax_before_credits: 6552, ny_income_pct: 0.5776, yonkers_wages_a: 80000, nj_coj_credit: 2354, nj_income_taxed_by_ny: 80000,
+         nj_property_deduction: 11000, nj_uses_property_deduction: true } };
+  for (const [k, inp] of [['b', hb], ['d', hd]]) {
+    const name = `computeTaxes: research 23 hand-worked household (${k}) 2025, every key the research lists`;
+    let v;
+    try { v = E.computeTaxes(inp).values; } catch (e) { results[name] = { error: String(e) }; continue; }
+    for (const [key, w] of Object.entries(want[k])) rec(name, v[key] === w, { key, engine: v[key], hand: w });
+  }
+}
+
 fs.writeFileSync(path.join(here, 'out/tables.json'), JSON.stringify(results, null, 1));
 for (const [k, r] of Object.entries(results)) {
   if (r.pending) console.log(`PENDING  ${k}: ${r.pending}`);

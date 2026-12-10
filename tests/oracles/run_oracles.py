@@ -1,5 +1,7 @@
 """Run every scenario through the external oracles.
-usage: run_oracles.py YEAR [IDS...] [--status S[,S...]] [--chunk I/N] [--refresh] [--rerun]
+usage: run_oracles.py YEAR [IDS...] [--status S[,S...]] [--chunk I/N] [--refresh] [--rerun] [--homes]
+  --homes: only the home households (New York State, New York City, Yonkers, New Jersey with a Yonkers job; scenarios.py
+  home_rows) -> out/homes_<YEAR>[.part<I>of<N>].json; every other mode skips them.
   joint households -> out/oracles_<YEAR>.json (unchanged layout); single, hoh, separate -> out/oracles_<YEAR>_<status>.json
   (--chunk I/N writes out/oracles_<YEAR>_<status>.part<I>of<N>.json; compare.py reads every part).
   --rerun with IDS: rerun those new-status households in place inside the existing part files.
@@ -441,6 +443,191 @@ def run_status_row(s):
     return row
 
 
+# ------------------------------------------------------------------------------------------------------------------
+# Homes (docs/spec-new-york-residents-draft.md): New York State ("NY"), New York City ("NYC"), Yonkers homes, and New
+# Jersey homes with a Yonkers job. Tool use follows research 21 section 6:
+#   PE 2.201.4, state run at the home (state_name NY, in_nyc / in_yonkers, ny_yonkers_nonresident_earnings for Yonkers
+#     workers living outside Yonkers): federal, IT-201 lines 33 to 40, Empire State child credit, NY care credit, NY EITC,
+#     every NYC line, the Yonkers resident surcharge and (wages over 30,000) the Yonkers earnings tax of a NY resident.
+#   TC: federal. OTS 2025 (tenforty): federal 1040, IT-201 lines 33 to 40, NYC lines 47 to 54, 69, 69a (private
+#     _evaluate_form_typed for NYC_Resident, research 21 section 2b). No tool has IT-112-R, NJ-1040NR, Y-203 for a New
+#     Jersey resident or NJ-COJ with Yonkers; for the NJ-home Yonkers households PE runs NJ (federal, NJ-1040 lines) and a
+#     NY resident-basis run (IT-203 line 38 equivalent and Y-203 line 6 above 30,000 as a NY resident would owe it).
+# Engine-derived input, as for the other households: Schedule A line 5a of the return (it holds IT-201, NYC, Yonkers
+# and NJ-1040NR tax, none of which every tool computes); OTS NJ-COJ box 9a for a one-schedule NJ-home Yonkers return.
+from tenforty.core import _evaluate_form_typed
+
+PE_HOME_FED = ["adjusted_gross_income", "standard_deduction", "itemized_taxable_income_deductions", "tax_unit_itemizes", "taxable_income",
+               "salt_deduction", "charitable_deduction", "regular_tax_before_credits", "alternative_minimum_tax", "ctc",
+               "non_refundable_ctc", "refundable_ctc", "ctc_tax_liability_after_preceding_credits", "cdcc", "capped_cdcc", "eitc",
+               "net_investment_income_tax", "additional_medicare_tax", "taxable_dependent_care_benefits", "income_tax"]
+PE_HOME_NY = ["ny_agi", "ny_deductions", "ny_itemized_deductions", "ny_itemizes", "ny_exemptions", "ny_taxable_income",
+              "ny_main_income_tax", "ny_supplemental_tax", "ny_income_tax_before_credits", "ny_household_credit", "ny_eitc",
+              "ny_ctc", "ny_additional_ctc", "ny_cdcc", "ny_supplemental_eitc", "ny_real_property_tax_credit",
+              "ny_college_tuition_credit", "ny_income_tax_before_refundable_credits", "ny_income_tax"]
+PE_HOME_NYC = ["nyc_taxable_income", "nyc_income_tax_before_credits", "nyc_household_credit", "nyc_school_tax_credit_fixed_amount",
+               "nyc_school_tax_credit_rate_reduction_amount", "nyc_school_tax_credit", "nyc_eitc", "nyc_cdcc",
+               "nyc_income_tax_elimination_credit", "nyc_income_tax_before_refundable_credits", "nyc_income_tax", "ny_yonkers_income_tax"]
+
+
+def home_units(inp):
+    """Return units for a home household: joint = one unit with both people (Form 2441 Part III from the inputs);
+    single / hoh / separate = units() above (draft section 3 split for separate)."""
+    if STATUS(inp) != "joint": return units(inp)
+    deps = inp["dependents"]; dsp = inp["dcfsa"]["spouse"] if inp["dcfsa"]["spouse"] in (0, 1) else 0
+    ps = [person(inp["spouses"][i], i, dsp, inp) for i in (0, 1)]
+    house_q = inp["childcare"] if any(d["age"] < 13 for d in deps) else 0
+    l26, forf = part3(ps[dsp]["dc"], house_q, house_q, ps[0]["box1"], ps[1]["box1"], DCAP[YEAR])
+    return [dict(i=0, status="joint", ps=ps, p=ps[0], deps=list(deps), interest=inp["interest"], ordDiv=inp["ordDividends"],
+                 qualDiv=inp["qualDividends"], st=inp["stGains"], lt=inp["ltGains"], don=inp["donations"], ptax_fed=inp["propertyTax"],
+                 ptax_nj=inp["propertyTax"], mort=inp["mortgageInterest"], childcare=inp["childcare"], line16=house_q, line26=l26,
+                 forfeited=forf, dcsp=dsp)]
+
+
+def unit_people(u):
+    """People of a unit with their federal wages (box 1 + this person's Form 2441 line 26) and Yonkers flag."""
+    ps = u.get("ps") or [u["p"]]
+    out = []
+    for p in ps:
+        l26 = u["line26"] if (p["dc"] > 0) else 0.0
+        out.append(dict(p, fedw=p["box1"] + l26))
+    return out
+
+
+def yonkers_flags(inp):
+    return [s.get("workInYonkers") is True and s["workState"] == "NY" for s in inp["spouses"]]
+
+
+def pe_home(u, inp, salt, state, home, fed_mode=None):
+    Y = str(YEAR); ppl = unit_people(u); yk = yonkers_flags(inp)
+    people, m = {}, []
+    for k, p in enumerate(ppl):
+        nm = ["you", "spouse"][k]; m.append(nm)
+        people[nm] = {"age": {Y: p["age"]}, "employment_income": {Y: p["salary"]},
+                      "health_savings_account_payroll_contributions": {Y: p["hsa"]}, "traditional_401k_contributions": {Y: p["k401"]},
+                      "pre_tax_health_insurance_premiums": {Y: p["health"] + p["fsa"]}, "dependent_care_employer_benefits": {Y: p["dc"]}}
+        if state == "NY" and home != "Yonkers" and yk[p["idx"]]:
+            people[nm]["ny_yonkers_nonresident_earnings"] = {Y: p["fedw"]}   # Y-203 line 1: federal wages of the Yonkers job
+    people["you"].update({"taxable_interest_income": {Y: u["interest"]}, "qualified_dividend_income": {Y: u["qualDiv"]},
+                          "non_qualified_dividend_income": {Y: u["ordDiv"] - u["qualDiv"]}, "long_term_capital_gains": {Y: u["lt"]},
+                          "short_term_capital_gains": {Y: u["st"]}, "charitable_cash_donations": {Y: u["don"]},
+                          "real_estate_taxes": {Y: u["ptax_fed"]}, "deductible_mortgage_interest": {Y: u["mort"]},
+                          "pre_subsidy_childcare_expenses": {Y: u["childcare"]}})
+    for i, d in enumerate(u["deps"]):
+        people[f"k{i}"] = {"age": {Y: d["age"]}, "is_full_time_student": {Y: bool(d["student"])},
+                           "is_full_time_college_student": {Y: bool(d["student"])}, "is_tax_unit_dependent": {Y: True}}; m.append(f"k{i}")
+    tu = {"members": m, "state_and_local_sales_or_income_tax": {Y: salt}, "dependent_care_assistance_qualified_expenses": {Y: u["line16"]}}
+    if u["status"] != "joint": tu["filing_status"] = {Y: PE_STATUS[u["status"]]}
+    if state == "NY": tu["state_withheld_income_tax"] = {Y: salt}
+    if u["status"] == "separate":
+        tu["spouse_separate_adjusted_gross_income"] = {Y: u["other_agi"]}
+        tu["spouse_separate_tax_unit_size"] = {Y: u["other_size"]}
+        tu["cohabitating_spouses"] = {Y: True}
+    if fed_mode is not None:
+        tu["tax_unit_itemizes"] = {Y: fed_mode == "itm"}; tu["separate_filer_itemizes"] = {Y: fed_mode == "itm"}
+    hh = {"members": m, "state_name": {Y: state}}
+    if state == "NY": hh.update({"in_nyc": {Y: home == "NYC"}, "in_yonkers": {Y: home == "Yonkers"}})
+    sit = {"people": people, "tax_units": {"tu": tu}, "families": {"f": {"members": m}}, "spm_units": {"s": {"members": m}},
+           "households": {"h": hh}}
+    if len(ppl) == 2: sit["marital_units"] = {"mu": {"members": ["you", "spouse"]}}
+    sim = Simulation(situation=sit)
+    out = {}
+    def c(v, per=False):
+        try:
+            r = sim.calculate(v, YEAR)
+            out[v] = [float(x) for x in r[:len(ppl)]] if per else float(r[0])
+        except Exception as e:
+            out[v] = f"ERR {type(e).__name__}: {e}"[:160]
+    vs = PE_HOME_FED + (PE_HOME_NY + PE_HOME_NYC if state == "NY" else PE_NJ_VARS[PE_NJ_VARS.index("nj_income_tax"):])
+    for v in vs: c(v)
+    for v in ("employee_social_security_tax", "employee_medicare_tax"): c(v, per=True)
+    try: out["filing_status"] = str(sim.calculate("filing_status", YEAR, decode_enums=True)[0])
+    except Exception as e: out["filing_status"] = f"ERR {e}"[:80]
+    return out
+
+
+def tc_home(u, salt, fed_mode=None):
+    if u["status"] != "joint": return tc_unit(u, salt, fed_mode)
+    ppl = unit_people(u); ages = [d["age"] for d in u["deps"]]
+    eic = sum(1 for d in u["deps"] if d["age"] < 19 or (d["student"] and d["age"] < 24))
+    row = dict(RECID=1, MARS=2, XTOT=2 + len(ages), n24=sum(a < 17 for a in ages), nu18=sum(a < 18 for a in ages),
+               nu13=sum(a < 13 for a in ages), nu06=sum(a < 6 for a in ages), f2441=sum(a < 13 for a in ages),
+               n1820=sum(18 <= a <= 20 for a in ages), n21=2 + sum(a >= 21 for a in ages), EIC=min(3, eic),
+               age_head=ppl[0]["age"], age_spouse=ppl[1]["age"], e00200=ppl[0]["fedw"] + ppl[1]["fedw"], e00200p=ppl[0]["fedw"],
+               e00200s=ppl[1]["fedw"], pencon_p=ppl[0]["k401"], pencon_s=ppl[1]["k401"], e00300=u["interest"], e00600=u["ordDiv"],
+               e00650=u["qualDiv"], p22250=u["st"], p23250=u["lt"], e18400=salt, e18500=u["ptax_fed"], e19200=u["mort"],
+               e19800=u["don"], e32800=u["line16"], FLPDYR=YEAR)
+    return tc_calc(row, {})
+
+
+OTS_HOME_NY = OTS_NY + ["L41", "L43", "L44", "L46", "L47", "L47a", "L48", "L49", "L52", "L54", "L55", "L56", "L58", "L61", "L62",
+                        "L63", "L64", "L65", "L69", "L69a", "L70"]
+
+
+def _ots_fed_only(fed):
+    r = evaluate_form(YEAR, "US_1040", None, federal_form_values=fed)
+    return {k: r["federal"].get(k) for k in OTS_FED}
+
+
+def _ots_ny_home(fed, ny_state):
+    fed_ny = dict(fed); fed_ny.pop("A5a", None)    # tenforty cannot pass IT-196 line 41 (see _ots_ny)
+    r = _evaluate_form_typed(YEAR, "US_1040", "NY_IT201", fed_ny, ny_state, "raise", None)
+    return {k: r["state"].get(k) for k in OTS_HOME_NY}
+
+
+def ots_home(u, salt, home):
+    ppl = unit_people(u); st = "Married/Joint" if u["status"] == "joint" else OTS_STATUS[u["status"]]
+    fed = {"Status": st, "L1a": round(sum(p["fedw"] for p in ppl))}
+    if u["interest"]: fed["L2b"] = u["interest"]
+    if u["ordDiv"]: fed["L3b"] = u["ordDiv"]
+    if u["qualDiv"]: fed["L3a"] = u["qualDiv"]
+    if u["st"]: fed.update({"D1ad": u["st"], "D1ae": 0})
+    if u["lt"]: fed.update({"D8ad": u["lt"], "D8ae": 0})
+    fed.update({"A5a": salt, "A5b": u["ptax_fed"], "A8a": u["mort"], "A11": u["don"]})
+    out = {"fed_input": fed}
+    out["fed"] = in_child(_ots_fed_only, fed)
+    ny = {"L36": len(u["deps"]), "Exemptions": len(ppl) + len(u["deps"])}
+    if home == "NYC": ny["NYC_Resident"] = "yes"
+    try: out["ny"] = in_child(_ots_ny_home, fed, ny)
+    except Exception as e: out["ny_error"] = str(e)[:300]
+    return out
+
+
+def run_home_row(s):
+    inp = s["input"]; st = STATUS(inp); home = inp.get("home", "NJ"); en = EN.get(s["id"])
+    us = home_units(inp)
+    row = {"id": s["id"], "status": st, "home": home, "returns": []}
+    for u in us:
+        ei = eng_inputs(en, st, u) if st != "joint" else (
+            {"salt": float(en["detail"]["stateIncomeTaxPaid"]["line5a"]), "coj9a": float(en["values"].get("ny_tax") or 0), "source": "engine"}
+            if en and "error" not in en else {"salt": 0.0, "coj9a": 0.0, "source": "provisional"})
+        salt = ei["salt"]
+        r = {"i": u["i"], "engine_inputs": ei, "deps": u["deps"], "people": unit_people(u), "person": u["p"],
+             "derived": {k: u[k] for k in ("line16", "line26", "forfeited", "ptax_fed", "ptax_nj", "mort", "don", "interest", "ordDiv",
+                                           "qualDiv", "st", "lt", "childcare")}}
+        if st == "separate":
+            r["derived"].update(other_box1=u["other_box1"], other_agi=u["other_agi"], other_size=u["other_size"])
+        modes = ("std", "itm") if st == "separate" else (None,)
+        key = lambda m: m or "free"
+        if home in ("NY", "NYC", "Yonkers"):
+            r["pe"] = {key(m): pe_home(u, inp, salt, "NY", home, m) for m in modes}
+        else:
+            r["pe"] = {key(m): pe_home(u, inp, salt, "NJ", home, m) for m in modes}
+            if any(p["ws"] == "NY" for p in r["people"]):   # NY resident basis (IT-203 line 38 = IT-201 line 39) and Y-203 line 6 as a NY resident
+                r["pe_nyres"] = {"free": pe_home(u, inp, salt, "NY", "NY", None)}
+        r["tc"] = {key(m): tc_home(u, salt, m) for m in modes}
+        if YEAR == 2025:
+            try:
+                if home in ("NY", "NYC", "Yonkers"): r["ots"] = ots_home(u, salt, home)
+                elif st == "joint":
+                    r["ots"] = ots(inp, salt, en) if en and "error" not in en else None
+                else:
+                    r["ots"] = ots_unit(u, salt, ei["coj9a"])
+            except Exception as e: r["ots_error"] = f"{type(e).__name__}: {e}"[:300]
+        row["returns"].append(r)
+    return row
+
+
 def stale(row, en):
     st = row["status"]
     for r in row["returns"]:
@@ -489,11 +676,22 @@ if "--refresh" in OPTS:
 
 chunk = OPTS.get("--chunk")
 ci, cn = (int(x) for x in chunk.split("/")) if chunk else (1, 1)
+if "--homes" in OPTS:   # home households only -> out/homes_<YEAR>[.part<I>of<N>|_partial].json
+    rows, k = [], -1
+    for s in SC:
+        if "home" not in s["input"]: continue
+        if IDS and s["id"] not in IDS: continue
+        k += 1
+        if k % cn != ci - 1: continue
+        rows.append(run_home_row(s)); print(s["id"], "done", file=sys.stderr, flush=True)
+    suffix = "_partial" if IDS else (f".part{ci}of{cn}" if cn > 1 else "")
+    json.dump(rows, open(os.path.join(OUT, f"homes_{YEAR}{suffix}.json"), "w"), indent=0)
+    print(YEAR, "homes", len(rows), "scenarios through oracles"); sys.exit(0)
 results = {"joint": []}
 k = -1
 for s in SC:
     st = STATUS(s["input"])
-    if st not in WANT: continue
+    if st not in WANT or "home" in s["input"]: continue   # home households: --homes
     if IDS and s["id"] not in IDS: continue
     k += 1
     if k % cn != ci - 1: continue

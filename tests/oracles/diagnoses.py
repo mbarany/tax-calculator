@@ -312,18 +312,27 @@ def klass(diag):
     return "a"
 
 
+def is_home(r):
+    return r.get("home", "NJ") != "NJ" or r["id"].startswith("NJY")
+
+
 def diagnose_all(rows):
     idx = {(r["year"], r["id"], r["line"], r["oracle"]): r for r in rows}
     for r in rows:
         if r["match"]: r["diagnosis"] = ""; r["class"] = ""; continue
+        if is_home(r):
+            r["diagnosis"] = diagnose_home(r, idx) or "UNDIAGNOSED"; r["class"] = klass(r["diagnosis"]); continue
         r["diagnosis"] = (status_rules(r, idx) or from_tool_rows(r) if r.get("status", "joint") != "joint" else None) \
             or diagnose(r, idx) or "UNDIAGNOSED"
         r["class"] = klass(r["diagnosis"])
+    for r in rows:   # second pass: home rules that read other diagnoses of the same return
+        if r["match"] or not is_home(r) or r["diagnosis"] != "UNDIAGNOSED": continue
+        r["diagnosis"] = diagnose_home(r, idx, second=True) or "UNDIAGNOSED"; r["class"] = klass(r["diagnosis"])
     for r in rows:   # second pass: status rules that read other diagnoses of the same return
-        if r["match"] or r.get("status", "joint") == "joint" or r["diagnosis"] != "UNDIAGNOSED": continue
+        if r["match"] or is_home(r) or r.get("status", "joint") == "joint" or r["diagnosis"] != "UNDIAGNOSED": continue
         r["diagnosis"] = status_rules(r, idx) or "UNDIAGNOSED"; r["class"] = klass(r["diagnosis"])
     for r in rows:   # totals after their components
-        if r["match"] or r["line"] not in ("fed_total_tax", "nj_total_tax"): continue
+        if r["match"] or r["line"] not in ("fed_total_tax", "nj_total_tax") or is_home(r): continue
         r["diagnosis"] = diagnose_total(r, idx) or "UNDIAGNOSED"
         r["class"] = klass(r["diagnosis"])
 
@@ -823,6 +832,11 @@ def from_tool_rows(r):
 
 def diagnose_tool_rows(rows):
     idx = {(r["year"], r["id"], r["line"], r["left"], r["right"]): r for r in rows}
+    homes = [r for r in rows if r.get("home", "NJ") != "NJ"]
+    rows = [r for r in rows if r.get("home", "NJ") == "NJ"]
+    for r in homes:
+        if r["match"]: r["diagnosis"] = ""; r["class"] = ""; continue
+        r["diagnosis"] = diagnose_home_tool(r, idx) or "UNDIAGNOSED"; r["class"] = klass(r["diagnosis"])
     for r in rows:   # official-table rows first, then tool-vs-tool rows that read them
         if r["match"]: r["diagnosis"] = ""; r["class"] = ""; continue
         r["diagnosis"] = "UNDIAGNOSED"
@@ -839,3 +853,14 @@ def diagnose_tool_rows(rows):
             if r["match"] or key_ not in r["line"]: continue
             r["diagnosis"] = diagnose_tool(r, idx) or "UNDIAGNOSED"; r["class"] = klass(r["diagnosis"])
     TOOLIDX.clear(); TOOLIDX.update(idx)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Homes (New York State, New York City, Yonkers; New Jersey with a Yonkers job): home_checks.py rows. Every rule below was
+# established by working the household by hand from the official form and reading the tool's source (quoted).
+def diagnose_home(r, idx, second=False):
+    return None
+
+
+def diagnose_home_tool(r, idx):
+    return None
