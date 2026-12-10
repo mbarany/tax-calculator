@@ -4,13 +4,141 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 ## Open questions
 
-- **New York 2026 donations and the federal 0.5% floor.** Default: floor not applied (`ny2026CharityUsesFederalFloor: false`), based on Tax Law 615(a) and IT-196 line 16 copying federal Schedule A line 11. Unconfirmed: New York has published no 2026 forms (`research/05`).
-- **New York 2026 in general.** Computed from enacted law and shown as provisional until the 2026 IT-203, IT-196 and IT-216 are published. Per `tests/audit/parameter-audit-2026-12-10.md`, four joint 2026 values formerly unconfirmed are now confirmed: the first worksheet (5.40%, taxable income 161,550 or less; IT-2105-I 2026), the standard deduction 16,050, the IT-196 line 46 and 47 bands (200,000; 475,000 / 525,000; 1,000,000 and 10,000,000 gift rules; statute), and the household credit table (statute). Four remain unconfirmed: the tax table limit and method (65,000, no 2026 table), the IT-196 overall limitation (408,850, 3%, 80%), the donation floor option (default off), and the provisional flag (kept on).
-- **New York 2026 tax tables for single, separate and head of household.** Not published; emulated with the 2026 published schedule bases (2026-12-10 entry 8). Replace when the tables appear.
-- **New York 2026 IT-196 itemized limitation thresholds for every status.** Not published; the 2025 values are reused (340,700 single, 374,800 head of household, 204,400 separate, 408,850 joint) (2026-12-10 entry 10).
-- **2026 federal amounts from IRS draft forms.** The separate-return SALT worksheet amounts, the 2026 Form 2441 non-joint percentage table, the 2026 itemized limitation starts, the separate AMT add-back (640,200, 50%) and 28% amounts, and the Form 8959 and 8960 2026 thresholds come from draft forms (2026-12-10 entry 15). Recheck when the final forms are published.
+- **New York 2026 donations and the federal 0.5% floor.** Default: floor not applied (`ny2026CharityUsesFederalFloor: false`), based on Tax Law 615(a) and IT-196 line 16 copying federal Schedule A line 11. Unconfirmed: New York has published no 2026 forms (`research/05`). The outside tools split on it for 2026 (`research/26` section 6, class C).
+- **New York 2026 forms not yet published.** The 2026 IT-203-I, IT-201, IT-196, IT-213, IT-216, IT-112-R, Y-203-I and the 2026 tax tables returned "not found" on 2026-12-09 and 2026-12-10 (`docs/sources.md` "Checked and not published"). The calculation uses enacted law and withholding publications and marks the result provisional. Per `tests/audit/parameter-audit-2026-12-10.md`, four joint 2026 values are confirmed: the first worksheet (5.40%, taxable income 161,550 or less; IT-2105-I 2026), the standard deduction 16,050, the IT-196 line 46 and 47 bands (statute), and the household credit table (statute). Still unconfirmed: the tax table limit and method (65,000, no 2026 table; single, separate and head of household tables emulated with the 2026 published schedule bases, entry 8 of the filing statuses), the 2026 Empire State child credit worksheet, the 2026 care credit (Homes 5, 6) and IT-112-R.
+- **New York 2026 IT-196 line 40 threshold.** Not published; the 2025 values are reused (340,700 single, 374,800 head of household, 204,400 separate, 408,850 joint) (filing statuses entry 10). OpenTaxSolver indexes it for 2026 and the calculator does not (`research/26` section 6, class C; 27 households excluded from the tool comparison for this reason).
+- **New York City and Yonkers 2026 values.** Provisional: city rates by statute, other city values assumed equal to 2025 (Homes 16), elimination thresholds derived from CPI (Homes 17), Yonkers rates from the 2026 withholding publication (Homes 19). Replace when the 2026 IT-201-I, IT-216-I, IT-270 and Y-203-I are posted.
+- **Federal 2026 itemized limitation rate: 5.4% or 2/37.** The calculator follows the IRS draft worksheet (5.4%); one outside tool uses 2/37 of the excess. Differences of 1 to 4 dollars on 30 rows of the 2026 tool comparison (`research/26` section 6, class C). Recheck with the final 2026 Schedule A instructions.
+- **Yonkers-taxed income on Schedule NJ-COJ: before or after the Y-203 exclusion.** The calculator measures it before the exclusion (Homes 11). GIT-3W measures income "before deducting personal exemptions", and the exclusion works like one; no official text settles it. Only Yonkers wages of 30,000 or less are affected: at a Yonkers salary of 28,000 the two readings move 1,000 of wages between the two schedules and give the same total credit of 3,817 (`research/28` Part 3 and Observation 3).
+- **Yonkers cap on a joint return.** The calculator caps the return's total earnings tax at the return's resident surcharge (Homes 9). Y-203-I applies the limit per person's Form Y-203, and no official example covers a couple. Matters only when the cap binds (low New York tax).
+- **Yonkers cap for a New Jersey resident: the resident credit.** The resident basis sets IT-201 line 41 to 0 (Homes 10). A fuller reading would build an IT-112-R for the resident basis, which lowers the cap: `research/23` household (d) has a cap of 1,097 with line 41 = 0 and 769 with the credit (neither binds on its 400 of tax).
 - **2026 alternative minimum tax and the itemized limitation.** The calculator follows the statute (IRC 56(b)(1)(E)) and leaves the limitation out of alternative minimum taxable income; the IRS draft 2026 Form 6251 has no line for it (2026-12-10 entry "Alternative minimum tax leaves out the 2026 itemized limitation"). Recheck when the final 2026 Form 6251 and its instructions are posted (irs.gov/pub/irs-pdf/f6251.pdf, i6251.pdf), and read the Joint Committee on Taxation general explanation (JCS-1-26) if it becomes reachable. If the final form keeps the limitation in, set `amtRemovesItemizedLimitation` to false or record a dispute.
+- **2026 federal amounts from IRS draft forms.** The separate-return SALT worksheet amounts, the 2026 Form 2441 non-joint percentage table, the 2026 itemized limitation starts, the separate AMT add-back (640,200, 50%) and 28% amounts, and the Form 8959 and 8960 2026 thresholds come from draft forms (filing statuses entry 15). Recheck when the final forms are published.
 - **HSA money outside payroll.** New Jersey and New York treatment of employer HSA contributions and of contributions made directly (outside payroll) is not settled by an official source, so neither is modelled (`research/12`).
+
+## 2026-12-10: New York, New York City and Yonkers homes
+
+`docs/spec.md` now covers households living in New York State, New York City or Yonkers (IT-201 with the city tax and the Yonkers surcharge, the New Jersey nonresident NJ-1040NR, and the resident credit IT-112-R), and Yonkers jobs for any household (Form Y-203; a New Jersey home then gets a second Schedule NJ-COJ). All four filing statuses, 2025 and 2026. New Jersey home results are unchanged except for the loop rule (Homes 25). The entries below are the choices made: owner decisions 1 to 4, technical readings 5 to 26, and the rulings made after the two builds were compared (folded into entries 2, 6, 7, 9, 10, 13, 14, 18, 20, 21, 23, 24, 25, 27, 28, 29). Hand-worked returns in `research/23` and `research/28` reproduce every form line under these rules.
+
+## 2026-12-10: Homes 1. The New Jersey nonresident return uses the federal filing status
+
+Choice (owner): NJ-1040NR is filed with the federal status, joint for a married couple filing jointly, even when only one spouse works in New Jersey. Reason: the common case, matches the federal choice, needs no second comparison. New Jersey would allow a separate nonresident return for the working spouse; it can be added later as a choice. Size: tens to a few hundred dollars a year, either way. Research: `research/20` section 6, S5 54A:8-3.1 b.
+
+## 2026-12-10: Homes 2. No Treasury interest field yet
+
+Choice (owner): all interest is treated as ordinary bank interest taxed by New York; the page says so next to the interest field at a New York home. Reason: a separate field needs new inputs and the federal side treats interest as one amount. Size: New York and city tax on Treasury interest, about $60 to $100 per $1,000. Research: `research/18` section 1, S2 lines 20 to 32.
+
+## 2026-12-10: Homes 3. City and Yonkers withholding boxes only when they apply
+
+Choice (owner): the page shows New York City and Yonkers withholding fields only when the home or a Yonkers job makes that tax apply. Withholding entered where no such tax is owed is refunded with a warning either way. Size: none (layout). Research: `research/19` S27.
+
+## 2026-12-10: Homes 4. All pay from a Yonkers job is Yonkers pay
+
+Choice (owner): a New York job marked "in Yonkers" counts all its wages on Form Y-203; no days-worked split (Y-203 Schedule A). Reason: the same simplification already used for New York and New Jersey jobs. Size: 0.5% of pay earned outside Yonkers, at most about $5 per $1,000. Research: `research/19` S23; `research/16` S7.
+
+## 2026-12-10: Homes 5. 2026 New York care credit falls 0.0000025 per dollar
+
+Choice: the 55% rate falls by 0.0000025 per dollar of income over $15,000, reaching the 4% floor at $219,000. Reason: the enacted text says "twenty-five hundred thousandths of a percentage point for each dollar", and the State Comptroller's SFY 2027 Executive Budget report (p.13 Figure 11) says "phased down to 4 percent for incomes of $219,000 or more"; its table (52.5% at $25,000, 33.8% at $100,000, 8.8% at $200,000) matches only this reading. Provisional only because no 2026 form exists. Size against the other reading (floor at $35,400): at $50,000 income and $6,000 of expenses, about $2,775 against $240. Research: `research/18` S17 (c-2)(E), worked example I.
+
+## 2026-12-10: Homes 6. 2026 New York care credit details
+
+Choice: money from a dependent care account is left out (statute (D)(ii)); separate filers get 0; the joint earned income cap is the lower earner, with no amount assumed for a spouse who does not work; the $20 high-income reduction steps per full $1,000 over $750,000; the credit is whole dollars. Ruling after the two builds were compared: the expenses and the dependent care FSA amount are rounded half up to whole dollars before any cap or rate, as IT-216 enters whole dollars (7 of 184,531 generated households had differed by $1). Reason: the statute where it speaks, the federal credit's pattern where it does not. Size: under $20 per reduction step and a few dollars of rounding; a non-working spouse makes the credit 0. Research: `research/18` S17 (C), (D), (3).
+
+## 2026-12-10: Homes 7. Form Y-203 uses federal wages
+
+Choice: Y-203 line 1 is the person's federal wages (box 1), not the W-2 local wages box. Reason: the form asks for wages as reported for federal purposes. Size: 0.5% of 401(k) and similar amounts, at most about $120 a person in 2025. Research: `research/19` S23; `research/16` S7.
+
+## 2026-12-10: Homes 8. Yonkers surcharge floored at 0
+
+Choice: when refundable New York credits exceed the tax, the surcharge is 0, not negative. Reason: the form describes a surcharge on tax and no instruction pays it back; PolicyEngine-US goes negative, which research classes as a tool defect (`research/26` excludes those 399 rows). Size: 16.75% of refundable credits above the tax, up to a few hundred dollars. Research: `research/19` S1 line 55, B1, implementation note 8; `research/21` section 6.
+
+## 2026-12-10: Homes 9. Yonkers cap on a joint return applies to the return total
+
+Choice: add both spouses' Y-203 tax, then cap at the return's resident surcharge. Reason: the resident surcharge is one figure for a joint return. Still open: Y-203-I applies the limit on each person's form and no example covers a couple (Open questions). Size: only when the cap binds; tens of dollars. Research: `research/19` S23 "Limitation on tax", B2.
+
+## 2026-12-10: Homes 10. Yonkers cap applies to New Jersey residents
+
+Choice: apply the cap, built from a resident-basis IT-201 made of values the New Jersey home return already has, with the resident credit (line 41) set to 0. Reason: Tax Law 1340 model local law section 2(c) and Y-203-I 2025 p.2 set no state-residence condition. Line 41 = 0 can only make the cap higher. Size: $0 to about $200 at low and middle incomes; `research/23` household (d) has 1,097 against 769 with the credit, neither binding. Research: `research/19` S23, B2; `research/16` S7, section 7; `research/23` observation 1 of households (b) and (d). Line 41 stays an open question.
+
+## 2026-12-10: Homes 11. Two Schedule NJ-COJ when only part of the New York pay is Yonkers pay
+
+Choice: the first schedule holds the income taxed by both New York State and Yonkers, with the New York tax on it and the Yonkers tax; the second holds the difference, the rest of the New York income, with its share of the New York tax. Each tax is prorated once by the GIT-3W p.7 rule. Never a Yonkers-only schedule. Reason: NJ-1040-I 2025 p.32 ("On the first schedule, include the income amount taxed by both jurisdictions. On the second schedule, include only the difference in the two amounts") and GIT-3W Example 9. Evidence: `research/28` built the forms by hand for a 2025 joint household with Yonkers pay of 140,000 and other New York pay of 95,000: Schedule 1 line 1 140,000, box 9a 8,463, credit 6,353; Schedule 2 line 1 95,000, credit 4,311; line 44 10,664; 0 difference on all 84 lines compared. Still open: Yonkers-taxed income measured before or after the Y-203 exclusion (Open questions). Research: `research/19` S25, S26, B3; `research/28`.
+
+## 2026-12-10: Homes 12. IT-112-R column B uses federal wages
+
+Choice: the New Jersey column of New York's resident credit is federal wages earned in New Jersey, not New Jersey's wage figure. Reason: the form excludes income taxed by the other state but not by New York. Size: a few dollars to tens of dollars. Research: `research/18` S13, S30.
+
+## 2026-12-10: Homes 13. Printed lines on IT-112-R and IT-215
+
+Choice: the New York earned income credit subtracts the resident credit from IT-112-R line 30, as printed, not the amount finally used. Ruling: IT-112-R line 26 is 0 when column A is 0 or less. Size: only when the final limit binds; a few dollars to tens of dollars. Research: `research/18` S9, S12, S13.
+
+## 2026-12-10: Homes 14. Separate filers at a New York home: the pair choice weighs state, city and Yonkers tax
+
+Choice: both spouses always file IT-201, so both itemize or neither; the choice is the lower total of state, city and Yonkers tax over both returns, tie to standard. Ruling: at a New Jersey home with a Yonkers job, the New York pair rule still compares New York State tax only. Reason: the city tax uses the same deduction. Size: up to hundreds of dollars. Research: `research/18` S2 line 34, S5; `research/16` S15.
+
+## 2026-12-10: Homes 15. New York City care credit: expenses split equally
+
+Choice: the young-child share of IT-216 line 23 over line 3a is taken as children under 4 over children under 13, assuming the one childcare total is split equally. Reason: no new input; the 4-decimal rounding is the form's. Size: up to the whole city credit when the split is uneven (federal AGI 25,000, state credit 1,000, all expenses for a 2-year-old and none for an 8-year-old: 750 by the form, 375 by this rule); only federal AGI of 30,000 or less with a child under 4. Research: `research/19` S4 Worksheet 2; `research/23` wording point 2.
+
+## 2026-12-10: Homes 16. 2026 New York City values equal 2025, provisional
+
+Choice: city rates by statute (Tax Law 1304 Table A and 1304-B: 2.7% x 1.14 = 3.078%); school credits, care table and earned income credit rates assumed unchanged; all marked provisional. Reason: no 2026 IT-201-I, IT-216-I or IT-270 is published. Size: unknown until the forms. Research: `research/19` S9 to S12, A1.
+
+## 2026-12-10: Homes 17. 2026 elimination credit thresholds derived from CPI
+
+Choice: 2025 values x 1.0265312, rounded half up. Reason: the law indexes them to CPI-U (September 2024 to August 2025 average 319.205 over 310.955, increase 2.6531%); the city has not published them. Size: the rounding choice moves a threshold by at most $1; the 2026 thresholds are $834 to $2,438 above 2025. Research: `research/19` S8 (B)(iii), A2f.
+
+## 2026-12-10: Homes 18. New York City credits per return; elimination credit base
+
+Choice: the school tax credit and the elimination credit use each return's own income and dependents (separate: each spouse's own); the elimination credit is figured on city tax after the city care and earned income credits, as the form's lines do. Ruling: the elimination credit's investment income limit uses the form's own lines (taxable interest, ordinary dividends, capital gain net income if above 0), each rounded as its form line. Size: at most $63 school credit per return; up to the elimination credit near a threshold. Research: `research/19` S1 line 69, S5 lines 6 to 10, S8.
+
+## 2026-12-10: Homes 19. 2026 Yonkers rates
+
+Choice: surcharge 16.75% and earnings tax 0.5%, from the 2026 withholding publication, marked provisional. Size: none if they hold. Research: `research/19` S19, S20, S21; `research/16` S20.
+
+## 2026-12-10: Homes 20. NJ-1040NR uses the tax table and whole dollars
+
+Choice: the New Jersey tax table below $100,000 (as on the resident return), and the prorated tax rounded to whole dollars. Ruling: line 41 is 0 when line 29 column A is 0 or less. Reason: reproduces the booklet's worked examples. Size: a few dollars. Research: `research/20` section 4, S1, S2.
+
+## 2026-12-10: Homes 21. Rounding inside the New York worksheets
+
+Choice: keep cents inside a worksheet; round each line entered on a form. Ruling: withholding with cents that feeds one form line (New York State, New York City, Yonkers and New Jersey into Schedule A line 5a) is added in raw cents and rounded once. Size: $1 to $2 per return. Research: `research/16` implementation note 6; `research/18` open question 6.
+
+## 2026-12-10: Homes 22. New Jersey withholding with no New Jersey return is refunded
+
+Choice: at a New York home, New Jersey withholding with no New Jersey worker is refunded in full with a warning. Kept different on purpose from the New Jersey home rule, where New York withholding with no New York worker shows as 0: at a New York home a wrong work state is likely, and showing the refund makes the entry visible. Size: the amount entered. Research: `research/20` section 1.
+
+## 2026-12-10: Homes 23. Blank withholding uses the computed tax
+
+Choice: a jurisdiction left blank on a return counts its computed tax after refundable credits, floored at 0, as state and local tax paid. Ruling: at a New Jersey home, New York City or Yonkers withholding entered counts on Schedule A line 5a and is refunded on the balance lines with a warning. Size: federal tax on refundable credits, at most a few hundred dollars and only for itemizers. Research: `research/18` S4 line 5; `research/19` S27.
+
+## 2026-12-10: Homes 24. Unknown home and a Yonkers mark off a New York job
+
+Choice: an unknown `home` computes as New Jersey with a warning showing the value; null or missing is New Jersey with no warning; `home` is matched exactly. A Yonkers mark on a job not in New York is ignored with a warning. Ruling: warning order is not part of the contract (tests compare sorted lists); new warning labels name "<tag> New York City withholding" and "<tag> Yonkers withholding". Reason: keeps old saved files valid. Size: none for valid input. Research: none (input handling).
+
+## 2026-12-10: Homes 25. The federal and state loop: rules L1 to L8
+
+Choice: the loop carries five values per return (New York State, New Jersey, New York City, Yonkers tax paid, and the federal care credit) in cents, stops at the first repeated state, reports the lowest-tax pass of a cycle that stays within $1 with no warning, and for married filing separately reruns each pair-choice combination fixed when the cycle is wider, with a warning; limit 100 passes (`docs/spec.md` section 1). The interim ruling to fix the pair choices after pass N and keep running was withdrawn before it shipped. Reason: the two builds agreed before only because their limits (50 and 60) were both even; under the new rule both builds' own pass functions give identical results on all 186,706 generated households whatever the limit. Measured effect on existing results: of 141,445 generated joint, single and head of household households, 23 lose the warning and 3 move by $1; of 45,261 separate households, 132 did not settle before, and of those 33 change total tax (from 172 lower to 534 higher) and 39 lose the warning. Research: `research/27` sections 1 to 5. Supersedes filing statuses entry 14.
+
+## 2026-12-10: Homes 26. IT-112-R line 24 leaves out New Jersey tax on income New York does not tax
+
+Choice: New Jersey tax x min(1, IT-112-R line 22 column B / NJ-1040NR line 29 column B). Reason: IT-112-R-I 2025 line 24 says to leave out "the tax on income that is taxed by the other taxing authority but is not taxed by New York State"; New Jersey taxes health premiums, health FSA, payroll HSA and dependent care FSA amounts that New York does not; the ratio is the instructions' own method for dual residents. Size: New Jersey's share of the excluded amounts, for example about 10% of the New Jersey tax when 10% of New Jersey wages are such amounts. Research: `research/18` S13; IT-112-R-I 2025.
+
+## 2026-12-10: Homes 27. New York City school tax credit, rate reduction: income limit
+
+Choice: IT-201 line 69a is 0 when the return's income (federal AGI; separate: each spouse's own) is above 500,000, as well as when line 47 is above 500,000; exactly 500,000 still qualifies. Reason: IT-201-I 2025 line 69a, "or your income (see below) is more than $500,000, you do not qualify to claim this credit". Found as the one class A item of the outside-tool comparison: 25 differences (15 in 2025, 10 in 2026) and 3 of 18 official school edges per status, all from the missing income test (`research/26` section 5). Size: up to about $1,134 of city tax for a return with federal AGI above 500,000 and line 47 at most 500,000.
+
+## 2026-12-10: Homes 28. No New York State provisional warning on IT-201
+
+Choice: for 2026 the calculation warns only for New York City and Yonkers (and for New York State on IT-203, as before); the page carries the New York State note for IT-201. Size: none (warnings). Research: none (design).
+
+## 2026-12-10: Homes 29. Invariant wording
+
+Choice: the Yonkers 0.5% bound is per person (Form Y-203 is per person), so a joint total may exceed 0.5% of combined wages by $1; city tax after the household credit and the elimination credit is never below 0, while total `nyc_tax` can be, because the other city credits are refundable. Size: none (test wording). Research: none.
+
+## 2026-12-10: Homes 30. Dependents aged 4 or 5 are split out at a New York home
+
+Choice: the page's "Under 6" group is sent at age 3; at a New York home the page also asks how many of them are 4 or 5 and sends those at age 4. Reason: the Empire State child credit pays 1,000 for age 3 or younger and 330 (2025) or 500 (2026) for ages 4 to 16, and the city care credit uses under 4; New Jersey home results do not change because both ages are inside every New Jersey and federal age test. The export format stays at version 1 and adds `dependents.age4to5` (`docs/export-format.md`). Research: `research/18` S6, S16.
 
 ## 2026-12-10: Alternative minimum tax leaves out the 2026 itemized limitation
 
@@ -22,7 +150,7 @@ Choice: follow the statute, not the IRS draft 2026 Form 6251. When a return item
 
 ## 2026-12-10: 1. Yonkers earnings tax stays out of the filing status phase
 
-Choice: not covered; stays on the "Not covered" list until the New York City and Yonkers phase. Reason: it does not depend on filing status, needs a new work location and a days-worked split, and no outside tool checks it for New Jersey residents. Size: 0.5% of Yonkers wages after a $0 to $3,000 exclusion per person ($120 a year on $25,000, $400 on $80,000). Research: `research/16` S7, S20, S21, section 7; `research/21` section 5 item 5.
+Superseded by "New York, New York City and Yonkers homes" (Yonkers jobs are now covered). Choice: not covered; stays on the "Not covered" list until the New York City and Yonkers phase. Reason: it does not depend on filing status, needs a new work location and a days-worked split, and no outside tool checks it for New Jersey residents. Size: 0.5% of Yonkers wages after a $0 to $3,000 exclusion per person ($120 a year on $25,000, $400 on $80,000). Research: `research/16` S7, S20, S21, section 7; `research/21` section 5 item 5.
 
 ## 2026-12-10: 2. Who claims each child when filing separately
 
@@ -74,7 +202,7 @@ Choice: any other `filingStatus` value computes as joint and warns. Reason: only
 
 ## 2026-12-10: 14. A separate pair that does not settle
 
-Choice: at the iteration limit, freeze both pair choices as the last pass made them, run exactly one more pass, report it, warn once. Reason: deterministic in both implementations; 8 of 16,400 generated separate households differed by $1 when one build reported pass N and the other pass N+1. Size: a few dollars at most. Research: none (design).
+Superseded by Homes 25 (rules L1 to L8). Choice: at the iteration limit, freeze both pair choices as the last pass made them, run exactly one more pass, report it, warn once. Reason: deterministic in both implementations; 8 of 16,400 generated separate households differed by $1 when one build reported pass N and the other pass N+1. Size: a few dollars at most. Research: none (design).
 
 ## 2026-12-10: 15. 2026 federal amounts from IRS draft forms are used
 
