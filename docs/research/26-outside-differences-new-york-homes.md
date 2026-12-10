@@ -3,7 +3,7 @@
 Result: one calculator rule is wrong (New York City school tax credit, line 69a, above 500,000 of income; up to 1,134 of
 city tax per return). Three 2026 differences cannot be decided until New York publishes its 2026 forms. Every other
 difference between the engine and PolicyEngine-US, Tax-Calculator, OpenTaxSolver or an official table is explained with
-evidence. Nothing is left unexplained. Run of 2026-12-10 against the draft `docs/spec-new-york-residents-draft.md`, with the
+evidence. Nothing is left unexplained. Run of 2026-12-10 against the draft the New York residents draft (since folded into `docs/spec.md`), with the
 engine rerun at the end. Full tables: `tests/oracles/results.md` section H (unexplained, A and C rows first in section 0).
 
 ## 1. Households

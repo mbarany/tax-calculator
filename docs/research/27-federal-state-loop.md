@@ -1,6 +1,6 @@
 # 27. The federal and state loop: why the two builds still differ, and an exact rule
 
-Date: 2026-12-10. Branch `new-york-residents`. Scope: the fixed-point loop of `docs/spec.md` section 3 step 3 and section 6 ("Federal and state loop"), the order table and stop rule of `docs/spec-new-york-residents-draft.md` section 1, and ruling 3 of that draft's "Orchestrator rulings after the two builds were compared".
+Date: 2026-12-10. Branch `new-york-residents`. Scope: the fixed-point loop of `docs/spec.md` section 3 step 3 and section 6 ("Federal and state loop"), the order table and stop rule of the New York residents draft (since folded into `docs/spec.md`) section 1, and ruling 3 of that draft's "Orchestrator rulings after the two builds were compared".
 
 ## Answer in three lines
 
@@ -125,7 +125,7 @@ Design points:
 
 ### Rule text (ready to paste)
 
-Replace in `docs/spec.md` section 3 step 3 the sentences from "Stop when a pass reproduces" to "follows the same rule on its own.", the section 6 row "Federal and state loop", in `docs/spec-new-york-residents-draft.md` section 1 the paragraphs "Values that read a later step ..." and "NJ home: today's order and today's stop rule ... [OPEN 25]", and ruling 3, with:
+Replace in `docs/spec.md` section 3 step 3 the sentences from "Stop when a pass reproduces" to "follows the same rule on its own.", the section 6 row "Federal and state loop", in the New York residents draft (since folded into `docs/spec.md`) section 1 the paragraphs "Values that read a later step ..." and "NJ home: today's order and today's stop rule ... [OPEN 25]", and ruling 3, with:
 
 > **Federal and state loop (every filing status, every home).**
 >

@@ -1240,7 +1240,7 @@
   }
 
   // NY residents draft section 8B.4 (R18 S17 Tax Law 606(c-2)): 2026 resident credit, refundable. nyagi = IT-201
-  // line 33. Expenses exclude dependent care account money ((D)(ii)); earned income cap: one person's federal wages,
+  // line 33. Expenses exclude dependent care FSA money ((D)(ii)); earned income cap: one person's federal wages,
   // joint the lesser of the two ((C), [OPEN 6]); percentage not rounded; reduction per full 1,000 over the start.
   function nyCare2026(R, nyagi, N) {
     var C = N.care, d = { kids: R.careKids, credit: 0 };
