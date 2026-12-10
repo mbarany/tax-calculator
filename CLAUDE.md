@@ -1,0 +1,68 @@
+# CLAUDE.md
+
+A single-page tax estimate for a married couple filing jointly who live in New Jersey all year, each working in New York, in New Jersey, or not working. Tax years 2025 and 2026. It computes federal income tax, New York nonresident tax (IT-203), New Jersey resident tax (NJ-1040, with the credit for tax paid to New York), and payroll taxes (Social Security, Medicare, NY disability and paid family leave, NJ UI/WF/TDI/FLI). The deliverable is one HTML file, `tax-calculator.html`, built from `src/`. It is an estimate, not tax advice.
+
+## Commands
+
+| Command | What it does | Time |
+|---|---|---|
+| `node build.js` | Inlines `src/engine.js` into `src/page.html`, writes `tax-calculator.html` | instant |
+| `node tests/vectors.test.js` | Engine against fixed cases from the research and official tables | < 1 s |
+| `python3 tests/reference/test_ref.py` | Python reference against the same kind of cases | about 1 s |
+| `node tests/diff/run.js` | Engine vs Python reference on tens of thousands of seeded households; writes `tests/diff/report.md` | slow |
+| `node tests/ui.test.js` | Page logic in a fake DOM plus headless Chrome layout checks (needs Chrome) | about 10 s |
+| `node tests/e2e.test.js` | Types households into the real page in headless Chrome, compares every shown number | slow |
+| `npm run build`, `npm run test:fast`, `npm run test:slow`, `npm test` | `test:fast` = vectors + reference + ui; `test:slow` = diff + e2e; `test` = both | |
+
+Outside-tool checks (`tests/oracles/run_all.sh`, about 20 minutes, needs a Python venv) are not in the npm scripts; see `tests/oracles/README.md`.
+
+## Architecture in brief
+
+- `src/engine.js`: pure function `computeTaxes(input) -> { values, warnings, detail }`. No DOM, no dependencies. Exposed as `module.exports` and `globalThis.TaxEngine` (with `PARAMS` and `_internal` helpers for tests).
+- `PARAMS[year]`: every year-specific number, grouped `fed`, `payroll`, `ny`, `nj`, `limits`, `hsa`, `healthFsaLimit`. Each value has a comment citing a research file and source id.
+- `prepare(input, warn)` cleans and clamps input (negatives to 0, limits, the pre-tax salary clamp); `computeCore` does the math; `computeTaxes` adds `donation_savings` by rerunning without donations.
+- `build.js`: replaces the one `/*__ENGINE__*/` marker in `src/page.html` with the engine wrapped in a function. `ENGINE=stub` uses `src/engine.stub.js` instead.
+- `src/page.html`: the form and results. `gatherInput()` maps fields to engine keys; `SUPPORTED_YEARS` lists the years; state is saved per year in `localStorage` (key `nj-ny-tax-calculator`, `STORAGE_VERSION` 3). Engine warnings are rewritten to plain words (`WARNING_REWRITES`) and linked to fields (`WARNING_KINDS`).
+- `tests/reference/ref.py`: a second, independent implementation of the same rules in Python (Decimal arithmetic).
+
+Test layers and what each proves:
+
+| Layer | Proves |
+|---|---|
+| `tests/vectors.test.js`, `tests/reference/test_ref.py` | Each implementation reproduces the worked examples and official rows quoted in the research |
+| `tests/diff/` | The two implementations agree on every output key for generated households (boundaries, grids, fuzz) |
+| `tests/oracles/` | Agreement with official tables (every dollar) and with OpenTaxSolver, PolicyEngine-US, Tax-Calculator |
+| `tests/audit/` | Every PARAMS value was checked against a freshly fetched official document; blind hand-prepared returns match |
+| `tests/ui.test.js`, `tests/e2e.test.js` | The page sends the right input and shows the engine's numbers, correctly formatted, on desktop and phone |
+
+Full detail: `docs/architecture.md`.
+
+## Hard rules
+
+1. **Accuracy first.** Every number in code must trace to a quoted official source listed in `docs/sources.md` (with its quote in `docs/research/`). No number from memory, a blog, or a calculator. Reason: the page is only useful if it is right.
+2. **Rules first, then code.** Change `docs/spec.md` before changing the engine or the reference. Record the why in `docs/decisions.md`. Reason: two implementations must build to the same written rule.
+3. **Two independent implementations.** Whoever edits `src/engine.js` must not read `tests/reference/ref.py`, and the reverse. Use separate workers that read only `docs/spec.md` and the research. Reason: agreement only means something if neither copied the other.
+4. **No year comparisons in code.** Every difference between years is a value or a flag in `PARAMS` (for example `saltThreshold`, `giftsFollowFederalFloorOption`). Never write `if (year === 2026)`. Reason: adding or removing a year must be a data change.
+5. **Never delete, skip or weaken a test to get green.** Fix the cause. A disputed official value is listed as a documented dispute with its arithmetic, not dropped.
+6. **Plain words on the page.** No tax jargon or abbreviations in user text, no em dashes. Engine warnings are rewritten in `src/page.html` before they are shown.
+7. **One self-contained file.** `tax-calculator.html` has no dependencies and makes no network requests. Inline CSS and JS only.
+8. **User data never leaves the browser.** Only `localStorage` and files the user exports. No analytics.
+9. **Export format never breaks.** The format version is an integer that only goes up by one. Fields are only added, never renamed or removed. See `docs/export-format.md`.
+10. **Commits:** one-line message, no Claude co-author line, no AI signature.
+
+## Where to look
+
+| Question | Open |
+|---|---|
+| What docs exist, in what order to read them | `docs/INDEX.md` |
+| What exactly must the calculation do | `docs/spec.md` |
+| Why a rule is the way it is, open questions | `docs/decisions.md` |
+| How the code fits together, state shape, test layers | `docs/architecture.md` |
+| Where a number comes from | `src/engine.js` comment id, then `docs/sources.md`, then `docs/research/INDEX.md` |
+| How sure are we, what is not checked | `docs/verification.md` |
+| Adding or removing a tax year | `docs/how-to/add-a-year.md` |
+| Adding an input field | `docs/how-to/add-an-input.md` |
+| Export and import file format | `docs/export-format.md` |
+| Planned wider coverage | `docs/roadmap.md` |
+
+Do not read the research files whole (about 450 KB). Use `docs/research/INDEX.md` to pick the file and heading.

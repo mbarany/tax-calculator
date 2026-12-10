@@ -1,0 +1,84 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-10",
+  "years": {
+    "2025": {
+      "filing": "joint",
+      "home": "NJ",
+      "you": {
+        "work": "NY",
+        "salary": 180000,
+        "k401": 23000,
+        "healthPremiums": 3000,
+        "healthFsa": 3000,
+        "hsa": 4000,
+        "age55": true
+      },
+      "spouse": {
+        "work": "NJ",
+        "salary": 90000,
+        "k401": 10000,
+        "healthPremiums": 2000,
+        "healthFsa": 1000,
+        "hsa": 2000,
+        "age55": true
+      },
+      "dependents": {
+        "under6": 1,
+        "age6to12": 1,
+        "age13to16": 1
+      },
+      "hsaCoverage": "self",
+      "childcare": 8000,
+      "dcfsa": {
+        "amount": 5000,
+        "from": "spouse"
+      },
+      "interest": 1000,
+      "ordDividends": 4000,
+      "qualDividends": 3000,
+      "stGains": 2000,
+      "ltGains": 10000,
+      "donations": 2500.5,
+      "propertyTax": 12000,
+      "mortgageInterest": 15000,
+      "withheld": {
+        "fed": 40000,
+        "ny": 9000,
+        "nj": 3000
+      }
+    },
+    "2026": {
+      "filing": "joint",
+      "home": "NJ",
+      "you": {
+        "work": "NJ",
+        "salary": 150000,
+        "healthFsa": 4000
+      },
+      "spouse": {
+        "work": "none"
+      },
+      "dependents": {
+        "age17to18": 1,
+        "college17to21": 1,
+        "college22to23": 1,
+        "other": 1
+      },
+      "donations": 6000,
+      "propertyTax": 10000,
+      "withheld": {
+        "fed": 20000,
+        "nj": 4000
+      },
+      "confirmed": [
+        {
+          "kind": "health-fsa-limit",
+          "field": "you.healthFsa",
+          "text": "Your health FSA is above the 2026 limit of $3,400 for one plan year. That can be right when your plan year is not the calendar year, so the amount you entered was used."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,178 @@
+# Architecture
+
+How the code fits together. Names below are functions and variables in the files named; search for them rather than relying on line numbers.
+
+## Data flow
+
+```
+form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { values, warnings, detail }
+                                                                            |
+              renderResults(), breakdownCard()  <---------------------------+
+              allChecks(): page checks + engine warnings rewritten to plain words, linked to fields
+```
+
+`recalc()` in `src/page.html` runs on every change: `gatherInput()`, then `computeTaxes(input)`, plus two extra runs for comparisons (without donations when donations are entered, without the HSA when an HSA is entered). Then it renders, builds the list of checks, updates tab status, and saves state.
+
+## Engine (`src/engine.js`)
+
+### Contract
+
+- Entry: `computeTaxes(input)` returns `{ values, warnings, detail }`. Pure: no DOM, no I/O, no dependencies, no clock.
+- Exports: `module.exports` (Node) and `globalThis.TaxEngine` (browser), each `{ computeTaxes, PARAMS, _internal }`. `_internal` exposes table and worksheet helpers (`fedTableTax`, `njTax`, `nyLine38`, `eicTable`, ...) so tests can check them against official tables.
+- Unsupported year: throws `Error('year must be 2025 or 2026')`. Bad numbers do not throw: they become 0 with a warning.
+- The full input and output lists are in `docs/spec.md` (Inputs, Outputs).
+
+| Input key | Meaning |
+|---|---|
+| `year` | 2025 or 2026 |
+| `spouses[0..1]` | `workState` (`NY`, `NJ`, `none`), `salary`, `k401`, `healthPremiums`, `healthFsa`, `hsa`, `age55`, `withheld: { fed, ny, nj }` (null = not entered) |
+| `hsaCoverage` | `self` or `family` |
+| `dcfsa` | `{ amount, spouse }` (spouse index 0 or 1) |
+| `dependents` | list of `{ age, student }` |
+| `childcare`, `interest`, `ordDividends`, `qualDividends`, `stGains`, `ltGains`, `donations`, `propertyTax`, `mortgageInterest` | household amounts |
+| `options` | `ny2026CharityUsesFederalFloor` (only `true` turns it on), `niitStateTaxAllocation` (`prorate` or `none`) |
+
+| Output | Shape |
+|---|---|
+| `values` | flat object of numbers and booleans, keys prefixed `fed_`, `ny_`, `nj_`, payroll keys suffixed `_a` / `_b` per spouse, totals (`total_tax`, `take_home`, `effective_rate`, `donation_savings`, ...) |
+| `warnings` | list of English strings, each once. The page matches them by text (see Page), so changing a warning's wording needs a page change too |
+| `detail` | worked lines per part: `year`, `iterations`, `wages`, `payroll`, `federal`, `stateIncomeTaxPaid`, `ny`, `nj`, and `hsa` when an HSA was entered |
+
+### Inside
+
+| Function | Job |
+|---|---|
+| `roundHalfUp`, `cents`, `r4`, `r7` | the one rounding rule (half up, sign-symmetric, tolerant of float noise) |
+| `prepare(input, warn)` | picks `PARAMS[year]`, cleans every number (`num`), applies limits and clamps, including the pre-tax salary clamp (order: HSA, health premiums, health FSA, dependent care FSA, 401(k)) and the HSA legal limit (`hsaLegalClamp`) |
+| `computeCore(input)` | wages, dependent care benefits, payroll, then federal and state parts. Federal itemized deductions depend on state tax, so it iterates until stable (`detail.iterations`) |
+| `computeTaxes(input)` | `computeCore`, then reruns with `donations: 0` to fill `donation_savings` |
+| `fedTax`, `fedTableTax`, `fedTcw`, `qdcgtWorksheet`, `saltLimit`, `eicTable`, `amt2628` | federal forms and tables |
+| `nyLine38`, `nyTableTax`, `nyHouseholdCredit`, `nyItemized`, `nyIncomePct`, `nyCareLine10`, `nyCareDecimal` | New York IT-203, IT-196, IT-215, IT-216 |
+| `njTax`, `njCumulativeTax`, `njCojSchedule`, `njPropertyAndCoj`, `tierLookup` | New Jersey NJ-1040, Schedule NJ-COJ, Worksheet I, credit tiers |
+
+### PARAMS
+
+`PARAMS[year]` holds every year-specific number. Each value carries a comment with the research file (`R01` = `docs/research/01-*.md`) and a source id from `docs/sources.md`.
+
+| Group | Contents |
+|---|---|
+| `fed` | brackets, Tax Computation Worksheet rows (`tcw`), Tax Table limit, standard deduction, child credits and phase-out, ACTC, SALT cap and phase-down (`saltCap`, `saltThreshold`, `saltPhaseRate`, `saltFloor`), charity limits and floor, `itemizedLimitation`, `care` (care credit), `dcfsaLimit`, `eic`, `amt`, `qdcgt`, NIIT and Additional Medicare thresholds |
+| `payroll` | Social Security rate and base, Medicare, NY disability (`nyDbl*`) and paid family leave (`nyPfl*`), NJ UI, WF, TDI, FLI rates and bases |
+| `ny` | rate `schedule`, table and worksheet limits (`tableTiLimit`, `worksheetAgi`, `ws1`, `wsHigh`, ...), standard deduction, dependent exemption, EITC rate, `householdCredit`, `care`, `itemized`, `giftsFollowFederalFloorOption`, `provisional` |
+| `nj` | rate `schedule`, table limits, exemptions, property tax deduction and credit, `filingThreshold`, `noTaxGrossThreshold`, child credit tiers, EITC rate, `careTiers`, `cojDecimals` |
+| `limits` | `k401` and `dcfsa` legal limits (warnings) |
+| `hsa` | `selfOnly`, `family`, `catchUp` |
+| `healthFsaLimit` | per-employee plan-year limit (warning only) |
+
+Rules for PARAMS:
+- A difference between years is a value or a flag here. Code never compares the year to a number. A rule that exists in one year only gets a flag or a null (for example `ny.giftsFollowFederalFloorOption`, `ny.provisional`).
+- When a table is identical across years, the later year points at the earlier one after the object literal (for example `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule`). The research must say the table is unchanged.
+- Constants that are not year-specific (`EIC_CHILD_AGE_LIMIT`, `EIC_STUDENT_AGE_LIMIT`) sit below PARAMS with their citation.
+
+## Build (`build.js`)
+
+1. Reads `src/page.html` and checks it holds exactly one `/*__ENGINE__*/` marker.
+2. Reads `src/engine.js` (or `src/engine.stub.js` when `ENGINE=stub` is set or the engine file is missing). Escapes any `</script`.
+3. Wraps the engine in a function with a fake `module` object and sets `globalThis.TaxEngine` from its exports.
+4. Writes `tax-calculator.html`. Also exported as `build()` for the tests, which build before they run.
+
+The output has no external references: inline CSS, inline JS, no fonts, images or requests.
+
+## Page (`src/page.html`)
+
+One `<script id="engine-script">` (the inlined engine) and one `<script id="ui-script">` (the page logic, an IIFE).
+
+### Years
+
+| Name | Role |
+|---|---|
+| `SUPPORTED_YEARS` | the years offered (`[2025, 2026]`); the year menu lists them newest first, the newest is the default |
+| `engineOptions()` | the `options` object sent with every engine call (fixed values, see `docs/spec.md` Options) |
+| `njNoTaxLine()` | reads `TaxEngine.PARAMS[year].nj.noTaxGrossThreshold` to explain a zero New Jersey tax. The page reads year numbers from the engine's PARAMS, never its own copy |
+| `updateCopyOffer()` | when the selected year is empty and another year has data, offers "Copy your entries from <year>" |
+
+### Inputs to engine keys
+
+`gatherInput()` builds the engine input from field ids. Spouse fields are prefixed `s0-` (you) and `s1-` (your spouse).
+
+| Field id | Engine key |
+|---|---|
+| `s0-work`, `s1-work` | `spouses[i].workState` (anything but `NY`/`NJ` becomes `none`) |
+| `sN-salary`, `sN-k401`, `sN-health`, `sN-healthfsa` | `salary`, `k401`, `healthPremiums`, `healthFsa` |
+| `sN-hsa`, `sN-age55` | `hsa`, `age55` (sent only for someone who works) |
+| `wh-fed`, `wh-ny`, `wh-nj` | household withholding, put on `spouses[0].withheld`; spouse 2 gets null. `wh-ny` is null unless someone works in New York |
+| `hsa-coverage` | `hsaCoverage` |
+| `dcfsa-amount`, `dcfsa-spouse` | `dcfsa.amount`, `dcfsa.spouse` |
+| `DEP_GROUPS` count fields | `dependents` (each count expands to that many `{ age, student }` entries at the group's age) |
+| `childcare`, `interest`, `ord-div`, `qual-div`, `st-gains`, `lt-gains`, `donations`, `property-tax`, `mortgage` | the household amount keys |
+
+Field lists used by save, restore and "nothing entered" checks: `MONEY_IDS`, `CHECK_IDS`, `SELECT_OPTIONS` / `SELECT_DEFAULTS`, `DEP_GROUPS`, combined in `FIELD_IDS`.
+
+### Saved state
+
+Stored in `localStorage` under `STORAGE_KEY = 'nj-ny-tax-calculator'`, written by `saveState()` from `snapshot()`:
+
+```
+{ version: 3,            // STORAGE_VERSION
+  year: 2026,            // year shown
+  tab: "...",            // selected tab
+  open: { id: true },    // open input sections
+  results: { id: true }, // open result rows
+  years: {
+    "2025": { "<field id>": "<text as typed>", ..., confirmed: [ { kind, field, text } ] },
+    "2026": { ... } } }
+```
+
+- Field values are saved as the typed strings; checkboxes as `"true"` or `""`. `confirmed` is left out when empty.
+- `readSaved()` upgrades old data one step at a time through `STORAGE_UPGRADES` (`migrateV1`: per-person withholding to household totals; `migrateV2`: one set of fields to per-year fields). Anything unreadable is discarded (`forgetState()`).
+- Saved years not in `SUPPORTED_YEARS` (such as 2024) are kept in `otherSavedYears` and written back untouched, never shown.
+- "Clear <year> data" in the menu removes one year only.
+- The export file format is separate from this storage format: see `docs/export-format.md`.
+
+### Warnings and checks
+
+| Piece | Job |
+|---|---|
+| `pageChecks(input, v)` | the page's own checks (not a number, negative, salary with no job, deductions above salary, withholding out of range, childcare with no child). Levels: `problem` ("Needs a fix") or `caution` ("Check this") |
+| `WARNING_REWRITES` + `plainWarning(w)` | regex list that turns each engine warning into plain words; a rewrite that returns null hides it (the 2026 New York "provisional" note). Then `NY`/`NJ` are spelled out and amounts get commas |
+| `WARNING_KINDS` + `warningMeta(w)` | maps each engine warning to a kind and the field id it points at |
+| `allChecks(input, v, warnings)` | page checks first; an engine warning of a kind the page already reported is dropped; the rest are added as `caution`. Each check gets a `key` |
+| `confirmBox`, `setConfirmed`, `pruneConfirmed` | a "Check this" note has a checkbox "I checked this, it is right". Confirmed keys (kind, field, full text) are saved per year in `years[y].confirmed`; a confirmed note turns muted and stops counting as open. A changed note text is a new key, so it comes back. "Needs a fix" items cannot be confirmed |
+
+Adding an engine warning means adding a `WARNING_REWRITES` entry (plain words) and a `WARNING_KINDS` entry (field link), and a ui test for both.
+
+## Tests
+
+| Layer | Files | Catches | Time |
+|---|---|---|---|
+| Vectors | `tests/vectors.test.js` | engine differs from a worked example or official table row in the research; documented disputes are printed, not failed | < 1 s |
+| Reference unit tests | `tests/reference/test_ref.py` | Python reference differs from the same kind of cases; `XFAIL` = research example shown wrong, with the reason | about 1 s |
+| Differential | `tests/diff/gen.js` (seeded households in named sets: boundary, grid, fuzz, hsa-*, nj-low-*, ny10-*, hfsa-*), `run.js`, `ref_runner.py`, `diagnoses.js` | any output key where engine and reference disagree, grouped by first differing key and root cause; writes `report.md` and `mismatches.json` | slow (largest suite) |
+| Outside tools | `tests/oracles/` (`run_all.sh`, `check_tables.js`, `compare.py`, `results.md`) | engine vs every dollar of official IRS, NJ, NY, EIC and IT-216 tables, and vs OpenTaxSolver, PolicyEngine-US, Tax-Calculator on fixed households | about 20 min, needs a Python venv; not in npm scripts |
+| Official table data | `tests/oracle-data/*.json`, `tests/reference/nj_table_*.json`, `tests/oracles/data/official_tables.json` | extracted official tables the tests compare against | data |
+| Source audit | `tests/audit/*.md` | PARAMS values checked against freshly fetched official documents; blind hand-prepared returns | manual |
+| UI | `tests/ui.test.js` | page logic in Node `vm` with a fake document (input mapping, rewrites, saved state, migrations), plus headless Chrome layout checks at desktop and phone widths | about 10 s, needs Chrome |
+| End to end | `tests/e2e.test.js` | types households into the real built page in headless Chrome and compares every displayed number with the engine and the Python reference | slow, needs Chrome |
+| Screenshots | `tests/screenshots/` | reference images of the page | n/a |
+
+`tests/diff/gen.js` reads `PARAMS` from the engine only to place households at thresholds; the expected values always come from the two implementations.
+
+## Directory map
+
+```
+build.js                  inlines the engine into the page
+tax-calculator.html       build output (the deliverable)
+src/engine.js             tax engine and PARAMS
+src/engine.stub.js        fake engine for page work before engine keys exist
+src/page.html             page template with the /*__ENGINE__*/ marker
+tests/vectors.test.js     engine fixed cases
+tests/reference/          independent Python implementation (ref.py) and its tests
+tests/diff/               engine vs reference on generated households
+tests/oracles/            outside tools and exhaustive official-table checks
+tests/oracle-data/        extracted official tables (EIC, IT-216, NJ Tax Table)
+tests/audit/              source audits and blind returns
+tests/ui.test.js          page logic and layout
+tests/e2e.test.js         real-browser end-to-end
+tests/screenshots/        page screenshots
+docs/                     see docs/INDEX.md
+```

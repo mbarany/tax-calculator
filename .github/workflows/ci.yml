@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Build
+        run: node build.js
+      - name: Test vectors
+        run: node tests/vectors.test.js
+      - name: Reference implementation tests
+        run: python3 tests/reference/test_ref.py
+      - name: UI tests
+        run: node tests/ui.test.js
+
+  slow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Differential comparison (engine vs reference)
+        run: node tests/diff/run.js
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chrome's sandbox uses; the test does not pass --no-sandbox.
+      - name: Allow the Chrome sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: End-to-end test (headless Chrome)
+        run: node tests/e2e.test.js

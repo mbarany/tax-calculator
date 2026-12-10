@@ -1,0 +1,873 @@
+{
+ "meta": {
+  "tax_year": 2025,
+  "form": "IT-216 (2025) Claim for Child and Dependent Care Credit",
+  "source_url": "https://www.tax.ny.gov/pdf/2025/inc/it216i_2025.pdf",
+  "source": "IT-216-I (2025) page 5 'Table for line 10' and page 7 'New York State child and dependent care credit limitation table'",
+  "band_semantics": "'Over' (exclusive) to 'But not over' (inclusive). over=null means any amount up to not_over, including zero or negative.",
+  "line10_key": "federal AGI, IT-216 line 9 = Form IT-203 line 19 Federal amount column",
+  "line13_key": "New York AGI, Form IT-203 line 32 (Federal amount column)",
+  "expense_caps": {
+   "1": 3000,
+   "2": 6000,
+   "3": 7500,
+   "4": 8500,
+   "5_or_more": 9000
+  },
+  "flow": "L5 = min(L3a, L3b if Worksheet 1 used, cap by persons); L6 your earned income; L7 spouse earned income (MFJ); L8 = max(0, min(L5,L6,L7)); L10 decimal from line10_table keyed on L9 (FAGI); L11 = L8 x L10; L12 = L11; L13 decimal from limitation_table keyed on NYAGI; L14 = L12 x L13 (whole dollars) -> nonresident: Form IT-203 line 41"
+ },
+ "line10_table": [
+  {
+   "over": null,
+   "not_over": 15000,
+   "decimal": ".35"
+  },
+  {
+   "over": 15000,
+   "not_over": 17000,
+   "decimal": ".34"
+  },
+  {
+   "over": 17000,
+   "not_over": 19000,
+   "decimal": ".33"
+  },
+  {
+   "over": 19000,
+   "not_over": 21000,
+   "decimal": ".32"
+  },
+  {
+   "over": 21000,
+   "not_over": 23000,
+   "decimal": ".31"
+  },
+  {
+   "over": 23000,
+   "not_over": 25000,
+   "decimal": ".30"
+  },
+  {
+   "over": 25000,
+   "not_over": 27000,
+   "decimal": ".29"
+  },
+  {
+   "over": 27000,
+   "not_over": 29000,
+   "decimal": ".28"
+  },
+  {
+   "over": 29000,
+   "not_over": 31000,
+   "decimal": ".27"
+  },
+  {
+   "over": 31000,
+   "not_over": 33000,
+   "decimal": ".26"
+  },
+  {
+   "over": 33000,
+   "not_over": 35000,
+   "decimal": ".25"
+  },
+  {
+   "over": 35000,
+   "not_over": 37000,
+   "decimal": ".24"
+  },
+  {
+   "over": 37000,
+   "not_over": 39000,
+   "decimal": ".23"
+  },
+  {
+   "over": 39000,
+   "not_over": 41000,
+   "decimal": ".22"
+  },
+  {
+   "over": 41000,
+   "not_over": 43000,
+   "decimal": ".21"
+  },
+  {
+   "over": 43000,
+   "not_over": null,
+   "decimal": ".20"
+  }
+ ],
+ "limitation_table": [
+  {
+   "over": null,
+   "not_over": 25000,
+   "decimal": "1.100"
+  },
+  {
+   "over": 25000,
+   "not_over": 25200,
+   "decimal": "1.099"
+  },
+  {
+   "over": 25200,
+   "not_over": 25400,
+   "decimal": "1.098"
+  },
+  {
+   "over": 25400,
+   "not_over": 25600,
+   "decimal": "1.097"
+  },
+  {
+   "over": 25600,
+   "not_over": 25800,
+   "decimal": "1.095"
+  },
+  {
+   "over": 25800,
+   "not_over": 26000,
+   "decimal": "1.094"
+  },
+  {
+   "over": 26000,
+   "not_over": 26200,
+   "decimal": "1.093"
+  },
+  {
+   "over": 26200,
+   "not_over": 26400,
+   "decimal": "1.091"
+  },
+  {
+   "over": 26400,
+   "not_over": 26600,
+   "decimal": "1.090"
+  },
+  {
+   "over": 26600,
+   "not_over": 26800,
+   "decimal": "1.089"
+  },
+  {
+   "over": 26800,
+   "not_over": 27000,
+   "decimal": "1.087"
+  },
+  {
+   "over": 27000,
+   "not_over": 27200,
+   "decimal": "1.086"
+  },
+  {
+   "over": 27200,
+   "not_over": 27400,
+   "decimal": "1.085"
+  },
+  {
+   "over": 27400,
+   "not_over": 27600,
+   "decimal": "1.083"
+  },
+  {
+   "over": 27600,
+   "not_over": 27800,
+   "decimal": "1.082"
+  },
+  {
+   "over": 27800,
+   "not_over": 28000,
+   "decimal": "1.081"
+  },
+  {
+   "over": 28000,
+   "not_over": 28200,
+   "decimal": "1.079"
+  },
+  {
+   "over": 28200,
+   "not_over": 28400,
+   "decimal": "1.078"
+  },
+  {
+   "over": 28400,
+   "not_over": 28600,
+   "decimal": "1.077"
+  },
+  {
+   "over": 28600,
+   "not_over": 28800,
+   "decimal": "1.075"
+  },
+  {
+   "over": 28800,
+   "not_over": 29000,
+   "decimal": "1.074"
+  },
+  {
+   "over": 29000,
+   "not_over": 29200,
+   "decimal": "1.073"
+  },
+  {
+   "over": 29200,
+   "not_over": 29400,
+   "decimal": "1.071"
+  },
+  {
+   "over": 29400,
+   "not_over": 29600,
+   "decimal": "1.070"
+  },
+  {
+   "over": 29600,
+   "not_over": 29800,
+   "decimal": "1.069"
+  },
+  {
+   "over": 29800,
+   "not_over": 30000,
+   "decimal": "1.067"
+  },
+  {
+   "over": 30000,
+   "not_over": 30200,
+   "decimal": "1.066"
+  },
+  {
+   "over": 30200,
+   "not_over": 30400,
+   "decimal": "1.065"
+  },
+  {
+   "over": 30400,
+   "not_over": 30600,
+   "decimal": "1.063"
+  },
+  {
+   "over": 30600,
+   "not_over": 30800,
+   "decimal": "1.062"
+  },
+  {
+   "over": 30800,
+   "not_over": 31000,
+   "decimal": "1.061"
+  },
+  {
+   "over": 31000,
+   "not_over": 31200,
+   "decimal": "1.059"
+  },
+  {
+   "over": 31200,
+   "not_over": 31400,
+   "decimal": "1.058"
+  },
+  {
+   "over": 31400,
+   "not_over": 31600,
+   "decimal": "1.057"
+  },
+  {
+   "over": 31600,
+   "not_over": 31800,
+   "decimal": "1.055"
+  },
+  {
+   "over": 31800,
+   "not_over": 32000,
+   "decimal": "1.054"
+  },
+  {
+   "over": 32000,
+   "not_over": 32200,
+   "decimal": "1.053"
+  },
+  {
+   "over": 32200,
+   "not_over": 32400,
+   "decimal": "1.051"
+  },
+  {
+   "over": 32400,
+   "not_over": 32600,
+   "decimal": "1.050"
+  },
+  {
+   "over": 32600,
+   "not_over": 32800,
+   "decimal": "1.049"
+  },
+  {
+   "over": 32800,
+   "not_over": 33000,
+   "decimal": "1.047"
+  },
+  {
+   "over": 33000,
+   "not_over": 33200,
+   "decimal": "1.046"
+  },
+  {
+   "over": 33200,
+   "not_over": 33400,
+   "decimal": "1.045"
+  },
+  {
+   "over": 33400,
+   "not_over": 33600,
+   "decimal": "1.043"
+  },
+  {
+   "over": 33600,
+   "not_over": 33800,
+   "decimal": "1.042"
+  },
+  {
+   "over": 33800,
+   "not_over": 34000,
+   "decimal": "1.041"
+  },
+  {
+   "over": 34000,
+   "not_over": 34200,
+   "decimal": "1.039"
+  },
+  {
+   "over": 34200,
+   "not_over": 34400,
+   "decimal": "1.038"
+  },
+  {
+   "over": 34400,
+   "not_over": 34600,
+   "decimal": "1.037"
+  },
+  {
+   "over": 34600,
+   "not_over": 34800,
+   "decimal": "1.035"
+  },
+  {
+   "over": 34800,
+   "not_over": 35000,
+   "decimal": "1.034"
+  },
+  {
+   "over": 35000,
+   "not_over": 35200,
+   "decimal": "1.033"
+  },
+  {
+   "over": 35200,
+   "not_over": 35400,
+   "decimal": "1.031"
+  },
+  {
+   "over": 35400,
+   "not_over": 35600,
+   "decimal": "1.030"
+  },
+  {
+   "over": 35600,
+   "not_over": 35800,
+   "decimal": "1.029"
+  },
+  {
+   "over": 35800,
+   "not_over": 36000,
+   "decimal": "1.027"
+  },
+  {
+   "over": 36000,
+   "not_over": 36200,
+   "decimal": "1.026"
+  },
+  {
+   "over": 36200,
+   "not_over": 36400,
+   "decimal": "1.025"
+  },
+  {
+   "over": 36400,
+   "not_over": 36600,
+   "decimal": "1.023"
+  },
+  {
+   "over": 36600,
+   "not_over": 36800,
+   "decimal": "1.022"
+  },
+  {
+   "over": 36800,
+   "not_over": 37000,
+   "decimal": "1.021"
+  },
+  {
+   "over": 37000,
+   "not_over": 37200,
+   "decimal": "1.019"
+  },
+  {
+   "over": 37200,
+   "not_over": 37400,
+   "decimal": "1.018"
+  },
+  {
+   "over": 37400,
+   "not_over": 37600,
+   "decimal": "1.017"
+  },
+  {
+   "over": 37600,
+   "not_over": 37800,
+   "decimal": "1.015"
+  },
+  {
+   "over": 37800,
+   "not_over": 38000,
+   "decimal": "1.014"
+  },
+  {
+   "over": 38000,
+   "not_over": 38200,
+   "decimal": "1.013"
+  },
+  {
+   "over": 38200,
+   "not_over": 38400,
+   "decimal": "1.011"
+  },
+  {
+   "over": 38400,
+   "not_over": 38600,
+   "decimal": "1.010"
+  },
+  {
+   "over": 38600,
+   "not_over": 38800,
+   "decimal": "1.009"
+  },
+  {
+   "over": 38800,
+   "not_over": 39000,
+   "decimal": "1.007"
+  },
+  {
+   "over": 39000,
+   "not_over": 39200,
+   "decimal": "1.006"
+  },
+  {
+   "over": 39200,
+   "not_over": 39400,
+   "decimal": "1.005"
+  },
+  {
+   "over": 39400,
+   "not_over": 39600,
+   "decimal": "1.003"
+  },
+  {
+   "over": 39600,
+   "not_over": 39800,
+   "decimal": "1.002"
+  },
+  {
+   "over": 39800,
+   "not_over": 40000,
+   "decimal": "1.001"
+  },
+  {
+   "over": 40000,
+   "not_over": 50000,
+   "decimal": "1.000"
+  },
+  {
+   "over": 50000,
+   "not_over": 50200,
+   "decimal": "1.162"
+  },
+  {
+   "over": 50200,
+   "not_over": 50400,
+   "decimal": "1.150"
+  },
+  {
+   "over": 50400,
+   "not_over": 50600,
+   "decimal": "1.137"
+  },
+  {
+   "over": 50600,
+   "not_over": 50800,
+   "decimal": "1.125"
+  },
+  {
+   "over": 50800,
+   "not_over": 51000,
+   "decimal": "1.112"
+  },
+  {
+   "over": 51000,
+   "not_over": 51200,
+   "decimal": "1.099"
+  },
+  {
+   "over": 51200,
+   "not_over": 51400,
+   "decimal": "1.088"
+  },
+  {
+   "over": 51400,
+   "not_over": 51600,
+   "decimal": "1.075"
+  },
+  {
+   "over": 51600,
+   "not_over": 51800,
+   "decimal": "1.062"
+  },
+  {
+   "over": 51800,
+   "not_over": 52000,
+   "decimal": "1.050"
+  },
+  {
+   "over": 52000,
+   "not_over": 52200,
+   "decimal": "1.037"
+  },
+  {
+   "over": 52200,
+   "not_over": 52400,
+   "decimal": "1.025"
+  },
+  {
+   "over": 52400,
+   "not_over": 52600,
+   "decimal": "1.013"
+  },
+  {
+   "over": 52600,
+   "not_over": 52800,
+   "decimal": "1.000"
+  },
+  {
+   "over": 52800,
+   "not_over": 53000,
+   "decimal": "0.987"
+  },
+  {
+   "over": 53000,
+   "not_over": 53200,
+   "decimal": "0.975"
+  },
+  {
+   "over": 53200,
+   "not_over": 53400,
+   "decimal": "0.963"
+  },
+  {
+   "over": 53400,
+   "not_over": 53600,
+   "decimal": "0.950"
+  },
+  {
+   "over": 53600,
+   "not_over": 53800,
+   "decimal": "0.938"
+  },
+  {
+   "over": 53800,
+   "not_over": 54000,
+   "decimal": "0.925"
+  },
+  {
+   "over": 54000,
+   "not_over": 54200,
+   "decimal": "0.912"
+  },
+  {
+   "over": 54200,
+   "not_over": 54400,
+   "decimal": "0.901"
+  },
+  {
+   "over": 54400,
+   "not_over": 54600,
+   "decimal": "0.888"
+  },
+  {
+   "over": 54600,
+   "not_over": 54800,
+   "decimal": "0.875"
+  },
+  {
+   "over": 54800,
+   "not_over": 55000,
+   "decimal": "0.863"
+  },
+  {
+   "over": 55000,
+   "not_over": 55200,
+   "decimal": "0.927"
+  },
+  {
+   "over": 55200,
+   "not_over": 55400,
+   "decimal": "0.913"
+  },
+  {
+   "over": 55400,
+   "not_over": 55600,
+   "decimal": "0.900"
+  },
+  {
+   "over": 55600,
+   "not_over": 55800,
+   "decimal": "0.886"
+  },
+  {
+   "over": 55800,
+   "not_over": 56000,
+   "decimal": "0.872"
+  },
+  {
+   "over": 56000,
+   "not_over": 56200,
+   "decimal": "0.859"
+  },
+  {
+   "over": 56200,
+   "not_over": 56400,
+   "decimal": "0.845"
+  },
+  {
+   "over": 56400,
+   "not_over": 56600,
+   "decimal": "0.831"
+  },
+  {
+   "over": 56600,
+   "not_over": 56800,
+   "decimal": "0.819"
+  },
+  {
+   "over": 56800,
+   "not_over": 57000,
+   "decimal": "0.805"
+  },
+  {
+   "over": 57000,
+   "not_over": 57200,
+   "decimal": "0.791"
+  },
+  {
+   "over": 57200,
+   "not_over": 57400,
+   "decimal": "0.778"
+  },
+  {
+   "over": 57400,
+   "not_over": 57600,
+   "decimal": "0.764"
+  },
+  {
+   "over": 57600,
+   "not_over": 57800,
+   "decimal": "0.750"
+  },
+  {
+   "over": 57800,
+   "not_over": 58000,
+   "decimal": "0.737"
+  },
+  {
+   "over": 58000,
+   "not_over": 58200,
+   "decimal": "0.723"
+  },
+  {
+   "over": 58200,
+   "not_over": 58400,
+   "decimal": "0.709"
+  },
+  {
+   "over": 58400,
+   "not_over": 58600,
+   "decimal": "0.696"
+  },
+  {
+   "over": 58600,
+   "not_over": 58800,
+   "decimal": "0.682"
+  },
+  {
+   "over": 58800,
+   "not_over": 59000,
+   "decimal": "0.668"
+  },
+  {
+   "over": 59000,
+   "not_over": 59200,
+   "decimal": "0.656"
+  },
+  {
+   "over": 59200,
+   "not_over": 59400,
+   "decimal": "0.642"
+  },
+  {
+   "over": 59400,
+   "not_over": 59600,
+   "decimal": "0.628"
+  },
+  {
+   "over": 59600,
+   "not_over": 59800,
+   "decimal": "0.615"
+  },
+  {
+   "over": 59800,
+   "not_over": 60000,
+   "decimal": "0.601"
+  },
+  {
+   "over": 60000,
+   "not_over": 60200,
+   "decimal": "1.070"
+  },
+  {
+   "over": 60200,
+   "not_over": 60400,
+   "decimal": "1.047"
+  },
+  {
+   "over": 60400,
+   "not_over": 60600,
+   "decimal": "1.022"
+  },
+  {
+   "over": 60600,
+   "not_over": 60800,
+   "decimal": "0.996"
+  },
+  {
+   "over": 60800,
+   "not_over": 61000,
+   "decimal": "0.973"
+  },
+  {
+   "over": 61000,
+   "not_over": 61200,
+   "decimal": "0.947"
+  },
+  {
+   "over": 61200,
+   "not_over": 61400,
+   "decimal": "0.922"
+  },
+  {
+   "over": 61400,
+   "not_over": 61600,
+   "decimal": "0.899"
+  },
+  {
+   "over": 61600,
+   "not_over": 61800,
+   "decimal": "0.873"
+  },
+  {
+   "over": 61800,
+   "not_over": 62000,
+   "decimal": "0.848"
+  },
+  {
+   "over": 62000,
+   "not_over": 62200,
+   "decimal": "0.824"
+  },
+  {
+   "over": 62200,
+   "not_over": 62400,
+   "decimal": "0.799"
+  },
+  {
+   "over": 62400,
+   "not_over": 62600,
+   "decimal": "0.773"
+  },
+  {
+   "over": 62600,
+   "not_over": 62800,
+   "decimal": "0.750"
+  },
+  {
+   "over": 62800,
+   "not_over": 63000,
+   "decimal": "0.724"
+  },
+  {
+   "over": 63000,
+   "not_over": 63200,
+   "decimal": "0.699"
+  },
+  {
+   "over": 63200,
+   "not_over": 63400,
+   "decimal": "0.676"
+  },
+  {
+   "over": 63400,
+   "not_over": 63600,
+   "decimal": "0.650"
+  },
+  {
+   "over": 63600,
+   "not_over": 63800,
+   "decimal": "0.625"
+  },
+  {
+   "over": 63800,
+   "not_over": 64000,
+   "decimal": "0.601"
+  },
+  {
+   "over": 64000,
+   "not_over": 64200,
+   "decimal": "0.576"
+  },
+  {
+   "over": 64200,
+   "not_over": 64400,
+   "decimal": "0.550"
+  },
+  {
+   "over": 64400,
+   "not_over": 64600,
+   "decimal": "0.527"
+  },
+  {
+   "over": 64600,
+   "not_over": 64800,
+   "decimal": "0.502"
+  },
+  {
+   "over": 64800,
+   "not_over": 65000,
+   "decimal": "0.476"
+  },
+  {
+   "over": 65000,
+   "not_over": 150000,
+   "decimal": "0.600"
+  },
+  {
+   "over": 150000,
+   "not_over": null,
+   "decimal": "0.200"
+  }
+ ]
+}

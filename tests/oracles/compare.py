@@ -1,0 +1,305 @@
+"""Compare engine output with the oracle output and official-table / hand checks; writes results.md and out/comparisons.csv.
+usage: compare.py   (needs out/engine_<y>.json, out/oracles_<y>.json for y in YEARS, and out/tables.json)"""
+import csv, json, math, os
+from collections import defaultdict, OrderedDict
+from diagnoses import diagnose_all, klass
+
+YEARS = (2025, 2026)
+
+LAST_FULL_RUN = "2026-12-09"   # date out/oracles_<year>.json were last produced by run_all.sh
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out")
+TABLES = json.load(open(os.path.join(HERE, "data", "official_tables.json")))["tables"]
+
+
+def rhu(x):  # half-up to whole dollars (forms' rounding rule)
+    if x is None or isinstance(x, str): return None
+    s = -1 if x < 0 else 1
+    return s * math.floor(abs(x) + 0.5 + 1e-9)
+
+
+def lookup(rows, x):
+    lo, hi = 0, len(rows) - 1
+    while lo <= hi:
+        m = (lo + hi) // 2
+        if x < rows[m][0]: hi = m - 1
+        elif x >= rows[m][1]: lo = m + 1
+        else: return rows[m][2]
+    return None
+
+
+# ---- official schedules (constants from the published rate schedules; see README for the documents) ----
+FED_BR = {2025: [(0, .10), (23850, .12), (96950, .22), (206700, .24), (394600, .32), (501050, .35), (751600, .37)],
+          2026: [(0, .10), (24800, .12), (100800, .22), (211400, .24), (403550, .32), (512450, .35), (768700, .37)]}
+QD = {2025: (96700, 600050), 2026: (98900, 613700)}  # I1040 QDCGT worksheet lines 6 / 13
+
+
+def fed_formula(x, y):
+    t = 0.0; br = FED_BR[y]
+    for i, (lo, r) in enumerate(br):
+        hi = br[i + 1][0] if i + 1 < len(br) else float("inf")
+        if x > lo: t += r * (min(x, hi) - lo)
+    return t
+
+
+def fed_tax_cents(x, y):  # Tax Table below $100,000 (official rows), formula (= Tax Computation Worksheet) above
+    return lookup(TABLES[f"irs{y}"], x) if x < 100000 else fed_formula(x, y)
+
+
+def qdcgt(ti, qd, gain, y):  # I1040 Qualified Dividends and Capital Gain Tax Worksheet, cents kept, line 25 rounded
+    z, f = QD[y]
+    l4 = qd + gain; l5 = max(0, ti - l4); l7 = min(ti, z); l8 = min(l5, l7); l9 = l7 - l8; l10 = min(ti, l4)
+    l12 = l10 - l9; l14 = min(ti, f); l16 = max(0, l14 - (l5 + l9)); l17 = min(l12, l16); l18 = .15 * l17
+    l20 = l10 - (l9 + l17); l21 = .20 * l20
+    return rhu(min(l18 + l21 + fed_tax_cents(l5, y), fed_tax_cents(ti, y)))
+
+
+NJ_SCHED = [(0, .014, 0), (20000, .0175, 70), (50000, .0245, 420), (70000, .035, 1154.5), (80000, .05525, 2775),
+            (150000, .0637, 4042.5), (500000, .0897, 17042.5), (1000000, .1075, 34842.5)]
+
+
+def nj_tax(x, y):
+    if x < 100000: return lookup(TABLES[f"nj{y}"], x)
+    row = [r for r in NJ_SCHED if x > r[0]][-1]
+    return rhu(x * row[1] - row[2])
+
+
+# NY 2025, IT-203-I 2025 p.39-42: rate schedule (published whole-dollar bases) and tax computation worksheets 1-5 (MFJ)
+NY_S = [(0, 0, .04), (17150, 686, .045), (23600, 976, .0525), (27900, 1202, .055), (161550, 8553, .06), (323200, 18252, .0685),
+        (2155350, 143754, .0965), (5000000, 418263, .103), (25000000, 2478263, .109)]
+NY_WS = [(161550, 333, 807), (323200, 1140, 2747), (2155350, 3887, 60350), (5000000, 64237, 32500)]
+
+
+def ny_sched(ti):
+    lo, base, r = [s for s in NY_S if ti > s[0]][-1] if ti > 0 else NY_S[0]
+    return base + r * (ti - lo)
+
+
+def ny2025_base(ti, agi):
+    if agi <= 107650:
+        if ti < 65000: return lookup(TABLES["ny2025"], ti)
+        return rhu(ny_sched(ti))
+    if agi > 25000000: return rhu(ti * .109)
+    if ti <= 161550:
+        flat = ti * .055
+        if agi >= 157650: return rhu(flat)
+        s = ny_sched(ti); return rhu(s + (flat - s) * round((agi - 107650) / 50000, 4))
+    lo, rb, ib = [w for w in NY_WS if ti > w[0]][-1]
+    return rhu(ny_sched(ti) + rb + ib * round(min(agi - lo, 50000) / 50000, 4))
+
+
+# ---- comparisons ----
+ROWS = []
+
+
+def add(year, sid, line, eng, oracle, oval, note=""):
+    if oval is None or isinstance(oval, str): return
+    ev = eng if isinstance(eng, bool) else eng
+    ov = bool(oval) if isinstance(eng, bool) else rhu(oval)
+    ROWS.append(dict(year=year, id=sid, line=line, oracle=oracle, engine=ev, oracle_value=ov,
+                     oracle_raw=oval, diff=(0 if isinstance(eng, bool) else ev - ov) if not isinstance(eng, bool) else (0 if ev == ov else 1),
+                     match=(ev == ov), note=note))
+
+
+def g(d, k):
+    v = d.get(k) if d else None
+    return None if isinstance(v, str) else v
+
+
+def run_year(y):
+    eng = {r["id"]: r for r in json.load(open(os.path.join(OUT, f"engine_{y}.json")))}
+    orc = {r["id"]: r for r in json.load(open(os.path.join(OUT, f"oracles_{y}.json")))}
+    scen = {s["id"]: s for s in json.load(open(os.path.join(OUT, f"scenarios_{y}.json")))}
+    for sid, e in eng.items():
+        v, d, inp = e["values"], e["detail"], scen[sid]["input"]
+        o = orc.get(sid, {}); pn = o.get("pe_nj", {}); py = o.get("pe_ny"); t = o.get("tc", {}); ot = o.get("ots") or {}
+        of, onj, ony = ot.get("fed"), ot.get("nj"), ot.get("ny")
+        A = lambda *a, **k: add(y, sid, *a, **k)
+        fd = d["federal"]
+        # Federal
+        for name, src, key in [("fed_agi", "PE", "adjusted_gross_income"), ("fed_taxable_income", "PE", "taxable_income"),
+                               ("fed_regular_tax", "PE", "regular_tax_before_credits"), ("fed_amt", "PE", "alternative_minimum_tax"),
+                               ("fed_care_credit", "PE", "capped_cdcc"), ("fed_actc", "PE", "refundable_ctc"), ("fed_eitc", "PE", "eitc"),
+                               ("fed_niit", "PE", "net_investment_income_tax"), ("fed_addl_medicare", "PE", "additional_medicare_tax"),
+                               ("fed_salt_deduction", "PE", "salt_deduction"), ("fed_itemizes", "PE", "tax_unit_itemizes")]:
+            A(name, v[name], src, g(pn, key))
+        if g(pn, "non_refundable_ctc") is not None and g(pn, "ctc_tax_liability_after_preceding_credits") is not None:
+            A("fed_ctc_nonrefundable", v["fed_ctc_nonrefundable"], "PE", min(pn["non_refundable_ctc"], max(0, pn["ctc_tax_liability_after_preceding_credits"])))
+        if v["fed_itemizes"]:
+            A("fed_itemized_total", v["fed_itemized_total"], "PE", g(pn, "itemized_taxable_income_deductions"))
+            A("fed_itemized_total", v["fed_itemized_total"], "TC", g(t, "c04470"))
+            A("fed_charity_deduction", v["fed_charity_deduction"], "PE", g(pn, "charitable_deduction"))
+            A("fed_charity_deduction", v["fed_charity_deduction"], "TC", g(t, "c19700"))
+        else:
+            A("fed_std_deduction", v["fed_std_deduction"], "PE", None if g(pn, "standard_deduction") is None else
+              pn["standard_deduction"] + (min(inp["donations"], 2000) if y == 2026 else 0), note="PE std + IRC 170(p) amount (2026)")
+            A("fed_std_deduction", v["fed_std_deduction"], "TC", g(t, "standard"))
+        for name, key in [("fed_agi", "c00100"), ("fed_taxable_income", "c04800"), ("fed_regular_tax", "taxbc"), ("fed_amt", "c09600"),
+                          ("fed_care_credit", "c07180"), ("fed_actc", "c11070"), ("fed_eitc", "eitc"), ("fed_niit", "niit"),
+                          ("fed_addl_medicare", "ptax_amc")]:
+            A(name, v[name], "TC", g(t, key))
+        if g(t, "c07220") is not None: A("fed_ctc_nonrefundable", v["fed_ctc_nonrefundable"], "TC", t["c07220"] + t["odc"])
+        # total federal tax (engine: line 22 + NIIT + Additional Medicare - ACTC - EIC)
+        if g(pn, "income_tax") is not None and g(pn, "additional_medicare_tax") is not None:
+            A("fed_total_tax", v["fed_total_tax"], "PE", pn["income_tax"] + pn["additional_medicare_tax"], note="PE income_tax + additional_medicare_tax")
+        if g(t, "iitax") is not None and g(t, "ptax_amc") is not None:   # TC default soi_iitax=False moves Additional Medicare out of iitax
+            A("fed_total_tax", v["fed_total_tax"], "TC", t["iitax"] + t["ptax_amc"], note="TC iitax + ptax_amc")
+        if of:
+            A("fed_agi", v["fed_agi"], "OTS", g(of, "L11b") if g(of, "L11b") is not None else g(of, "L11")); A("fed_taxable_income", v["fed_taxable_income"], "OTS", g(of, "L15"))
+            A("fed_regular_tax", v["fed_regular_tax"], "OTS", g(of, "L16")); A("fed_amt", v["fed_amt"], "OTS", g(of, "AMT_Form_6251_L11") or 0)
+            A("fed_salt_deduction", v["fed_salt_deduction"], "OTS", g(of, "A7"))
+            A("fed_itemizes", v["fed_itemizes"], "OTS", g(of, "Itemizing"))
+            if v["fed_itemizes"]: A("fed_itemized_total", v["fed_itemized_total"], "OTS", g(of, "A17"))
+        # W-2 box 1 / line 1z from the inputs (SPEC wage definitions incl. Amendment 8 HSA) + Form 2441 line 26
+        hsa = [(s.get("hsa", 0) if s["workState"] != "none" and s["salary"] > 0 else 0) for s in inp["spouses"]]
+        dcx = [inp["dcfsa"]["amount"] if inp["dcfsa"]["spouse"] == i else 0 for i in range(2)]
+        box1 = [(s["salary"] - s["k401"] - s["healthPremiums"] - hsa[i] - dcx[i]) if s["workState"] != "none" else 0 for i, s in enumerate(inp["spouses"])]
+        A("fed_wages", v["fed_wages"], "Hand (box 1 from inputs + line 26)", rhu(sum(box1) + sum(w["taxableDcfsa"] for w in d["wages"])))
+        # official table / official worksheet for line 16, on the engine's own taxable income
+        ti = v["fed_taxable_income"]; q = fd.get("qdcgt")
+        if q:
+            A("fed_regular_tax", v["fed_regular_tax"], "Official QDCGT worksheet + IRS Tax Table (hand)", qdcgt(ti, q["2"], q["3"], y))
+        elif ti < 100000:
+            A("fed_regular_tax", v["fed_regular_tax"], "Official IRS Tax Table", lookup(TABLES[f"irs{y}"], ti))
+        # Payroll
+        for i, sfx in enumerate("ab"):
+            A(f"ss_{sfx}", v[f"ss_{sfx}"], "PE", (pn.get("employee_social_security_tax") or [None, None])[i])
+            A(f"medicare_{sfx}", v[f"medicare_{sfx}"], "PE", (pn.get("employee_medicare_tax") or [None, None])[i])
+        if g(t, "ptax_oasdi") is not None: A("ss_a+ss_b", v["ss_a"] + v["ss_b"], "TC", t["ptax_oasdi"] / 2, note="TC employee+employer / 2")
+        # Schedule A line 5a formula (hand): NY + NJ liability (withholding blank) + state payroll contributions, rounded once
+        contrib = sum(p["stateContribs"] for p in d["payroll"])
+        A("sched_a_line5a", d["stateIncomeTaxPaid"]["line5a"], "Hand formula (SPEC rule 5)", max(0, v["ny_tax"]) + max(0, v["nj_total_tax"]) + contrib)
+        # New York
+        anyny = any(s["workState"] == "NY" for s in inp["spouses"])
+        if anyny:
+            ny = d["ny"]; L = ny["lines"]
+            if py:
+                A("ny_deduction", v["ny_deduction"], "PE (resident)", g(py, "ny_deductions"))
+                A("ny_exemptions", v["ny_exemptions"], "PE (resident)", g(py, "ny_exemptions"))
+                A("ny_taxable_income", v["ny_taxable_income"], "PE (resident)", g(py, "ny_taxable_income"))
+                if g(py, "ny_main_income_tax") is not None:
+                    A("ny_tax_before_credits", v["ny_tax_before_credits"], "PE (resident)", py["ny_main_income_tax"] + py["ny_supplemental_tax"])
+                if ny.get("it215"):   # PE ny_eitc is net of the household credit offset (IT-215 lines 13-16)
+                    A("ny_eitc (IT-215 line 16)", ny["it215"]["16"], "PE (resident)", g(py, "ny_eitc"))
+                    A("ny_household_credit (IT-215 line 15)", ny["it215"]["15"], "PE (resident)", g(py, "ny_household_credit"))
+                if y == 2025: A("ny_care_credit (IT-216 line 14)", (ny.get("it216") or {}).get("14", 0), "PE (resident)", g(py, "ny_cdcc"))
+            if ony:
+                lim_ok = v["fed_agi"] <= 408850 or not v["ny_itemizes"]
+                note = "" if lim_ok else "FAGI > 408,850 itemizer: OTS run lacks IT-196 line 41"
+                A("ny_deduction", v["ny_deduction"], "OTS IT-201", g(ony, "L34"), note=note)
+                A("ny_exemptions", v["ny_exemptions"], "OTS IT-201", g(ony, "L36"))
+                A("ny_taxable_income", v["ny_taxable_income"], "OTS IT-201", g(ony, "L38"), note=note)
+                A("ny_tax_before_credits", v["ny_tax_before_credits"], "OTS IT-201", g(ony, "L39"), note=note)
+            if y == 2025:
+                A("ny_tax_before_credits", v["ny_tax_before_credits"], "Official NY table / IT-203-I worksheets (hand)",
+                  ny2025_base(v["ny_taxable_income"], v["ny_federal_agi"]))
+            # IT-203 allocation (no oracle exists): recompute from the engine's own lines
+            sp = [dict(s, dc=inp["dcfsa"]["amount"] if inp["dcfsa"]["spouse"] == i else 0) for i, s in enumerate(inp["spouses"])]
+            nysrc = rhu(sum(s["salary"] - s["k401"] - s["healthPremiums"] - s["dc"] - hsa[i] + d["wages"][i]["taxableDcfsa"]
+                            for i, s in enumerate(sp) if s["workState"] == "NY"))
+            A("ny_source_income", v["ny_source_income"], "Hand (IT-203 line 31 NY column)", nysrc)
+            pct = round(nysrc / v["fed_agi"] + 1e-12, 4) if v["fed_agi"] > 0 else 0
+            A("ny_income_pct x10000", round(v["ny_income_pct"] * 10000), "Hand round4(NY col / fed col)", round(pct * 10000))
+            A("ny_base_tax", v["ny_base_tax"], "Hand (line 38 - credits used)", max(0, v["ny_tax_before_credits"] - v["ny_credits"]))
+            A("ny_tax", v["ny_tax"], "Hand round(base tax x pct)", rhu(v["ny_base_tax"] * pct))
+        # New Jersey
+        njL = d["nj"]["lines"]; pc = d["nj"]["propertyAndCoj"]
+        A("nj_gross_income", v["nj_gross_income"], "PE", g(pn, "nj_agi"))
+        A("nj_exemptions", v["nj_exemptions"], "PE", g(pn, "nj_total_exemptions"))
+        A("nj_taxable_income", v["nj_taxable_income"], "PE", g(pn, "nj_taxable_income"))
+        A("nj_tax_before_credits", v["nj_tax_before_credits"], "PE", g(pn, "nj_main_income_tax"))
+        A("nj_property_deduction", v["nj_property_deduction"], "PE", g(pn, "nj_property_tax_deduction"))
+        A("nj_property_credit", v["nj_property_credit"], "PE", g(pn, "nj_property_tax_credit"))
+        A("nj_ctc", v["nj_ctc"], "PE", g(pn, "nj_ctc")); A("nj_eitc", v["nj_eitc"], "PE", g(pn, "nj_eitc"))
+        A("nj_care_credit", v["nj_care_credit"], "PE", g(pn, "nj_cdcc"))
+        if not any(s["workState"] == "NY" for s in inp["spouses"]):   # PE has no NJ-COJ, so only NJ-only households
+            A("nj_total_tax", v["nj_total_tax"], "PE", g(pn, "nj_income_tax"))
+        A("nj_tax_before_credits", v["nj_tax_before_credits"], "Official NJ table / rate schedule", nj_tax(v["nj_taxable_income"], y))
+        if onj:
+            A("nj_gross_income", v["nj_gross_income"], "OTS NJ-1040", g(onj, "L29")); A("nj_exemptions", v["nj_exemptions"], "OTS NJ-1040", g(onj, "L13"))
+            A("nj_property_deduction", v["nj_property_deduction"], "OTS NJ-1040", g(onj, "L41") or 0)
+            A("nj_taxable_income", v["nj_taxable_income"], "OTS NJ-1040", g(onj, "L42"))
+            A("nj_tax_before_credits", v["nj_tax_before_credits"], "OTS NJ-1040", g(onj, "L43"))
+            A("nj_coj_credit", v["nj_coj_credit"], "OTS NJ-1040 + NJ-COJ", g(onj, "L44") or 0)
+        if anyny:
+            coj1 = o.get("ots", {}).get("coj1_input") if o.get("ots") else None
+            sp = [dict(s, dc=inp["dcfsa"]["amount"] if inp["dcfsa"]["spouse"] == i else 0) for i, s in enumerate(inp["spouses"])]
+            nyw = [dict(s, hsa=hsa[i]) for i, s in enumerate(sp) if s["workState"] == "NY"]
+            line1 = min(rhu(sum(s["salary"] - s["k401"] - s["healthPremiums"] - s["dc"] - s["hsa"] for s in nyw)),
+                        rhu(sum(s["salary"] - s["k401"] for s in nyw)))
+            if v["ny_source_income"] > 0:
+                A("nj_income_taxed_by_ny", v["nj_income_taxed_by_ny"], "Hand (COJ line 1)", min(line1, v["nj_gross_income"]))
+                # Schedule NJ-COJ (NJ-1040-I 2025/2026 p.31): line 3 to 7 decimals; line 7 = tax on line 6 (official table / schedule)
+                l1 = min(line1, njL["29"]); l3 = round(l1 / njL["29"] + 1e-12, 7) if njL["29"] > 0 else 0
+                l6 = max(0, njL["39"] - v["nj_property_deduction"]); l7 = nj_tax(l6, y); l8 = rhu(l7 * l3)
+                box9a = v["ny_tax"] if l1 >= v["ny_source_income"] else rhu(v["ny_tax"] * l1 / v["ny_source_income"])
+                A("nj_coj_credit", v["nj_coj_credit"], "Hand NJ-COJ (official NJ table, 7-decimal ratio)", min(l8, box9a, l7))
+            else:
+                A("nj_coj_credit", v["nj_coj_credit"], "Hand NJ-COJ (official NJ table, 7-decimal ratio)", 0)
+
+
+for y in YEARS:
+    run_year(y)
+diagnose_all(ROWS)
+
+# ---- write ----
+with open(os.path.join(OUT, "comparisons.csv"), "w", newline="") as f:
+    w = csv.DictWriter(f, fieldnames=list(ROWS[0].keys())); w.writeheader(); w.writerows(ROWS)
+
+tables = json.load(open(os.path.join(OUT, "tables.json")))
+md = ["# Engine vs external oracles: results", "",
+      "Generated by `compare.py` (see README.md for the rerun commands). Every number below comes from `out/comparisons.csv` and",
+      "`out/tables.json`. A match is whole-dollar equality after rounding the oracle half-up (forms round every line to whole dollars).", "",
+      f"Tax years {', '.join(map(str, YEARS))}. Last full run of the outside calculators: {LAST_FULL_RUN}. Tax year 2024 results were",
+      "removed when support for 2024 was dropped (the calculator covers 2025 and 2026 only).", ""]
+md += ["## 1. Official tables (exhaustive)", "", "| Table check | Comparisons | Exact matches | Mismatches |", "|---|---|---|---|"]
+for k, r in tables.items():
+    md.append(f"| {k} | {r['comparisons']} | {r['matches']} | {r['comparisons'] - r['matches']} |")
+md.append("")
+TBL_DIAG = os.path.join(HERE, "data", "table_diagnoses.md")
+if os.path.exists(TBL_DIAG): md += open(TBL_DIAG).read().splitlines() + [""]
+CLS = {"a": "(a) cause already in the previous results.md", "b": "(b) tool limitation or tool bug, new evidence",
+       "c": "(c) documented SPEC choice, new", "d": "(d) UNEXPLAINED / possible calculator error"}
+TOOL = lambda o: "PE" if o.startswith("PE") else "TC" if o == "TC" else "OTS" if o.startswith("OTS") else "Official table / hand"
+md += ["## 2a. Summary per year and tool", "",
+       "Households = scenarios with at least one comparison from that tool. Classes: " + "; ".join(CLS.values()) + ".", "",
+       "| Year | Tool | Households | Comparisons | Exact | Exact % | (a) | (b) | (c) | (d) |", "|---|---|---|---|---|---|---|---|---|---|"]
+for y in YEARS:
+    for tool in ("PE", "TC", "OTS", "Official table / hand"):
+        rs = [r for r in ROWS if r["year"] == y and TOOL(r["oracle"]) == tool]
+        if not rs: continue
+        hh = len({r["id"] for r in rs}); m = sum(r["match"] for r in rs)
+        c = defaultdict(int)
+        for r in rs:
+            if not r["match"]: c[r["class"]] += 1
+        md.append(f"| {y} | {tool} | {hh} | {len(rs)} | {m} | {100 * m / len(rs):.1f} | {c['a']} | {c['b']} | {c['c']} | {c['d']} |")
+md.append("")
+for y in YEARS:
+    md += [f"## 2. Scenario comparisons, {y}", "", "| Line | Oracle | Comparisons | Exact matches | Exact % | Mismatches |", "|---|---|---|---|---|---|"]
+    agg = OrderedDict()
+    for r in ROWS:
+        if r["year"] != y: continue
+        k = (r["line"], r["oracle"]); a = agg.setdefault(k, [0, 0]); a[0] += 1; a[1] += r["match"]
+    for (line, orc), (n, m) in sorted(agg.items()):
+        md.append(f"| {line} | {orc} | {n} | {m} | {100 * m / n:.0f} | {n - m} |")
+    md.append("")
+md += ["## 3. Every mismatch", "", "Verdict codes: ENGINE = engine wrong; ORACLE = oracle wrong; MODEL = modelling difference (the oracle ignores or",
+       "differently scopes a rule); CONSEQ = follows from a mismatch already diagnosed upstream in the same scenario.", "",
+       "Class: see section 2a.", "",
+       "| Year | Scenario | Line | Oracle | Engine | Oracle value | Diff | Class | Diagnosis |", "|---|---|---|---|---|---|---|---|---|"]
+for r in ROWS:
+    if r["match"]: continue
+    md.append(f"| {r['year']} | {r['id']} | {r['line']} | {r['oracle']} | {r['engine']} | {r['oracle_value']} | {r['diff']} | {r['class']} | {r['diagnosis']} |")
+md.append("")
+summ = defaultdict(int)
+for r in ROWS:
+    if r["match"]: continue
+    verdict = next((w for w in ("CONSEQ", "ORACLE", "MODEL", "UNEXPLAINED", "UNDIAGNOSED") if w in r["diagnosis"]), "other")
+    summ[(r["class"], verdict)] += 1
+md += ["## 4. Mismatch counts by class and verdict", "", "| Class | Verdict | Count |", "|---|---|---|"]
+md += [f"| {CLS[c]} | {v} | {n} |" for (c, v), n in sorted(summ.items())] + [""]
+EXTRA = os.path.join(HERE, "data", "results_notes.md")
+if os.path.exists(EXTRA): md += open(EXTRA).read().splitlines()
+open(os.path.join(HERE, "results.md"), "w").write("\n".join(md) + "\n")
+print(len(ROWS), "comparisons;", sum(1 for r in ROWS if not r["match"]), "mismatches; by class:",
+      {c: sum(n for (k, _), n in summ.items() if k == c) for c in "abcd"})

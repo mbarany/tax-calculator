@@ -1,0 +1,959 @@
+#!/usr/bin/env node
+/*
+ * Deterministic scenario generator for the differential harness.
+ * Usage: node tests/diff/gen.js [out.json]   (default: tests/diff/scenarios.json, a JSON array of
+ * contract inputs, plus scenarios.labels.json). Exports generate() -> [{id, set, label, input}].
+ * The boundary solver steers its knob with the engine, so pins are exact for the engine version
+ * present at generation time; grid and fuzz depend only on the seed.
+ *
+ * Three sets:
+ *  - boundary: every threshold in research 01..08 at T-1, T, T+1 dollars, each year. The
+ *    household's knob (usually spouse A salary) is solved with the engine so that the
+ *    relevant quantity (taxable income, AGI, NY AGI, NJ line 42, ...) lands on the target.
+ *  - grid: structured grid, sampled to ~6,000.
+ *  - fuzz: 6,000 random households with odd amounts, zeros and extremes.
+ * Later amendments (HSA, NJ no-tax threshold, NY 2026 gifts, health FSA) each append their own sets with their own
+ * seed, so earlier scenarios stay byte-identical. Tax years: 2025 and 2026 (2024 support was dropped; the random
+ * draws the 2024 scenarios used are skipped with R.skip so every 2025/2026 scenario is unchanged).
+ */
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const E = require('../../src/engine.js');
+const P = E.PARAMS;
+
+const params = year => P[year];
+const K401_LIMIT = { 2025: 23500, 2026: 24500 };
+
+// ---------------------------------------------------------------- PRNG (mulberry32)
+function rng(seed) {
+  let a = seed >>> 0;
+  const f = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  f.int = (lo, hi) => lo + Math.floor(f() * (hi - lo + 1));
+  f.pick = arr => arr[Math.floor(f() * arr.length)];
+  f.chance = p => f() < p;
+  f.odd = (lo, hi) => Math.round((lo + f() * (hi - lo)) * 100) / 100;      // cents, never round
+  f.logu = (lo, hi) => Math.round(Math.exp(Math.log(lo) + f() * (Math.log(hi) - Math.log(lo))) * 100) / 100;
+  f.skip = n => { a = (a + Math.imul(n, 0x6D2B79F5)) >>> 0; };   // advance n draws without producing them
+  return f;
+}
+
+// ---------------------------------------------------------------- builders
+function spouse(ws, salary, extra) {
+  return Object.assign({ workState: ws, salary: salary, k401: 0, healthPremiums: 0,
+    withheld: { fed: null, ny: null, nj: null } }, extra || {});
+}
+function base(year, o) {
+  const inp = {
+    year, spouses: [spouse('NJ', 0), spouse('none', 0)], dcfsa: { amount: 0, spouse: 0 }, dependents: [],
+    childcare: 0, interest: 0, ordDividends: 0, qualDividends: 0, stGains: 0, ltGains: 0,
+    donations: 0, propertyTax: 0, mortgageInterest: 0,
+    options: { ny2026CharityUsesFederalFloor: true, niitStateTaxAllocation: 'prorate' }
+  };
+  return Object.assign(inp, o || {});
+}
+const kid = (age, student) => ({ age, student: !!student });
+const clone = x => JSON.parse(JSON.stringify(x));
+
+// ---------------------------------------------------------------- quantity accessors
+const Q = {
+  fedTI: r => r.values.fed_taxable_income,
+  agi: r => r.values.fed_agi,
+  fedWages: r => r.values.fed_wages,
+  amti: r => r.detail.federal.form6251[4],
+  salt5d: r => r.detail.federal.scheduleA['5d'],
+  itemMinusStd: r => r.values.fed_itemized_total - r.values.fed_std_deduction,
+  medWages: r => r.detail.federal.form8959[1],
+  ssWagesA: r => Math.round(r.detail.wages[0].ssMedicareWages),
+  salaryA: r => r.detail.wages[0].salary,
+  nyTI: r => r.values.ny_taxable_income,
+  nyAGI: r => r.values.ny_federal_agi,
+  njTI: r => r.values.nj_taxable_income,
+  njGross: r => r.values.nj_gross_income,
+  eicInv: r => r.detail.federal.eic.investmentIncome
+};
+
+// Knob setters: mutate input to set knob value x.
+const K = {
+  salA: (inp, x) => { inp.spouses[0].salary = x; },
+  salB: (inp, x) => { inp.spouses[1].salary = x; },
+  interest: (inp, x) => { inp.interest = x; },
+  mortgage: (inp, x) => { inp.mortgageInterest = x; },
+  property: (inp, x) => { inp.propertyTax = x; },
+  donations: (inp, x) => { inp.donations = x; }
+};
+
+// Find integer knob x with q(x) == target (q assumed non-decreasing in x). Returns {x, exact}.
+function solve(tmpl, knob, q, target, x0) {
+  // The engine only steers the knob; if it throws or its detail shape changes, keep the initial guess.
+  const evalAt = x => { try { const i = clone(tmpl); K[knob](i, x); const v = q(E.computeTaxes(i)); return typeof v === 'number' ? v : NaN; } catch (e) { return NaN; } };
+  let x = Math.max(0, Math.round(x0 != null ? x0 : target));
+  let lo = null, hi = null;
+  for (let it = 0; it < 40; it++) {
+    const v = evalAt(x);
+    if (Number.isNaN(v)) return { x, exact: false };
+    if (v === target) return { x, exact: true };
+    if (v < target) lo = lo === null ? x : Math.max(lo, x); else hi = hi === null ? x : Math.min(hi, x);
+    if (lo !== null && hi !== null) break;
+    let step = target - v;
+    if (Math.abs(step) < 1) step = Math.sign(step);
+    x = Math.max(0, Math.round(x + step));
+    if (x === 0 && v > target) return { x: 0, exact: false };
+  }
+  if (lo === null || hi === null) return { x, exact: false };
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    const v = evalAt(mid);
+    if (Number.isNaN(v)) return { x: lo, exact: false };
+    if (v === target) return { x: mid, exact: true };
+    if (v < target) lo = mid; else hi = mid;
+  }
+  return { x: lo, exact: evalAt(lo) === target };
+}
+
+// ---------------------------------------------------------------- boundary set
+function boundary(years) {
+  const out = [];
+  function pin(label, tmpl, knob, q, T, x0) {
+    for (const d of [-1, 0, 1]) {
+      const s = solve(tmpl, knob, q, T + d, x0 != null ? x0 + d : null);
+      const inp = clone(tmpl); K[knob](inp, s.x);
+      out.push({ set: 'boundary', label: `${label} ${d < 0 ? 'T-1' : d > 0 ? 'T+1' : 'T'} (target ${T + d}${s.exact ? '' : ', approx'})`, input: inp });
+    }
+  }
+  for (const year of years || [2025, 2026]) {
+    const F = params(year).fed, PR = params(year).payroll, N = params(year).ny, J = params(year).nj;
+    const njSingle = () => base(year);
+    const nyNj = (b) => base(year, { spouses: [spouse('NY', 0), spouse('NJ', b == null ? 60000 : b)] });
+    const nySingle = () => base(year, { spouses: [spouse('NY', 0), spouse('none', 0)] });
+    const std = F.stdDeduction;
+
+    // Federal bracket edges and the tax table limit (taxable income).
+    for (const b of F.brackets.slice(1)) {
+      pin(`${year} fed bracket edge ${b.over} (NJ single earner)`, njSingle(), 'salA', Q.fedTI, b.over, b.over + std);
+      { const bs = b.over < 60000 ? 10000 : 60000; pin(`${year} fed bracket edge ${b.over} (NY+NJ)`, nyNj(bs), 'salA', Q.fedTI, b.over, b.over + std - bs); }
+    }
+    pin(`${year} fed tax table limit 100000`, njSingle(), 'salA', Q.fedTI, F.tableLimit, F.tableLimit + std);
+    pin(`${year} fed tax table limit 100000 (NY)`, nySingle(), 'salA', Q.fedTI, F.tableLimit, F.tableLimit + std);
+
+    // Capital gain 0/15/20 thresholds: taxable income with long-term gains and qualified dividends stacked on top.
+    for (const T of [F.qdcgt.zeroMax, F.qdcgt.fifteenMax]) {
+      const t = njSingle(); t.ltGains = 40000; t.qualDividends = 5000; t.ordDividends = 6000;
+      pin(`${year} QDCGT threshold ${T} (taxable income)`, t, 'salA', Q.fedTI, T, T + std - 46000);
+      const t2 = njSingle(); t2.ltGains = Math.round(T * 0.6); t2.spouses[0].salary = 0;
+      pin(`${year} QDCGT threshold ${T} (gains-only household, knob=interest)`, t2, 'interest', Q.fedTI, T, 0);
+    }
+    // Ordinary income exactly at the 0% max, gains entirely above.
+    { const t = njSingle(); t.ltGains = 20000;
+      pin(`${year} QDCGT ordinary income at 0% max`, t, 'salA', r => r.values.fed_taxable_income - 20000, F.qdcgt.zeroMax, F.qdcgt.zeroMax + std); }
+
+    // Standard vs itemized crossover (itemized - standard = 0). Knob: mortgage interest.
+    { const t = njSingle(); t.spouses[0].salary = 150000; t.propertyTax = 9000;
+      pin(`${year} std/itemized crossover (NJ, property 9000)`, t, 'mortgage', Q.itemMinusStd, 0, 15000); }
+    { const t = nyNj(30000); t.spouses[0].salary = 90000; t.propertyTax = 4000; t.donations = 3000;
+      pin(`${year} std/itemized crossover (NY+NJ, donations 3000)`, t, 'mortgage', Q.itemMinusStd, 0, 5000); }
+
+    // SALT cap: Schedule A line 5d at the cap (knob property tax), AGI under the phase-down.
+    { const t = njSingle(); t.spouses[0].salary = 200000; t.mortgageInterest = 20000;
+      pin(`${year} SALT cap ${F.saltCap} (line 5d)`, t, 'property', Q.salt5d, F.saltCap, 30000); }
+    { const t = njSingle(); t.spouses[0].salary = 40000; t.mortgageInterest = 30000;
+      pin(`${year} SALT floor ${F.saltFloor} (line 5d)`, t, 'property', Q.salt5d, F.saltFloor, 9000); }
+    // SALT phase-down start and floor (AGI), property tax 30000 so line 5d is above the cap.
+    for (const T of [F.saltThreshold, F.saltThreshold + Math.round((F.saltCap - F.saltFloor) / F.saltPhaseRate)]) {
+      const t = njSingle(); t.propertyTax = 30000; t.mortgageInterest = 25000;
+      pin(`${year} SALT phase-down AGI ${T}`, t, 'salA', Q.agi, T, T);
+      const t2 = nyNj(); t2.propertyTax = 30000; t2.mortgageInterest = 25000;
+      pin(`${year} SALT phase-down AGI ${T} (NY+NJ)`, t2, 'salA', Q.agi, T, T - 60000);
+    }
+
+    // Charity: 2026 0.5% floor (donations = 0.5% AGI) and $2,000 non-itemizer amount.
+    { const t = njSingle(); t.spouses[0].salary = 300000; t.mortgageInterest = 40000; t.propertyTax = 12000;
+      const agi = 300000;
+      for (const d of [-1, 0, 1]) { const i = clone(t); i.donations = agi * 0.005 + d;
+        out.push({ set: 'boundary', label: `${year} charity 0.5% floor donations=${i.donations} (AGI 300000, itemizer)`, input: i }); } }
+    for (const dn of [1999, 2000, 2001]) {
+      const i = njSingle(); i.spouses[0].salary = 90000; i.donations = dn;
+      out.push({ set: 'boundary', label: `${year} non-itemizer charity donations=${dn}`, input: i });
+      const i2 = nyNj(); i2.spouses[0].salary = 120000; i2.donations = dn;
+      out.push({ set: 'boundary', label: `${year} non-itemizer charity donations=${dn} (NY+NJ)`, input: i2 });
+    }
+    // 2026 top-bracket itemized reduction start (AGI 768,700), itemizing household.
+    { const t = njSingle(); t.mortgageInterest = 60000; t.propertyTax = 15000; t.donations = 20000;
+      pin(`${year} itemized reduction start AGI 768700`, t, 'salA', Q.agi, 768700, 768700);
+      pin(`${year} itemized reduction start taxable income 768700`, t, 'salA', Q.fedTI, 768700, 850000); }
+
+    // Child tax credit phaseout: 400,000 and each $1,000 step (two kids, one other dependent).
+    { const t = njSingle(); t.dependents = [kid(4), kid(10), kid(19, true)];
+      for (let k = 0; k <= 10; k++) pin(`${year} CTC phaseout AGI ${400000 + k * 1000}`, t, 'salA', Q.agi, 400000 + k * 1000, 400000 + k * 1000);
+      // phaseout end: 2 x CTC + 500 ODC gone at 5% per $1,000 (list kept as generated before)
+      for (const T of [497000, 498000, 499000, 500000]) pin(`${year} CTC phaseout end AGI ${T}`, t, 'salA', Q.agi, T, T); }
+    { const t = nyNj(); t.dependents = [kid(16)];
+      pin(`${year} CTC phaseout AGI 400000 (NY+NJ, 1 kid)`, t, 'salA', Q.agi, 400000, 340000); }
+
+    // Refundable child credit: earned income $2,500 floor; line 20 = line 17 crossover; 3+ kids (Part II-B).
+    for (const nk of [1, 2, 3]) {
+      const t = njSingle(); t.dependents = Array.from({ length: nk }, (_, i) => kid(3 + i * 3));
+      pin(`${year} ACTC earned floor 2500 (${nk} kids)`, t, 'salA', Q.fedWages, F.actcEarnedFloor, F.actcEarnedFloor);
+      const T = F.actcEarnedFloor + Math.round(F.actcMaxPerChild * nk / F.actcEarnedRate);
+      pin(`${year} ACTC line20=line17 earned ${T} (${nk} kids)`, t, 'salA', Q.fedWages, T, T);
+    }
+
+    // EITC: earned amount, phaseout start, completed phaseout, investment income limit.
+    for (let n = 0; n <= 3; n++) {
+      const t = njSingle(); t.dependents = Array.from({ length: n }, (_, i) => kid(2 + i * 4));
+      for (const T of [F.eic.earnedAmount[n], F.eic.phaseoutStart[n], F.eic.phaseoutEnd[n]])
+        pin(`${year} EITC ${n} kids earned ${T}`, t, 'salA', Q.fedWages, T, T);
+      const t2 = clone(t); t2.spouses[0].salary = 15000;
+      pin(`${year} EITC ${n} kids investment limit ${F.eic.investmentLimit}`, t2, 'interest', Q.eicInv, F.eic.investmentLimit, F.eic.investmentLimit);
+    }
+
+    // Child care credit rate steps: AGI at 15,000 + 2,000k (k=0..15) and 2026 150,000 + 4,000k.
+    { const t = base(year, { spouses: [spouse('NJ', 0), spouse('NJ', 12000)], dependents: [kid(5), kid(8)], childcare: 9000 });
+      for (let k = 0; k <= 15; k++) { const T = 15000 + 2000 * k; pin(`${year} care rate step AGI ${T}`, t, 'salA', Q.agi, T, T - 12000); }
+      if (year === 2026) for (let k = 0; k <= 15; k++) { const T = 150000 + 4000 * k; pin(`${year} care rate step 2 AGI ${T}`, t, 'salA', Q.agi, T, T - 12000); }
+      const t2 = clone(t); t2.spouses[1].workState = 'NY'; t2.dcfsa = { amount: 2000, spouse: 1 };
+      for (const T of [15000, 43000, 45000]) pin(`${year} care rate step AGI ${T} (NY spouse, DCFSA)`, t2, 'salA', Q.agi, T, T - 10000);
+    }
+
+    // AMT exemption phaseout start and end (AMTI).
+    { const t = njSingle(); t.propertyTax = 20000; t.mortgageInterest = 30000;
+      const s = F.amt.phaseoutStart, e = s + F.amt.exemption / F.amt.phaseoutRate;
+      pin(`${year} AMT exemption phaseout start AMTI ${s}`, t, 'salA', Q.amti, s, s);
+      pin(`${year} AMT exemption phaseout end AMTI ${e}`, t, 'salA', Q.amti, e, e);
+      const t2 = njSingle(); t2.ltGains = 300000; t2.qualDividends = 50000; t2.ordDividends = 50000;
+      pin(`${year} AMT exemption phaseout start AMTI ${s} (gains)`, t2, 'salA', Q.amti, s, s - 350000); }
+    { const t = njSingle(); t.propertyTax = 25000;
+      pin(`${year} AMT 26/28 breakpoint`, t, 'salA', r => r.detail.federal.form6251[6], F.amt.breakpoint, F.amt.breakpoint + F.amt.exemption); }
+
+    // NIIT $250,000 (AGI with investment income), Additional Medicare.
+    { const t = njSingle(); t.interest = 20000; t.ordDividends = 10000; t.qualDividends = 8000; t.ltGains = 15000;
+      pin(`${year} NIIT AGI 250000`, t, 'salA', Q.agi, F.niitThreshold, F.niitThreshold - 45000);
+      const t2 = nyNj(); t2.interest = 20000; t2.propertyTax = 15000; t2.mortgageInterest = 30000;
+      pin(`${year} NIIT AGI 250000 (NY+NJ itemizer)`, t2, 'salA', Q.agi, F.niitThreshold, F.niitThreshold - 80000); }
+    { const t = base(year, { spouses: [spouse('NJ', 0), spouse('NY', 100000)] });
+      pin(`${year} Addl Medicare joint 250000`, t, 'salA', Q.medWages, F.addlMedicareThreshold, 150000);
+      const t2 = njSingle();
+      pin(`${year} Addl Medicare per-person 200000`, t2, 'salA', Q.ssWagesA, F.addlMedicareWithholdThreshold, 200000);
+      const t3 = base(year, { spouses: [spouse('NY', 0, { healthPremiums: 4000 }), spouse('NJ', 210000)] });
+      pin(`${year} Addl Medicare per-person 200000 (health premiums, both)`, t3, 'salA', Q.ssWagesA, F.addlMedicareWithholdThreshold, 204000); }
+
+    // Payroll wage bases (salary).
+    { const pins = [['SS wage base', 'NJ', PR.ssBase], ['NJ UI base', 'NJ', PR.njUiBase], ['NJ TDI/FLI base', 'NJ', PR.njTdiFliBase],
+                    ['NY DBL max', 'NY', Math.round(PR.nyDblAnnualMax / PR.nyDblRate)], ['NY PFL max', 'NY', Math.round(PR.nyPflMax / PR.nyPflRate)]];
+      for (const [nm, ws, T] of pins) {
+        const t = base(year, { spouses: [spouse(ws, 0), spouse('none', 0)] });
+        pin(`${year} ${nm} salary ${T}`, t, 'salA', Q.salaryA, T, T);
+        const t2 = base(year, { spouses: [spouse(ws, 0, { healthPremiums: 3000, k401: 10000 }), spouse('NJ', 50000)] });
+        pin(`${year} ${nm} salary ${T} (with pre-tax)`, t2, 'salA', Q.salaryA, T, T);
+      } }
+
+    // NY: $65,000 table limit; each bracket edge (NY taxable income); $107,650 and worksheet edges (NY AGI).
+    pin(`${year} NY table limit 65000`, nySingle(), 'salA', Q.nyTI, N.tableTiLimit, N.tableTiLimit + N.stdDeduction);
+    pin(`${year} NY table limit 65000 (NY+NJ)`, nyNj(), 'salA', Q.nyTI, N.tableTiLimit, N.tableTiLimit + N.stdDeduction - 60000);
+    for (const b of N.schedule.slice(1)) {
+      if (b.over > 30000000) continue;
+      pin(`${year} NY bracket edge TI ${b.over}`, nySingle(), 'salA', Q.nyTI, b.over, b.over + N.stdDeduction);
+      { const t = nySingle(); t.dependents = [kid(4), kid(9)];
+        pin(`${year} NY bracket edge TI ${b.over} (2 deps)`, t, 'salA', Q.nyTI, b.over, b.over + N.stdDeduction + 2000); }
+    }
+    const nyAgiEdges = [N.worksheetAgi, N.ws1.stop, N.ws6Agi];
+    N.wsHigh.forEach(w => { nyAgiEdges.push(w.agiOver, w.agiOver + N.phaseInWidth); });
+    for (const T of nyAgiEdges) {
+      pin(`${year} NY AGI worksheet edge ${T}`, nySingle(), 'salA', Q.nyAGI, T, T);
+      const t = nyNj(); t.interest = 5000;
+      pin(`${year} NY AGI worksheet edge ${T} (NY+NJ)`, t, 'salA', Q.nyAGI, T, T - 65000);
+    }
+    // NY worksheet 1 taxable income upper edge 161,550 with NY AGI in the 1st worksheet band.
+    { const t = nySingle(); t.mortgageInterest = 40000; t.propertyTax = 15000;
+      pin(`${year} NY worksheet1 TI max 161550`, t, 'salA', Q.nyTI, N.ws1.tiMax, N.ws1.tiMax + 60000); }
+    // NY itemized limits (NY AGI), itemizing household.
+    for (const T of [100000, 200000, 475000, 525000, 1000000, 10000000]) {
+      const t = nySingle(); t.propertyTax = 14000; t.mortgageInterest = 35000; t.donations = 12000;
+      pin(`${year} NY itemized limit NY AGI ${T}`, t, 'salA', Q.nyAGI, T, T);
+    }
+    // IT-196 federal AGI Pease threshold 408,850.
+    { const t = nySingle(); t.propertyTax = 14000; t.mortgageInterest = 35000; t.donations = 12000;
+      pin(`${year} NY IT-196 line 40 threshold AGI ${N.itemized.peaseThreshold}`, t, 'salA', Q.nyAGI, N.itemized.peaseThreshold, N.itemized.peaseThreshold); }
+    // Household credit: federal AGI at each table-row limit (household of 2 and 4).
+    for (const row of N.householdCredit) {
+      pin(`${year} NY household credit FAGI ${row.upTo}`, nySingle(), 'salA', Q.agi, row.upTo, row.upTo);
+      const t = nySingle(); t.dependents = [kid(3), kid(7)];
+      pin(`${year} NY household credit FAGI ${row.upTo} (4 people)`, t, 'salA', Q.agi, row.upTo, row.upTo);
+    }
+    // NY child care credit decimal anchors (IT-216 NY AGI bands; open to nonresidents in 2025).
+    if (year === 2025) for (const T of [25000, 40000, 50000, 55000, 60000, 65000, 150000]) {
+      const t = base(year, { spouses: [spouse('NY', 0), spouse('NJ', 10000)], dependents: [kid(4)], childcare: 5000 });
+      pin(`${year} NY care decimal NY AGI ${T}`, t, 'salA', Q.nyAGI, T, T - 10000);
+    }
+
+    // NJ: bracket edges, $100,000 table limit (NJ taxable income line 42).
+    for (const b of J.schedule.slice(1)) {
+      pin(`${year} NJ bracket edge ${b.over}`, njSingle(), 'salA', Q.njTI, b.over, b.over + 2000);
+      const bs = b.over < 60000 ? 8000 : 60000; const t = nyNj(bs); t.propertyTax = 9000;
+      pin(`${year} NJ bracket edge ${b.over} (NY+NJ, property tax)`, t, 'salA', Q.njTI, b.over, b.over - bs + 10000);
+    }
+    pin(`${year} NJ table limit 100000`, njSingle(), 'salA', Q.njTI, J.tableLimit, J.tableLimit + 2000);
+    pin(`${year} NJ table limit 100000 (NY+NJ)`, nyNj(), 'salA', Q.njTI, J.tableLimit, J.tableLimit - 58000);
+    // NJ child tax credit tiers and care credit tiers (line 42).
+    for (const tier of J.ctcTiers) {
+      const t = njSingle(); t.dependents = [kid(2), kid(5)];
+      pin(`${year} NJ CTC tier line42 ${tier.upTo}`, t, 'salA', Q.njTI, tier.upTo, tier.upTo + 5000);
+    }
+    for (const tier of J.careTiers) {
+      const t = base(year, { spouses: [spouse('NJ', 0), spouse('NJ', 15000)], dependents: [kid(3)], childcare: 4000 });
+      pin(`${year} NJ care tier line42 ${tier.upTo}`, t, 'salA', Q.njTI, tier.upTo, tier.upTo - 10000);
+      const t2 = base(year, { spouses: [spouse('NY', 0), spouse('NJ', 15000)], dependents: [kid(3)], childcare: 4000 });
+      pin(`${year} NJ care tier line42 ${tier.upTo} (NY spouse)`, t2, 'salA', Q.njTI, tier.upTo, tier.upTo - 10000);
+    }
+    // NJ property tax eligibility: NJ gross income at $20,000.
+    { const t = njSingle(); t.propertyTax = 5000;
+      pin(`${year} NJ property tax eligibility gross 20000`, t, 'salA', Q.njGross, J.filingThreshold, J.filingThreshold);
+      const t2 = base(year, { spouses: [spouse('NY', 0), spouse('none', 0)], propertyTax: 5000 });
+      pin(`${year} NJ property tax eligibility gross 20000 (NY worker)`, t2, 'salA', Q.njGross, J.filingThreshold, J.filingThreshold); }
+    // NJ property tax deduction cap 15,000.
+    for (const pt of [14999, 15000, 15001]) {
+      const i = nyNj(); i.spouses[0].salary = 150000; i.propertyTax = pt;
+      out.push({ set: 'boundary', label: `${year} NJ property tax deduction cap propertyTax=${pt}`, input: i });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- structured grid
+function grid(R, target, years) {
+  const salaries = [];
+  for (let i = 0; i < 25; i++) salaries.push(Math.round(20000 * Math.pow(3000000 / 20000, i / 24) / 100) * 100);
+  const splits = [[1, 0], [0.7, 0.3], [0.5, 0.5]];
+  const states = [['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'NY'], ['NY', 'none'], ['NJ', 'NJ'], ['NJ', 'none']];
+  const ages = [[1, false], [5, false], [6, false], [12, false], [13, false], [16, false], [17, false], [20, true], [30, false]];
+  const donations = [0, 500, 2000, 10000, 100000];
+  const out = [];
+  const seen = new Set();
+  let guard = 0;
+  while (out.length < target && guard++ < target * 20) {
+    const year = R.pick(years || [2025, 2026]);
+    const total = R.pick(salaries);
+    const st = R.pick(states);
+    const split = st[1] === 'none' ? [1, 0] : R.pick(splits);
+    const nd = R.int(0, 4);
+    const deps = Array.from({ length: nd }, () => { const a = R.pick(ages); return kid(a[0], a[1]); });
+    const flags = { prop: R.chance(0.5), mort: R.chance(0.5), inv: R.chance(0.5), care: R.chance(0.4),
+                    dcfsa: R.chance(0.3), k401: R.chance(0.5), health: R.chance(0.5), wh: R.pick(['blank', 'partial', 'full']) };
+    const don = R.pick(donations);
+    const key = JSON.stringify([year, total, st, split, deps, flags, don]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const sal = [Math.round(total * split[0]), Math.round(total * split[1])];
+    const sps = st.map((ws, i) => {
+      const s = sal[i];
+      const sp = spouse(ws, s);
+      if (flags.k401 && s > 0) sp.k401 = Math.min(K401_LIMIT[year], Math.round(s * 0.1));
+      if (flags.health && s > 0) sp.healthPremiums = 3600;
+      if (flags.wh === 'full' && s > 0) sp.withheld = { fed: Math.round(s * 0.16), ny: ws === 'NY' ? Math.round(s * 0.055) : 0, nj: Math.round(s * 0.03) };
+      if (flags.wh === 'partial' && i === 0 && s > 0) sp.withheld = { fed: Math.round(s * 0.12), ny: null, nj: ws === 'NJ' ? Math.round(s * 0.025) : null };
+      return sp;
+    });
+    const inp = base(year, { spouses: sps, dependents: deps, donations: don });
+    if (flags.prop) inp.propertyTax = total > 400000 ? 22000 : 11000;
+    if (flags.mort) inp.mortgageInterest = total > 400000 ? 45000 : 16000;
+    if (flags.inv) { const f = Math.max(1, total / 200000); inp.interest = Math.round(2500 * f); inp.ordDividends = Math.round(6000 * f);
+                     inp.qualDividends = Math.round(4500 * f); inp.stGains = Math.round(1500 * f); inp.ltGains = Math.round(12000 * f); }
+    if (flags.care) inp.childcare = 9000;
+    if (flags.dcfsa) inp.dcfsa = { amount: 5000, spouse: sal[1] > 0 && R.chance(0.5) ? 1 : 0 };
+    out.push({ set: 'grid', label: `grid ${year} ${st.join('/')} ${total} split ${split.join('/')} deps ${nd} don ${don} ${JSON.stringify(flags)}`, input: inp });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- random fuzz
+function fuzz(R, n, years) {
+  const out = [];
+  const money = (p0, lo, hi) => (R.chance(p0) ? 0 : R.logu(lo, hi));
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(years || [2025, 2026]);
+    const extreme = R.chance(0.03);
+    const sps = [0, 1].map(j => {
+      const ws = R.pick(['NY', 'NJ', 'none', 'NY', 'NJ']);
+      let sal = j === 1 && R.chance(0.2) ? 0 : R.logu(500, extreme ? 60000000 : 3500000);
+      if (R.chance(0.02)) sal = R.odd(0, 3);
+      const sp = spouse(ws, sal);
+      sp.k401 = money(0.5, 50, 32000);
+      sp.healthPremiums = money(0.5, 30, 25000);
+      sp.withheld = {
+        fed: R.chance(0.6) ? null : R.odd(0, sal * 0.3 + 1),
+        ny: R.chance(0.6) ? null : R.odd(0, sal * 0.08 + 1),
+        nj: R.chance(0.6) ? null : R.odd(0, sal * 0.06 + 1)
+      };
+      return sp;
+    });
+    const nd = R.chance(0.4) ? 0 : R.int(1, 6);
+    const deps = Array.from({ length: nd }, () => { const a = R.int(0, 30); return kid(a, a >= 17 && a < 24 && R.chance(0.5)); });
+    const ord = money(0.5, 5, 400000);
+    const inp = base(year, {
+      spouses: sps, dependents: deps,
+      dcfsa: { amount: money(0.7, 100, 9000), spouse: R.int(0, 1) },
+      childcare: money(0.6, 100, 25000),
+      interest: money(0.5, 1, extreme ? 5000000 : 200000),
+      ordDividends: ord,
+      qualDividends: R.chance(0.1) ? R.odd(0, ord * 1.5 + 10) : R.odd(0, ord),
+      stGains: money(0.6, 10, 500000),
+      ltGains: money(0.5, 10, extreme ? 20000000 : 1500000),
+      donations: money(0.4, 10, R.chance(0.1) ? 2000000 : 60000),
+      propertyTax: money(0.4, 100, 70000),
+      mortgageInterest: money(0.5, 100, 90000)
+    });
+    if (R.chance(0.02)) inp.interest = -R.odd(1, 5000);         // negative input -> clamp + warning
+    if (R.chance(0.02)) inp.spouses[0].salary = -R.odd(1, 5000);
+    out.push({ set: 'fuzz', label: `fuzz #${i}`, input: inp });
+  }
+  return out;
+}
+
+// Spouse swap coverage: a copy of every two-earner scenario with spouse A and B (and dcfsa.spouse) swapped.
+function swapped(list) {
+  return list.filter(s => s.input.spouses.every(x => x.workState !== 'none')).map(s => {
+    const inp = clone(s.input);
+    inp.spouses = [inp.spouses[1], inp.spouses[0]];
+    inp.dcfsa = { amount: inp.dcfsa.amount, spouse: inp.dcfsa.spouse === 1 ? 0 : 1 };
+    return { set: s.set, label: `swap: ${s.label}`, input: inp };
+  });
+}
+
+// ---------------------------------------------------------------- payroll HSA (SPEC AMENDMENT 8, research 12)
+// Limits from research 12 Table A (Rev. Procs. 2024-25 / 2025-19; catch-up IRC 223(b)(3)), not from the
+// engine. Pins are analytic (salary = target + HSA + known offsets), so they do not depend on whether the engine
+// already reads hsa; a pin whose analytic target misses by a dollar is still a valid comparison point.
+const HSA = { self: { 2025: 4300, 2026: 4400 }, family: { 2025: 8550, 2026: 8750 }, catchUp: 1000 };
+const HSA_YEARS = [2025, 2026];
+function hspouse(ws, salary, hsa, age55, extra) {
+  return Object.assign(spouse(ws, salary, extra), { hsa, age55: !!age55 });
+}
+function hbase(year, cov, sps, o) {
+  const inp = base(year, Object.assign({ spouses: sps }, o || {}));
+  if (cov) inp.hsaCoverage = cov;
+  return inp;
+}
+
+function hsaBoundary(year) {
+  const out = [];
+  const push = (label, inp) => out.push({ set: 'hsa-boundary', label: `${year} HSA ${label}`, input: inp });
+  const F = params(year).fed, PR = params(year).payroll, N = params(year).ny, J = params(year).nj;
+  const S = HSA.self[year], FL = HSA.family[year], CU = HSA.catchUp;
+  const combos = [['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'NJ']];
+  const D3 = [-1, 0, 1];
+  const tag = d => (d < 0 ? 'L-1' : d > 0 ? 'L+1' : 'L');
+
+  // 1. Legal limits: each coverage, catch-up for none / one / both spouses, family split across spouses.
+  for (const [wa, wb] of combos) {
+    for (const d of D3) {
+      const two = (cov, a, b, a55, b55, nm) => push(`limit ${nm} ${tag(d)} ${wa}/${wb}`,
+        hbase(year, cov, [hspouse(wa, 120000, a, a55), hspouse(wb, 80000, b, b55)]));
+      two('self', S + d, 0, false, false, 'self A only');
+      two('self', S + CU + d, 0, true, false, 'self A 55+');
+      two('self', S + d, S + d, false, false, 'self both at limit');
+      two('self', S + CU + d, S + CU + d, true, true, 'self both 55+ at limit');
+      two('self', S + CU + d, S + d, true, false, 'self A 55+, B under 55');
+      two('family', FL + d, 0, false, false, 'family A only');
+      two('family', FL + CU + d, 0, true, false, 'family A only 55+');
+      const a6 = Math.round(FL * 0.6);
+      two('family', a6, FL - a6 + d, false, false, 'family split 60/40');
+      two('family', a6 + CU, FL - a6 + d, true, false, 'family split catch-up A');
+      two('family', a6, FL - a6 + CU + d, false, true, 'family split catch-up B');
+      two('family', a6 + CU, FL - a6 + CU + d, true, true, 'family split catch-up both');
+      two('family', 1, FL - 1 + d, false, false, 'family split 1 / rest (cent rounding)');
+      two('family', FL / 2 + 0.37, FL / 2 + 0.38 + d, false, false, 'family split with cents');
+      two(undefined, FL + d, 0, false, false, 'family (hsaCoverage missing) A only');
+    }
+    // AMENDMENT 8 item 9 example (2025): 4,300 / 6,644 -> 3,359.38 / 5,190.62 (smaller share rounded, larger = limit - it)
+    if (year === 2025) push(`limit family split AMD8-9 example 4300/6644 ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 120000, 4300, false), hspouse(wb, 80000, 6644, false)]));
+    // far over the limit (proportional split with odd ratios)
+    push(`limit family both far over ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 120000, 7777.77, true), hspouse(wb, 80000, 5432.1, false)]));
+    push(`limit self both far over ${wa}/${wb}`, hbase(year, 'self', [hspouse(wa, 120000, 9999, true), hspouse(wb, 80000, 9999, false)]));
+  }
+  // NY/none and NJ/none: one earner, and the non-working spouse with hsa (forced to 0, frees the family limit)
+  for (const wa of ['NY', 'NJ']) {
+    for (const d of D3) {
+      push(`limit family one earner ${tag(d)} ${wa}/none`, hbase(year, 'family', [hspouse(wa, 100000, FL + d, false), hspouse('none', 0, 0, false)]));
+      push(`limit self 55+ one earner ${tag(d)} ${wa}/none`, hbase(year, 'self', [hspouse(wa, 100000, S + CU + d, true), hspouse('none', 0, 0, false)]));
+    }
+    push(`non-working spouse with hsa ${wa}/none`, hbase(year, 'family', [hspouse(wa, 100000, 4000, false), hspouse('none', 0, 5000, true)]));
+    push(`non-working spouse with hsa, earner at family limit ${wa}/none`, hbase(year, 'family', [hspouse(wa, 100000, FL, false), hspouse('none', 0, FL, false)]));
+    push(`salary-0 spouse with hsa ${wa}/NJ`, hbase(year, 'family', [hspouse(wa, 90000, 3000, false), hspouse('NJ', 0, 3000, false)]));
+  }
+
+  // 2. Pre-tax total over salary (clamp order HSA, health, FSA, 401(k)); legal clamp before salary clamp.
+  for (const [wa, wb] of combos.concat([['NY', 'none']])) {
+    const b = () => hspouse(wb, wb === 'none' ? 0 : 60000, wb === 'none' ? 0 : 2000, false);
+    push(`pre-tax over salary (HSA only) ${wa}/${wb}`, hbase(year, 'self', [hspouse(wa, 3000, 4000, false), b()]));
+    push(`pre-tax over salary (HSA + health) ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 10000, 2000, false, { healthPremiums: 9000 }), b()]));
+    push(`pre-tax over salary (all four) ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 10000, 2000, false, { healthPremiums: 6000, k401: 2000 }), b()],
+      { dcfsa: { amount: 3000, spouse: 0 }, dependents: [kid(4)], childcare: 8000 }));
+    push(`pre-tax exactly salary ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 12000, 3000, false, { healthPremiums: 5000, k401: 4000 }), b()]));
+    push(`pre-tax salary + 1 ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 12000, 3001, false, { healthPremiums: 5000, k401: 4000 }), b()]));
+    if (wb !== 'none') push(`legal clamp before salary clamp ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 3000, FL, false), hspouse(wb, 100000, FL, false)]));
+  }
+
+  // 3. HSA pushes wages across thresholds. Single NJ earner unless noted; knob is salary = target + offsets + HSA.
+  const hs = [1000, S];
+  const one = (ws, sal, h, o, a55) => hbase(year, 'self', [hspouse(ws, sal, h, a55), hspouse('none', 0, 0, false)], o);
+  const pinW = (label, ws, T, off, h, o) => { for (const d of D3) push(`${label} ${tag(d)} (analytic target ${T + d}, hsa ${h})`, one(ws, T + d + off + h, h, o ? clone(o) : undefined)); };
+  for (const h of hs) {
+    // EIC: earned amount, phaseout start, completed phaseout (box 1 = salary - HSA)
+    for (let n = 0; n <= 3; n++) {
+      const o = { dependents: Array.from({ length: n }, (_, i) => kid(2 + i * 4)) };
+      for (const T of [F.eic.earnedAmount[n], F.eic.phaseoutStart[n], F.eic.phaseoutEnd[n]]) pinW(`EIC ${n} kids box1 ${T}`, 'NJ', T, 0, h, o);
+    }
+    // ACTC earned-income floor
+    pinW('ACTC earned floor box1 2500 (2 kids)', 'NJ', F.actcEarnedFloor, 0, h, { dependents: [kid(3), kid(6)] });
+    // Federal tax table / worksheet switch and bracket edges (taxable income = salary - HSA - standard deduction)
+    pinW('fed table limit TI 100000', 'NJ', F.tableLimit, F.stdDeduction, h);
+    pinW('fed table limit TI 100000 (NY)', 'NY', F.tableLimit, F.stdDeduction, h);
+    for (const b of F.brackets.slice(1, 5)) pinW(`fed bracket edge TI ${b.over}`, 'NJ', b.over, F.stdDeduction, h);
+    // NY table limit and NY bracket edges (NY taxable income = NY AGI - NY standard deduction)
+    pinW('NY table limit TI 65000', 'NY', N.tableTiLimit, N.stdDeduction, h);
+    for (const b of N.schedule.slice(1, 7)) pinW(`NY bracket edge TI ${b.over}`, 'NY', b.over, N.stdDeduction, h);
+    pinW(`NY AGI worksheet edge ${N.worksheetAgi}`, 'NY', N.worksheetAgi, 0, h);
+    // NJ $100,000 table limit: NJ taxable income = salary - 2,000 exemptions; HSA must NOT move it
+    pinW('NJ table limit TI 100000 (HSA does not move NJ)', 'NJ', J.tableLimit, 2000, 0, undefined);
+    for (const d of D3) push(`NJ table limit TI 100000 with hsa ${h} ${tag(d)} (NJ wages unchanged by HSA)`, one('NJ', J.tableLimit + d + 2000, h));
+    // Social Security wage base (SS wages = salary - HSA)
+    pinW(`SS wage base ${PR.ssBase}`, 'NJ', PR.ssBase, 0, h);
+    pinW(`SS wage base ${PR.ssBase} (NY)`, 'NY', PR.ssBase, 0, h);
+    // Additional Medicare: per-person $200,000 withholding line, joint $250,000 (B NY 100,000 with HSA 2,000)
+    pinW('Addl Medicare per-person 200000', 'NJ', F.addlMedicareWithholdThreshold, 0, h);
+    for (const d of D3) push(`Addl Medicare joint 250000 ${tag(d)} (analytic target ${250000 + d}, hsa ${h} + 2000)`,
+      hbase(year, 'family', [hspouse('NJ', 250000 + d - 98000 + h, h, false), hspouse('NY', 100000, 2000, false)]));
+    // NIIT $250,000 AGI with investment income 20,000
+    pinW('NIIT AGI 250000', 'NJ', F.niitThreshold, -20000, h, { interest: 20000 });
+    // CTC phaseout start AGI 400,000
+    pinW('CTC phaseout AGI 400000', 'NJ', 400000, 0, h, { dependents: [kid(4), kid(10)] });
+  }
+  // Catch-up spouse near a threshold (age55, HSA = self + catch-up)
+  for (const d of D3) push(`EIC 1 kid box1 ${F.eic.phaseoutStart[1]} 55+ ${tag(d)} (hsa ${S + CU})`,
+    one('NJ', F.eic.phaseoutStart[1] + d + S + CU, S + CU, { dependents: [kid(5)] }, true));
+  // NJ college exemption has no minimum age (research 04 p.7): students aged 5, 12, 16 (and 21 / 22 edge) with HSA
+  for (const age of [5, 12, 16, 21, 22]) for (const ws of ['NJ', 'NY']) {
+    push(`student dependent age ${age} ${ws}/NJ`, hbase(year, 'family', [hspouse(ws, 90000, 3000, false), hspouse('NJ', 40000, 1000, false)], { dependents: [kid(age, true)] }));
+    push(`student and non-student dependent age ${age} ${ws}/none`, hbase(year, 'self', [hspouse(ws, 60000, 2000, false), hspouse('none', 0, 0, false)], { dependents: [kid(age, true), kid(age, false)] }));
+  }
+  return out;
+}
+
+function hsaGrid(R, target, year) {
+  const salaries = [];
+  for (let i = 0; i < 20; i++) salaries.push(Math.round(8000 * Math.pow(1500000 / 8000, i / 19) / 100) * 100);
+  const states = [['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'NY'], ['NJ', 'NJ'], ['NY', 'none'], ['NJ', 'none']];
+  const levels = cov => { const L = HSA[cov][year]; return [0, 500, Math.round(L / 2), L, L + 1000, L + 1500]; };
+  const out = [];
+  const seen = new Set();
+  let guard = 0;
+  while (out.length < target && guard++ < target * 30) {
+    const cov = R.pick(['family', 'self']);
+    const total = R.pick(salaries);
+    const st = R.pick(states);
+    const split = st[1] === 'none' ? [1, 0] : R.pick([[1, 0], [0.7, 0.3], [0.5, 0.5]]);
+    const hl = [R.pick(levels(cov)), R.pick(levels(cov))];
+    if (hl[0] + hl[1] === 0) continue;
+    const a55 = [R.chance(0.35), R.chance(0.35)];
+    const nd = R.int(0, 3);
+    const deps = Array.from({ length: nd }, () => kid(R.pick([1, 5, 12, 16, 17, 20]), R.chance(0.3)));  // student at any age (research 04: no minimum age)
+    const flags = { k401: R.chance(0.5), health: R.chance(0.5), inv: R.chance(0.4), item: R.chance(0.4), care: R.chance(0.3), dcfsa: R.chance(0.2) };
+    const key = JSON.stringify([cov, total, st, split, hl, a55, deps, flags]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const sal = [Math.round(total * split[0]), Math.round(total * split[1])];
+    const sps = st.map((ws, i) => {
+      const s = ws === 'none' ? 0 : sal[i];
+      const sp = hspouse(ws, s, hl[i], a55[i]);
+      if (flags.k401 && s > 0) sp.k401 = Math.min(K401_LIMIT[year], Math.round(s * 0.08));
+      if (flags.health && s > 0) sp.healthPremiums = 4200;
+      return sp;
+    });
+    const inp = hbase(year, cov, sps, { dependents: deps });
+    if (flags.inv) { inp.interest = 3000; inp.ordDividends = 5000; inp.qualDividends = 4000; inp.ltGains = 9000; }
+    if (flags.item) { inp.propertyTax = 12000; inp.mortgageInterest = 18000; inp.donations = 3000; }
+    if (flags.care) inp.childcare = 8000;
+    if (flags.dcfsa) inp.dcfsa = { amount: 5000, spouse: sal[1] > 0 && R.chance(0.5) ? 1 : 0 };
+    out.push({ set: 'hsa-grid', label: `hsa grid ${year} ${cov} ${st.join('/')} ${total} split ${split.join('/')} hsa ${hl.join('/')} 55 ${a55.join('/')} deps ${nd} ${JSON.stringify(flags)}`, input: inp });
+  }
+  return out;
+}
+
+function hsaFuzz(R, n, year) {
+  return fuzz(R, n, [year]).map((s, i) => {
+    const inp = s.input;
+    const r = R();
+    if (r < 0.85) inp.hsaCoverage = R.pick(['family', 'self']);       // else missing (= family)
+    inp.spouses.forEach(sp => {
+      sp.hsa = R.chance(0.15) ? 0 : R.logu(5, R.chance(0.1) ? 40000 : 11000);
+      if (R.chance(0.02)) sp.hsa = -R.odd(1, 500);                     // negative -> clamp + warning
+      if (R.chance(0.6)) sp.age55 = R.chance(0.4);                      // else missing (= false)
+    });
+    if (inp.spouses.every(sp => !(sp.hsa > 0))) inp.spouses[0].hsa = R.logu(5, 11000);
+    return { set: 'hsa-fuzz', label: `hsa fuzz ${year} #${i}`, input: inp };
+  });
+}
+
+// ---------------------------------------------------------------- NJ no-tax threshold (SPEC AMENDMENT 9, research 13)
+// NJ-1040 line 29 = round(sum of (salary - 401(k))) + round(interest) + round(ordinary dividends) + round(st + lt gains):
+// health premiums, payroll HSA and the dependent care FSA stay in NJ wages (research 04 s1a, 08 1b, 12 s4). Pins use
+// whole-dollar inputs with pre-tax amounts below salary (no clamp), so line 29 lands on the target by arithmetic; run.js
+// verifies every pin against both sides' nj_gross_income. Labels carry "line29 target N" for that check.
+const NJ_LOW_T = 20000;
+const lsp = (ws, salary, extra) => spouse(ws, salary, extra);
+// Each mix: T -> {spouses, extra} with line 29 = T, or null when T is too small for the mix.
+const NJ_LOW_MIXES = [
+  ['wages only', T => ({ sps: [lsp('NJ', T), lsp('none', 0)] })],
+  ['wages + interest', T => T < 1500 ? null : ({ sps: [lsp('NJ', T - 1500), lsp('none', 0)], o: { interest: 1500 } })],
+  ['two NJ earners', T => T < 12000 ? null : ({ sps: [lsp('NJ', 12000), lsp('NJ', T - 12000)], two: true })],
+  ['NY worker + NJ worker', T => T < 9000 ? null : ({ sps: [lsp('NY', 9000), lsp('NJ', T - 9000)], two: true })],
+  ['NY worker only', T => ({ sps: [lsp('NY', T), lsp('none', 0)] })],
+  ['401(k)', T => ({ sps: [lsp('NJ', T + 3000, { k401: 3000 }), lsp('none', 0)] })],
+  ['health premiums', T => T < 3000 ? null : ({ sps: [lsp('NJ', T, { healthPremiums: 3000 }), lsp('none', 0)] })],
+  ['HSA', T => T < 2000 ? null : ({ sps: [lsp('NJ', T, { hsa: 2000 }), lsp('none', 0)], o: { hsaCoverage: 'self' } })],
+  ['dependent care FSA', T => T < 3000 ? null : ({ sps: [lsp('NJ', T), lsp('none', 0)], o: { dcfsa: { amount: 3000, spouse: 0 }, childcare: 4000 } })],
+  ['interest above EIC limit', T => T < 13000 ? null : ({ sps: [lsp('NJ', T - 13000), lsp('none', 0)], o: { interest: 13000 } })],
+  ['NY 401(k)+health, NJ HSA, investments', T => T < 8000 ? null : ({
+    sps: [lsp('NY', T - 6000, { k401: 2000, healthPremiums: 1000 }), lsp('NJ', 5000, { hsa: 500 })], two: true,
+    o: { hsaCoverage: 'family', interest: 1000, ordDividends: 1500, qualDividends: 1000, stGains: 300, ltGains: 200 } })],
+  ['two earners, 401(k) both, NY + NJ', T => T < 10000 ? null : ({
+    sps: [lsp('NJ', 11000, { k401: 1000 }), lsp('NY', T - 10000 + 500, { k401: 500 })], two: true })]
+];
+const NJ_LOW_DEPS = [[], [3], [1, 4], [6, 10, 15], [0, 2, 5, 17], [20]];
+function njLowInput(year, T, mixIdx, deps, prop, wh) {
+  const m = NJ_LOW_MIXES[mixIdx][1](T);
+  if (!m) return null;
+  const inp = base(year, Object.assign({ spouses: m.sps, dependents: deps.map(a => kid(a, a >= 17 && a < 24)), propertyTax: prop }, m.o || {}));
+  if (wh) inp.spouses.forEach(s => { if (s.workState !== 'none') s.withheld = { fed: null, ny: s.workState === 'NY' ? 150 : null, nj: 125 }; });
+  return { inp, two: !!m.two };
+}
+function njLowPins(year) {
+  const out = [];
+  let k = 0;
+  for (const T of [NJ_LOW_T - 1, NJ_LOW_T, NJ_LOW_T + 1]) {
+    NJ_LOW_MIXES.forEach(([nm], mi) => {
+      NJ_LOW_DEPS.forEach(deps => {
+        for (const prop of [0, 4500]) {
+          const wh = (k++ % 2) === 1;           // alternate entered / blank withholding (blank: assumed = max(0, NJ tax))
+          const r = njLowInput(year, T, mi, deps, prop, wh);
+          const label = `${year} NJ-low pin line29 target ${T} ${nm} deps [${deps}] prop ${prop} wh ${wh ? 'entered' : 'blank'}`;
+          out.push({ set: 'nj-low-pin', label, input: r.inp, two: r.two });
+        }
+      });
+    });
+  }
+  const sw = swapped(out.filter(s => s.two));
+  out.forEach(s => { delete s.two; });
+  return out.concat(sw);
+}
+function njLowGrid(R, year) {
+  const out = [];
+  for (let T = 0; T <= 45000; T += 75) {
+    let r = null, mi = 0, tries = 0;
+    while (!r && tries++ < 20) { mi = R.int(0, NJ_LOW_MIXES.length - 1); r = njLowInput(year, T, mi, NJ_LOW_DEPS[R.int(0, NJ_LOW_DEPS.length - 1)].slice(), R.chance(0.5) ? 4500 : 0, R.chance(0.5)); }
+    if (!r) { mi = 0; r = njLowInput(year, T, 0, [], 0, false); }
+    out.push({ set: 'nj-low-grid', label: `${year} NJ-low grid line29 target ${T} ${NJ_LOW_MIXES[mi][0]}`, input: r.inp });
+  }
+  return out;
+}
+function njLowFuzz(R, n, year) {
+  // odd cents, random household; NJ line 29 roughly uniform on 0..45,000 (not pinned, rounding decides the exact value)
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const target = R.odd(0, 45000);
+    const inv = R.chance(0.4) ? R.odd(0, Math.min(target, 15000)) : 0;
+    const wages = target - inv;
+    const ws = [R.pick(['NJ', 'NY', 'NJ']), R.pick(['NJ', 'NY', 'none', 'none'])];
+    const share = ws[1] === 'none' ? 1 : R.odd(0.2, 1);
+    const sal = [Math.round(wages * share * 100) / 100, ws[1] === 'none' ? 0 : Math.round(wages * (1 - share) * 100) / 100];
+    const sps = [0, 1].map(j => {
+      const k401 = sal[j] > 0 && R.chance(0.3) ? R.odd(0, Math.min(3000, sal[j] * 0.2)) : 0;
+      const sp = spouse(ws[j], ws[j] === 'none' ? 0 : Math.round((sal[j] + k401) * 100) / 100, { k401 });
+      const room = sp.salary - k401;
+      if (room > 0 && R.chance(0.3)) sp.healthPremiums = R.odd(0, Math.min(3000, room * 0.3));
+      if (room > 0 && R.chance(0.2)) sp.hsa = R.odd(0, Math.min(2000, room * 0.2));
+      if (R.chance(0.4)) sp.withheld = { fed: R.chance(0.5) ? null : R.odd(0, 1500), ny: R.chance(0.5) ? null : R.odd(0, 300), nj: R.chance(0.5) ? null : R.odd(0, 500) };
+      return sp;
+    });
+    const nd = R.int(0, 4);
+    const deps = Array.from({ length: nd }, () => { const a = R.int(0, 20); return kid(a, a >= 17 && R.chance(0.5)); });
+    const inp = base(year, { spouses: sps, dependents: deps, propertyTax: R.chance(0.5) ? R.odd(100, 9000) : 0 });
+    if (sps.some(s => s.hsa)) inp.hsaCoverage = R.pick(['self', 'family']);
+    if (inv) { const p = R.pick(['interest', 'ordDividends', 'stGains', 'ltGains']); inp[p] = inv; if (p === 'ordDividends' && R.chance(0.5)) inp.qualDividends = Math.round(inv * 50) / 100; }
+    if (nd && R.chance(0.3)) { inp.childcare = R.odd(500, 8000); if (R.chance(0.4)) inp.dcfsa = { amount: R.odd(100, 3000), spouse: R.int(0, 1) }; }
+    if (R.chance(0.1)) inp.donations = R.odd(10, 2000);
+    out.push({ set: 'nj-low-fuzz', label: `${year} NJ-low fuzz #${i} (line29 about ${Math.round(target)})`, input: inp });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- NY 2026 gift floor option false (SPEC AMENDMENT 10, research 05)
+// The page sends options.ny2026CharityUsesFederalFloor = false; a missing option means false. Every 4th 2026 scenario
+// omits the option (label "option missing"). 2025 scenarios carry false and run.js also reruns them with true.
+const NY10_T = [100000, 200000, 475000, 525000, 1000000, 10000000];
+const NY10_FRAC = [0, 0.001, 0.004, 0.005, 0.006, 0.02, 0.1, 0.3, 0.59, 0.6, 0.61, 0.8, 1.2];
+function ny10Input(year, R, nyagi, frac, itemizer, mix, missing) {
+  const inv = R.chance(0.3) ? Math.min(Math.round(nyagi * 0.1), 200000) : 0;
+  const wages = nyagi - inv;
+  let sps;
+  if (mix === 'NY+NJ') { const b = Math.round(Math.min(wages * 0.3, 150000)); sps = [spouse('NY', wages - b), spouse('NJ', b)]; }
+  else if (mix === 'NY+NY') { const b = Math.round(wages * 0.4); sps = [spouse('NY', wages - b), spouse('NY', b)]; }
+  else sps = [spouse('NY', wages), spouse('none', 0)];
+  const inp = base(year, { spouses: sps, interest: inv, donations: Math.round(nyagi * frac * 100) / 100 });
+  if (itemizer) { inp.propertyTax = R.pick([6000, 12000, 25000]); inp.mortgageInterest = R.pick([0, 10000, 30000]); }
+  inp.options = { ny2026CharityUsesFederalFloor: false, niitStateTaxAllocation: 'prorate' };
+  if (missing) delete inp.options.ny2026CharityUsesFederalFloor;
+  return inp;
+}
+function ny10Set(R, year, nFuzz) {
+  const out = [];
+  let k = 0;
+  const push = (lbl, nyagi, frac, item, mix) => {
+    const missing = year === 2026 && (k++ % 4) === 3;
+    out.push({ set: 'ny10-' + (lbl.startsWith('pin') ? 'pin' : 'fuzz'), label: `${year} NY10 ${lbl} NYAGI ${nyagi} gifts ${frac} x income ${item ? 'itemizer' : 'no itemized'} ${mix}${missing ? ' option missing' : ' option false'}`,
+      input: ny10Input(year, R, nyagi, frac, item, mix, missing) });
+  };
+  if (year === 2026) {
+    for (const T of NY10_T) for (const d of [-1, 0, 1]) for (const frac of [0, 0.005, 0.1, 0.6, 0.65]) for (const item of [false, true])
+      push(`pin T${d < 0 ? '-1' : d > 0 ? '+1' : ''} ${T}`, T + d, frac, item, R.pick(['NY', 'NY+NJ', 'NY+NY']));
+    for (const T of [1000001, 1500000, 3000000, 9999999, 10000001, 25000000]) for (const frac of NY10_FRAC) push(`pin above 1M ${T}`, T, frac, R.chance(0.5), R.pick(['NY', 'NY+NJ']));
+  }
+  for (let i = 0; i < nFuzz; i++) {
+    const r = R();
+    const nyagi = r < 0.4 ? R.pick(NY10_T) + R.int(-5000, 5000) : r < 0.7 ? Math.round(R.logu(1000000, 30000000)) : Math.round(R.logu(20000, 1000000));
+    push(`fuzz #${i}`, Math.max(1000, nyagi), R.chance(0.7) ? R.pick(NY10_FRAC) : R.odd(0, 1.3), R.chance(0.6), R.pick(['NY', 'NY+NJ', 'NY+NY']));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- health FSA through payroll (SPEC AMENDMENT 11, 12)
+// AMENDMENT 12: the limit is per plan year, so amounts above it are used as entered (warning only); the scenarios
+// above the limit (L+1, far, far cents) now check that no legal clamp is applied.
+// Per-spouse limit from the IRS text (IRC 125(i)): Rev. Proc. 2024-40 sec. 3.16, 2025-32 sec. 4.15;
+// not from the engine. Pins are analytic (salary = target + FSA + known offsets): the health FSA leaves box 1 and
+// Social Security / Medicare wages but stays in NJ wages, exactly like health premiums.
+const HFSA = { 2025: 3300, 2026: 3400 };
+const HFSA_YEARS = [2025, 2026];
+function fsp(ws, salary, fsa, extra) {
+  return Object.assign(spouse(ws, salary, extra), { healthFsa: fsa });
+}
+function hfsaBoundary(year) {
+  const out = [];
+  const push = (label, inp) => out.push({ set: 'hfsa-boundary', label: `${year} health FSA ${label}`, input: inp });
+  const F = params(year).fed, PR = params(year).payroll, N = params(year).ny;
+  const L = HFSA[year], HS = HSA.self[year], HF = HSA.family[year];
+  const D3 = [-1, 0, 1];
+  const amts = [['L-1', L - 1], ['L', L], ['L+1', L + 1], ['far', L + 5000], ['far cents', 9999.99]];
+  const combos = [['NY', 'none'], ['NJ', 'none'], ['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'NJ']];
+  const tag = d => (d < 0 ? 'L-1' : d > 0 ? 'L+1' : 'L');
+
+  // 1. Plan-year limit per spouse: A only, B only, both (each spouse has its own limit; above it, warn and keep)
+  for (const [wa, wb] of combos) {
+    for (const [an, a] of amts) {
+      push(`limit A ${an} ${wa}/${wb}`, base(year, { spouses: [fsp(wa, 120000, a), fsp(wb, wb === 'none' ? 0 : 80000, 0)] }));
+      if (wb === 'none') continue;
+      push(`limit B ${an} ${wa}/${wb}`, base(year, { spouses: [fsp(wa, 120000, 0), fsp(wb, 80000, a)] }));
+      push(`limit both ${an} ${wa}/${wb}`, base(year, { spouses: [fsp(wa, 120000, a), fsp(wb, 80000, a)] }));
+      push(`limit A ${an}, B L ${wa}/${wb}`, base(year, { spouses: [fsp(wa, 120000, a), fsp(wb, 80000, L)] }));
+    }
+    // missing field and explicit 0
+    const noF = base(year, { spouses: [spouse(wa, 95000), spouse(wb, wb === 'none' ? 0 : 45000)] });
+    push(`healthFsa field missing ${wa}/${wb}`, noF);
+    push(`healthFsa explicit 0 ${wa}/${wb}`, base(year, { spouses: [fsp(wa, 95000, 0), fsp(wb, wb === 'none' ? 0 : 45000, 0)] }));
+    push(`negative healthFsa ${wa}/${wb}`, base(year, { spouses: [fsp(wa, 95000, -250.5), fsp(wb, wb === 'none' ? 0 : 45000, 300)] }));
+  }
+  // non-working spouse with a health FSA (salary clamp cuts it to 0, as for health premiums), and salary-0 worker
+  for (const wa of ['NY', 'NJ']) for (const [an, a] of amts) {
+    push(`non-working spouse FSA ${an} ${wa}/none`, base(year, { spouses: [fsp(wa, 100000, 1500), fsp('none', 0, a)] }));
+    push(`salary-0 spouse FSA ${an} ${wa}/NJ`, base(year, { spouses: [fsp(wa, 100000, 1500), fsp('NJ', 0, a)] }));
+  }
+
+  // 2. Combined with HSA, health premiums, dependent care FSA and 401(k), at each limit amount
+  const mixes = [
+    ['+ HSA self', (ws, sal, a) => [fsp(ws, sal, a, { hsa: HS }), fsp('none', 0, 0)], { hsaCoverage: 'self' }],
+    ['+ HSA family split', (ws, sal, a) => [fsp(ws, sal, a, { hsa: HF / 2 }), fsp('NJ', 70000, a, { hsa: HF / 2 + 1 })], { hsaCoverage: 'family' }],
+    ['+ HSA 55+ over limit', (ws, sal, a) => [fsp(ws, sal, a, { hsa: HS + 2000, age55: true }), fsp('none', 0, 0)], { hsaCoverage: 'self' }],
+    ['+ health premiums', (ws, sal, a) => [fsp(ws, sal, a, { healthPremiums: 7200 }), fsp('NY', 60000, a, { healthPremiums: 2400 })], {}],
+    ['+ DCFSA', (ws, sal, a) => [fsp(ws, sal, a), fsp('NJ', 50000, a)], { dcfsa: { amount: 5000, spouse: 0 }, dependents: [kid(3)], childcare: 7000 }],
+    ['+ DCFSA forfeited', (ws, sal, a) => [fsp(ws, sal, a), fsp('none', 0, 0)], { dcfsa: { amount: 4000, spouse: 0 }, dependents: [kid(15)] }],
+    ['+ 401(k) at limit', (ws, sal, a) => [fsp(ws, sal, a, { k401: K401_LIMIT[year] }), fsp('NY', 40000, a, { k401: 4000 })], {}],
+    ['+ everything', (ws, sal, a) => [fsp(ws, sal, a, { hsa: 3000, healthPremiums: 5000, k401: 10000 }), fsp('NY', 85000, a, { hsa: 1000, healthPremiums: 3000, k401: 6000 })],
+      { hsaCoverage: 'family', dcfsa: { amount: 5000, spouse: 1 }, dependents: [kid(2), kid(8)], childcare: 12000, interest: 2000, propertyTax: 9000, mortgageInterest: 14000, donations: 2500 }]
+  ];
+  for (const [mn, mk, o] of mixes) for (const ws of ['NY', 'NJ']) for (const sal of [45000, 140000]) for (const [an, a] of amts)
+    push(`${mn} A ${an} ${ws} salary ${sal}`, base(year, Object.assign({ spouses: mk(ws, sal, a) }, clone(o))));
+
+  // 3. Pre-tax amounts exceed salary (clamp order HSA, health premiums, health FSA, DCFSA, 401(k); no legal clamp)
+  for (const ws of ['NY', 'NJ']) for (const sal of [500, 1000, 2500, L - 1, L, L + 1, 4000, 6000, 9000, 12000]) {
+    push(`over salary FSA only (${L + 1000}) ${ws} salary ${sal}`, base(year, { spouses: [fsp(ws, sal, L + 1000), fsp('NJ', 60000, 0)] }));
+    push(`over salary health + FSA ${ws} salary ${sal}`, base(year, { spouses: [fsp(ws, sal, L, { healthPremiums: 3000 }), fsp('NJ', 60000, 0)] }));
+    push(`over salary HSA + health + FSA ${ws} salary ${sal}`, base(year, { spouses: [fsp(ws, sal, 2000, { hsa: 2000, healthPremiums: 2000 }), fsp('none', 0, 0)], hsaCoverage: 'self' }));
+    push(`over salary all five ${ws} salary ${sal}`, base(year, { spouses: [fsp(ws, sal, 2500, { hsa: 1500, healthPremiums: 3000, k401: 3000 }), fsp('NY', 70000, 1000)],
+      hsaCoverage: 'family', dcfsa: { amount: 3000, spouse: 0 }, dependents: [kid(4)], childcare: 8000 }));
+  }
+  for (const d of [-1, 0, 1]) {
+    push(`pre-tax exactly salary ${tag(d)} NJ`, base(year, { spouses: [fsp('NJ', 12000, 3000 + d, { healthPremiums: 3000, k401: 4000, hsa: 2000 }), fsp('none', 0, 0)], hsaCoverage: 'self' }));
+    push(`pre-tax exactly salary ${tag(d)} NY`, base(year, { spouses: [fsp('NY', 12000, 3000 + d, { healthPremiums: 3000, k401: 4000, hsa: 2000 }), fsp('NJ', 30000, 0)], hsaCoverage: 'self' }));
+  }
+
+  // 4. Low incomes: NJ line 29 = salary (FSA stays in NJ wages) at 19,999 / 20,000 / 20,001; EIC and ACTC pins on box 1
+  for (const T of [19999, 20000, 20001]) for (const a of [L - 1, L, L + 1]) for (const deps of [[], [3], [2, 9]]) for (const prop of [0, 4000]) {
+    push(`NJ line29 ${T} FSA ${a} deps [${deps}] prop ${prop}`, base(year, { spouses: [fsp('NJ', T, a), fsp('none', 0, 0)], dependents: deps.map(x => kid(x)), propertyTax: prop }));
+    push(`NJ line29 ${T} NY+NJ FSA ${a} deps [${deps}] prop ${prop}`, base(year, { spouses: [fsp('NY', 9000, a), fsp('NJ', T - 9000, 500)], dependents: deps.map(x => kid(x)), propertyTax: prop }));
+  }
+  const one = (ws, sal, a, o) => base(year, Object.assign({ spouses: [fsp(ws, sal, a), fsp('none', 0, 0)] }, o ? clone(o) : {}));
+  const pinW = (label, ws, T, off, a, o) => { for (const d of D3) push(`${label} ${tag(d)} (analytic target ${T + d}, FSA ${a})`, one(ws, T + d + off + a, a, o)); };
+  for (const a of [1000, L]) {
+    for (let n = 0; n <= 3; n++) {
+      const o = { dependents: Array.from({ length: n }, (_, i) => kid(2 + i * 4)) };
+      for (const T of [F.eic.earnedAmount[n], F.eic.phaseoutStart[n], F.eic.phaseoutEnd[n]]) pinW(`EIC ${n} kids box1 ${T}`, 'NJ', T, 0, a, o);
+    }
+    pinW('ACTC earned floor box1 2500 (2 kids)', 'NJ', F.actcEarnedFloor, 0, a, { dependents: [kid(3), kid(6)] });
+    pinW('fed table limit TI 100000', 'NJ', F.tableLimit, F.stdDeduction, a);
+    pinW('fed table limit TI 100000 (NY)', 'NY', F.tableLimit, F.stdDeduction, a);
+    pinW('NY table limit TI 65000', 'NY', N.tableTiLimit, N.stdDeduction, a);
+    for (const b of F.brackets.slice(1, 4)) pinW(`fed bracket edge TI ${b.over}`, 'NJ', b.over, F.stdDeduction, a);
+    // 5. High incomes: Social Security wage base, Additional Medicare 200,000 / 250,000, NIIT AGI 250,000, CTC 400,000
+    pinW(`SS wage base ${PR.ssBase}`, 'NJ', PR.ssBase, 0, a);
+    pinW(`SS wage base ${PR.ssBase} (NY)`, 'NY', PR.ssBase, 0, a);
+    pinW('Addl Medicare per-person 200000', 'NJ', F.addlMedicareWithholdThreshold, 0, a);
+    pinW('Addl Medicare per-person 200000 (NY)', 'NY', F.addlMedicareWithholdThreshold, 0, a);
+    for (const d of D3) push(`Addl Medicare joint 250000 ${tag(d)} (analytic target ${250000 + d}, FSA ${a} + 2000)`,
+      base(year, { spouses: [fsp('NJ', 250000 + d - 98000 + a, a), fsp('NY', 100000, 2000)] }));
+    pinW('NIIT AGI 250000', 'NJ', F.niitThreshold, -20000, a, { interest: 20000 });
+    pinW('NIIT AGI 250000 (NY)', 'NY', F.niitThreshold, -20000, a, { interest: 20000 });
+    pinW('CTC phaseout AGI 400000', 'NJ', 400000, 0, a, { dependents: [kid(4), kid(10)] });
+  }
+  for (const sal of [260000, 400000, 750000, 2500000]) for (const [an, a] of amts) for (const [wa, wb] of [['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'none']])
+    push(`high income ${sal} ${an} ${wa}/${wb}`, base(year, { spouses: [fsp(wa, sal, a, { k401: K401_LIMIT[year], healthPremiums: 6000 }), fsp(wb, wb === 'none' ? 0 : Math.round(sal / 3), a)],
+      interest: 15000, ordDividends: 20000, qualDividends: 15000, ltGains: 40000, propertyTax: 18000, mortgageInterest: 30000, donations: 10000 }));
+  return out;
+}
+
+function hfsaGrid(R, target, year) {
+  const salaries = [];
+  for (let i = 0; i < 22; i++) salaries.push(Math.round(6000 * Math.pow(2000000 / 6000, i / 21) / 100) * 100);
+  const states = [['NY', 'NY'], ['NY', 'NJ'], ['NJ', 'NY'], ['NJ', 'NJ'], ['NY', 'none'], ['NJ', 'none']];
+  const L = HFSA[year];
+  const levels = [0, 250, 1200, L - 1, L, L + 1, L + 2000];
+  const out = [];
+  const seen = new Set();
+  let guard = 0;
+  while (out.length < target && guard++ < target * 30) {
+    const total = R.pick(salaries);
+    const st = R.pick(states);
+    const split = st[1] === 'none' ? [1, 0] : R.pick([[1, 0], [0.7, 0.3], [0.5, 0.5]]);
+    const fl = [R.pick(levels), R.pick(levels)];
+    if (fl[0] + fl[1] === 0) continue;
+    const nd = R.int(0, 3);
+    const deps = Array.from({ length: nd }, () => kid(R.pick([1, 5, 12, 16, 17, 20]), R.chance(0.3)));
+    const flags = { hsa: R.chance(0.3), k401: R.chance(0.5), health: R.chance(0.5), inv: R.chance(0.4), item: R.chance(0.4), care: R.chance(0.3), dcfsa: R.chance(0.3) };
+    const key = JSON.stringify([total, st, split, fl, deps, flags]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const sal = [Math.round(total * split[0]), Math.round(total * split[1])];
+    const sps = st.map((ws, i) => {
+      const s = ws === 'none' ? 0 : sal[i];
+      const sp = fsp(ws, s, fl[i]);
+      if (flags.k401 && s > 0) sp.k401 = Math.min(K401_LIMIT[year], Math.round(s * 0.08));
+      if (flags.health && s > 0) sp.healthPremiums = 4200;
+      if (flags.hsa && s > 0) { sp.hsa = R.pick([1000, HSA.self[year], HSA.family[year]]); sp.age55 = R.chance(0.3); }
+      return sp;
+    });
+    const inp = base(year, { spouses: sps, dependents: deps });
+    if (flags.hsa) inp.hsaCoverage = R.pick(['family', 'self']);
+    if (flags.inv) { inp.interest = 3000; inp.ordDividends = 5000; inp.qualDividends = 4000; inp.ltGains = 9000; }
+    if (flags.item) { inp.propertyTax = 12000; inp.mortgageInterest = 18000; inp.donations = 3000; }
+    if (flags.care) inp.childcare = 8000;
+    if (flags.dcfsa) inp.dcfsa = { amount: 5000, spouse: sal[1] > 0 && R.chance(0.5) ? 1 : 0 };
+    out.push({ set: 'hfsa-grid', label: `health FSA grid ${year} ${st.join('/')} ${total} split ${split.join('/')} fsa ${fl.join('/')} deps ${nd} ${JSON.stringify(flags)}`, input: inp });
+  }
+  return out;
+}
+
+// Random draws: the existing fuzz, payroll HSA fuzz and NJ-low fuzz generators with a health FSA added. Own seed, appended
+// last, so every earlier set keeps its scenarios byte-identical and its count unchanged.
+function hfsaDraw(R, L) {
+  const r = R();
+  if (r < 0.1) return 0;
+  if (r < 0.2) return L + R.pick([-1, 0, 1]);
+  if (r < 0.3) return R.logu(L + 1, 20000);
+  return R.logu(5, L);
+}
+function hfsaFuzz(R, n, year) {
+  return fuzz(R, n, [year]).map((s, i) => {
+    const inp = s.input;
+    inp.spouses.forEach(sp => { sp.healthFsa = hfsaDraw(R, HFSA[year]); if (R.chance(0.02)) sp.healthFsa = -R.odd(1, 500); });
+    if (inp.spouses.every(sp => !(sp.healthFsa > 0))) inp.spouses[0].healthFsa = R.logu(5, HFSA[year]);
+    if (R.chance(0.3)) {                                             // mixed with payroll HSA
+      if (R.chance(0.85)) inp.hsaCoverage = R.pick(['family', 'self']);
+      inp.spouses.forEach(sp => { sp.hsa = R.chance(0.3) ? 0 : R.logu(5, 11000); if (R.chance(0.6)) sp.age55 = R.chance(0.4); });
+    }
+    return { set: 'hfsa-fuzz', label: `health FSA fuzz ${year} #${i}`, input: inp };
+  });
+}
+function hfsaNjLowFuzz(R, n, year) {
+  return njLowFuzz(R, n, year).map((s, i) => {
+    const inp = s.input;
+    inp.spouses.forEach(sp => {
+      const room = (sp.salary || 0) - (sp.k401 || 0) - (sp.healthPremiums || 0) - (sp.hsa || 0);
+      sp.healthFsa = R.chance(0.2) ? hfsaDraw(R, HFSA[year]) : room > 0 ? R.odd(0, Math.min(HFSA[year] + 1, room * 0.3)) : 0;
+    });
+    return { set: 'hfsa-njlow-fuzz', label: `health FSA ${s.label}`, input: inp };
+  });
+}
+
+// Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
+// 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
+const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
+
+function generate() {
+  const R = rng(20251209);
+  const all = [].concat(boundary(), grid(R, 6000), fuzz(R, 6000));
+  // Payroll HSA (AMENDMENT 8): appended after the earlier scenarios, own seed.
+  const RH = rng(20261209);
+  RH.skip(SKIP_2024.hsa);
+  for (const year of HSA_YEARS) {
+    const bh = hsaBoundary(year);
+    all.push(...bh, ...swapped(bh), ...hsaGrid(RH, 1000, year), ...hsaFuzz(RH, 900, year));
+  }
+  // NJ no-tax threshold (AMENDMENT 9): appended after the earlier scenarios, own seed.
+  const RL = rng(20271209);
+  RL.skip(SKIP_2024.njLow);
+  for (const year of [2025, 2026]) all.push(...njLowPins(year), ...njLowGrid(RL, year), ...njLowFuzz(RL, 500, year));
+  // NY 2026 gift floor option false (AMENDMENT 10): appended last, own seed.
+  const RN = rng(20281209);
+  const ny2026 = ny10Set(RN, 2026, 1300);
+  RN.skip(SKIP_2024.ny10);
+  all.push(...ny2026, ...ny10Set(RN, 2025, 300));
+  // Health FSA through payroll (AMENDMENT 11): appended after everything above, own seed.
+  const RF = rng(20291209);
+  RF.skip(SKIP_2024.hfsa);
+  for (const year of HFSA_YEARS) {
+    const bf = hfsaBoundary(year);
+    all.push(...bf, ...swapped(bf), ...hfsaGrid(RF, 600, year), ...hfsaFuzz(RF, 600, year), ...hfsaNjLowFuzz(RF, 200, year));
+  }
+  all.forEach((s, i) => { s.id = i; });
+  return all;
+}
+
+module.exports = { generate, base, spouse, kid, NJ_LOW_T };
+
+if (require.main === module) {
+  // CLI: scenarios.json = JSON array of contract inputs (what ref.py reads on stdin);
+  // scenarios.labels.json = [{id, set, label}] in the same order.
+  const file = process.argv[2] || path.join(__dirname, 'scenarios.json');
+  const all = generate();
+  fs.writeFileSync(file, JSON.stringify(all.map(s => s.input)));
+  fs.writeFileSync(file.replace(/\.json$/, '') + '.labels.json', JSON.stringify(all.map(s => ({ id: s.id, set: s.set, label: s.label }))));
+  const counts = {};
+  all.forEach(s => { counts[s.set] = (counts[s.set] || 0) + 1; });
+  console.log(`wrote ${all.length} contract inputs to ${file}`, counts,
+    'approx boundary pins:', all.filter(s => / approx\)/.test(s.label)).length);
+}

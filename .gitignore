@@ -1,0 +1,24 @@
+# Built page (the Pages workflow builds it from src/)
+/tax-calculator.html
+/_site/
+
+# Differential test: regenerated from the fixed seed by `node tests/diff/run.js`
+/tests/diff/scenarios.json
+/tests/diff/scenarios.labels.json
+/tests/diff/mismatches.json
+
+# External-oracle run outputs, downloaded official-document extracts and its Python environment
+/tests/oracles/out/
+/tests/oracles/extracts/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
