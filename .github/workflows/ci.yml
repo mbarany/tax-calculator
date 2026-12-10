@@ -1,15 +1,46 @@
 name: CI
 
+# One run per commit: pushes run it for every branch; the pull_request event is used only for forks,
+# whose pushes do not run here. Changes that cannot affect the calculator skip it.
 on:
   push:
+    paths-ignore: &unrelated
+      - 'docs/**'
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - 'tests/screenshots/**'
   pull_request:
+    paths-ignore: *unrelated
 
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run in progress. Runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  fast:
+  checks:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Vectors and reference
+            run: node tests/vectors.test.js && python3 tests/reference/test_ref.py
+          - name: Engine vs reference comparison
+            run: node tests/diff/run.js
+          - name: Page tests
+            run: node tests/ui.test.js
+            chrome: true
+          - name: End-to-end (headless Chrome)
+            run: node tests/e2e.test.js
+            chrome: true
+    name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -20,27 +51,9 @@ jobs:
           python-version: '3.14'
       - name: Build
         run: node build.js
-      - name: Test vectors
-        run: node tests/vectors.test.js
-      - name: Reference implementation tests
-        run: python3 tests/reference/test_ref.py
-      - name: UI tests
-        run: node tests/ui.test.js
-
-  slow:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-      - name: Differential comparison (engine vs reference)
-        run: node tests/diff/run.js
-      # Ubuntu 24.04 blocks the unprivileged user namespaces Chrome's sandbox uses; the test does not pass --no-sandbox.
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chrome's sandbox uses.
       - name: Allow the Chrome sandbox
+        if: matrix.chrome
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: End-to-end test (headless Chrome)
-        run: node tests/e2e.test.js
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
