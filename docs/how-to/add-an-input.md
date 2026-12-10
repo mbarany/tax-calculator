@@ -13,6 +13,7 @@ Worked example: the payroll health FSA (`spouses[i].healthFsa`), added to `docs/
   - New outputs `health_fsa_a`, `health_fsa_b`, `health_fsa_total`; `take_home` subtracts them.
   - One household warning when a health FSA and an HSA are both entered.
   - Swapping the spouses leaves household values identical.
+- [ ] Say how the input behaves for every filing status and every home (`docs/spec.md` section 2 "How each status reads the existing keys"; a home difference is a flag in `HOME_LAYOUT`, never a home test elsewhere). An input that is missing or at its default must leave every existing result unchanged (filing status invariant 1, home invariant 1 in `docs/spec.md` section 13). `workInYonkers` and `withheld.nyc` / `withheld.yonkers` are recent examples.
 - [ ] Add a dated `docs/decisions.md` entry with the reason.
 
 ## 2. Engine and reference, by independent workers
@@ -35,7 +36,7 @@ Worked example: the payroll health FSA (`spouses[i].healthFsa`), added to `docs/
 
 - [ ] Field in `src/page.html` (health FSA: `s0-healthfsa`, `s1-healthfsa`), in the right tab and section, plain label and help text.
 - [ ] Add the id to the field lists (`MONEY_IDS`, `CHECK_IDS` or `SELECT_OPTIONS` / `SELECT_DEFAULTS`) so it is saved, restored and counted by "nothing entered". Missing saved values load as blank or default, so old saved data needs no storage version bump; bump `STORAGE_VERSION` and add an upgrade step only when old data must be rewritten.
-- [ ] Map it in `gatherInput()`.
+- [ ] Map it in `gatherInput()`. If it applies only at some homes (like the Yonkers checkbox or the city withholding boxes), show it only there and send nothing elsewhere, so New Jersey home input stays the same as before.
 - [ ] Page checks in `pageChecks()` if needed (health FSA counts in "deductions above salary").
 - [ ] Each new engine warning: a `WARNING_REWRITES` entry (plain words) and a `WARNING_KINDS` entry (field link). Health FSA: `HEALTH_FSA_LIMIT_WARNING` points at the spouse's field; `HEALTH_FSA_AND_HSA_WARNING` names no one, so `allChecks()` points it at the first health FSA entered.
 - [ ] Show the new outputs where they belong in the results.
