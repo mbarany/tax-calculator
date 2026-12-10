@@ -114,14 +114,13 @@ NYC_CARE_EDGE = ("[B] ORACLE: PE computes the New York City care credit percenta
                  "IT-216-I 2025 p.7 prints a table of $200 rows ('over / but not over'), {off:.3f} for this row (tests/oracle-data/"
                  "nyc-yonkers-credit-tables-2025.json). The return follows the table; the engine equals it at every row edge "
                  "(check_tables.js section 6e). Line 4 (share for children under 4) and the state credit are the same in both")
-SCHOOL_A = ("[A] ENGINE: IT-201 line 69a (school tax credit rate reduction) is given at federal AGI {agi:,} above 500,000. Draft section "
-            "8D (research 19 line 932): 'Eligibility: NYC taxable income (line 47) $500,000 or less'. IT-201-I 2025 line 69a (research "
-            "19, quoted): 'If you ... marked Yes at item C ... or your income (see below) is more than $500,000, you do not qualify to "
-            "claim this credit. Go to line 70.' and 'Income, for purposes of determining your New York City school tax credit, means your "
-            "federal adjusted gross income from Form IT-201, line 19, minus distributions from an individual retirement account'. Correct "
-            "rule: line 69a = 0 when that income is above 500,000 (as well as when line 47 is above 500,000). Effect: city tax {eff:,} too "
-            "low here. PE (nyc_school_tax_credit_rate_reduction_amount_eligible.py: 'income_eligible = income <= p.income_limit', 500,000, "
-            "citing IT-201-I 2025 line 69a) agrees with the official rule")
+OTS_SCHOOL_INCOME = ("[B] ORACLE: OpenTaxSolver 2025 tests only line 47 for line 69a (tenforty 2025.14 sdist, otslib/ots_amalgamation.cpp "
+                     "namespace taxsolve_NY_IT201_2025, line 104341: 'if (L[47] > 500000) {{ L69a = 0.0; }}', then the rate formula on "
+                     "L[47]); it never tests income. IT-201-I 2025 line 69a (research 19): 'or your income (see below) is more than "
+                     "$500,000, you do not qualify to claim this credit. Go to line 70.' and 'Income ... means your federal adjusted gross "
+                     "income from Form IT-201, line 19, minus distributions from an individual retirement account'. Here federal AGI is "
+                     "{agi:,} and line 47 {ti:,}, so the credit is 0; OTS gives the line 47 formula {ots:,.2f} (city tax {eff:,} too low "
+                     "in OTS). The engine gives 0, as do PE ({pe}) and the hand line 69a")
 OTS_SCHOOL_EDGE = ("[B] ORACLE: OpenTaxSolver tests 'if (L[19] < 250000)' for the fixed school credit (otslib/ots_2024_NY_IT201.cpp line "
                    "1702); IT-201-I 2025 line 69 allows it at income 'of $250,000 or less' (research 19), so at exactly 250,000 OTS drops "
                    "it; the engine equals the hand line 69")
@@ -457,10 +456,13 @@ def diagnose_home(r, idx, second=False):
         if c: return c
     if line == "nyc_school_credit":
         agi = v["fed_agi"]
-        if agi > CT["nyc_school_rate_reduction"]["taxable_not_over"] and v["nyc_taxable_income"] <= 500000 and d > 0:
+        lim = CT["nyc_school_rate_reduction"]["taxable_not_over"]
+        if tool == "OTS" and agi > lim and v["nyc_taxable_income"] <= lim and v["nyc_school_credit"] == 0 and d < 0:
             rr = CT["nyc_school_rate_reduction"][st]; ti = v["nyc_taxable_income"]
-            eff = rhu(ti * rr["low_rate"]) if ti <= rr["t1"] else rhu(rr["base"] + (ti - rr["t1"]) * rr["high_rate"])
-            return SCHOOL_A.format(agi=agi, eff=eff), "A"
+            f = ti * rr["low_rate"] if ti <= rr["t1"] else rr["base"] + (ti - rr["t1"]) * rr["high_rate"]
+            if isinstance(raw, (int, float)) and abs(raw - f) < 0.01:
+                pr = off("nyc_school_credit", "PE")
+                return OTS_SCHOOL_INCOME.format(agi=agi, ti=ti, ots=raw, eff=rhu(f), pe=pr["oracle_value"] if pr else "did not run"), "B"
         if tool == "OTS" and agi == 250000 and d > 0: return OTS_SCHOOL_EDGE, "B"
         if tool == "PE" and isinstance(raw, float) and abs(d) <= 2:
             c = _conseq(r, idx, [("nyc_taxable_income", 1)], scale=0.0023, slack=1)

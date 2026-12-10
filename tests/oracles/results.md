@@ -12,10 +12,7 @@ results were removed when support for 2024 was dropped (the calculator covers 20
 
 Homes: calculator rule wrong (class A; the draft rule, the official quote and the dollar effect are in the diagnosis):
 
-| Line | Comparisons | Years | Example (year, return, oracle, engine, oracle value) | Diagnosis |
-|---|---|---|---|---|
-| nyc_school_credit | 15 | 2025, 2026 | 2025 NYC-J074 PE: 1128 vs 0 | [A] ENGINE: IT-201 line 69a (school tax credit rate reduction) is given at federal AGI 516,050 above 500,000. Draft section 8D (research 19 line 932): 'Eligibility: NYC taxable income (line 47) $500,000 or less'. IT-201-I 2025 line 69a (research 19, quoted): 'If you ... marked Yes at item C ... or your income (see below) is more than $500,000, you do not qualify to claim this credit. Go to line 70.' and 'Income, for purposes of determining your New York City school tax credit, means your federal adjusted gross income from Form IT-201, line 19, minus distributions from an individual retirement account'. Correct rule: line 69a = 0 when that income is above 500,000 (as well as when line 47 is above 500,000). Effect: city tax 1,128 too low here. PE (nyc_school_tax_credit_rate_reduction_amount_eligible.py: 'income_eligible = income <= p.income_limit', 500,000, citing IT-201-I 2025 line 69a) agrees with the official rule |
-| nyc_tax | 10 | 2025, 2026 | 2025 NYC-J074 PE: 18028 vs 19155 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits, nyc_school_credit; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (1; [A] ENGINE: IT-201 line 69a (school tax credit rate reduction) is given at federal AGI 516) [A] |
+None.
 
 Homes: cannot be decided from the official text read (class C):
 
@@ -54,10 +51,6 @@ None among the engine comparisons that ran (see section 0b for what did not run)
 Engine against the official tables (exhaustive checks, `check_tables.js`), mismatches not explained in `data/table_diagnoses.md`:
 
 - computeTaxes separate: NY household credit table 3 2025 (line 39 on each return, both spouses NY earners, combined AGI at every row edge, household size 2-9): 8 of 272 differ. Cells: combined_fagi 1, size 2, return 1, engine 0, official 53; combined_fagi 1, size 3, return 1, engine 0, official 60; combined_fagi 1, size 4, return 1, engine 0, official 68; combined_fagi 1, size 5, return 1, engine 0, official 75; combined_fagi 1, size 6, return 1, engine 0, official 83; combined_fagi 1, size 7, return 1, engine 0, official 90; combined_fagi 1, size 8, return 1, engine 0, official 98; combined_fagi 1, size 9, return 1, engine 0, official 106
-- computeTaxes NYC home joint: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges: 3 of 18 differ. Cells: agi 516049, ti 499999, engine 1128, official 0, fixed 0, rate 0; agi 516050, ti 500000, engine 1128, official 0, fixed 0, rate 0; agi 500001, ti 483951, engine 1091, official 0, fixed 0, rate 0
-- computeTaxes NYC home single: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges: 3 of 18 differ. Cells: agi 507999, ti 499999, engine 1134, official 0, fixed 0, rate 0; agi 508000, ti 500000, engine 1134, official 0, fixed 0, rate 0; agi 500001, ti 492001, engine 1115, official 0, fixed 0, rate 0
-- computeTaxes NYC home hoh: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges: 3 of 18 differ. Cells: agi 512199, ti 499999, engine 1132, official 0, fixed 0, rate 0; agi 512200, ti 500000, engine 1132, official 0, fixed 0, rate 0; agi 500001, ti 487801, engine 1104, official 0, fixed 0, rate 0
-- computeTaxes NYC home separate: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges: 3 of 18 differ. Cells: agi 507999, ti 499999, engine 1134, official 0, fixed 0, rate 0; agi 508000, ti 500000, engine 1134, official 0, fixed 0, rate 0; agi 500001, ti 492001, engine 1115, official 0, fixed 0, rate 0
 
 Household credit table 3 (separate), the 8 cells above: decided, not an engine error. Every cell is combined federal AGI 1
 split 1 / 0, so Spouse 2's return has federal AGI 0, workState "NY" and no pay. The engine puts 0 on IT-203 line 39 of that
@@ -74,13 +67,14 @@ engine follows the form: IT-196 and its instructions print no floor at 0 on line
 return both ways: IT-203 line 38 (worksheet 8) is 26,852 at taxable income 392,001 (line 10 26,852.17) and at 392,000
 (26,852.10), so the allocated tax (x 0.7653) is 20,550 either way. Research 24 row 1; docs/verification.md.
 
-NYC school tax credit, the 3 cells per status above (class A, calculator rule wrong): at federal AGI above 500,000 with New
-York City taxable income 500,000 or less, the engine still gives the line 69a rate reduction (1,091 to 1,134 in these cells).
-Draft section 8D (research 19 line 932) tests only "NYC taxable income (line 47) $500,000 or less". IT-201-I 2025 line 69a
-(research 19): "or your income (see below) is more than $500,000, you do not qualify to claim this credit", where "Income ...
-means your federal adjusted gross income from Form IT-201, line 19, minus distributions from an individual retirement
-account". Correct rule: line 69a = 0 when that income is above 500,000. PolicyEngine-US applies the same test
-(nyc_school_tax_credit_rate_reduction_amount_eligible.py). Research 26.
+NYC school tax credit rate reduction (IT-201 line 69a) at federal AGI above 500,000 with New York City taxable income 500,000
+or less: the engine rule was fixed (docs/decisions.md, school credit income limit; research 26 item A) and now gives 0, as do
+PolicyEngine-US and the hand line 69a. The 2025 OpenTaxSolver rows that still differ (NYC-J074, S074, H074, M074#1, H075; OTS
+1,128 to 1,134) are class B, tool wrong: the 2025 IT-201 code (tenforty 2025.14 sdist, otslib/ots_amalgamation.cpp, namespace
+taxsolve_NY_IT201_2025, line 104341) tests only "if (L[47] > 500000)" and never the income limit that IT-201-I 2025 line 69a
+states ("or your income (see below) is more than $500,000, you do not qualify to claim this credit"; income = federal AGI,
+IT-201 line 19, minus IRA distributions; research 19). OTS's values equal the line 47 rate formula exactly (for example joint
+37 + 0.228% x (500,000 - 21,600) = 1,127.75).
 
 Tool against tool or a tool against an official table, with no explanation (class d; no engine involved):
 
@@ -142,10 +136,10 @@ Explained = class B (the tool is wrong or models something else; evidence in the
 | 2025 | New York State home | TC | 480 | 7200 | 6109 | 1091 | 0 | 0 | 0 |
 | 2025 | New York State home | OTS | 480 | 6464 | 6240 | 224 | 0 | 0 | 0 |
 | 2025 | New York State home | Official table / hand | 480 | 2719 | 2719 | 0 | 0 | 0 | 0 |
-| 2025 | New York City home | PE | 480 | 20461 | 17541 | 2910 | 10 | 0 | 0 |
+| 2025 | New York City home | PE | 480 | 20461 | 17548 | 2913 | 0 | 0 | 0 |
 | 2025 | New York City home | TC | 480 | 7200 | 6107 | 1093 | 0 | 0 | 0 |
-| 2025 | New York City home | OTS | 480 | 9355 | 9057 | 298 | 0 | 0 | 0 |
-| 2025 | New York City home | Official table / hand | 480 | 3923 | 3918 | 0 | 5 | 0 | 0 |
+| 2025 | New York City home | OTS | 480 | 9355 | 9052 | 303 | 0 | 0 | 0 |
+| 2025 | New York City home | Official table / hand | 480 | 3923 | 3923 | 0 | 0 | 0 | 0 |
 | 2025 | Yonkers home | PE | 480 | 15430 | 13415 | 2015 | 0 | 0 | 0 |
 | 2025 | Yonkers home | TC | 480 | 7200 | 6117 | 1083 | 0 | 0 | 0 |
 | 2025 | Yonkers home | OTS | 480 | 6484 | 6259 | 225 | 0 | 0 | 0 |
@@ -157,7 +151,7 @@ Explained = class B (the tool is wrong or models something else; evidence in the
 | 2026 | New York State home | PE | 480 | 15102 | 12851 | 2141 | 0 | 110 | 0 |
 | 2026 | New York State home | TC | 480 | 7200 | 5973 | 1212 | 0 | 15 | 0 |
 | 2026 | New York State home | Official table / hand | 480 | 1758 | 1758 | 0 | 0 | 0 | 0 |
-| 2026 | New York City home | PE | 480 | 20462 | 17209 | 3040 | 10 | 203 | 0 |
+| 2026 | New York City home | PE | 480 | 20462 | 17216 | 3043 | 0 | 203 | 0 |
 | 2026 | New York City home | TC | 480 | 7200 | 5966 | 1219 | 0 | 15 | 0 |
 | 2026 | New York City home | Official table / hand | 480 | 1756 | 1756 | 0 | 0 | 0 | 0 |
 | 2026 | Yonkers home | PE | 480 | 15424 | 13017 | 2275 | 0 | 132 | 0 |
@@ -248,10 +242,10 @@ Explained = class B (the tool is wrong or models something else; evidence in the
 | 2025 | nyc_elimination_credit | PE |  | 539/594 |  |  |
 | 2025 | nyc_household_credit | OTS IT-201 |  | 553/585 |  |  |
 | 2025 | nyc_household_credit | PE |  | 593/600 |  |  |
-| 2025 | nyc_school_credit | OTS IT-201 |  | 579/585 |  |  |
-| 2025 | nyc_school_credit | Official IT-201-I lines 69, 69a (hand) |  | 595/600 |  |  |
-| 2025 | nyc_school_credit | PE |  | 589/594 |  |  |
-| 2025 | nyc_tax | PE |  | 328/594 |  |  |
+| 2025 | nyc_school_credit | OTS IT-201 |  | 574/585 |  |  |
+| 2025 | nyc_school_credit | Official IT-201-I lines 69, 69a (hand) |  | 600/600 |  |  |
+| 2025 | nyc_school_credit | PE |  | 594/594 |  |  |
+| 2025 | nyc_tax | PE |  | 330/594 |  |  |
 | 2025 | nyc_tax_before_credits | OTS IT-201 |  | 585/585 |  |  |
 | 2025 | nyc_tax_before_credits | Official NYC table / rate schedule (hand) |  | 600/600 |  |  |
 | 2025 | nyc_tax_before_credits | PE |  | 346/594 |  |  |
@@ -321,8 +315,8 @@ Explained = class B (the tool is wrong or models something else; evidence in the
 | 2026 | nyc_eitc | PE |  | 522/600 |  |  |
 | 2026 | nyc_elimination_credit | PE |  | 541/594 |  |  |
 | 2026 | nyc_household_credit | PE |  | 593/600 |  |  |
-| 2026 | nyc_school_credit | PE |  | 577/594 |  |  |
-| 2026 | nyc_tax | PE |  | 305/594 |  |  |
+| 2026 | nyc_school_credit | PE |  | 582/594 |  |  |
+| 2026 | nyc_tax | PE |  | 307/594 |  |  |
 | 2026 | nyc_tax_before_credits | PE |  | 329/594 |  |  |
 | 2026 | nyc_taxable_income | PE |  | 573/594 |  |  |
 | 2026 | sched_a_line5a | Hand formula (draft section 6: NY + NYC + Yonkers + NJ tax, each floored at 0, + state payroll) | 600/600 | 600/600 | 600/600 | 155/155 |
@@ -431,12 +425,10 @@ Every row is in `out/comparisons.csv` (columns home, diagnosis, class); numbers 
 | nyc_household_credit | OTS IT-201 | B | 32 | -45 to 40 | 2025 NYC-M001#1 | [B] ORACLE: OpenTaxSolver's line 48 (15) is its own method (otslib/ots_2024_NY_IT201.cpp lines 1617-1637: 'L[19] < edge' tests on this return's own federal AGI, '15.0 * Exemptions'); IT-201-I 2025 tables 4 to 6 are 'over / but not over' rows with printed per-size amounts, and table 6 (separate) uses |
 | nyc_household_credit | PE | B | 14 | -1 to 1 | 2025 NYC-H002 | CONSEQ (credit capped at line 47a): the same tool's lines it is built from differ (nyc_tax_before_credits; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (5) [B] |
 | nyc_school_credit | OTS IT-201 | B | 2 | -1 to -1 | 2025 NYC-J042 | [B] ORACLE: rounding. OpenTaxSolver carries this line to one decimal (168.5) and rounds that half up; the form drops amounts under 50 cents of the unrounded value (IT-201-I 'Entering whole dollar amounts'); same cause as OTS_NY_TENTH |
+| nyc_school_credit | OTS IT-201 | B | 5 | -1134 to -1128 | 2025 NYC-J074 | [B] ORACLE: OpenTaxSolver 2025 tests only line 47 for line 69a (tenforty 2025.14 sdist, otslib/ots_amalgamation.cpp namespace taxsolve_NY_IT201_2025, line 104341: 'if (L[47] > 500000) { L69a = 0.0; }', then the rate formula on L[47]); it never tests income. IT-201-I 2025 line 69a (research 19): 'or  |
 | nyc_school_credit | OTS IT-201 | B | 4 | 63 to 125 | 2025 NYC-J072 | [B] ORACLE: OpenTaxSolver tests 'if (L[19] < 250000)' for the fixed school credit (otslib/ots_2024_NY_IT201.cpp line 1702); IT-201-I 2025 line 69 allows it at income 'of $250,000 or less' (research 19), so at exactly 250,000 OTS drops it; the engine equals the hand line 69 |
-| nyc_school_credit | Official IT-201-I lines 69, 69a (hand) | A | 5 | 1128 to 1134 | 2025 NYC-J074 | [A] ENGINE: IT-201 line 69a (school tax credit rate reduction) is given at federal AGI 516,050 above 500,000. Draft section 8D (research 19 line 932): 'Eligibility: NYC taxable income (line 47) $500,000 or less'. IT-201-I 2025 line 69a (research 19, quoted): 'If you ... marked Yes at item C ... or y |
-| nyc_school_credit | PE | A | 10 | 1128 to 1134 | 2025 NYC-J074 | [A] ENGINE: IT-201 line 69a (school tax credit rate reduction) is given at federal AGI 516,050 above 500,000. Draft section 8D (research 19 line 932): 'Eligibility: NYC taxable income (line 47) $500,000 or less'. IT-201-I 2025 line 69a (research 19, quoted): 'If you ... marked Yes at item C ... or y |
 | nyc_school_credit | PE | C | 12 | -2 to -1 | 2026 NYC-J089 | CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New Y) [C] |
-| nyc_tax | PE | A | 10 | -1134 to -1127 | 2025 NYC-J074 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits, nyc_school_credit; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (1; [A] ENGINE: IT-201 line 69a (school tax credit rate reduction) is given at federal AGI 516) [A] |
-| nyc_tax | PE | B | 425 | -15 to 17 | 2025 NYC-J025 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (7) [B] |
+| nyc_tax | PE | B | 431 | -15 to 17 | 2025 NYC-J025 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (7) [B] |
 | nyc_tax | PE | B | 99 | -1 to 1 | 2025 NYC-J097 | [B] MODEL: rounding. The engine adds whole-dollar form lines; PE adds unrounded cents (13,575.17) |
 | nyc_tax | PE | C | 21 | -126 to 2 | 2026 NYC-J089 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits, nyc_school_credit; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam) [C] |
 | nyc_tax_before_credits | PE | B | 491 | -2 to 1 | 2025 NYC-J009 | [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (3,463.32 = rates formula 3,463.32); IT-201-I 2025 line 47a requires the New York City Tax Table below 65,000 and the published bases above it. The engine equals the official table / schedule (hand row of this re |
@@ -605,10 +597,10 @@ internal, listed here.
 | computeTaxes NYC home joint: NYC household credit table 5 (line 48, every row edge, household size 1-9) | 72 | 72 | 0 |
 | computeTaxes NYC home hoh: NYC household credit table 5 (line 48, every row edge, household size 1-9) | 72 | 72 | 0 |
 | computeTaxes NYC home separate: NYC household credit table 6 (line 48 on each return, combined federal AGI at every row edge, household size 2-9) | 144 | 144 | 0 |
-| computeTaxes NYC home joint: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 15 | 3 |
-| computeTaxes NYC home single: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 15 | 3 |
-| computeTaxes NYC home hoh: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 15 | 3 |
-| computeTaxes NYC home separate: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 15 | 3 |
+| computeTaxes NYC home joint: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
+| computeTaxes NYC home single: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
+| computeTaxes NYC home hoh: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
+| computeTaxes NYC home separate: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
 | nycEicRate 2025: NYC EIC rate table (IT-215-I 2025), row edges +/- 1 and ramp points | 126 | 126 | 0 |
 | nyCareTableLookup 2025: NYC child and dependent care credit limitation table (IT-216-I 2025 p.7), row edges | 158 | 158 | 0 |
 | nycElimination 2025: IT-270-I 2025 line 2 income thresholds (threshold, +1, +5,000, +5,001; 1 to 9 dependents) | 144 | 144 | 0 |
