@@ -2288,7 +2288,8 @@ for _st in ("joint", "single", "hoh", "separate"):
 
 
 # =====================================================================================================================
-# Where the household lives (docs/spec-new-york-residents-draft.md, "draft"): IT-201, city, Yonkers, IT-112-R, NJ-1040NR
+# Where the household lives (docs/spec.md, "draft"): IT-201, city, Yonkers, IT-112-R, NJ-1040NR. Sections 8 to 13 and
+# 15 keep their numbers; draft 14.1 to 14.6 are spec 14.5 to 14.10; rulings are folded into docs/decisions.md.
 # Expected values are worked by hand from the official forms quoted in research 18, 19, 20, 23 (arithmetic shown).
 # =====================================================================================================================
 def R0(x):
@@ -2359,6 +2360,36 @@ checkeq("23d lines", V(_d, "fed_total_tax", "payroll_total", "ny_tax_before_cred
         (11168, 11974, 6552, 0.5776, 3784, 80000, 0, 400, 400, 2354, 80000, 11000, True, 1722, 29048, 0, 0, 0))
 checkeq("23d Yonkers cap basis (draft 8E.3, line 41 = 0)",
         [_d["detail"]["yonkers"]["y203"][k] for k in ("sum", "cap", "tax")], [400, 1097, 400])
+
+# ---------------- research 28: NJ home, A Yonkers job, B other New York job (2025), hand-worked lines ----------------
+# Payroll and total as research 28 Part 2: each payroll item rounded to whole dollars first (18,750; total 63,475).
+_e = nyh(2025, "joint", "NJ", [("NY", 140000, {"workInYonkers": True}), ("NY", 95000)], [6, 9], interest=3000)
+checkeq("28 federal", V(_e, "fed_wages", "fed_agi", "fed_std_deduction", "fed_salt_deduction", "fed_itemizes",
+                        "fed_taxable_income", "fed_regular_tax", "fed_amt", "fed_ctc_nonrefundable", "fed_actc",
+                        "fed_eitc", "fed_niit", "fed_addl_medicare", "fed_total_tax"),
+        (235000, 238000, 31500, 14638, False, 206500, 35258, 0, 4400, 0, 0, 0, 0, 30858))
+checkeq("28 payroll", V(_e, "ss_a", "medicare_a", "ny_sdi_a", "ny_pfl_a", "ss_b", "medicare_b", "ny_sdi_b", "ny_pfl_b",
+                        "payroll_total"), (8680, 2030, 31, 355, 5890, 1378, 31, 355, 18750))
+checkeq("28 IT-203", V(_e, "ny_federal_agi", "ny_source_income", "ny_deduction", "ny_exemptions", "ny_taxable_income",
+                       "ny_tax_before_credits", "ny_household_credit", "ny_credits", "ny_base_tax", "ny_income_pct",
+                       "ny_tax"), (238000, 235000, 16050, 2000, 219950, 13197, 0, 0, 13197, 0.9874, 13031))
+checkeq("28 Y-203", V(_e, "yonkers_wages_a", "yonkers_earnings_tax", "yonkers_tax"), (140000, 700, 700))
+checkeq("28 Yonkers limit", [_e["detail"]["yonkers"]["y203"][k] for k in ("sum", "cap", "tax")]
+        + [_e["detail"]["yonkers"]["y203"]["basis"][k] for k in ("l39", "l40", "l46", "l63")],
+        [700, 2210, 700, 13197, 0, 13197, 0])
+checkeq("28 NJ-1040", V(_e, "nj_wages_a", "nj_wages_b", "nj_gross_income", "nj_exemptions", "nj_taxable_income",
+                        "nj_property_deduction", "nj_tax_before_credits", "nj_income_taxed_by_ny", "nj_coj_credit",
+                        "nj_property_credit", "nj_ctc", "nj_eitc", "nj_total_tax", "total_tax"),
+        (140000, 95000, 238000, 5000, 233000, 0, 10800, 235000, 10664, 0, 0, 0, 136, 63475))
+checkeq("28 NJ-COJ schedules", [(x["line1"], x["box9a"]) for x in _e["detail"]["nj_coj_schedules"]],
+        [(140000, 8463), (95000, 5268)])
+checkeq("28 no warnings", _e["warnings"], [])
+# Part 3: same household, A's salary 28,000 (Y-203 exclusion 1,000; limit 893 does not apply)
+_e3 = nyh(2025, "joint", "NJ", [("NY", 28000, {"workInYonkers": True}), ("NY", 95000)], [6, 9], interest=3000)
+checkeq("28 part 3 Y-203", V(_e3, "yonkers_wages_a", "yonkers_earnings_tax", "yonkers_tax"), (28000, 135, 135))
+checkeq("28 part 3 Yonkers limit", [_e3["detail"]["yonkers"]["y203"][k] for k in ("sum", "cap", "tax")]
+        + [_e3["detail"]["yonkers"]["y203"]["basis"][k] for k in ("l39", "l46", "l63")],
+        [135, 893, 135, 5727, 5727, 396])
 
 # ---------------- research 18 worked examples A to I ----------------
 for _y, _w in ((2025, 6292), (2026, 6181)):          # A: single, NY AGI 120,000, TI 112,000 (WS7)
