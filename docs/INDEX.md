@@ -15,5 +15,3 @@ In the order an agent should consult them. Start with `CLAUDE.md` at the repo ro
 | `docs/research/NN-*.md` | The evidence: quoted official text with URLs. Open one heading at a time, never whole. |
 | `docs/export-format.md` | What is in an export file and how does each version stay readable forever? |
 | `docs/roadmap.md` | What wider coverage is planned (other filing statuses, New York residents, New York City, Yonkers)? Not built. |
-
-History: `docs/history/spec-amendments.md` is the original rules text with its 12 amendments. Open it only to resolve an "AMENDMENT N" citation in a code comment; it is not current.

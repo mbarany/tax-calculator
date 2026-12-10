@@ -65,4 +65,4 @@ Full detail: `docs/architecture.md`.
 | Export and import file format | `docs/export-format.md` |
 | Planned wider coverage | `docs/roadmap.md` |
 
-Do not read the research files whole (about 450 KB). Use `docs/research/INDEX.md` to pick the file and heading.
+Do not read the research files whole (about 1.2 MB). Use `docs/research/INDEX.md` to pick the file and heading.
