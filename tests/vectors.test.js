@@ -2886,6 +2886,42 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     check('separate household size uses both', t6.returns[0].values.ny_household_credit, I.nyHouseholdCredit(30000, 2, SP(2025, 'separate').ny));
   }
 
+  // ---- Ruling 13: line 69a is 0 when federal AGI is over 500,000 (IT-201-I 2025 line 69a, research/26 item A) ----
+  {
+    // Wage-only, so federal AGI = salary; line 47 = AGI - standard deduction (single and separate 8,000, joint 16,050),
+    // always at most 500,000 here. Line 69 is 0 (AGI over 250,000); household credits 0 (AGI too high); no dependents.
+    // Single: line 47a = round(1,813 + .03876 x (line 47 - 50,000)); 69a = round(21 + .00228 x (line 47 - 12,000)).
+    //   499,999: TI 491,999; 47a 1,813 + 17,131.88 = 18,944.88 -> 18,945; 69a 21 + 1,094.40 = 1,115.40 -> 1,115; city 17,830.
+    //   500,000: TI 492,000; 47a 18,944.92 -> 18,945; 69a 1,115.40 -> 1,115; city 17,830.
+    //   500,001: TI 492,001; 47a 18,944.96 -> 18,945; 69a 0 (AGI over 500,000); city 18,945.
+    for (const [salary, school, city] of [[499999, 1115, 17830], [500000, 1115, 17830], [500001, 0, 18945]]) {
+      for (const y of [2025, 2026]) {
+        const r = homeRun(y, 'NYC', { filingStatus: 'single', spouses: [{ workState: 'NY', salary }] });
+        checkVals(`ruling 13 single ${salary} ${y}`, r, { nyc_taxable_income: salary - 8000, nyc_school_credit: school, nyc_tax: city });
+      }
+    }
+    // Joint (one NY worker): line 47a = round(3,264 + .03876 x (line 47 - 90,000)); 69a = round(37 + .00228 x (line 47 - 21,600)).
+    //   499,999: TI 483,949; 47a 3,264 + 15,269.46 = 18,533.46 -> 18,533; 69a 37 + 1,054.16 = 1,091.16 -> 1,091; city 17,442.
+    //   500,000: TI 483,950; 47a 3,264 + 15,269.502 = 18,533.502 -> 18,534; 69a 1,091.16 -> 1,091; city 17,443.
+    //   500,001: TI 483,951; 47a 18,533.54 -> 18,534; 69a 0; city 18,534.
+    for (const [salary, school, city] of [[499999, 1091, 17442], [500000, 1091, 17443], [500001, 0, 18534]]) {
+      for (const y of [2025, 2026]) {
+        const r = homeRun(y, 'NYC', { spouses: [{ workState: 'NY', salary }] });
+        checkVals(`ruling 13 joint ${salary} ${y}`, r, { nyc_taxable_income: salary - 16050, nyc_school_credit: school, nyc_tax: city });
+      }
+    }
+    // Separate: each spouse's own AGI. A as single above (same schedule, T1 12,000 / base 21). B NY 50,000 (AGI under
+    // 500,000, unchanged by the ruling): TI 42,000, table midpoint 42,025: 858 + .03819 x 17,025 = 1,508.18 -> 1,508;
+    // line 69 63; 69a 21 + .00228 x 30,000 = 89.40 -> 89; school 152; city household credit 0 (combined AGI over 22,500);
+    // city 1,508 - 152 = 1,356.
+    for (const [salary, school, city] of [[499999, 1115, 17830], [500000, 1115, 17830], [500001, 0, 18945]]) {
+      const s = homeRun(2025, 'NYC', { filingStatus: 'separate', spouses: [{ workState: 'NY', salary }, { workState: 'NY', salary: 50000 }] });
+      checkVals(`ruling 13 separate A ${salary}`, s.returns[0], { nyc_taxable_income: salary - 8000, nyc_school_credit: school, nyc_tax: city });
+      checkVals(`ruling 13 separate B (A ${salary})`, s.returns[1], { nyc_taxable_income: 42000, nyc_tax_before_credits: 1508,
+        nyc_household_credit: 0, nyc_school_credit: 152, nyc_tax: 1356 });
+    }
+  }
+
   // ---- NJ home with a Yonkers worker: cap and its warning; single NJ-COJ when all NY work is in Yonkers ----
   {
     // Single, NY 12,000 in Yonkers: IT-203 resident-basis tax small; Y-203 = (12,000 - 2,000) x .005 = 50, capped at the

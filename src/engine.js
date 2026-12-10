@@ -489,6 +489,8 @@
         schoolFixedAgiMax: 250000,
         // R19 S1 line 69a, A2c: 0.171% to T1, then base + 0.228% of the excess; only when line 47 is at most 500,000
         schoolRateLow: 0.00171, schoolRateHigh: 0.00228, schoolRateMaxTi: 500000,
+        // R26 item A, IT-201-I 2025 line 69a: no rate reduction when "income" (federal AGI) is more than 500,000
+        schoolRateAgiMax: 500000,
         // R19 S3 NYC EIC rate table and rate worksheet, A2d: "Equal to or over / But under"; ramp rows subtract
         // round4((line 33 - rampFrom) x 0.00002)
         eicRampRate: 0.00002,
@@ -903,6 +905,7 @@
       nyc: {
         tableLimit: 65000, tableFirstBands: [0, 18, 25, 50, 100], tableBand: 50,
         schoolFixedAgiMax: 250000, schoolRateLow: 0.00171, schoolRateHigh: 0.00228, schoolRateMaxTi: 500000,
+        schoolRateAgiMax: 500000,                          // R26 item A, IT-201-I 2025 line 69a (2026 same, P)
         eicRampRate: 0.00002, eicRates: null,              // R19 S12 1310(f): same table (set below PARAMS)
         careChildAgeLimit: 4, careTable: null,             // R19 S9 "have not attained the age of four"; table set below
         elimInvestmentLimit: 10000, elimWidth: 5000,       // R19 S8 (B), S5
@@ -1351,7 +1354,7 @@
     L[48] = Math.min(nyHouseholdCredit(R.nyHousehold.income, R.nyHousehold.size, C), L['47a']);
     L[49] = max0(L['47a'] - L[48]); L[52] = L[49]; L[54] = L[52];
     L[69] = agi <= C.schoolFixedAgiMax ? C.schoolFixed : 0;
-    L['69a'] = L[47] > C.schoolRateMaxTi ? 0
+    L['69a'] = L[47] > C.schoolRateMaxTi || agi > C.schoolRateAgiMax ? 0
       : L[47] <= C.schoolRateT1 ? roundHalfUp(C.schoolRateLow * L[47])
       : roundHalfUp(C.schoolRateBase + C.schoolRateHigh * (L[47] - C.schoolRateT1));
     L.eicRate = R.fedEic > 0 ? nycEicRate(it201[33], C) : 0;
