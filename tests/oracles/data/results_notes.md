@@ -58,7 +58,9 @@ Oracle bugs found (beyond the three in research file 06):
 - PolicyEngine boundary errors at exact official row edges: NY worksheet 2/3 at taxable $323,200; NJ CTC at taxable $80,000
   (second round: also $40,000 and $50,000); IT-216 line 13 at NY AGI $50,000 / $65,000 / $150,000.
 - PolicyEngine omits IT-196 line 41 Worksheet 2 for FAGI above $408,850.
-- PolicyEngine's 2026 AMT in S47 (4,393) disagrees with Tax-Calculator and a hand Form 6251 (8,962 / 8,963).
+- First-round finding withdrawn: PolicyEngine's 2026 AMT in S47 (4,393) was right to leave the 2026 itemized limitation
+  out of AMT income (IRC 56(b)(1)(E), research 25). Tax-Calculator (8,962) keeps it in. The engine now follows the statute
+  (4,398); the 5 dollar difference to PE is Form 6251 line 10, the regular tax, 5 higher in PE (2/37 vs 5.4%).
 - Tax-Calculator does not round the CTC phase-out excess up to the next $1,000.
 - OpenTaxSolver NJ computes the 70,000-80,000 table rows from the 1,154.50 rate-schedule subtraction ($1 high).
 - OpenTaxSolver NY applies the IT-196 line 40 limitation from FAGI $338,850 instead of $408,850; OTS NJ-COJ keeps line 3

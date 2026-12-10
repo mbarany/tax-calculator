@@ -4,7 +4,7 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 
 - Ids are the short ids used in the research files and in `src/engine.js` comments (for example `RP25-32`, `I2441-26D`). A trailing `D` means an IRS draft. "Other ids" lists other spellings of the same document used in `src/engine.js`, `tests/` or other research files.
 - "Research" is the research file number (`docs/research/NN-*.md`) that quotes or cites the document.
-- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21 on 2026-12-10. A row with both dates was fetched again for a later file.
+- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21, 23, 24 and 25 on 2026-12-10. A row with both dates was fetched again for a later file.
 - Some IRS `irs-pdf` URLs serve whichever edition is newest. When a newer year replaced the one a row is for, the row points at the `irs-prior` copy (for example `F1040-25`, `F8960-25`, `P596-25`).
 - Tax year: the year the document is for. "current text" is a statute or rule read as in force on the fetch date. "current" is a web page without a year. "n/a" is a bill or law cited for its history, not for a number.
 - Only government documents are listed. Third-party calculators surveyed in research files 06 and 21 are not sources of any number.
@@ -25,36 +25,38 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | BLS-CPIU |  | U.S. Bureau of Labor Statistics | CPI-U, U.S. city average, all items, not seasonally adjusted (CUUR0000SA0), API | 2023 to 2025 | https://api.bls.gov/publicAPI/v1/timeseries/data/ | 19 | 2026-12-10 |
 | COJ-2025 / COJ-2026 | NJCOJ-25 | NJ Division of Taxation | Schedule NJ-COJ | 2025, 2026 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/schedulenjcoj.pdf<br>https://www.nj.gov/treasury/taxation/pdf/current/schedulenjcoj.pdf | 04, 15 | 2026-12-09, 2026-12-10 |
 | CONV-FAQ | NJ-CONV-FAQ | NJ Division of Taxation | Convenience of the Employer FAQ, last updated 10/30/25 | current | https://nj.gov/treasury/taxation/conveniencerulefaq.shtml | 04, 18, 20 | 2026-12-09, 2026-12-10 |
+| CRS-IN12686 |  | Congressional Research Service | CRS Insight IN12686, "The 2/37ths Limitation on Itemized Deductions", April 30, 2026 (no mention of the alternative minimum tax) | 2026 | https://www.everycrsreport.com/reports/IN12686.html | 25 | 2026-12-10 |
 | F-2025 / F-2026 |  | NJ Division of Taxation | NJ-1040 form (2025, 2026) | 2025, 2026 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040.pdf<br>https://www.nj.gov/treasury/taxation/pdf/current/1040.pdf | 04, 15 | 2026-12-09, 2026-12-10 |
 | F1040-25 | F1040-25P | IRS | Form 1040 (2025) | 2025 | https://www.irs.gov/pub/irs-prior/f1040--2025.pdf | 05, 14 | 2026-12-09, 2026-12-10 |
 | F1040-26 |  | IRS | Form 1040 (2026), final, "Created 11/17/26" | 2026 | https://www.irs.gov/pub/irs-pdf/f1040.pdf | 14 | 2026-12-10 |
-| F1040-26D |  | IRS | 2026 Form 1040 DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/f1040--dft.pdf | 09 | 2026-12-09 |
+| F1040-26D |  | IRS | 2026 Form 1040 DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/f1040--dft.pdf | 09, 25 | 2026-12-09, 2026-12-10 |
 | F2441-25 |  | IRS | Form 2441 (2025), "Created 3/18/25" | 2025 | https://www.irs.gov/pub/irs-pdf/f2441.pdf | 08, 09, 14 | 2026-12-09, 2026-12-10 |
 | F2441-26D |  | IRS | Form 2441 (2026) DRAFT, "Created 4/30/26" | 2026 | https://www.irs.gov/pub/irs-dft/f2441--dft.pdf | 08, 09, 14 | 2026-12-09, 2026-12-10 |
-| F6251-25 |  | IRS | Form 6251 (2025) | 2025 | https://www.irs.gov/pub/irs-pdf/f6251.pdf | 01, 07, 14 | 2026-12-09, 2026-12-10 |
-| F6251-26D / I6251-26D |  | IRS | Form 6251 and instructions (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/f6251--dft.pdf<br>https://www.irs.gov/pub/irs-dft/i6251--dft.pdf | 01, 07, 09, 14 | 2026-12-09, 2026-12-10 |
+| F6251-17 / I6251-17 |  | IRS | Form 6251 and instructions (2017), line 6 removes the old section 68 limitation (pre-2018 treatment of the same sentence) | 2017 | https://www.irs.gov/pub/irs-prior/f6251--2017.pdf<br>https://www.irs.gov/pub/irs-prior/i6251--2017.pdf | 25 | 2026-12-10 |
+| F6251-25 |  | IRS | Form 6251 (2025) | 2025 | https://www.irs.gov/pub/irs-pdf/f6251.pdf | 01, 07, 14, 25 | 2026-12-09, 2026-12-10 |
+| F6251-26D / I6251-26D |  | IRS | Form 6251 and instructions (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/f6251--dft.pdf<br>https://www.irs.gov/pub/irs-dft/i6251--dft.pdf | 01, 07, 09, 14, 24, 25 | 2026-12-09, 2026-12-10 |
 | F8889-25 / F8889-26D |  | IRS | Form 8889 (2025 final, 2026 DRAFT) | 2025, 2026 | https://www.irs.gov/pub/irs-dft/f8889--dft.pdf<br>https://www.irs.gov/pub/irs-pdf/f8889.pdf | 12 | 2026-12-09 |
 | F8959-25 |  | IRS | Form 8959 (2025), Additional Medicare Tax | 2025 | https://www.irs.gov/pub/irs-pdf/f8959.pdf | 02, 14 | 2026-12-09, 2026-12-10 |
 | F8959-26D |  | IRS | Form 8959 (2026) DRAFT, "Created 5/27/26" | 2026 | https://www.irs.gov/pub/irs-dft/f8959--dft.pdf | 14 | 2026-12-10 |
 | F8960 | F8960-26 | IRS | Form 8960 (2026), "Created 6/1/26" | 2026 | https://www.irs.gov/pub/irs-pdf/f8960.pdf | 07, 14 | 2026-12-09, 2026-12-10 |
 | F8960-25 | F8960-25P | IRS | Form 8960 (2025), prior-year copy | 2025 | https://www.irs.gov/pub/irs-prior/f8960--2025.pdf | 14 | 2026-12-10 |
-| FSA-26D |  | IRS | Schedule A (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/f1040sa--dft.pdf | 05, 09 | 2026-12-09 |
+| FSA-26D |  | IRS | Schedule A (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/f1040sa--dft.pdf | 05, 09, 25 | 2026-12-09, 2026-12-10 |
 | FSD-25 |  | IRS | Schedule D (Form 1040) 2025 | 2025 | https://www.irs.gov/pub/irs-pdf/f1040sd.pdf | 07 | 2026-12-09 |
 | FSTC |  | IRS | Federal scholarship tax credit page | 2027 | https://www.irs.gov/charities-non-profits/federal-scholarship-tax-credit-fstc | 11 | 2026-12-09 |
 | FSTC-STATES |  | IRS | Scholarship credit participating states | 2027 | https://www.irs.gov/government-entities/federal-state-local-governments/federal-scholarship-tax-credit-fstc-participating-states | 11 | 2026-12-09 |
 | GIT-1 |  | NJ Division of Taxation | Pensions and Annuities, Rev. 12/18 | current | https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git1.pdf | 04 | 2026-12-09 |
-| GIT-3W |  | NJ Division of Taxation | Credit for Income Taxes Paid to Other Jurisdictions (Wage Income), dated January 2026 | 2026 | https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git3w.pdf | 04, 06, 07, 15, 19, 20 | 2026-12-09, 2026-12-10 |
+| GIT-3W |  | NJ Division of Taxation | Credit for Income Taxes Paid to Other Jurisdictions (Wage Income), dated January 2026 | 2026 | https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git3w.pdf | 04, 06, 07, 15, 19, 20, 23 | 2026-12-09, 2026-12-10 |
 | GIT-4 |  | NJ Division of Taxation | GIT-4 Filing Status (January 2026; amounts for Tax Year 2025) | 2025 | https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git4.pdf | 15, 17, 20 | 2026-12-10 |
 | GIT-5 |  | NJ Division of Taxation | NJ GIT-5 Nontaxable Investment Income (January 2026) | 2026 | https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git5.pdf | 07 | 2026-12-09 |
 | GIT-6 |  | NJ Division of Taxation | Part-Year Residents and Nonresidents (May 2026; amounts for Tax Year 2025) | 2025 | https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git6.pdf | 20 | 2026-12-10 |
 | GIT-9P |  | NJ Division of Taxation | Partnership Income (February 2026), title only | 2026 | https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git9p.pdf | 20 | 2026-12-10 |
-| I-2025 | NJ1040I-25, NJI-25, NJ-I25 | NJ Division of Taxation | 2025 NJ-1040 Instructions booklet (70 pp, includes Tax Table p.54 and Tax Rate Schedules p.63) | 2025 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040i.pdf | 04, 05, 06, 07, 08, 09, 13, 15, 17, 19 | 2026-12-09, 2026-12-10 |
+| I-2025 | NJ1040I-25, NJI-25, NJ-I25 | NJ Division of Taxation | 2025 NJ-1040 Instructions booklet (70 pp, includes Tax Table p.54 and Tax Rate Schedules p.63) | 2025 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040i.pdf | 04, 05, 06, 07, 08, 09, 13, 15, 17, 19, 23 | 2026-12-09, 2026-12-10 |
 | I-2026 | NJ1040I-26, NJI-26, NJ-I26 | NJ Division of Taxation | 2026 NJ-1040 Instructions booklet (70 pp) | 2026 | https://www.nj.gov/treasury/taxation/pdf/current/1040i.pdf | 02, 04, 05, 06, 07, 08, 09, 12, 13, 15, 17, 19, 20 | 2026-12-09, 2026-12-10 |
 | I1040-25 |  | IRS | Instructions for Form 1040 (2025), final, dated Feb 25, 2026 (includes 2025 Tax Table and Tax Computation Worksheet) | 2025 | https://www.irs.gov/pub/irs-pdf/i1040gi.pdf<br>https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf | 01, 05, 06, 07, 09, 12, 14, 17 | 2026-12-09, 2026-12-10 |
 | I1040-26D |  | IRS | Instructions for Form 1040 (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/i1040gi--dft.pdf | 01, 05, 07, 09, 14, 17 | 2026-12-09, 2026-12-10 |
 | I2441-25 / I2441-26D |  | IRS | Instructions for Form 2441 (2025) / (2026 DRAFT) | 2025, 2026 | https://www.irs.gov/pub/irs-pdf/i2441.pdf<br>https://www.irs.gov/pub/irs-dft/i2441--dft.pdf | 01, 08, 09, 14, 17 | 2026-12-09, 2026-12-10 |
 | I5329-26 |  | IRS | Instructions for Form 5329 (2026) | 2026 | https://www.irs.gov/pub/irs-pdf/i5329.pdf | 12 | 2026-12-09 |
-| I6251-25 |  | IRS | Instructions for Form 6251 (2025) | 2025 | https://www.irs.gov/pub/irs-pdf/i6251.pdf | 01, 07, 14, 17 | 2026-12-09, 2026-12-10 |
+| I6251-25 |  | IRS | Instructions for Form 6251 (2025) | 2025 | https://www.irs.gov/pub/irs-pdf/i6251.pdf | 01, 07, 14, 17, 25 | 2026-12-09, 2026-12-10 |
 | I8812-25 |  | IRS | Instructions for Schedule 8812 (2025) | 2025 | https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf | 01, 08, 17 | 2026-12-09, 2026-12-10 |
 | I8812-26D |  | IRS | Instructions for Schedule 8812 (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/i1040s8--dft.pdf | 01, 08 | 2026-12-09 |
 | I8889-25 / I8889-26D |  | IRS | Instructions for Form 8889, 2025 and 2026 DRAFT | 2025, 2026 | https://www.irs.gov/pub/irs-pdf/i8889.pdf<br>https://www.irs.gov/pub/irs-dft/i8889--dft.pdf | 12, 14, 17 | 2026-12-09, 2026-12-10 |
@@ -78,42 +80,43 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | IRC3101 |  | Cornell LII copy of statute or rule | 26 U.S.C. 3101, employee Medicare tax including Additional Medicare Tax | current text | https://www.law.cornell.edu/uscode/text/26/3101 | 14, 17 | 2026-12-10 |
 | IRC3102 |  | Cornell LII copy of statute or rule | 26 U.S.C. 3102, employer withholding (3102(f)) | current text | https://www.law.cornell.edu/uscode/text/26/3102 | 14 | 2026-12-10 |
 | IRC32 |  | Cornell LII copy of statute or rule | 26 U.S.C. 32 | current text | https://www.law.cornell.edu/uscode/text/26/32 | 09, 14, 17 | 2026-12-09, 2026-12-10 |
-| IRC56 |  | Cornell LII copy of statute or rule | 26 U.S.C. 56 (notes show Pub. L. 119-21 changes) | current text | https://www.law.cornell.edu/uscode/text/26/56 | 09 | 2026-12-09 |
+| IRC56 |  | Cornell LII copy of statute or rule | 26 U.S.C. 56 (notes show Pub. L. 119-21 changes); 56(b)(1)(E) "Section 68 shall not apply" | current text | https://www.law.cornell.edu/uscode/text/26/56<br>https://uscode.house.gov/us/usc/t26/s56 | 09, 24, 25 | 2026-12-09, 2026-12-10 |
 | IRC63 |  | Cornell LII copy of statute or rule | 26 USC 63, taxable income defined | current text | https://www.law.cornell.edu/uscode/text/26/63 | 05, 14, 17 | 2026-12-09, 2026-12-10 |
-| IRC68 |  | Cornell LII copy of statute or rule | 26 USC 68, overall limitation on itemized deductions | current text | https://www.law.cornell.edu/uscode/text/26/68 | 05 | 2026-12-09 |
+| IRC68 |  | Cornell LII copy of statute or rule | 26 USC 68, overall limitation on itemized deductions | current text | https://www.law.cornell.edu/uscode/text/26/68<br>https://uscode.house.gov/us/usc/t26/s68 | 05, 25 | 2026-12-09, 2026-12-10 |
 | IRC7703 |  | Cornell LII copy of statute or rule | 26 U.S.C. 7703, determination of marital status | current text | https://www.law.cornell.edu/uscode/text/26/7703 | 14, 17 | 2026-12-10 |
 | IRS-NONITEM |  | IRS | News release, non-itemizer charitable deduction | 2026 | https://www.irs.gov/newsroom/irs-reminder-permanent-charitable-contribution-deduction-begins-for-returns-filed-next-year-for-taxpayers-who-do-not-itemize | 11 | 2026-12-09 |
 | IRS-TWE |  | IRS | IRS Tax Withholding Estimator (online tool) | 2026 | https://apps.irs.gov/app/tax-withholding-estimator | 06 | 2026-12-09 |
+| ISA-17 |  | IRS | Instructions for Schedule A (2017), Itemized Deductions Worksheet | 2017 | https://www.irs.gov/pub/irs-prior/i1040sca--2017.pdf | 25 | 2026-12-10 |
 | ISA-25 |  | IRS | Instructions for Schedule A (2025) | 2025 | https://www.irs.gov/pub/irs-pdf/i1040sca.pdf | 01, 05, 07, 14, 17 | 2026-12-09, 2026-12-10 |
-| ISA-26D |  | IRS | Instructions for Schedule A (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/i1040sca--dft.pdf | 01, 05, 07, 09, 14, 17 | 2026-12-09, 2026-12-10 |
+| ISA-26D |  | IRS | Instructions for Schedule A (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/i1040sca--dft.pdf | 01, 05, 07, 09, 14, 17, 25 | 2026-12-09, 2026-12-10 |
 | ISA-web |  | IRS | Instructions for Schedule A, web edition | 2025 | https://www.irs.gov/instructions/i1040sca | 02 | 2026-12-09 |
 | ISD-25 |  | IRS | Instructions for Schedule D (2025), proof 11-Dec-2025 | 2025 | https://www.irs.gov/pub/irs-pdf/i1040sd.pdf | 07 | 2026-12-09 |
 | ISD-26D |  | IRS | Instructions for Schedule D (2026), DRAFT | 2026 | https://www.irs.gov/pub/irs-dft/i1040sd--dft.pdf | 07 | 2026-12-09 |
-| IT-196-I | IT196I-25 | NY Dept. of Taxation and Finance | IT-196 instructions (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it196i_2025.pdf | 03, 05, 08, 09, 16, 17, 18 | 2026-12-09, 2026-12-10 |
+| IT-196-I | IT196I-25 | NY Dept. of Taxation and Finance | IT-196 instructions (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it196i_2025.pdf | 03, 05, 08, 09, 16, 17, 18, 23, 24 | 2026-12-09, 2026-12-10 |
 | IT-203 | IT203-25 | NY Dept. of Taxation and Finance | NY IT-203 form (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it203_2025_fill_in.pdf | 03, 05, 07, 16, 19 | 2026-12-09, 2026-12-10 |
-| IT-203-I | IT203I-25 | NY Dept. of Taxation and Finance | NY IT-203 instructions (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it203i_2025.pdf | 03, 05, 07, 08, 09, 12, 16, 19 | 2026-12-09, 2026-12-10 |
-| IT-216 / IT-216-I | IT216-25 / IT216I-25 | NY Dept. of Taxation and Finance | NY claim for child and dependent care credit (2025) and instructions | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it216_2025_fill_in.pdf<br>https://www.tax.ny.gov/pdf/2025/inc/it216i_2025.pdf | 03, 08, 09, 16, 17, 18, 19 | 2026-12-09, 2026-12-10 |
-| IT112R-25 |  | NY Dept. of Taxation and Finance | Form IT-112-R (2025), New York State resident credit | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it112r_2025_fill_in.pdf | 18 | 2026-12-10 |
-| IT112RI-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-112-R (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it112ri_2025.pdf | 18, 19 | 2026-12-10 |
-| IT196-25 |  | NY Dept. of Taxation and Finance | Form IT-196 (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it196_2025_fill_in.pdf | 03, 05, 09, 18 | 2026-12-09, 2026-12-10 |
+| IT-203-I | IT203I-25 | NY Dept. of Taxation and Finance | NY IT-203 instructions (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it203i_2025.pdf | 03, 05, 07, 08, 09, 12, 16, 19, 23 | 2026-12-09, 2026-12-10 |
+| IT-216 / IT-216-I | IT216-25 / IT216I-25 | NY Dept. of Taxation and Finance | NY claim for child and dependent care credit (2025) and instructions | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it216_2025_fill_in.pdf<br>https://www.tax.ny.gov/pdf/2025/inc/it216i_2025.pdf | 03, 08, 09, 16, 17, 18, 19, 23 | 2026-12-09, 2026-12-10 |
+| IT112R-25 |  | NY Dept. of Taxation and Finance | Form IT-112-R (2025), New York State resident credit | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it112r_2025_fill_in.pdf | 18, 23 | 2026-12-10 |
+| IT112RI-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-112-R (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it112ri_2025.pdf | 18, 19, 23 | 2026-12-10 |
+| IT196-25 |  | NY Dept. of Taxation and Finance | Form IT-196 (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it196_2025_fill_in.pdf | 03, 05, 09, 18, 23, 24 | 2026-12-09, 2026-12-10 |
 | IT2-25 |  | NY Dept. of Taxation and Finance | Form IT-2 (2025), Summary of W-2 Statements | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it2_2025_fill_in.pdf | 19 | 2026-12-10 |
-| IT201-25 |  | NY Dept. of Taxation and Finance | Form IT-201 (2025), Resident Income Tax Return | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it201_2025_fill_in.pdf | 18, 19 | 2026-12-10 |
-| IT201I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-201 (2025), incl. NYC rate schedule and Yonkers worksheet | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it201i_2025.pdf<br>https://www.tax.ny.gov/pdf/current_forms/it/it201i.pdf | 17, 18, 19 | 2026-12-10 |
+| IT201-25 |  | NY Dept. of Taxation and Finance | Form IT-201 (2025), Resident Income Tax Return | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it201_2025_fill_in.pdf | 18, 19, 23 | 2026-12-10 |
+| IT201I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-201 (2025), incl. NYC rate schedule and Yonkers worksheet | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it201i_2025.pdf<br>https://www.tax.ny.gov/pdf/current_forms/it/it201i.pdf | 17, 18, 19, 23 | 2026-12-10 |
 | IT203-cur |  | NY Dept. of Taxation and Finance | Form IT-203, current-forms path (still the 2025 form) | 2025 | https://www.tax.ny.gov/pdf/current_forms/it/it203_fill_in.pdf | 08 | 2026-12-09 |
 | IT203B-25 |  | NY Dept. of Taxation and Finance | Form IT-203-B (2025), nonresident allocation and college tuition | 2025 | https://www.tax.ny.gov/pdf/current_forms/it/it203b_fill_in.pdf | 03 | 2026-12-09 |
 | IT203I-25-web |  | NY Dept. of Taxation and Finance | Instructions for Form IT-203 (2025), HTML edition | 2025 | https://www.tax.ny.gov/forms/html-instructions/2025/it/it203i-2025.htm | 11 | 2026-12-09 |
 | IT203I-cur |  | NY Dept. of Taxation and Finance | Instructions for Form IT-203 (2025), current-forms path | 2025 | https://www.tax.ny.gov/pdf/current_forms/it/it203i.pdf | 06, 17 | 2026-12-09, 2026-12-10 |
 | IT2104I-26 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-2104 (2026) | 2026 | https://www.tax.ny.gov/forms/html-instructions/2026/it/it2104i-2026.htm | 06 | 2026-12-09 |
 | IT2105I-26 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-2105 (2026), estimated tax; 2026 rate schedules, standard deductions, tax computation worksheets 1 to 16 | 2026 | https://www.tax.ny.gov/pdf/2026/inc/it2105i_2026.pdf | 16 | 2026-12-10 |
-| IT213-25 |  | NY Dept. of Taxation and Finance | Form IT-213 (2025), Empire State child credit | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it213_2025_fill_in.pdf | 18 | 2026-12-10 |
-| IT213I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-213 (2025), Empire State child credit | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it213i_2025.pdf<br>https://www.tax.ny.gov/pdf/current_forms/it/it213i.pdf | 03, 17, 18 | 2026-12-09, 2026-12-10 |
+| IT213-25 |  | NY Dept. of Taxation and Finance | Form IT-213 (2025), Empire State child credit | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it213_2025_fill_in.pdf | 18, 23 | 2026-12-10 |
+| IT213I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-213 (2025), Empire State child credit | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it213i_2025.pdf<br>https://www.tax.ny.gov/pdf/current_forms/it/it213i.pdf | 03, 17, 18, 23 | 2026-12-09, 2026-12-10 |
 | IT214I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-214 (2025), real property tax credit | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it214i_2025.pdf | 18 | 2026-12-10 |
-| IT215-25 / IT215I-25 |  | NY Dept. of Taxation and Finance | IT-215 (2025) form and instructions | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it215_2025_fill_in.pdf<br>https://www.tax.ny.gov/pdf/2025/inc/it215i_2025.pdf | 03, 09, 16, 18, 19 | 2026-12-09, 2026-12-10 |
+| IT215-25 / IT215I-25 |  | NY Dept. of Taxation and Finance | IT-215 (2025) form and instructions | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it215_2025_fill_in.pdf<br>https://www.tax.ny.gov/pdf/2025/inc/it215i_2025.pdf | 03, 09, 16, 18, 19, 23 | 2026-12-09, 2026-12-10 |
 | IT225I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-225 (2025), New York modifications | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it225i_2025.pdf | 18 | 2026-12-10 |
 | IT228 |  | NY Dept. of Taxation and Finance | Form IT-228, current fill-in | 2025 | https://www.tax.ny.gov/pdf/current_forms/it/it228_fill_in.pdf | 11 | 2026-12-09 |
 | IT228I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-228 (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it228i_2025.pdf | 11 | 2026-12-09 |
-| IT270-25 |  | NY Dept. of Taxation and Finance | Form IT-270, NYC Income Tax Elimination Credit (2025), current-forms path | 2025 | https://www.tax.ny.gov/pdf/current_forms/it/it270_fill_in.pdf | 19 | 2026-12-10 |
-| IT270I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-270 (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it270i_2025.pdf | 19 | 2026-12-10 |
+| IT270-25 |  | NY Dept. of Taxation and Finance | Form IT-270, NYC Income Tax Elimination Credit (2025), current-forms path and 2025 path | 2025 | https://www.tax.ny.gov/pdf/current_forms/it/it270_fill_in.pdf<br>https://www.tax.ny.gov/pdf/2025/inc/it270_2025_fill_in.pdf | 19, 23 | 2026-12-10 |
+| IT270I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form IT-270 (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/it270i_2025.pdf | 19, 23 | 2026-12-10 |
 | IW2-26 |  | IRS | General Instructions for Forms W-2 and W-3 (2026) | 2026 | https://www.irs.gov/pub/irs-pdf/iw2w3.pdf | 12 | 2026-12-09 |
 | JC-PAYROLL |  | City of Jersey City | Jersey City payroll tax FAQ | current | https://www.jerseycitynj.gov/cityhall/finance/taxes/payrolltaxfaq | 02 | 2026-12-09 |
 | LFN-2018-15 |  | NJ Dept. of Community Affairs | NJ DCA Local Finance Notice 2018-15 (May 4, 2018), "SALT" charitable contribution law | current | https://www.nj.gov/dca/dlgs/lfns/2018/2018-15.pdf | 04 | 2026-12-09 |
@@ -153,9 +156,9 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | NJIT24 |  | NJ Division of Taxation | "Nonresidents" page, last updated 03/18/26 | current | https://www.nj.gov/treasury/taxation/njit24.shtml | 20 | 2026-12-10 |
 | NJIT25 |  | NJ Division of Taxation | "PA/NJ Reciprocal Income Tax Agreement" page, last updated 12/08/26 | current | https://www.nj.gov/treasury/taxation/njit25.shtml | 18, 20 | 2026-12-10 |
 | NJIT9 |  | NJ Division of Taxation | NJ Division of Taxation "Capital Gains" page, last updated 03/31/26 | current | https://www.nj.gov/treasury/taxation/njit9.shtml | 07 | 2026-12-09 |
-| NR-F25 |  | NJ Division of Taxation | 2025 Form NJ-1040NR | 2025 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040nr.pdf | 20 | 2026-12-10 |
+| NR-F25 |  | NJ Division of Taxation | 2025 Form NJ-1040NR | 2025 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040nr.pdf | 20, 23 | 2026-12-10 |
 | NR-F26 |  | NJ Division of Taxation | 2026 Form NJ-1040NR | 2026 | https://www.nj.gov/treasury/taxation/pdf/current/1040nr.pdf | 20 | 2026-12-10 |
-| NR-I25 |  | NJ Division of Taxation | 2025 NJ-1040NR instructions | 2025 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040nri.pdf | 20 | 2026-12-10 |
+| NR-I25 |  | NJ Division of Taxation | 2025 NJ-1040NR instructions | 2025 | https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040nri.pdf | 20, 23 | 2026-12-10 |
 | NR-I26 |  | NJ Division of Taxation | 2026 NJ-1040NR instructions | 2026 | https://www.nj.gov/treasury/taxation/pdf/current/1040nri.pdf | 20 | 2026-12-10 |
 | NY-CDCC |  | NY Dept. of Taxation and Finance | NY Tax Dept "Child and dependent care credit" page (updated Nov 5, 2025) | 2025 | https://www.tax.ny.gov/pit/credits/child_and_dependent_care_credit.htm | 08, 18 | 2026-12-09, 2026-12-10 |
 | NY-CH59-25 | A3009C | NY Senate | Chapter 59, Laws of 2025 (A3009C / S3009C), budget bill text | 2025, 2026 | https://legislation.nysenate.gov/pdf/bills/2025/A3009C | 03, 16, 18, 19 | 2026-12-09, 2026-12-10 |
@@ -194,7 +197,7 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | NYTL631 / NYTL612 |  | NY Senate | NY Tax Law 631 (latest revision 2019-04-19), 612 | current text | https://www.nysenate.gov/legislation/laws/TAX/631<br>https://www.nysenate.gov/legislation/laws/TAX/612<br>https://legislation.nysenate.gov/pdf/laws/TAX631/ | 07, 12 | 2026-12-09 |
 | NYTL651 |  | NY Senate | NY Tax Law section 651, official PDF (who files; husband and wife returns) | current text | https://legislation.nysenate.gov/pdf/laws/TAX651/ | 16 | 2026-12-10 |
 | NYTL802 |  | NY Senate | NY Tax Law 801 and 802, MCTMT imposition and pass-through ban | current text | https://www.nysenate.gov/legislation/laws/TAX/802 | 19 | 2026-12-10 |
-| NYTT201-25 | NYCTT25 | NY Dept. of Taxation and Finance | 2025 New York State and New York City tax tables for Form IT-201 | 2025 | https://www.tax.ny.gov/pit/file/tax-tables/it201i-2025.htm | 18, 19 | 2026-12-10 |
+| NYTT201-25 | NYCTT25 | NY Dept. of Taxation and Finance | 2025 New York State and New York City tax tables for Form IT-201 | 2025 | https://www.tax.ny.gov/pit/file/tax-tables/it201i-2025.htm | 18, 19, 23 | 2026-12-10 |
 | NYTT25 |  | NY Dept. of Taxation and Finance | 2025 New York State tax table (IT-203) | 2025 | https://www.tax.ny.gov/pit/file/tax-tables/it203i-2025.htm | 03, 06, 16 | 2026-12-09, 2026-12-10 |
 | NYTT25-IDX |  | NY Dept. of Taxation and Finance | 2025 tax tables index | 2025 | https://www.tax.ny.gov/pit/file/tax-tables/2025.htm | 03, 19 | 2026-12-09, 2026-12-10 |
 | OREA-WFH |  | NJ Treasury | NJ Treasury OREA analysis "Estimating the impact on NJ GIT of other states' taxes on NJ residents working from home" | current | https://www.nj.gov/treasury/economics/documents/pdf/reports/workingfromhome.pdf | 04 | 2026-12-09 |
@@ -218,7 +221,7 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | PFL-25 | PFL25, NY-PFL-25 | NY Paid Family Leave (WCB) | Paid Family Leave 2025 updates | 2025 | https://paidfamilyleave.ny.gov/2025 | 02, 18 | 2026-12-09, 2026-12-10 |
 | PFL-COST / PFL-26 | PFL26, NY-PFL-26 | NY Paid Family Leave (WCB) | NY PFL Cost and Deductions; 2026 updates | 2026 | https://paidfamilyleave.ny.gov/2026<br>https://paidfamilyleave.ny.gov/cost | 02, 09, 18 | 2026-12-09, 2026-12-10 |
 | PFL-OOS | NY-PFL-OOS | NY Paid Family Leave (WCB) | Paid Family Leave, out-of-state employers | current | https://paidfamilyleave.ny.gov/out-state-employers | 02, 18 | 2026-12-09, 2026-12-10 |
-| PL119-21 |  | US Congress | Public Law 119-21 (OBBBA), enrolled text, July 4, 2025 | 2025, 2026 | https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.pdf<br>https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.htm | 01, 05, 14 | 2026-12-09, 2026-12-10 |
+| PL119-21 |  | US Congress | Public Law 119-21 (OBBBA), enrolled text, July 4, 2025 | 2025, 2026 | https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.pdf<br>https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.htm | 01, 05, 14, 25 | 2026-12-09, 2026-12-10 |
 | PL1996-c60 |  | NJ Legislature | P.L.1996, c.60, Property Tax Deduction Act | n/a | https://pub.njleg.gov/bills/9697/PL96/60_.htm | 15 | 2026-12-10 |
 | PL2018-c11 |  | NJ Legislature | P.L.2018, c.11 (local charitable funds) | n/a | https://pub.njleg.gov/bills/2018/PL18/11_.HTM | 05, 11 | 2026-12-09 |
 | PL2024-c19 |  | NJ Legislature | P.L.2024, c.19 | n/a | https://pub.njleg.gov/Bills/2024/PL24/19_.HTM | 11 | 2026-12-09 |
@@ -255,8 +258,8 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | TSB-M-99(4)I |  | NY Dept. of Taxation and Finance | Technical memorandum TSB-M-99(4)I (with 2023 insert) | current | https://www.tax.ny.gov/pdf/memos/income/m99_4i.pdf | 03, 16 | 2026-12-09, 2026-12-10 |
 | TSB-M-99(6.2)I |  | NY Dept. of Taxation and Finance | Technical memorandum TSB-M-99(6.2)I | current | https://www.tax.ny.gov/pdf/memos/income/m99_6_2i.pdf | 03, 16 | 2026-12-09, 2026-12-10 |
 | WCB-DBL | WCB | NY Workers' Compensation Board | WCB employee disability benefits page | current | https://www.wcb.ny.gov/content/main/DisabilityBenefits/employee-disability-benefits.jsp | 02, 09, 18 | 2026-12-09, 2026-12-10 |
-| Y203-25 |  | NY Dept. of Taxation and Finance | Form Y-203 (2025), Yonkers nonresident earnings tax | 2025 | https://www.tax.ny.gov/pdf/2025/inc/y203_2025_fill_in.pdf | 03, 16, 19 | 2026-12-09, 2026-12-10 |
-| Y203I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form Y-203 (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/y203i_2025.pdf | 03, 16, 19 | 2026-12-09, 2026-12-10 |
+| Y203-25 |  | NY Dept. of Taxation and Finance | Form Y-203 (2025), Yonkers nonresident earnings tax | 2025 | https://www.tax.ny.gov/pdf/2025/inc/y203_2025_fill_in.pdf | 03, 16, 19, 23 | 2026-12-09, 2026-12-10 |
+| Y203I-25 |  | NY Dept. of Taxation and Finance | Instructions for Form Y-203 (2025) | 2025 | https://www.tax.ny.gov/pdf/2025/inc/y203i_2025.pdf | 03, 16, 19, 23 | 2026-12-09, 2026-12-10 |
 | YONK15-116 |  | NY Senate (Yonkers city law database) | Yonkers law section 15-116, imposition of nonresident earnings tax; exclusion | current text | https://www.nysenate.gov/legislation/laws/YTS/15-116 | 16 | 2026-12-10 |
 
 ## Checked and not published on 2026-12-09

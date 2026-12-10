@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Retakes the page screenshots in this folder with headless Chrome over the DevTools protocol (Node built-ins only).
-// Usage: node tests/screenshots/take.js   (builds first; writes PNGs next to this file)
+// Usage: node tests/screenshots/take.js   (builds first; writes PNGs next to this file, or into SHOTS_DIR when set)
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -8,7 +8,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { build } = require('../../build.js');
 
-const OUT = __dirname;
+const OUT = process.env.SHOTS_DIR || __dirname;
 const built = build();
 // A GitHub Actions runner (CI set) or a root user cannot use Chrome's sandbox; locally the sandbox stays on.
 const CHROME_CI_FLAGS = process.env.CI || (process.getuid && process.getuid() === 0) ? ['--no-sandbox'] : [];
@@ -65,11 +65,29 @@ const HOUSEHOLD = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '185,000', 's
       fs.writeFileSync(path.join(OUT, name), Buffer.from(data, 'base64'));
       console.log('wrote', name);
     };
+    // One household under each filing status other than joint: the first tab (with the status choice) and the full breakdown.
+    const STATUS_HOUSEHOLD = Object.assign({}, HOUSEHOLD, { 'share-invest': '40', 'share-property': '60', 'sp-wh-fed': '14,500', 'sp-wh-nj': '2,300',
+      'wh-fed': '23,500', 'wh-nj': '400' });
+    const statusShots = async W => {
+      for (const st of ['separate', 'single', 'hoh']) {
+        await fill(STATUS_HOUSEHOLD);
+        await js(`(() => { const r = document.getElementById('fs-${st}'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+        for (let i = 0; i < 100 && (await js("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await new Promise(r => setTimeout(r, 50));
+        await js(`document.getElementById('tab-income').click(), window.scrollTo(0, 0), 1`);
+        await shot(`status-${st}-tab-1-income-${W}.png`);
+        await js(`document.getElementById('tab-paid').click(), window.scrollTo(0, 0), 1`);
+        await shot(`status-${st}-tab-4-paid-${W}.png`);
+        await js(`document.getElementById('tab-full').click(), document.getElementById('row-fed').open = true, window.scrollTo(0, 0), 1`);
+        await shot(`status-${st}-tab-5-full-breakdown-${W}.png`);
+      }
+      await js(`(() => { const r = document.getElementById('fs-joint'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    };
     const tabs = ['income', 'family', 'expenses', 'paid', 'full'];
     const names = { income: 'tab-1-income', family: 'tab-2-family', expenses: 'tab-3-expenses', paid: 'tab-4-paid', full: 'tab-5-full-breakdown' };
     for (const [W, H, mobile] of [[1280, 900, false], [390, 844, true]]) {
       await call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: mobile ? 2 : 1, mobile });
       await load(); await js('localStorage.clear(), 1'); await load();
+      await statusShots(W);
       await fill(HOUSEHOLD);
       for (const t of tabs) {
         await js(`document.getElementById('tab-${t}').click(), window.scrollTo(0, 0), 1`);

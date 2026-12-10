@@ -4,7 +4,7 @@ In the order an agent should consult them. Start with `CLAUDE.md` at the repo ro
 
 | Doc | Answers |
 |---|---|
-| `docs/spec.md` | What exactly must the calculation do for tax years 2025 and 2026? The current rules, one text. |
+| `docs/spec.md` | What exactly must the calculation do for tax years 2025 and 2026, for each filing status (joint, single, head of household, separate)? The current rules, one text. |
 | `docs/architecture.md` | How do engine, build, page and tests fit together? Engine contract, PARAMS layout, page state, test layers, directory map. |
 | `docs/decisions.md` | Why is a rule the way it is, and what is still open? Dated choices, newest first. |
 | `docs/how-to/add-an-input.md` | How do I add an input field end to end? Checklist, health FSA as the example. |
@@ -14,4 +14,5 @@ In the order an agent should consult them. Start with `CLAUDE.md` at the repo ro
 | `docs/research/INDEX.md` | Which research file and heading holds the quote for a rule? |
 | `docs/research/NN-*.md` | The evidence: quoted official text with URLs. Open one heading at a time, never whole. |
 | `docs/export-format.md` | What is in an export file and how does each version stay readable forever? |
-| `docs/roadmap.md` | What wider coverage is planned (other filing statuses, New York residents, New York City, Yonkers)? Not built. |
+| `docs/roadmap.md` | What wider coverage is done (filing statuses) and planned next (New York residents, New York City, Yonkers)? |
+| `docs/spec-new-york-residents-draft.md` | Next phase, not built: draft rules for where the household lives (New York State, New York City, Yonkers homes, a Yonkers job). Read with its questions file `docs/spec-new-york-residents-questions.md` |

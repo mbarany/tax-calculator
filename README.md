@@ -1,9 +1,10 @@
 # tax-calculator
 [![license](https://img.shields.io/github/license/mbarany/tax-calculator.svg)](http://github.com/mbarany/tax-calculator/blob/main/LICENSE)
 
-A single-page tax estimate for a married couple filing jointly who live in New Jersey, where each spouse works in
-New York or New Jersey, or does not work. It covers tax years 2025 and 2026 and estimates federal income tax,
-New York nonresident tax, New Jersey resident tax (with the credit for tax paid to New York) and payroll taxes.
+A single-page tax estimate for people who live in New Jersey and work in New York or New Jersey, or do not work,
+filing jointly, single, as head of household or married filing separately. It covers tax years 2025 and 2026 and
+estimates federal income tax, New York nonresident tax, New Jersey resident tax (with the credit for tax paid to
+New York) and payroll taxes.
 
 Use it here: https://mbarany.github.io/tax-calculator/
 

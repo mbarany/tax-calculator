@@ -1,14 +1,17 @@
 # External-oracle verification of `src/engine.js`
 
 Checks the engine against tools and official tables this project did not write. Results: `results.md`
-(per line: comparisons, exact matches, every mismatch with its diagnosis). Raw rows: `out/comparisons.csv`. Tax years 2025 and 2026 (2024 results were removed when support for 2024 was dropped;
-last full run 2026-12-09).
+(per line: comparisons, exact matches, every mismatch with its diagnosis; unexplained differences first). Raw rows:
+`out/comparisons.csv` (engine against a tool, table or hand check) and `out/tool_comparisons.csv` (tool against tool and
+tool against the official tables, no engine). Tax years 2025 and 2026, filing statuses married filing jointly, single,
+head of household and married filing separately (`docs/spec.md`; choices in `docs/decisions.md`, 2026-12-10 entries). 2024 results were removed when
+support for 2024 was dropped. Last full run 2026-12-10.
 
 ## Rerun
 
 ```
 cd tests/oracles                   # from the repository root
-./run_all.sh                       # everything, tax years 2025 and 2026; about 20 minutes (PolicyEngine dominates)
+./run_all.sh                       # everything, 2025 and 2026, all statuses; about 25 minutes (PolicyEngine dominates)
 ```
 
 Step by step (same thing):
@@ -16,16 +19,22 @@ Step by step (same thing):
 ```
 PY=.venv/bin/python                # or any Python with the packages below
 $PY extract_tables.py              # only if data/official_tables.json is missing (needs the official text extracts, below)
-$PY scenarios.py                   # out/scenarios_<year>.json for 2025 and 2026 (152 households each)
+$PY scenarios.py                   # out/scenarios_<year>.json: 625 households a year (joint 152, single 151, hoh 172, separate 150)
 for y in 2025 2026; do node run_engine.js $y; done  # out/engine_<year>.json
 node check_tables.js               # exhaustive official-table checks -> out/tables.json (a few seconds)
-for y in 2025 2026; do $PY run_oracles.py $y & done; wait   # PE, TC, OTS -> out/oracles_<year>.json
-$PY compare.py                     # out/comparisons.csv and results.md
+$PY run_oracles.py 2025 --status joint                                # joint -> out/oracles_2025.json
+$PY run_oracles.py 2025 --status single,hoh,separate --chunk 1/8      # one of 8 parallel chunks -> out/oracles_2025_<status>.part1of8.json
+$PY compare.py                     # out/comparisons.csv, out/tool_comparisons.csv and results.md
 ```
 
 `ONLY_OTS=1 $PY run_oracles.py 2025` reruns only OpenTaxSolver into the existing `out/oracles_2025.json` (seconds).
-`run_oracles.py YEAR S04 S40` runs a subset into `out/oracles_<year>_partial.json` (for debugging; compare.py reads only
-the full files).
+`run_oracles.py YEAR S04 S40` runs a subset into `out/oracles_<year>[_<status>]_partial.json` (for debugging; compare.py
+skips `_partial` files). `run_oracles.py YEAR SG001 MS004 --rerun` reruns named single / hoh / separate households in place
+inside the part files. `run_oracles.py YEAR --refresh` reruns only the single / hoh / separate households whose
+engine-derived inputs (Schedule A line 5a, NJ-COJ box 9a) changed since their run, for example after an engine change.
+`ORACLE_OUT=<folder>` points every script at another output folder (used to rerun a saved earlier run's engine inputs).
+OpenTaxSolver runs in a forked child process: its C code calls exit() on some inputs (the IT-201 program for a single
+filer with taxable income just over $5,000,000), which would otherwise end the whole run; such a return gets `ny_error`.
 
 ## Python environment
 
@@ -33,11 +42,20 @@ the full files).
 
 ```
 cd tests/oracles
-uv venv --python 3.12 .venv && VIRTUAL_ENV=.venv uv pip install policyengine-us taxcalc tenforty pypdf
+uv venv --python 3.13 .venv && VIRTUAL_ENV=.venv uv pip install 'policyengine-us>=2.201.4' taxcalc tenforty pypdf
 ```
 
-Versions used for the recorded results: policyengine-us 2.188.0, taxcalc 6.8.5, tenforty 2025.14 (OpenTaxSolver 2025),
-Python 3.12. Any other Python 3.12 venv with those packages works: `PY=/path/to/python ./run_all.sh`.
+Versions used for the recorded results (2026-12-10): policyengine-us 2.201.4 (policyengine-core 3.47.0), taxcalc 6.8.5,
+tenforty 2025.14 (OpenTaxSolver 2025), pypdf 7.3.1, Python 3.13.15. Any other venv with those packages works:
+`PY=/path/to/python ./run_all.sh`.
+
+Upgrade from policyengine-us 2.188.0 to 2.201.4 (joint households, same engine inputs): only PE's New York itemized lines
+moved. PE now reads `state_withheld_income_tax` for the IT-196 line 5 income taxes, so the harness passes Schedule A line 5a
+there too (with only `state_and_local_sales_or_income_tax` PE dropped the line 41 subtraction). In 2025 the 9 NY itemizers
+with federal AGI over $408,850 now match the engine within cents (PE 2.188.0 was off by 1,000-3,400 in the deduction and
+up to $223 in tax: the old IT-196 Worksheet 2 diagnosis no longer applies). In 2026 PE uprates the IT-196 line 40
+threshold (418,350 joint) while the engine keeps the published 2025 amount, a documented difference. No Tax-Calculator or
+OpenTaxSolver output changed.
 
 `data/official_tables.json` is checked in here, so the table checks need no download. To rebuild it, put the text extracts
 of these documents in `tests/oracles/extracts/` (git-ignored) or another folder and run `$PY extract_tables.py [folder]` (file names as in `extract_tables.py`; extracts made
@@ -48,6 +66,11 @@ with pypdf, research file 06 B6):
 - NJ 2025 Tax Table: https://www.nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040i.pdf
 - NJ 2026 Tax Table: https://www.nj.gov/treasury/taxation/pdf/current/1040i.pdf
 - NY 2025 Tax Table: https://www.tax.ny.gov/pit/file/tax-tables/it203i-2025.htm (saved HTML)
+- NY household credit tables 2025: IT-203-I 2025 p.20 (https://www.tax.ny.gov/pdf/2025/inc/it203i_2025.pdf), transcribed
+  in `../oracle-data/ny-household-credit-2025.json`. No 2026 NY instructions or tables are published (HTTP 404 on 2026-12-10).
+
+The Tax Table checks cover the single, separate and head of household columns (IRS 2025 and 2026), the NJ single /
+separate column (2025, 2026; head of household uses the joint column) and the NY single and head of household tables (2025).
 
 `extract_tables.py` keeps the rows of any table whose extract is not in the folder, so one year can be added alone.
 EIC 2025/2026 and IT-216 2025
@@ -62,6 +85,42 @@ NIIT, AMT probes, childcare with and without a dependent care FSA, wages over th
 incomes, and 17 households with payroll HSA (family and self-only coverage, age-55 catch-up, HSA next to 401(k), section 125
 and FSA). Every HSA amount is inside the legal limit, so the engine's limit clamp (spec: Validation and clamps, HSA legal limit) never fires and
 the tools get the same amounts.
+
+Single, head of household and separate (`scenarios.py`, ids SG###, HH###, MS###, generated per year): a wage ladder over
+work states, children by age group, EIC ends +/- $1, the federal / NJ / NY bracket and table edges of each status, NY
+household credit edges, the Social Security base, Additional Medicare at 200,000 (125,000 separate), capital gain rate
+edges, NIIT, itemizers, SALT at the separate 250,000 threshold +/- $1, the 2026 itemized limitation, AMT probes, payroll
+deductions (HSA, health FSA, dependent care FSA with and without a child under 13, the Form 2441 line 19 earned-income
+limit), NJ child tax credit tiers, head of household with no dependents, and for separate the allocation shares 0, 0.25,
+0.5, 0.8 and 1, explicit and default dependent claimants, the pair rules (both standard or both itemize, federal and New
+York) and NJ property tax halving, plus a seeded random fill.
+
+## Single, head of household, separate: how the tools are run
+
+Each return is one tax unit. A separate household is two returns, built from the draft spec's allocation (section 3:
+shares default 0.5, cents half-up; default claimant by preliminary AGI, tie to spouse 1; Form 2441 Part III per return,
+line 19 = the other spouse's box 1, line 21 = 2,500 / 3,750, line 16 only on the childcare return with a child under 13,
+an unused FSA forfeited). `run_oracles.py` derives this split itself from the scenario, independently of the engine.
+
+- PE: `filing_status` SINGLE / HEAD_OF_HOUSEHOLD / SEPARATE; separate units get `cohabitating_spouses` true, are run twice
+  (both forced standard: `tax_unit_itemizes` false; both forced itemize: `tax_unit_itemizes` and `separate_filer_itemizes`
+  true) and New York `ny_itemizes` likewise when both returns are New York returns. Dependents get `is_tax_unit_dependent`
+  true (otherwise PE makes an adult non-student dependent the spouse of a one-filer unit). The health FSA is added to
+  `pre_tax_health_insurance_premiums` (same wage treatment). NJ property lines use the full property tax (PE halves it
+  itself for a cohabiting separate filer, NJ-1040 line 40a). Separate units also get `spouse_separate_adjusted_gross_income`
+  and `spouse_separate_tax_unit_size` from the other return (PE otherwise assumes the other return equals this one, which
+  breaks the NY household credit Table 3). PE ignores a forced `ny_itemizes` (ny_deductions.py takes the larger deduction),
+  so the PE New York pair choice cannot be checked; those rows are flagged as a tool fault.
+- TC: `MARS` 1 / 4 / 3; separate returns run with `EITC_sep_filers_elig` false (the spouses lived together all year), and
+  forced modes through `MIDR` = 1 (itemize) or the `ID_*_hc` haircuts = 1 (standard). TC has no dependent care benefit input.
+- OTS: Status Single / Head_of_House / Married/Sep, NY `Exemptions` = household size for the household credit, NJ line 40a =
+  the halved property tax for separate. OTS picks itemizing per return, so for separate it is compared only where its
+  choice equals the pair rule's.
+- Schedule A line 5a and NJ-COJ box 9a come from the engine's return (`detail.returns[i].stateIncomeTaxPaid.line5a`,
+  `values.ny_tax`). Before the engine supported a status they were 0 ("provisional"); `--refresh` reruns those rows.
+
+Comparisons per separate return use the id `MS001#1` (spouse 1's return) and `MS001#2`; the pair choices are compared per
+household (`detail.pairChoice` against each tool run both ways, lower total wins, tie standard).
 
 ## What each oracle checks
 
@@ -97,6 +156,10 @@ also leaves FICA wages. EITC / ACTC claiming probability set to 1 (its default i
 (HSA kept); OTS has no FICA input, so it does not check payroll lines, Schedule D lines 1a/8a, Schedule A lines 5a/5b/8a/11, NJ-1040
 lines 10/12/15/16a/17/19/40a and NJ-COJ lines 1 and 9a; the OTS NY run gets Schedule A line 5a = 0 because tenforty
 cannot pass IT-196 line 41 (comparable when FAGI <= $408,850).
+
+New statuses, in addition: each tool's regular tax, NJ tax and NY tax against the official table column of the status
+(computed on that tool's own taxable income), the NY household credit tables 1 and 2, the Schedule A SALT worksheet with
+the separate halving (hand), and Form 2441 line 26 derived from the inputs (hand).
 
 ## Not checkable by any external oracle
 

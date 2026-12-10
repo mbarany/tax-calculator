@@ -2,11 +2,12 @@
 usage: compare.py   (needs out/engine_<y>.json, out/oracles_<y>.json for y in YEARS, and out/tables.json)"""
 import csv, json, math, os
 from collections import defaultdict, OrderedDict
-from diagnoses import diagnose_all, klass
+from diagnoses import diagnose_all, klass, set_context, diagnose_tool_rows
+import status_checks as SC_
 
 YEARS = (2025, 2026)
 
-LAST_FULL_RUN = "2026-12-09"   # date out/oracles_<year>.json were last produced by run_all.sh
+LAST_FULL_RUN = "2026-12-10"   # date out/oracles_<year>*.json were last produced by run_all.sh
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
 TABLES = json.load(open(os.path.join(HERE, "data", "official_tables.json")))["tables"]
@@ -92,11 +93,14 @@ def ny2025_base(ti, agi):
 ROWS = []
 
 
+STATUS_OF = lambda sid: {"SG": "single", "HH": "hoh", "MS": "separate"}.get(sid[:2], "joint")
+
+
 def add(year, sid, line, eng, oracle, oval, note=""):
-    if oval is None or isinstance(oval, str): return
+    if oval is None or isinstance(oval, str) or eng is None: return
     ev = eng if isinstance(eng, bool) else eng
     ov = bool(oval) if isinstance(eng, bool) else rhu(oval)
-    ROWS.append(dict(year=year, id=sid, line=line, oracle=oracle, engine=ev, oracle_value=ov,
+    ROWS.append(dict(year=year, id=sid, status=STATUS_OF(sid), line=line, oracle=oracle, engine=ev, oracle_value=ov,
                      oracle_raw=oval, diff=(0 if isinstance(eng, bool) else ev - ov) if not isinstance(eng, bool) else (0 if ev == ov else 1),
                      match=(ev == ov), note=note))
 
@@ -111,6 +115,7 @@ def run_year(y):
     orc = {r["id"]: r for r in json.load(open(os.path.join(OUT, f"oracles_{y}.json")))}
     scen = {s["id"]: s for s in json.load(open(os.path.join(OUT, f"scenarios_{y}.json")))}
     for sid, e in eng.items():
+        if scen[sid]["input"].get("filingStatus", "joint") != "joint": continue   # new statuses: status_checks.py
         v, d, inp = e["values"], e["detail"], scen[sid]["input"]
         o = orc.get(sid, {}); pn = o.get("pe_nj", {}); py = o.get("pe_ny"); t = o.get("tc", {}); ot = o.get("ots") or {}
         of, onj, ony = ot.get("fed"), ot.get("nj"), ot.get("ny")
@@ -214,7 +219,9 @@ def run_year(y):
         A("nj_care_credit", v["nj_care_credit"], "PE", g(pn, "nj_cdcc"))
         if not any(s["workState"] == "NY" for s in inp["spouses"]):   # PE has no NJ-COJ, so only NJ-only households
             A("nj_total_tax", v["nj_total_tax"], "PE", g(pn, "nj_income_tax"))
-        A("nj_tax_before_credits", v["nj_tax_before_credits"], "Official NJ table / rate schedule", nj_tax(v["nj_taxable_income"], y))
+        # NJ-1040 line 43 is 0 when line 29 is at or below the filing threshold (N.J.S.A. 54A:2-4; spec section 9, research 13)
+        A("nj_tax_before_credits", v["nj_tax_before_credits"], "Official NJ table / rate schedule",
+          0 if v["nj_gross_income"] <= 20000 else nj_tax(v["nj_taxable_income"], y))
         if onj:
             A("nj_gross_income", v["nj_gross_income"], "OTS NJ-1040", g(onj, "L29")); A("nj_exemptions", v["nj_exemptions"], "OTS NJ-1040", g(onj, "L13"))
             A("nj_property_deduction", v["nj_property_deduction"], "OTS NJ-1040", g(onj, "L41") or 0)
@@ -238,68 +245,158 @@ def run_year(y):
                 A("nj_coj_credit", v["nj_coj_credit"], "Hand NJ-COJ (official NJ table, 7-decimal ratio)", 0)
 
 
+CTX, TOOLROWS, STATE = {}, [], {}
 for y in YEARS:
     run_year(y)
+    eng_y = {r["id"]: r for r in json.load(open(os.path.join(OUT, f"engine_{y}.json")))}
+    scen_y = {s["id"]: s for s in json.load(open(os.path.join(OUT, f"scenarios_{y}.json")))}
+    STATE[y] = SC_.engine_rows(y, scen_y, eng_y, add, CTX)
+    TOOLROWS += SC_.tool_rows(y, scen_y)
+set_context(CTX)
+diagnose_tool_rows(TOOLROWS)    # first: engine rows of the new statuses reuse the tool rows' diagnoses
 diagnose_all(ROWS)
 
 # ---- write ----
 with open(os.path.join(OUT, "comparisons.csv"), "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=list(ROWS[0].keys())); w.writeheader(); w.writerows(ROWS)
+if TOOLROWS:
+    with open(os.path.join(OUT, "tool_comparisons.csv"), "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(TOOLROWS[0].keys())); w.writeheader(); w.writerows(TOOLROWS)
 
 tables = json.load(open(os.path.join(OUT, "tables.json")))
+STATUSES = ("joint", "single", "hoh", "separate")
+NAME = {"joint": "married filing jointly", "single": "single", "hoh": "head of household", "separate": "married filing separately"}
+CLS = {"a": "(a) cause already in the previous results.md", "b": "(b) tool limitation or tool bug, new evidence",
+       "c": "(c) documented SPEC choice, new", "d": "(d) UNEXPLAINED / possible calculator error"}
+TOOL = lambda o: "PE" if o.startswith("PE") else "TC" if o.startswith("TC") else "OTS" if o.startswith("OTS") else "Official table / hand"
+unexpl = [r for r in ROWS if not r["match"] and r["class"] == "d"]
+unexpl_t = [r for r in TOOLROWS if not r["match"] and r["class"] == "d"]
 md = ["# Engine vs external oracles: results", "",
-      "Generated by `compare.py` (see README.md for the rerun commands). Every number below comes from `out/comparisons.csv` and",
-      "`out/tables.json`. A match is whole-dollar equality after rounding the oracle half-up (forms round every line to whole dollars).", "",
-      f"Tax years {', '.join(map(str, YEARS))}. Last full run of the outside calculators: {LAST_FULL_RUN}. Tax year 2024 results were",
-      "removed when support for 2024 was dropped (the calculator covers 2025 and 2026 only).", ""]
+      "Generated by `compare.py` (see README.md for the rerun commands). Every number below comes from `out/comparisons.csv`,",
+      "`out/tool_comparisons.csv` and `out/tables.json`. A match is whole-dollar equality after rounding the oracle half-up (forms round",
+      "every line to whole dollars).", "",
+      f"Tax years {', '.join(map(str, YEARS))}. Filing statuses: married filing jointly, single, head of household, married filing",
+      f"separately (docs/spec.md). Last full run of the outside calculators: {LAST_FULL_RUN}. Tax year 2024",
+      "results were removed when support for 2024 was dropped (the calculator covers 2025 and 2026 only).", ""]
+md += ["## 0. Unexplained differences (listed first)", ""]
+md += ["Engine against a tool, an official table or a hand check, with no explanation (class d):", ""]
+if unexpl:
+    md += ["| Year | Status | Scenario | Line | Oracle | Engine | Oracle value | Diff | Diagnosis |", "|---|---|---|---|---|---|---|---|---|"]
+    md += [f"| {r['year']} | {r['status']} | {r['id']} | {r['line']} | {r['oracle']} | {r['engine']} | {r['oracle_value']} | {r['diff']} | {r['diagnosis']} |" for r in unexpl]
+else:
+    md.append("None among the engine comparisons that ran (see section 0b for what did not run).")
+tables0 = json.load(open(os.path.join(OUT, "tables.json")))
+tbad = {k: r for k, r in tables0.items() if "comparisons" in r and r["comparisons"] != r["matches"]}
+md += ["", "Engine against the official tables (exhaustive checks, `check_tables.js`), mismatches not explained in "
+       "`data/table_diagnoses.md`:", ""]
+if tbad:
+    for k, r in tbad.items():
+        md.append(f"- {k}: {r['comparisons'] - r['matches']} of {r['comparisons']} differ. Cells: " +
+                  "; ".join(", ".join(f"{a} {b}" for a, b in m.items()) for m in r.get("mismatches", [])[:12]))
+    if os.path.exists(os.path.join(HERE, "data", "table_status_notes.md")):
+        md += [""] + open(os.path.join(HERE, "data", "table_status_notes.md")).read().splitlines()
+else:
+    md.append("None.")
+md += ["", "Tool against tool or a tool against an official table, with no explanation (class d; no engine involved):", ""]
+if unexpl_t:
+    md += ["| Year | Status | Scenario | Line | Left | Value | Right | Value | Diff | Diagnosis |", "|---|---|---|---|---|---|---|---|---|---|"]
+    md += [f"| {r['year']} | {r['status']} | {r['id']} | {r['line']} | {r['left']} | {r['left_value']} | {r['right']} | {r['right_value']} | {r['diff']} | {r['diagnosis']} |" for r in unexpl_t]
+else:
+    md.append("None.")
+md += ["", "## 0b. What ran, per filing status", "",
+       "| Year | Status | Households | Engine compared | Engine has no result for this status | Oracle inputs stale (rerun `run_oracles.py YEAR --refresh`) |",
+       "|---|---|---|---|---|---|"]
+for y in YEARS:
+    done, missing, stale_ids = STATE[y]
+    njoint = len({r["id"] for r in ROWS if r["year"] == y and r["status"] == "joint"})
+    md.append(f"| {y} | joint | {njoint} | {njoint} | 0 | 0 |")
+    for st in ("single", "hoh", "separate"):
+        tot = len({r["id"] for r in TOOLROWS if r["year"] == y and r["status"] == st and "#" not in r["id"]} |
+                  {r["id"].split("#")[0] for r in TOOLROWS if r["year"] == y and r["status"] == st})
+        dn = len({r["id"].split("#")[0] for r in ROWS if r["year"] == y and r["status"] == st})
+        mi = sum(1 for s in missing if STATUS_OF(s) == st); stl = sum(1 for s in stale_ids if STATUS_OF(s) == st)
+        md.append(f"| {y} | {st} | {tot} | {dn} | {mi} | {stl} |")
+md.append("")
 md += ["## 1. Official tables (exhaustive)", "", "| Table check | Comparisons | Exact matches | Mismatches |", "|---|---|---|---|"]
 for k, r in tables.items():
+    if "pending" in r: md.append(f"| {k} | pending: {r['pending']} | | |"); continue
+    if "error" in r: md.append(f"| {k} | error: {r['error']} | | |"); continue
     md.append(f"| {k} | {r['comparisons']} | {r['matches']} | {r['comparisons'] - r['matches']} |")
 md.append("")
 TBL_DIAG = os.path.join(HERE, "data", "table_diagnoses.md")
 if os.path.exists(TBL_DIAG): md += open(TBL_DIAG).read().splitlines() + [""]
-CLS = {"a": "(a) cause already in the previous results.md", "b": "(b) tool limitation or tool bug, new evidence",
-       "c": "(c) documented SPEC choice, new", "d": "(d) UNEXPLAINED / possible calculator error"}
-TOOL = lambda o: "PE" if o.startswith("PE") else "TC" if o == "TC" else "OTS" if o.startswith("OTS") else "Official table / hand"
-md += ["## 2a. Summary per year and tool", "",
-       "Households = scenarios with at least one comparison from that tool. Classes: " + "; ".join(CLS.values()) + ".", "",
-       "| Year | Tool | Households | Comparisons | Exact | Exact % | (a) | (b) | (c) | (d) |", "|---|---|---|---|---|---|---|---|---|---|"]
+md += ["## 2a. Summary per year, filing status and tool (engine comparisons)", "",
+       "Households = scenarios (separate: returns) with at least one comparison from that tool. Classes: " + "; ".join(CLS.values()) + ".", "",
+       "| Year | Status | Tool | Households | Comparisons | Exact | Exact % | (a) | (b) | (c) | (d) |", "|---|---|---|---|---|---|---|---|---|---|---|"]
 for y in YEARS:
-    for tool in ("PE", "TC", "OTS", "Official table / hand"):
-        rs = [r for r in ROWS if r["year"] == y and TOOL(r["oracle"]) == tool]
-        if not rs: continue
-        hh = len({r["id"] for r in rs}); m = sum(r["match"] for r in rs)
-        c = defaultdict(int)
-        for r in rs:
-            if not r["match"]: c[r["class"]] += 1
-        md.append(f"| {y} | {tool} | {hh} | {len(rs)} | {m} | {100 * m / len(rs):.1f} | {c['a']} | {c['b']} | {c['c']} | {c['d']} |")
+    for st in STATUSES:
+        for tool in ("PE", "TC", "OTS", "Official table / hand"):
+            rs = [r for r in ROWS if r["year"] == y and r["status"] == st and TOOL(r["oracle"]) == tool]
+            if not rs: continue
+            hh = len({r["id"] for r in rs}); m = sum(r["match"] for r in rs)
+            c = defaultdict(int)
+            for r in rs:
+                if not r["match"]: c[r["class"]] += 1
+            md.append(f"| {y} | {st} | {tool} | {hh} | {len(rs)} | {m} | {100 * m / len(rs):.1f} | {c['a']} | {c['b']} | {c['c']} | {c['d']} |")
 md.append("")
 for y in YEARS:
-    md += [f"## 2. Scenario comparisons, {y}", "", "| Line | Oracle | Comparisons | Exact matches | Exact % | Mismatches |", "|---|---|---|---|---|---|"]
+    md += [f"## 2. Scenario comparisons, {y}", "", "| Status | Line | Oracle | Comparisons | Exact matches | Exact % | Mismatches |", "|---|---|---|---|---|---|---|"]
     agg = OrderedDict()
     for r in ROWS:
         if r["year"] != y: continue
-        k = (r["line"], r["oracle"]); a = agg.setdefault(k, [0, 0]); a[0] += 1; a[1] += r["match"]
-    for (line, orc), (n, m) in sorted(agg.items()):
-        md.append(f"| {line} | {orc} | {n} | {m} | {100 * m / n:.0f} | {n - m} |")
+        k = (STATUSES.index(r["status"]), r["line"], r["oracle"]); a = agg.setdefault(k, [0, 0]); a[0] += 1; a[1] += r["match"]
+    for (si, line, orc), (n, m) in sorted(agg.items()):
+        md.append(f"| {STATUSES[si]} | {line} | {orc} | {n} | {m} | {100 * m / n:.0f} | {n - m} |")
     md.append("")
-md += ["## 3. Every mismatch", "", "Verdict codes: ENGINE = engine wrong; ORACLE = oracle wrong; MODEL = modelling difference (the oracle ignores or",
+md += ["## 3. Every mismatch (engine comparisons)", "", "Verdict codes: ENGINE = engine wrong; ORACLE = oracle wrong; MODEL = modelling difference (the oracle ignores or",
        "differently scopes a rule); CONSEQ = follows from a mismatch already diagnosed upstream in the same scenario.", "",
        "Class: see section 2a.", "",
-       "| Year | Scenario | Line | Oracle | Engine | Oracle value | Diff | Class | Diagnosis |", "|---|---|---|---|---|---|---|---|---|"]
+       "| Year | Status | Scenario | Line | Oracle | Engine | Oracle value | Diff | Class | Diagnosis |", "|---|---|---|---|---|---|---|---|---|---|"]
 for r in ROWS:
     if r["match"]: continue
-    md.append(f"| {r['year']} | {r['id']} | {r['line']} | {r['oracle']} | {r['engine']} | {r['oracle_value']} | {r['diff']} | {r['class']} | {r['diagnosis']} |")
+    md.append(f"| {r['year']} | {r['status']} | {r['id']} | {r['line']} | {r['oracle']} | {r['engine']} | {r['oracle_value']} | {r['diff']} | {r['class']} | {r['diagnosis']} |")
 md.append("")
 summ = defaultdict(int)
 for r in ROWS:
     if r["match"]: continue
     verdict = next((w for w in ("CONSEQ", "ORACLE", "MODEL", "UNEXPLAINED", "UNDIAGNOSED") if w in r["diagnosis"]), "other")
     summ[(r["class"], verdict)] += 1
-md += ["## 4. Mismatch counts by class and verdict", "", "| Class | Verdict | Count |", "|---|---|---|"]
+md += ["## 4. Mismatch counts by class and verdict (engine comparisons)", "", "| Class | Verdict | Count |", "|---|---|---|"]
 md += [f"| {CLS[c]} | {v} | {n} |" for (c, v), n in sorted(summ.items())] + [""]
+md += ["## 5. Tools against each other and against the official tables (single, head of household, separate; no engine)", "",
+       "Each tool's line against the official IRS / NJ / NY table or worksheet of the status, computed on that tool's own taxable",
+       "income, and each tool against the other tools on the same inputs. Separate returns are run with both returns forced to the",
+       "standard deduction ([std]) and both forced to itemize ([itm]). Schedule A line 5a and NJ-COJ box 9a are engine-derived",
+       "inputs; until the engine supports a status they are 0 in these runs, the same 0 for every tool.", "",
+       "| Year | Status | Line | Left | Right | Comparisons | Exact | Differences | (a) | (b) | (c) | (d) |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+agg = OrderedDict()
+for r in TOOLROWS:
+    base_line = r["line"].split(" [")[0]
+    k = (r["year"], STATUSES.index(r["status"]), base_line, r["left"], r["right"]); a = agg.setdefault(k, [0, 0, defaultdict(int)])
+    a[0] += 1; a[1] += r["match"]
+    if not r["match"]: a[2][r["class"]] += 1
+for (y, si, line, le, ri), (n, m, c) in sorted(agg.items()):
+    md.append(f"| {y} | {STATUSES[si]} | {line} | {le} | {ri} | {n} | {m} | {n - m} | {c['a']} | {c['b']} | {c['c']} | {c['d']} |")
+md += ["", "### 5b. Every tool difference", "",
+       "| Year | Status | Scenario | Line | Left | Value | Right | Value | Diff | Class | Diagnosis |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+for r in TOOLROWS:
+    if r["match"]: continue
+    md.append(f"| {r['year']} | {r['status']} | {r['id']} | {r['line']} | {r['left']} | {r['left_value']} | {r['right']} | {r['right_value']} | {r['diff']} | {r['class']} | {r['diagnosis']} |")
+md.append("")
+exc = CTX.get("excluded", [])
+md += ["## 6. Comparisons left out on purpose", ""]
+if exc:
+    md += ["| Year | Return | Comparison | Reason |", "|---|---|---|---|"] + [f"| {y} | {rid} | {what} | {why} |" for y, rid, what, why in exc]
+else:
+    md.append("None in this run (the engine comparisons for the new statuses did not run, or no tool needed excluding).")
+md.append("")
 EXTRA = os.path.join(HERE, "data", "results_notes.md")
 if os.path.exists(EXTRA): md += open(EXTRA).read().splitlines()
 open(os.path.join(HERE, "results.md"), "w").write("\n".join(md) + "\n")
-print(len(ROWS), "comparisons;", sum(1 for r in ROWS if not r["match"]), "mismatches; by class:",
+print(len(ROWS), "engine comparisons;", sum(1 for r in ROWS if not r["match"]), "mismatches; by class:",
       {c: sum(n for (k, _), n in summ.items() if k == c) for c in "abcd"})
+tc_ = defaultdict(int)
+for r in TOOLROWS:
+    if not r["match"]: tc_[r["class"]] += 1
+print(len(TOOLROWS), "tool comparisons;", sum(tc_.values()), "differences; by class:", dict(tc_))
+for y in YEARS: print(y, "engine rows for new statuses: compared", STATE[y][0], "| no engine result", len(STATE[y][1]), "| stale", len(STATE[y][2]))

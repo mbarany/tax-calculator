@@ -215,10 +215,335 @@ def extra(y):
     return t
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Filing statuses (docs/spec.md sections 2, 6, 8, 9; decisions 2026-12-10): SG = single, HH = head of household, MS = married filing
+# separately. Joint households above are unchanged. Status constants below only place a household on a boundary
+# (draft section 14 / research 14 Table 3, 4, 10; research 15; research 16); the tools compute everything themselves.
+STD_ST = {"single": {2025: 15750, 2026: 16100}, "hoh": {2025: 23625, 2026: 24150}, "separate": {2025: 15750, 2026: 16100}}
+QD0_ST = {"single": {2025: 48350, 2026: 49450}, "hoh": {2025: 64750, 2026: 66200}, "separate": {2025: 48350, 2026: 49450}}
+QD15_ST = {"single": {2025: 533400, 2026: 545500}, "hoh": {2025: 566700, 2026: 579600}, "separate": {2025: 300000, 2026: 306850}}
+NY_STD = {"single": 8000, "hoh": 11200, "separate": 8000}
+HFSA = {2025: 3300, 2026: 3400}             # health FSA plan-year limit (spec section 14)
+EIC_END = {2025: [19104, 50434, 57310, 61555], 2026: [19540, 51593, 58629, 62974]}   # non-joint phase-out ends (draft 14.1)
+
+
+def sp2(state="none", salary=0, k401=0, health=0, hsa=0, fsa=0, age55=False):
+    r = sp(state, salary, k401, health, hsa, age55)
+    if fsa: r["healthFsa"] = fsa
+    return r
+
+
+def dep(age, student=False, by=None):
+    d = {"age": age, "student": student}
+    if by is not None: d["claimedBy"] = by
+    return d
+
+
+def T(sid, desc, status, a, b=None, deps=(), childcare=0, dcfsa=(0, 0), interest=0, ordDiv=0, qualDiv=0, st=0, lt=0,
+      don=0, ptax=0, mort=0, cov=None, alloc=None):
+    """One status household. deps: ints (age), "19s" strings (student) or dicts from dep()."""
+    ds = []
+    for d in deps:
+        if isinstance(d, dict): ds.append(d)
+        elif isinstance(d, str): ds.append({"age": int(d[:-1]), "student": True})
+        else: ds.append({"age": d, "student": False})
+    inp = {"filingStatus": status, "spouses": [a, b or sp()], "dcfsa": {"amount": dcfsa[0], "spouse": dcfsa[1]},
+           "dependents": ds, "childcare": childcare, "interest": interest, "ordDividends": ordDiv, "qualDividends": qualDiv,
+           "stGains": st, "ltGains": lt, "donations": don, "propertyTax": ptax, "mortgageInterest": mort}
+    if cov: inp["hsaCoverage"] = cov
+    if alloc is not None: inp["allocation"] = alloc
+    return dict(id=sid, desc=desc, input=inp)
+
+
+WAGES = [9000, 11500, 14000, 18000, 23000, 28000, 34000, 41000, 50000, 62000, 75000, 90000, 110000, 135000, 165000,
+         200000, 240000, 300000, 380000, 500000, 650000, 850000, 1100000, 1600000, 3000000, 6500000]
+
+
+def one_person(y, status):
+    """About 150 single or head of household households (spouses[1] is left empty; the status ignores it)."""
+    P = "SG" if status == "single" else "HH"
+    std, q0, q15, nystd = STD_ST[status][y], QD0_ST[status][y], QD15_ST[status][y], NY_STD[status]
+    hh = status == "hoh"
+    t = []
+    add = lambda desc, a, **k: t.append(T(f"{P}{len(t) + 1:03d}", desc, status, a, **k))
+    kidsets = [(4,), (2, 9), (7,), (1, 5, 11), (14,), (3, 8, 15, 16)] if hh else [(), (), (), (), (), ()]
+    # 1. income ladder, NY and NJ jobs (hoh: children cycle through age groups)
+    for i, w in enumerate(WAGES):
+        for j, ws in enumerate(("NY", "NJ")):
+            ks = kidsets[(i + j) % len(kidsets)]
+            add(f"{w // 1000}k {ws}" + (f", kids {'/'.join(map(str, ks))}" if ks else ""), sp2(ws, w), deps=ks)
+    # 2. children by age group (single: dependents who are not qualifying children for HoH-type rules are still allowed)
+    groups = [((0,), "under 1"), ((3,), "age 3"), ((5,), "age 5 (NJ CTC top age)"), ((6,), "age 6"), ((12,), "age 12 (care age top)"),
+              ((13,), "age 13"), ((16,), "age 16 (CTC top age)"), ((17,), "age 17 (other dependent)"), ((18,), "age 18"),
+              (("18s",), "18 student"), (("21s",), "21 student"), (("23s",), "23 student (EIC child)"), ((22,), "22 non-student"),
+              ((1, 4, 7, 10), "four kids under 11"), ((2, 6, 13, "19s"), "mixed ages")]
+    incomes = [16000, 27000, 38000, 52000, 70000, 130000, 260000]
+    for gi, (ages, label) in enumerate(groups):
+        for k in range(2):
+            w = incomes[(gi + 3 * k) % len(incomes)]
+            ws = "NJ" if (gi + k) % 2 == 0 else "NY"
+            care = 3000 if any(isinstance(a, int) and a < 13 for a in ages) and k == 0 else 0
+            add(f"{w // 1000}k {ws}, dependent(s) {label}" + (", childcare 3k" if care else ""), sp2(ws, w), deps=ages, childcare=care)
+    # 3. EIC (non-joint phase-out ends +/- 1 and the plateau)
+    ends = EIC_END[y]
+    for n, ks in enumerate([(), (6,), (6, 9), (3, 6, 9)]):
+        if not hh and n > 0: continue
+        if hh and n == 0: ks = (17,)          # hoh with only an other-dependent: EIC 0 children column
+        nk = n if (hh and n > 0) else 0
+        for dlt, ws in ((-1, "NJ"), (0, "NY"), (1, "NJ")):
+            add(f"EIC {nk} children, earned income at phase-out end {dlt:+d}", sp2(ws, ends[nk] + dlt), deps=ks)
+        add(f"EIC {nk} children, plateau 12k", sp2("NJ", 12000), deps=ks)
+    # 4. federal table / NJ / NY boundaries
+    add("federal taxable 99,999 (table)", sp2("NJ", 99999 + std), deps=kidsets[0])
+    add("federal taxable 100,000 (worksheet)", sp2("NJ", 100000 + std), deps=kidsets[0])
+    add("NJ taxable 74,100 (NJ 70-80k table rows)", sp2("NJ", 74100 + 1000 + (1500 if hh else 0)), deps=kidsets[2])
+    nj_thr = 20000 if hh else 10000
+    add(f"NJ gross income at the no-tax threshold {nj_thr:,}", sp2("NJ", nj_thr), deps=kidsets[2])
+    add(f"NJ gross income at the no-tax threshold + 1", sp2("NJ", nj_thr + 1), deps=kidsets[2])
+    add("NY taxable 64,999", sp2("NY", 64999 + nystd + 1000 * len(kidsets[1])), deps=kidsets[1])
+    add("NY taxable 65,000", sp2("NY", 65000 + nystd + 1000 * len(kidsets[1])), deps=kidsets[1])
+    add("NY AGI 107,650", sp2("NY", 107650)); add("NY AGI 107,651", sp2("NY", 107651))
+    add("NY AGI 157,650 (first worksheet flat)", sp2("NY", 157650))
+    top1 = 269300 if hh else 215400
+    add(f"NY taxable {top1:,} (first worksheet top)", sp2("NY", top1 + nystd))
+    add(f"NY taxable {top1 + 1:,} (recapture worksheet)", sp2("NY", top1 + 1 + nystd))
+    for agi in (5000, 6000, 7000, 20000, 22000, 25000, 28000, 28001, 32000):   # household credit row edges
+        add(f"NY household credit row edge, AGI {agi:,}", sp2("NY", agi), deps=kidsets[1][:1] if hh else ())
+    add("at the Social Security wage base + 1", sp2("NY", SSB[y] + 1))
+    add("Medicare wages 200,000 (Additional Medicare threshold)", sp2("NJ", 200000))
+    add("Medicare wages 200,001", sp2("NJ", 200001))
+    # 5. investments, capital gain rate edges, NIIT
+    for dlt in (-1, 0, 1):
+        add(f"LT 20k, taxable at top of 0% rate {dlt:+d}", sp2("NJ", q0 + dlt + std - 20000), lt=20000)
+        add(f"LT 100k, taxable at top of 15% rate {dlt:+d}", sp2("NY", q15 + dlt + std - 100000), lt=100000)
+    add("qualified dividends 15k straddling the 0% top", sp2("NY", q0 + 5000 + std - 15000), ordDiv=15000, qualDiv=15000)
+    add("investment income only (no job), 60k", sp2("none", 0), interest=8000, ordDiv=12000, qualDiv=10000, lt=40000)
+    add("190k NJ + interest 20k (NIIT straddle)", sp2("NJ", 190000), interest=20000)
+    add("300k NY, investments (NIIT)", sp2("NY", 300000), interest=5000, ordDiv=15000, qualDiv=12000, st=5000, lt=40000)
+    add("90k NJ, ST 10k, interest 1.5k", sp2("NJ", 90000), st=10000, interest=1500, deps=kidsets[3])
+    add("60k NY, interest 12k (EIC investment limit)", sp2("NY", 25000), interest=12000, deps=kidsets[1])
+    add("1M NY, LT 500k, donation 150k, ptax 30k", sp2("NY", 1000000), ordDiv=60000, qualDiv=50000, lt=500000, don=150000, ptax=30000)
+    add("200k NJ, LT 800k (AMT probe)", sp2("NJ", 200000), lt=800000, ptax=15000, mort=10000)
+    # 6. itemizers, SALT cap / phase-down, 2026 limitation, AMT
+    add("150k NJ, ptax 12k, mortgage 18k, donation 4k", sp2("NJ", 150000), ptax=12000, mort=18000, don=4000, deps=kidsets[4])
+    add("95k NY, ptax 9k, mortgage 11k (itemize vs standard)", sp2("NY", 95000), ptax=9000, mort=11000, don=1500)
+    add("520k NY, ptax 18k, donation 10k (SALT phase-down)", sp2("NY", 520000), ptax=18000, don=10000)
+    add("600k NJ, ptax 25k, mortgage 20k (SALT floor)", sp2("NJ", 600000), ptax=25000, mort=20000, don=8000)
+    add("700k NY, ptax 20k, mortgage 30k, donation 40k (2026 limitation)", sp2("NY", 700000), ptax=20000, mort=30000, don=40000)
+    add("400k NJ, ptax 35k, mortgage 25k (AMT probe)", sp2("NJ", 400000), ptax=35000, mort=25000, deps=kidsets[5])
+    add("2M NY, donation 400k, ptax 40k (2026 floor)", sp2("NY", 2000000), interest=50000, don=400000, ptax=40000, mort=25000)
+    add("60k NY, donation 500 (2026 non-itemizer)", sp2("NY", 60000), don=500, deps=kidsets[0])
+    add("75k NJ, donation 1,500 (2026 non-itemizer cap)", sp2("NJ", 75000), don=1500)
+    add("55k NJ, ptax 8k (NJ property deduction vs credit)", sp2("NJ", 55000), ptax=8000, deps=kidsets[1])
+    add("NJ gross 10k-20k, ptax 4k (property eligibility)", sp2("NJ", 15000), ptax=4000)
+    # 7. payroll deductions
+    hsa_cov = "family" if hh else "self"
+    lim = (HSA_FAM if hh else HSA_SELF)[y]
+    add("120k NY, 401k 23k, health 4k", sp2("NY", 120000, 23000, 4000), deps=kidsets[3])
+    add("80k NJ, 401k 10k, health 3k, health FSA 2.5k", sp2("NJ", 80000, 10000, 3000, fsa=2500))
+    add("70k NY, health FSA at the limit", sp2("NY", 70000, fsa=HFSA[y]), deps=kidsets[2])
+    add(f"90k NY, HSA {hsa_cov} limit", sp2("NY", 90000, hsa=lim), cov=hsa_cov, deps=kidsets[0])
+    add(f"90k NJ, HSA {hsa_cov} limit", sp2("NJ", 90000, hsa=lim), cov=hsa_cov)
+    add("130k NY age 55+, HSA limit + catch-up", sp2("NY", 130000, hsa=lim + 1000, age55=True), cov=hsa_cov)
+    add("40k NJ, HSA 2k (EIC)", sp2("NJ", 40000, hsa=2000), cov=hsa_cov, deps=kidsets[1])
+    add("205k NY, HSA 4k (Medicare wages under 200k)", sp2("NY", 205000, hsa=4000), cov=hsa_cov)
+    add("SS wage base, 401k, health, HSA", sp2("NY", SSB[y], 20000, 3000, hsa=3000), cov=hsa_cov)
+    ck = kidsets[3] if hh else (4,)
+    add("60k NJ, kid(s), childcare 6k, dependent care FSA 3k", sp2("NJ", 60000), deps=ck, childcare=6000, dcfsa=(3000, 0))
+    add("110k NY, kid(s), childcare 12k, dependent care FSA at limit", sp2("NY", 110000), deps=ck, childcare=12000, dcfsa=(DCFSA[y], 0))
+    add("45k NY, kid(s), childcare 2k, dependent care FSA 4k (forfeit)", sp2("NY", 45000), deps=ck, childcare=2000, dcfsa=(4000, 0))
+    add("3.5k NJ, kid(s), childcare 5k, FSA 3k (earned-income limit)", sp2("NJ", 3500), deps=ck, childcare=5000, dcfsa=(3000, 0))
+    add("150k NJ, kid(s), childcare 9k, no FSA (2026 care credit column)", sp2("NJ", 150000), deps=ck, childcare=9000)
+    add("76k NY, kid(s), childcare 4k (2026 second step)", sp2("NY", 76000), deps=ck, childcare=4000)
+    add("103k NJ, kid(s), childcare 4k", sp2("NJ", 103000), deps=ck, childcare=4000)
+    # 8. NJ child tax credit tiers (taxable income edges) and NJ property tax with children
+    if hh:
+        for ti in (30000, 30001, 40000, 50000, 60000, 80000, 80001):
+            add(f"NJ CTC, NJ taxable {ti:,}, kids 2/4", sp2("NJ", ti + 1000 + 3000), deps=(2, 4))
+        add("hoh with no dependents (warning case)", sp2("NJ", 65000))
+        add("hoh with no dependents, NY 150k", sp2("NY", 150000))
+    return t
+
+
+def separate(y):
+    """About 150 married-filing-separately households: each spouse's own return (draft sections 2, 3, 6, 8, 9)."""
+    t = []
+    add = lambda desc, a, b, **k: t.append(T(f"MS{len(t) + 1:03d}", desc, "separate", a, b, **k))
+    std = STD_ST["separate"][y]
+    al = lambda inv=None, pt=None, mo=None, do=None, cc=None: {k: v for k, v in (("investmentShareA", inv), ("propertyTaxShareA", pt),
+                                                                             ("mortgageShareA", mo), ("donationShareA", do),
+                                                                             ("childcareSpouse", cc)) if v is not None}
+    pairs = [("NY", "NY"), ("NY", "NJ"), ("NJ", "NJ"), ("NJ", "NY"), ("NY", "none"), ("none", "NJ")]
+    ladder = [(18000, 9000), (30000, 22000), (45000, 45000), (60000, 25000), (85000, 70000), (120000, 40000), (150000, 150000),
+              (200000, 90000), (260000, 0), (350000, 180000), (500000, 300000), (900000, 100000), (1500000, 600000), (4000000, 250000)]
+    # 1. ladder over work-state pairs, defaults everywhere (allocation 0.5, default claimant)
+    for i, (wa, wb) in enumerate(ladder):
+        for j in range(2):
+            a_ws, b_ws = pairs[(i + 2 * j) % len(pairs)]
+            ks = [(), (5,), (3, 9), (12, 15)][(i + j) % 4]
+            add(f"{wa // 1000}k {a_ws} / {wb // 1000}k {b_ws}" + (f", kids {'/'.join(map(str, ks))} (default claimant)" if ks else ""),
+                sp2(a_ws, wa if a_ws != "none" else 0), sp2(b_ws, wb if b_ws != "none" else 0), deps=ks)
+    # 2. allocation shares at defaults and extremes (0, 0.5, 1 and in between) with investments and itemized items
+    for k, s in enumerate((0, 0.5, 1, 0.25, 0.8, 1, 0)):
+        wa, wb = [(90000, 60000), (160000, 140000), (250000, 30000), (70000, 70000), (400000, 120000), (40000, 200000), (300000, 300000)][k]
+        a_ws, b_ws = pairs[k % len(pairs)]
+        if a_ws == "none": a_ws = "NY"
+        if b_ws == "none": b_ws = "NJ"
+        add(f"shares all {s}: investments, ptax, mortgage, donations", sp2(a_ws, wa), sp2(b_ws, wb),
+            interest=6000, ordDiv=9000, qualDiv=7000, st=3000, lt=25000, ptax=14000, mort=16000, don=6000,
+            alloc=al(s, s, s, s))
+        add(f"investments share {s}, other shares {1 - s}", sp2(b_ws, wb), sp2(a_ws, wa),
+            interest=12000, ordDiv=20000, qualDiv=18000, lt=60000, ptax=10000, mort=24000, don=3000,
+            alloc=al(s, 1 - s, 1 - s, 1 - s))
+    # 3. dependents claimed both ways, explicit and default, and the childcare return
+    add("kids 2/6 both claimed by spouse 1 (explicit), childcare 7k", sp2("NY", 80000), sp2("NJ", 60000),
+        deps=(dep(2, by=0), dep(6, by=0)), childcare=7000)
+    add("kids 2/6 both claimed by spouse 2 (explicit), childcare 7k", sp2("NY", 80000), sp2("NJ", 60000),
+        deps=(dep(2, by=1), dep(6, by=1)), childcare=7000)
+    add("kids split 4 (spouse 1) / 10 (spouse 2), childcare on spouse 2", sp2("NJ", 95000), sp2("NJ", 95000),
+        deps=(dep(4, by=0), dep(10, by=1)), childcare=5000, alloc=al(cc=1))
+    add("kids split, equal preliminary AGI (default claimant tie -> spouse 1)", sp2("NY", 70000), sp2("NY", 70000), deps=(3, 8))
+    add("default claimant: spouse 2 higher AGI", sp2("NJ", 40000), sp2("NY", 120000), deps=(1, 7, 14), childcare=6000)
+    add("default claimant by investment income (spouse 1 share 1)", sp2("NJ", 60000), sp2("NJ", 75000), deps=(5,),
+        interest=10000, ordDiv=10000, qualDiv=8000, lt=10000, alloc=al(inv=1))
+    add("student dependents 19s/21s claimed by spouse 2", sp2("NY", 150000), sp2("NJ", 50000), deps=(dep(19, True, 1), dep(21, True, 1)))
+    add("dependent 17 (other dependent) claimed by spouse 1", sp2("NJ", 90000), sp2("NY", 90000), deps=(dep(17, by=0),))
+    add("four kids split 2/2", sp2("NY", 110000), sp2("NJ", 85000), deps=(dep(1, by=0), dep(4, by=1), dep(8, by=0), dep(13, by=1)), childcare=9000)
+    add("young kids, low incomes (no EIC, no care credit for separate)", sp2("NJ", 22000), sp2("NJ", 14000), deps=(1, 3), childcare=4000)
+    # 4. dependent care FSA on the separate return (line 19 other spouse, line 21 half limit, line 16 on another return)
+    half = {2025: 2500, 2026: 3750}[y]
+    add("FSA spouse 1 at half limit, claims the child", sp2("NY", 90000), sp2("NJ", 70000), deps=(dep(4, by=0),), childcare=6000, dcfsa=(half, 0))
+    add("FSA spouse 1 above half limit (taxable excess)", sp2("NY", 90000), sp2("NJ", 70000), deps=(dep(4, by=0),), childcare=8000, dcfsa=(DCFSA[y], 0))
+    add("FSA spouse 2, child claimed by spouse 1 (FSA taxable on spouse 2)", sp2("NY", 90000), sp2("NJ", 70000), deps=(dep(4, by=0),),
+        childcare=6000, dcfsa=(3000, 1), alloc=al(cc=0))
+    add("FSA spouse 1, other spouse earns 1,500 (line 19 limit)", sp2("NJ", 80000), sp2("NJ", 1500), deps=(dep(6, by=0),), childcare=6000, dcfsa=(half, 0))
+    add("FSA spouse 1, other spouse no job (line 19 = 0)", sp2("NY", 80000), sp2("none", 0), deps=(dep(6, by=0),), childcare=6000, dcfsa=(2000, 0))
+    add("FSA spouse 2, childcare return = spouse 2 by default", sp2("NJ", 50000), sp2("NY", 100000), deps=(dep(2, by=1), dep(9, by=1)),
+        childcare=10000, dcfsa=(half, 1))
+    add("FSA with no child under 13 (forfeited)", sp2("NY", 130000), sp2("NJ", 60000), deps=(dep(15, by=0),), dcfsa=(3000, 0))
+    add("FSA above childcare (partly forfeited)", sp2("NY", 75000), sp2("NY", 65000), deps=(dep(3, by=0),), childcare=1500, dcfsa=(2500, 0))
+    # 5. thresholds: SALT 250,000 / floor, Additional Medicare and NIIT 125,000, AMT add-back zero point
+    salt_t = {2025: 250000, 2026: 252500}[y]
+    for dlt in (-1, 0, 1):
+        add(f"spouse 1 MAGI at separate SALT threshold {dlt:+d}, itemizer", sp2("NJ", salt_t + dlt), sp2("NJ", 50000), ptax=16000, mort=30000, don=4000)
+    add("spouse 1 SALT at floor (AGI 360k)", sp2("NY", 360000), sp2("NJ", 40000), ptax=20000, mort=30000, don=5000)
+    for w in (125000, 125001, 140000):
+        add(f"Medicare wages {w:,} on spouse 1 (Additional Medicare 125,000)", sp2("NJ", w), sp2("NY", 60000))
+    add("NIIT 125,000: spouse 1 120k wages + investments", sp2("NY", 120000), sp2("NJ", 30000), interest=10000, ordDiv=10000, qualDiv=6000, alloc=al(inv=1))
+    add("AMT add-back zero point: spouse 1 1.2M, LT 300k", sp2("NY", 1200000), sp2("NJ", 50000), lt=300000, ptax=30000, mort=20000, alloc=al(inv=1, pt=1, mo=1))
+    add("AMT probe: spouse 1 700k NJ, ptax 40k", sp2("NJ", 700000), sp2("NY", 80000), ptax=40000, mort=30000, alloc=al(pt=1, mo=1))
+    add("capital gain 15% top for separate +/- around 300k", sp2("NJ", QD15_ST["separate"][y] + std - 100000), sp2("NY", 40000), lt=100000, alloc=al(inv=1))
+    add("0% top for separate", sp2("NY", QD0_ST["separate"][y] + std - 20000), sp2("NJ", 30000), lt=20000, alloc=al(inv=1))
+    add("both over the separate 37% start", sp2("NY", 500000), sp2("NY", 450000))
+    add("2026 itemized limitation: spouse 1 450k itemizer", sp2("NY", 450000), sp2("NJ", 90000), ptax=20000, mort=40000, don=30000, alloc=al(pt=1, mo=1, do=1))
+    # 6. pair rules (federal: both itemize or both standard; New York: same when both have a NY return)
+    add("pair: spouse 1 big itemizer, spouse 2 small (forces both itemize?)", sp2("NJ", 200000), sp2("NJ", 30000), ptax=24000, mort=40000, don=10000,
+        alloc=al(pt=1, mo=1, do=1))
+    add("pair: spouse 1 small itemizer, spouse 2 none", sp2("NY", 90000), sp2("NY", 85000), ptax=8000, mort=9000, alloc=al(pt=1, mo=1))
+    add("pair NY: both NY, mortgage on spouse 2", sp2("NY", 140000), sp2("NY", 110000), ptax=12000, mort=28000, don=3000, alloc=al(pt=0.5, mo=0, do=0))
+    add("pair NY: both NY, high spouse 1 itemizer", sp2("NY", 420000), sp2("NY", 60000), ptax=22000, mort=35000, don=20000, alloc=al(pt=1, mo=1, do=1))
+    add("pair: NY spouse itemizes, NJ spouse does not", sp2("NY", 180000), sp2("NJ", 45000), ptax=15000, mort=20000, alloc=al(pt=0.8, mo=1))
+    add("2026 non-itemizer gifts, both standard", sp2("NJ", 70000), sp2("NY", 50000), don=1800, alloc=al(do=0.25))
+    # 7. New York household credit table 3 (combined federal AGI), one and two NY returns
+    for ca, cb in ((3000, 1500), (4000, 2000), (12000, 7999), (12000, 8000), (15000, 7000), (14000, 11000), (16000, 12000),
+                   (20000, 12000), (20000, 12001)):
+        add(f"NY household credit table 3, combined AGI {ca + cb:,}", sp2("NY", ca), sp2("NJ" if ca % 2 else "NY", cb), deps=(dep(4, by=0),))
+    # 8. New Jersey: property tax halving, 7,500 cap, 25 credit, 10,000 threshold
+    add("NJ property tax 20k halves to 10k each (cap 7,500)", sp2("NJ", 120000), sp2("NJ", 80000), ptax=20000)
+    add("NJ property tax 1.6k: credit 25 vs deduction", sp2("NJ", 30000), sp2("NJ", 25000), ptax=1600)
+    add("NJ gross 10,000 on spouse 2 (no-tax threshold)", sp2("NJ", 50000), sp2("NJ", 10000))
+    add("NJ gross 10,001 on spouse 2", sp2("NJ", 50000), sp2("NJ", 10001))
+    add("NJ table 70-80k on spouse 1 (no correction for separate)", sp2("NJ", 76100), sp2("NJ", 40000))
+    add("NJ low income with property tax", sp2("NJ", 15000), sp2("NJ", 12000), ptax=6000)
+    # 9. payroll deductions on each spouse
+    add("401k, health, health FSA on both", sp2("NY", 150000, 23000, 4000, fsa=2500), sp2("NJ", 100000, 15000, 3000, fsa=1500))
+    add("HSA family split (each spouse own HSA)", sp2("NY", 120000, hsa=4000), sp2("NJ", 90000, hsa=4000), cov="family")
+    add("HSA self-only each, age 55 spouse 2", sp2("NY", 100000, hsa=HSA_SELF[y]), sp2("NY", 80000, hsa=HSA_SELF[y] + 1000, age55=True), cov="self")
+    add("SS wage base on both", sp2("NJ", SSB[y] + 10000), sp2("NY", SSB[y] + 5000))
+    add("401k at 23.5k on low earner (wages 30k)", sp2("NJ", 30000, 23500), sp2("NY", 90000))
+    # 10. NY-specific for separate: one NY return vs two, NY worksheets, NY table edges
+    add("NY taxable 64,999 on spouse 1, spouse 2 NJ", sp2("NY", 64999 + 8000), sp2("NJ", 50000))
+    add("NY taxable 65,000 on spouse 1, spouse 2 NY", sp2("NY", 65000 + 8000), sp2("NY", 50000))
+    add("NY AGI 107,651 spouse 1, worksheet", sp2("NY", 107651), sp2("NY", 20000))
+    add("NY taxable 215,401 spouse 1 (recapture)", sp2("NY", 215401 + 8000), sp2("NJ", 60000))
+    add("NY AGI over 1,077,550 spouse 1", sp2("NY", 1300000), sp2("NY", 100000))
+    add("NY spouse with investments allocated away", sp2("NY", 100000), sp2("NJ", 0), interest=20000, ordDiv=30000, qualDiv=25000, lt=50000, alloc=al(inv=0))
+    # 11. random fill (deterministic) to reach about 150: mixed everything
+    import random
+    rnd = random.Random(1000 + y)
+    while len(t) < 150:
+        wa = rnd.choice([0, 15000, 35000, 55000, 80000, 110000, 160000, 230000, 340000, 600000])
+        wb = rnd.choice([0, 12000, 28000, 48000, 75000, 105000, 150000, 210000, 400000])
+        a_ws = rnd.choice(["NY", "NJ"]) if wa else "none"; b_ws = rnd.choice(["NY", "NJ"]) if wb else "none"
+        if a_ws == b_ws == "none": a_ws, wa = "NY", 65000
+        nk = rnd.choice([0, 0, 1, 2, 3]); ks = tuple(dep(rnd.randint(0, 20), by=rnd.choice([0, 1, None])) for _ in range(nk))
+        inv = rnd.choice([0, 0, 1]); inc = dict(interest=rnd.choice([0, 800, 5000]), ordDiv=0, qualDiv=0, lt=0, st=0)
+        if inv: inc.update(ordDiv=8000, qualDiv=6000, lt=rnd.choice([0, 15000, 80000]), st=rnd.choice([0, 4000]))
+        it = rnd.choice([0, 1])
+        items = dict(ptax=rnd.choice([0, 6000, 13000]), mort=rnd.choice([0, 9000, 22000]), don=rnd.choice([0, 800, 2500])) if it else {}
+        care = 5000 if any(d["age"] < 13 for d in ks) and rnd.random() < 0.5 else 0
+        shares = al(*[round(rnd.choice([0, 0.25, 0.5, 0.75, 1]), 2) for _ in range(4)])
+        invt = inc["interest"] + inc["ordDiv"] + inc["st"] + inc["lt"]
+        ok = all(items.get("don", 0) * (s_d if i == 0 else 1 - s_d) <= 0.6 * (w + invt * (s_i if i == 0 else 1 - s_i))
+                 for s_i, s_d in [(shares["investmentShareA"], shares["donationShareA"])] for i, w in enumerate((wa, wb)))
+        if not ok: continue
+        add(f"mixed {wa // 1000}k {a_ws} / {wb // 1000}k {b_ws}, {nk} dependents", sp2(a_ws, wa), sp2(b_ws, wb),
+            deps=ks, childcare=care, alloc=shares, **inc, **items)
+    return t
+
+
+def check_inputs(rows, y):
+    """Keep every household inside the validation limits (spec section 3), so no clamp changes what the tools get."""
+    for r in rows:
+        inp = r["input"]; st = inp.get("filingStatus", "joint")
+        people = inp["spouses"][:1] if st in ("single", "hoh") else inp["spouses"]
+        for s in people:
+            pre = s["k401"] + s["healthPremiums"] + s.get("hsa", 0) + s.get("healthFsa", 0)
+            assert pre <= s["salary"] or s["workState"] == "none" and pre == 0, (r["id"], "pre-tax above salary")
+            assert s.get("healthFsa", 0) <= HFSA[y], (r["id"], "health FSA")
+        assert inp["dcfsa"]["amount"] <= DCFSA[y], (r["id"], "dcfsa")
+        assert inp["qualDividends"] <= inp["ordDividends"], (r["id"], "qualDividends")
+        if inp["dcfsa"]["amount"]:
+            s = inp["spouses"][inp["dcfsa"]["spouse"] if st not in ("single", "hoh") else 0]
+            assert s["salary"] - s["k401"] - s["healthPremiums"] - s.get("hsa", 0) - s.get("healthFsa", 0) >= inp["dcfsa"]["amount"], (r["id"], "dcfsa above wages")
+        cov = inp.get("hsaCoverage", "family")
+        h = [(s.get("hsa", 0), s.get("age55") is True) for s in people]
+        if cov == "self":
+            assert all(c <= HSA_SELF[y] + (1000 if a else 0) for c, a in h), (r["id"], "hsa self")
+        else:
+            assert sum(c - (min(c, 1000) if a else 0) for c, a in h) <= HSA_FAM[y], (r["id"], "hsa family")
+        for a in ("investmentShareA", "propertyTaxShareA", "mortgageShareA", "donationShareA"):
+            v = inp.get("allocation", {}).get(a)
+            assert v is None or 0 <= v <= 1, (r["id"], a)
+        # donations at most 60% of AGI on each return (rough AGI: wages after 401(k) and investments)
+        inv = inp["interest"] + inp["ordDividends"] + inp["stGains"] + inp["ltGains"]
+        if st == "separate":
+            al = inp.get("allocation", {})
+            for i, s in enumerate(people):
+                sh = al.get("investmentShareA", 0.5); sh = sh if i == 0 else 1 - sh
+                dsh = al.get("donationShareA", 0.5); dsh = dsh if i == 0 else 1 - dsh
+                agi = s["salary"] - s["k401"] - s["healthPremiums"] - s.get("hsa", 0) + inv * sh
+                assert inp["donations"] * dsh <= 0.6 * agi + 1e-9, (r["id"], "donations above 60% of own AGI")
+        else:
+            agi = sum(s["salary"] - s["k401"] for s in people) + inv
+            assert inp["donations"] <= 0.6 * agi, (r["id"], "donations above 60% of AGI")
+    ids = [r["id"] for r in rows]
+    assert len(ids) == len(set(ids)), "duplicate ids"
+
+
+STATUSES = ("joint", "single", "hoh", "separate")
+
+
+def all_rows(y):
+    return matrix(y) + one_person(y, "single") + one_person(y, "hoh") + separate(y)
+
+
 if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     for y in (2025, 2026):
-        rows = matrix(y)
+        rows = all_rows(y)
+        check_inputs(rows, y)
         for r in rows: r["input"]["year"] = y
         json.dump(rows, open(os.path.join(here, "out", f"scenarios_{y}.json"), "w"), indent=1)
-        print(y, len(rows), "scenarios")
+        cnt = {s: sum(1 for r in rows if r["input"].get("filingStatus", "joint") == s) for s in STATUSES}
+        print(y, len(rows), "scenarios", cnt)
