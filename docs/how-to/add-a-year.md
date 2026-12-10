@@ -1,0 +1,68 @@
+# Add or remove a tax year
+
+A year is data: one `PARAMS` entry in each implementation, plus tests and docs. If a new year needs `if (year === ...)` anywhere, the design is wrong: add a `PARAMS` value or flag instead.
+
+Tax year 2024 was once added this way (research file, rules amendment, `PARAMS[2024]`, extracted tables, source audit) and later removed with the "remove a year" list below. Both directions touch the same places.
+
+## Add a year
+
+Do the steps in order. Each step's output is the input of the next.
+
+### 1. Research (evidence first)
+
+- [ ] Write a research file `docs/research/NN-tax-year-YYYY.md` with:
+  - Source list with ids (`docs/sources.md` style), URL and fetch date for every document.
+  - Every key of the newest existing `PARAMS[year]`, one row each: the new value, the quote, the source id. Mark values that are unchanged and say which document states that.
+  - Rules that differ from the newest year (not just values): what changes, quote, source.
+  - Worked test cases computed by hand from the official forms.
+  - Official tables parsed in full (Tax Table, EIC Table, NJ Tax Table, IT-216 tables) as JSON in `tests/oracle-data/`: `eic-YYYY.json`, `nj-table-YYYY.json`, `it216-YYYY.json`. Use the same method as `tests/oracles/extract_tables.py`.
+  - Open questions.
+- [ ] Add every new document to `docs/sources.md` and the file to `docs/research/INDEX.md`.
+- [ ] If a document is not published yet (New York often publishes late), say so with the URL tried, and decide in `docs/decisions.md` how the year is handled until it appears (see how 2026 New York uses `ny.provisional`).
+
+### 2. Rules
+
+- [ ] Update `docs/spec.md`: the year list, section 14 (Year parameters), and any rule that differs. Each rule that exists in one year only must be stated as a parameter or flag, not a year test.
+- [ ] Add a dated entry to `docs/decisions.md`.
+
+### 3. Two independent implementations
+
+Use two workers. Each reads only `docs/spec.md` and the research, never the other implementation.
+
+- [ ] Engine: add `PARAMS[YYYY]` in `src/engine.js`, every value with a comment citing the research file and source id. Point at an earlier year's table only when the research says it is identical (as `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule` does). Update the year message in `prepare()`.
+- [ ] Reference: add the year to `PARAMS` in `tests/reference/ref.py` (and any table JSON it loads, such as `tests/reference/nj_table_YYYY.json`), cited the same way.
+- [ ] New rule differences become `PARAMS` fields read by the shared code path in both.
+
+### 4. Tests
+
+- [ ] `tests/vectors.test.js` and `tests/reference/test_ref.py`: the research worked cases, plus the exhaustive table loops over the new `tests/oracle-data/*-YYYY.json` files.
+- [ ] `tests/diff/gen.js`: add the year to every year list (the default `years` lists, `HSA_YEARS`, `HFSA_YEARS`, the NJ low-income loop). Boundaries come from `PARAMS`, so new thresholds are covered automatically.
+- [ ] `tests/oracles/`: add the year to `run_all.sh` (`YEARS`), `scenarios.py`, `check_tables.js`, `compare.py` (`YEARS`), and the table URLs in `extract_tables.py` and `README.md`. Note which outside tools support the year (OpenTaxSolver through tenforty lags a year).
+- [ ] `tests/ui.test.js` and `tests/e2e.test.js`: add the year to their year loops.
+- [ ] Source audit: a new `tests/audit/` file that checks every `PARAMS[YYYY]` value against a freshly fetched official document, without trusting the research quotes (see `tests/audit/parameter-audit-recheck.md` for the format).
+
+### 5. Page
+
+- [ ] Add the year to `SUPPORTED_YEARS` in `src/page.html`. The year menu, default year (newest) and per-year saved state follow from it.
+- [ ] Check any page text that names a year or a limit reads it from `TaxEngine.PARAMS`, not a copy.
+- [ ] `node build.js`.
+
+### 6. Run everything and update docs
+
+- [ ] `npm test` (fast and slow), then `tests/oracles/run_all.sh`. Zero failures; zero differential mismatches; any new dispute documented with its arithmetic.
+- [ ] Update `docs/verification.md` (results and confidence for the new year), `docs/architecture.md` (year list), `CLAUDE.md` and `README.md` (covered years), `docs/export-format.md` if it lists years.
+
+## Remove a year
+
+- [ ] `docs/spec.md` and a dated `docs/decisions.md` entry first.
+- [ ] `PARAMS[YYYY]` in `src/engine.js` and the year message in `prepare()`; anything another year aliases from it must be moved to the year that keeps it.
+- [ ] `PARAMS` in `tests/reference/ref.py` and its table JSON in `tests/reference/`.
+- [ ] `SUPPORTED_YEARS` in `src/page.html`. Saved data for the year stays in storage untouched and is never shown (`otherSavedYears`); keep a ui test for that.
+- [ ] Vectors and reference tests for the year (`tests/vectors.test.js`, `tests/reference/test_ref.py`).
+- [ ] Generator year lists in `tests/diff/gen.js`, then regenerate `tests/diff/report.md`.
+- [ ] `tests/oracle-data/*-YYYY.json`.
+- [ ] `tests/oracles/` year lists (`run_all.sh`, `scenarios.py`, `check_tables.js`, `compare.py`) and README.
+- [ ] Year loops in `tests/ui.test.js` and `tests/e2e.test.js`.
+- [ ] Docs: `docs/research/` and its index, `docs/sources.md` (documents cited only for that year), `docs/verification.md`, `docs/architecture.md`, `CLAUDE.md`, `README.md`.
+- [ ] Export: old export files that contain the year must still import (the year is skipped and listed, never an error). See `docs/export-format.md`.
+- [ ] `npm test`: zero failures, no test deleted to get there except tests that only covered the removed year.

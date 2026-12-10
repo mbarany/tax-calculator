@@ -1,0 +1,1892 @@
+#!/usr/bin/env node
+// End-to-end check of the built tax-calculator.html in real headless Chrome over the DevTools protocol
+// (--remote-debugging-pipe, Node built-ins only). Types each scenario into the real form fields, reads every
+// displayed number back from the DOM, and compares it with computeTaxes (src/engine.js, run in Node) and with
+// the independent Python reference (tests/reference/ref.py), after the page's formatting.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert');
+const { spawn, spawnSync } = require('child_process');
+const { build } = require('../build.js');
+const Engine = require('../src/engine.js');
+
+const ROOT = path.join(__dirname, '..');
+const built = build();
+const PAGE_URL = 'file://' + built.out;
+const html = fs.readFileSync(built.out, 'utf8');
+const CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
+  .find(p => fs.existsSync(p));
+// A GitHub Actions runner (CI set) or a root user cannot use Chrome's sandbox; locally the sandbox stays on.
+const CHROME_CI_FLAGS = process.env.CI || (process.getuid && process.getuid() === 0) ? ['--no-sandbox'] : [];
+if (built.usingStub) { console.log('FAIL built page uses the stub engine'); process.exit(1); }
+if (!CHROME) { console.log('FAIL no Chrome found; the end-to-end test needs headless Chrome'); process.exit(1); }
+
+// ---------------------------------------------------------------- contract keys and page formatting
+const PAYROLL_BASE = ['ss', 'medicare', 'ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'];
+const ALL_KEYS = ['fed_wages', 'fed_agi', 'fed_std_deduction', 'fed_salt_deduction', 'fed_charity_deduction', 'fed_itemized_total',
+  'fed_itemizes', 'fed_taxable_income', 'fed_regular_tax', 'fed_amt', 'fed_care_credit', 'fed_ctc_nonrefundable', 'fed_actc',
+  'fed_eitc', 'fed_niit', 'fed_addl_medicare', 'fed_addl_medicare_withheld', 'fed_total_tax', 'fed_withheld', 'fed_balance']
+  .concat(PAYROLL_BASE.map(k => k + '_a'), PAYROLL_BASE.map(k => k + '_b'), ['payroll_total'],
+    ['ny_federal_agi', 'ny_source_income', 'ny_deduction', 'ny_itemizes', 'ny_exemptions', 'ny_taxable_income',
+      'ny_tax_before_credits', 'ny_credits', 'ny_base_tax', 'ny_income_pct', 'ny_tax', 'ny_withheld', 'ny_balance'],
+    ['nj_gross_income', 'nj_exemptions', 'nj_property_deduction', 'nj_uses_property_deduction', 'nj_taxable_income',
+      'nj_tax_before_credits', 'nj_coj_credit', 'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit', 'nj_total_tax',
+      'nj_withheld', 'nj_balance'],
+    ['total_tax', 'gross_income', 'effective_rate', 'take_home', 'donation_savings'],
+    ['fed_wages_a', 'fed_wages_b', 'ny_source_wages_a', 'ny_source_wages_b', 'nj_wages_a', 'nj_wages_b',
+      'investment_income', 'nj_income_taxed_by_ny'],
+    ['hsa_a', 'hsa_b', 'hsa_total'], ['health_fsa_a', 'health_fsa_b', 'health_fsa_total']);
+const BOOL_TEXT = {
+  fed_itemizes: ['Itemized deductions', 'Standard deduction'],
+  ny_itemizes: ['Itemized deductions', 'Standard deduction'],
+  nj_uses_property_deduction: ['Property tax deduction', '$50 property tax credit']
+};
+const CREDIT_KEYS = new Set(['fed_ctc_nonrefundable', 'fed_care_credit', 'fed_actc', 'fed_eitc', 'ny_credits', 'nj_coj_credit',
+  'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit']);
+const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance']);
+const STORAGE_KEY = 'nj-ny-tax-calculator';
+const SOURCE_URL = 'https://github.com/mbarany/tax-calculator';
+const INLINE_ICON = /<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml;base64,[A-Za-z0-9+\/=]+">/;
+const OPTIONS = { ny2026CharityUsesFederalFloor: false, niitStateTaxAllocation: 'prorate' };
+const NJ_NO_TAX_LINE = 'New Jersey charges no income tax when your New Jersey income is $20,000 or less.';
+// Age groups the page asks for, in page order, with the representative age it sends for each.
+const GROUPS = [
+  { id: 'dep-u6', rep: { age: 3, student: false }, has: d => d.age <= 5 },
+  { id: 'dep-6-12', rep: { age: 9, student: false }, has: d => d.age >= 6 && d.age <= 12 },
+  { id: 'dep-13-16', rep: { age: 14, student: false }, has: d => d.age >= 13 && d.age <= 16 },
+  { id: 'dep-17-18', rep: { age: 17, student: false }, has: d => !d.student && d.age >= 17 && d.age <= 18 },
+  { id: 'dep-college', rep: { age: 20, student: true }, has: d => d.student && d.age >= 17 && d.age <= 21 },
+  { id: 'dep-college-older', rep: { age: 22, student: true }, has: d => d.student && d.age >= 22 && d.age <= 23 },
+  { id: 'dep-adult', rep: { age: 30, student: false }, has: d => (!d.student && d.age >= 19) || (d.student && d.age >= 24) }
+];
+function groupCounts(deps) {
+  const counts = {};
+  for (const d0 of deps || []) {
+    const d = { age: Number(d0.age), student: Number(d0.age) >= 17 && !!d0.student };
+    const g = GROUPS.filter(x => x.has(d));
+    assert.strictEqual(g.length, 1, 'age ' + d.age + ' fits ' + g.length + ' groups');
+    counts[g[0].id] = (counts[g[0].id] || 0) + 1;
+  }
+  return counts;
+}
+const COUNT_IDS = GROUPS.map(g => g.id);
+
+function money(n) { const r = Math.round(n); return (r < 0 ? '-$' : '$') + Math.abs(r).toLocaleString('en-US'); }
+function changeText(n) { const r = Math.round(n); return r > 0 ? 'lowered by ' + money(r) : r < 0 ? 'raised by ' + money(-r) : 'no change'; }
+// all: every value; with neither the property tax deduction nor a credit the page says "None".
+function expectedText(key, v, all) {
+  if (key === 'nj_uses_property_deduction' && !v && all && Math.round(all.nj_property_credit) === 0) return 'None';
+  if (key in BOOL_TEXT) return v ? BOOL_TEXT[key][0] : BOOL_TEXT[key][1];
+  if (key === 'effective_rate') return (v * 100).toFixed(1) + '%';
+  if (key === 'ny_income_pct') return (v * 100).toFixed(2) + '%';
+  if (key === 'donation_savings') return changeText(v);
+  if (BALANCE_KEYS.has(key)) {
+    if (Math.round(v) > 0) return 'You owe ' + money(v);
+    if (Math.round(v) < 0) return 'Refund of ' + money(-v);
+    return '$0, nothing owed or refunded';
+  }
+  if (CREDIT_KEYS.has(key) && v > 0) return '-' + money(v);
+  return money(v);
+}
+function sameValue(key, a, b) {
+  if (key === 'ny_income_pct' || key === 'effective_rate') return Math.round(a * 1e4) === Math.round(b * 1e4);
+  return a === b;
+}
+
+// ---------------------------------------------------------------- scenarios (typed exactly as a user would)
+// f: element id -> typed text (or select value); deps: [{ age, student }]. Fields not listed stay blank / default.
+const BASE = [
+  { name: 'NY/NJ two earners, nothing else', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '85,000' } },
+  { name: 'NY/NY high earners with investments', f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '310,000', 's1-salary': '245,000',
+    'interest': '8,200', 'ord-div': '15,000', 'qual-div': '12,500', 'st-gains': '4,000', 'lt-gains': '60,000' } },
+  { name: 'NJ/NJ moderate earners', f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '72,000', 's1-salary': '64,000' } },
+  { name: 'one earner in NY, spouse not working, one child', f: { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '150000' }, deps: [{ age: '4' }] },
+  { name: 'one earner in NJ, spouse not working, two kids', f: { 's0-work': 'none', 's1-work': 'NJ', 's1-salary': '58,000' }, deps: [{ age: '2' }, { age: '7' }] },
+  { name: 'one child age 3 with childcare', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '95,000', 's1-salary': '60,000', 'childcare': '9,000' }, deps: [{ age: '3' }] },
+  { name: 'two kids, childcare and FSA on spouse 2', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '135,000', 's1-salary': '88,000',
+    'childcare': '14,000', 'dcfsa-amount': '5,000', 'dcfsa-spouse': '1' }, deps: [{ age: '1' }, { age: '6' }] },
+  { name: 'three kids incl. a 16-year-old', f: { 's0-work': 'NJ', 's1-work': 'NY', 's0-salary': '101,000', 's1-salary': '99,000', 'childcare': '6,500' },
+    deps: [{ age: '0' }, { age: '11' }, { age: '16' }] },
+  { name: 'four dependents incl. college students', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '160,000', 's1-salary': '70,000',
+    'childcare': '4,000', 'dcfsa-amount': '4,000' }, deps: [{ age: '1' }, { age: '9' }, { age: '19', student: true }, { age: '21', student: true }] },
+  { name: '17-year-old not a student, 23-year-old student', f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '66,000', 's1-salary': '41,000' },
+    deps: [{ age: '17' }, { age: '23', student: true }] },
+  { name: 'itemizers: property tax, mortgage, big donations', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '210,000', 's1-salary': '140,000',
+    'property-tax': '18,500', 'mortgage': '24,000', 'donations': '30,000' } },
+  { name: 'small donation, standard deduction', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '80,000', 's1-salary': '55,000', 'donations': '300' } },
+  { name: 'donations above 60% of income', f: { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '40,000', 'donations': '80,000', 'property-tax': '9,000' } },
+  { name: '401(k) and health premiums for both', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '175,000', 's1-salary': '125,000',
+    's0-k401': '23,500', 's0-health': '3,600', 's1-k401': '12,000', 's1-health': '2,400' } },
+  { name: 'full withholding everywhere (refunds)', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '140,000', 's1-salary': '90,000',
+    'wh-fed': '45,000', 'wh-ny': '9,000', 'wh-nj': '5,500' } },
+  { name: 'partial withholding: New Jersey left blank', f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '115,000', 's1-salary': '105,000',
+    'wh-fed': '14,000', 'wh-ny': '5,200' } },
+  { name: 'zero withholding entered (balance due)', f: { 's0-work': 'NJ', 's1-work': 'NY', 's0-salary': '125,000', 's1-salary': '75,000',
+    'wh-fed': '0', 'wh-nj': '0', 'wh-ny': '0' } },
+  { name: 'amounts typed with $, commas and cents', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '$123,456.78', 's1-salary': ' 98,765.43 ',
+    's0-k401': '10,000.50', 's1-health': '1,234.56', 'interest': '1,234.56', 'ord-div': '2,000.10', 'qual-div': '1,500.05', 'lt-gains': '$3,333.33',
+    'donations': '2,500.50', 'property-tax': '$12,345.67', 'mortgage': '9876.54', 'wh-fed': '$15,000.25', 'wh-nj': '2,100.99',
+    'childcare': '7,250.75', 'dcfsa-amount': '2,500.25' }, deps: [{ age: '5' }] },
+  { name: 'cents that round at half a dollar', f: { 's0-work': 'NJ', 's1-work': 'NY', 's0-salary': '50,000.50', 's1-salary': '49,999.49',
+    'interest': '100.50', 'st-gains': '0.50', 'donations': '.50' } },
+  { name: 'low income with kids (earned income credits)', f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '18,000', 's1-salary': '9,000', 'childcare': '3,000' },
+    deps: [{ age: '2' }, { age: '6' }] },
+  { name: 'low income, no kids', f: { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '14,000' } },
+  { name: 'New Jersey income $18,000, one child', f: { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '18,000', 'property-tax': '4,000' }, deps: [{ age: '4' }] },
+  { name: 'New Jersey income just above $20,000, one child', f: { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '20,500', 'property-tax': '4,000' }, deps: [{ age: '4' }] },
+  { name: 'very high income (AMT, investment tax)', f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '900,000', 's1-salary': '750,000',
+    'interest': '100,000', 'ord-div': '50,000', 'qual-div': '45,000', 'lt-gains': '400,000', 'property-tax': '30,000', 'mortgage': '40,000', 'donations': '60,000' } },
+  { name: 'FSA with no child under 13 (forfeited)', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '50,000', 'dcfsa-amount': '3,000' },
+    deps: [{ age: '14' }] },
+  { name: 'FSA above the yearly limit', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '130,000', 's1-salary': '70,000', 'dcfsa-amount': '10,000',
+    'childcare': '12,000' }, deps: [{ age: '3' }, { age: '8' }, { age: '12' }] },
+  { name: 'pre-tax amounts above salary', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '90,000', 's1-salary': '10,000', 's1-k401': '8,000',
+    's1-health': '5,000' } },
+  { name: 'donations that raise tax (from the differential set)', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '28,400', 's1-salary': '28,400',
+    's0-k401': '2,840', 's1-k401': '2,840', 's0-health': '3,600', 's1-health': '3,600', 'childcare': '9,000', 'donations': '2,000' }, deps: [{ age: '5' }] },
+  { name: 'NJ/NJ withholding entered (New York field hidden)', f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '90,000', 's1-salary': '30,000',
+    'wh-fed': '12,000', 'wh-nj': '3,000' } },
+  { name: 'qualified dividends above ordinary dividends', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '70,000', 's1-salary': '70,000',
+    'ord-div': '1,000', 'qual-div': '2,000' } },
+  { name: 'investment income only, nobody works', f: { 's0-work': 'none', 's1-work': 'none', 'interest': '20,000', 'ord-div': '30,000',
+    'qual-div': '25,000', 'lt-gains': '50,000', 'property-tax': '11,000' } },
+  { name: 'HSA through payroll, NY worker, family plan', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '160,000', 's1-salary': '70,000',
+    's0-hsa': '4,000', 's1-hsa': '3,000' }, hsa: 'NY worker' },
+  { name: 'HSA through payroll, NJ worker, age 55, spouse not working', f: { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '130,000',
+    's0-hsa': '5,500', 's0-age55': true }, hsa: 'NJ worker' },
+  { name: 'HSA above the family limit, both 55 or older', f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '210,000', 's1-salary': '95,000',
+    's0-hsa': '9,000', 's1-hsa': '3,000', 's0-age55': true, 's1-age55': true, 's0-k401': '23,000' } },
+  { name: 'HSA on self-only plans, one above its limit', f: { 's0-work': 'NJ', 's1-work': 'NY', 's0-salary': '85,000', 's1-salary': '120,000',
+    's0-hsa': '6,000', 's1-hsa': '2,500', 'hsa-coverage': 'self', 'donations': '1,500' } },
+  { name: 'HSA and other paycheck deductions above a small salary', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '6,000',
+    's1-hsa': '3,000', 's1-health': '2,500', 's1-k401': '1,500' } },
+  { name: 'health FSA for both, NY worker and NJ worker', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '160,000', 's1-salary': '70,000',
+    's0-healthfsa': '3,000', 's1-healthfsa': '2,000', 's0-health': '2,400' }, fsa: true },
+  { name: 'health FSA above the limit, with an HSA', f: { 's0-work': 'NJ', 's1-work': 'NY', 's0-salary': '110,000', 's1-salary': '95,000',
+    's0-healthfsa': '4,000', 's1-hsa': '2,000' }, fsa: true },
+  { name: 'health FSA in deductions above a small salary', f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '5,000',
+    's1-health': '2,000', 's1-healthfsa': '2,500', 's1-k401': '1,500', 'dcfsa-amount': '1,000', 'dcfsa-spouse': '1', 'childcare': '3,000' }, deps: [{ age: '4' }] }
+];
+const SCENARIOS = [];
+for (const year of [2025, 2026]) for (const s of BASE) SCENARIOS.push(Object.assign({ year }, s, { name: `${year} ${s.name}` }));
+
+const MONEY_IDS = ['s0-salary', 's0-k401', 's0-health', 's0-healthfsa', 's0-hsa', 's1-salary', 's1-k401', 's1-health', 's1-healthfsa', 's1-hsa', 'wh-fed', 'wh-ny', 'wh-nj', 'childcare', 'dcfsa-amount', 'interest', 'ord-div', 'qual-div', 'st-gains', 'lt-gains',
+  'donations', 'property-tax', 'mortgage'];
+const SELECT_IDS = new Set(['s0-work', 's1-work', 'dcfsa-spouse', 'hsa-coverage']);
+const CHECK_IDS = ['s0-age55', 's1-age55'];
+
+// The contract input a user means by what they typed (independent of the page's parser).
+function typedMoney(s) {
+  if (s === undefined || String(s).trim() === '') return null;
+  return Math.round(Number(String(s).replace(/[\s$,]/g, '')) * 100) / 100;
+}
+function intendedInput(sc) {
+  const f = sc.f, m = id => typedMoney(f[id]) || 0;
+  const spouse = i => {
+    const workState = f[`s${i}-work`] || (i === 0 ? 'NY' : 'NJ'), working = workState !== 'none';
+    // HSA is asked only of someone who works.
+    return { workState, salary: m(`s${i}-salary`), k401: m(`s${i}-k401`), healthPremiums: m(`s${i}-health`), healthFsa: m(`s${i}-healthfsa`),
+      hsa: working ? m(`s${i}-hsa`) : 0, age55: working && f[`s${i}-age55`] === true, withheld: { fed: null, ny: null, nj: null } };
+  };
+  // Household withholding totals go on spouse 1; New York is not asked (null) when neither spouse works there.
+  const spouses = [spouse(0), spouse(1)];
+  const worksInNy = spouses.some(sp => sp.workState === 'NY');
+  spouses[0].withheld = { fed: typedMoney(f['wh-fed']), ny: worksInNy ? typedMoney(f['wh-ny']) : null, nj: typedMoney(f['wh-nj']) };
+  return {
+    year: sc.year, spouses, hsaCoverage: f['hsa-coverage'] === 'self' ? 'self' : 'family',
+    dcfsa: { amount: m('dcfsa-amount'), spouse: f['dcfsa-spouse'] === '1' ? 1 : 0 },
+    dependents: [].concat(...GROUPS.map(g => Array(groupCounts(sc.deps)[g.id] || 0).fill(g.rep))),
+    childcare: m('childcare'), interest: m('interest'), ordDividends: m('ord-div'), qualDividends: m('qual-div'),
+    stGains: m('st-gains'), ltGains: m('lt-gains'), donations: m('donations'), propertyTax: m('property-tax'),
+    mortgageInterest: m('mortgage'), options: OPTIONS
+  };
+}
+// The ages the user actually has (what the page's groups stand in for).
+function trueAgesInput(sc) {
+  return Object.assign(intendedInput(sc), { dependents: (sc.deps || []).map(d => ({ age: Number(d.age), student: Number(d.age) >= 17 && !!d.student })) });
+}
+function withoutDonations(input) { const c = JSON.parse(JSON.stringify(input)); c.donations = 0; return c; }
+
+// ---------------------------------------------------------------- reference implementation (one batch)
+function runReference(inputs) {
+  const r = spawnSync('python3', [path.join(ROOT, 'tests', 'reference', 'ref.py')], { input: JSON.stringify(inputs), encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (r.status !== 0) throw new Error('ref.py failed: ' + r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+// ---------------------------------------------------------------- DevTools protocol over a pipe
+function cdpSession(chromePath) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'taxcalc-e2e-'));
+  const proc = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', ...CHROME_CI_FLAGS,
+    '--remote-debugging-pipe', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const out = proc.stdio[3], inp = proc.stdio[4];
+  let seq = 0, buf = '';
+  const pending = new Map(), listeners = [];
+  inp.on('data', d => {
+    buf += d.toString('utf8');
+    let i;
+    while ((i = buf.indexOf('\0')) >= 0) {
+      const msg = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id); pending.delete(msg.id);
+        msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      } else if (msg.method) listeners.forEach(fn => fn(msg));
+    }
+  });
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const id = ++seq; pending.set(id, { resolve, reject });
+    out.write(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }) + '\0');
+  });
+  const close = () => { try { proc.kill(); } catch (e) {} try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) {} };
+  return { send, close, on: fn => listeners.push(fn) };
+}
+
+// Reads the whole page. Keys are counted over the full DOM (hidden tabs included); visible lists the keys on screen on the current tab.
+const RESULT_AREAS = '#band, .cat-result, #res-full, #all-numbers, #res-notes';
+const READ_DOM = `JSON.stringify((() => {
+  const visible = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const areas = '${RESULT_AREAS}';
+  const o = { status: document.getElementById('band').getAttribute('data-status'), keys: {}, counts: {}, visible: [], donation: {},
+    lines: {}, sameAs: {}, copies: [], warnings: [], hasBalance: !!document.getElementById('card-balance'),
+    text: [...document.querySelectorAll('.cat-result, #res-full, #all-numbers, #res-notes')].map(e => e.textContent).join('\\n'),
+    sum: (document.querySelector('[data-sum=total_tax]') || {}).textContent,
+    defaultOpen: [...document.querySelectorAll('details[data-open-key][open]')].map(d => d.getAttribute('data-open-key')) };
+  document.querySelectorAll('[data-key]').forEach(e => {
+    const k = e.getAttribute('data-key'); o.counts[k] = (o.counts[k] || 0) + 1; o.keys[k] = e.textContent;
+    if (visible(e)) o.visible.push(k);
+  });
+  document.querySelectorAll('[data-donation]').forEach(e => { o.donation[e.getAttribute('data-donation')] = e.textContent; });
+  ['fed', 'payroll', 'ny', 'nj'].forEach(r => { o.lines[r] = {};
+    document.querySelectorAll('#row-' + r + ' [data-line]').forEach(e => { o.lines[r][e.getAttribute('data-line')] = e.textContent; }); });
+  document.querySelectorAll('[data-same-as]').forEach(e => { const k = e.getAttribute('data-same-as'); o.copies.push([k, e.textContent]);
+    if (!e.closest('#card-all')) o.sameAs[k] = e.textContent; });
+  o.outside = [...document.querySelectorAll('[data-key], [data-same-as]')].filter(e => !e.closest(areas)).map(e => e.outerHTML.slice(0, 80));
+  document.querySelectorAll('#checks li[data-source=engine]').forEach(e => o.warnings.push(e.textContent));
+  o.pageKinds = [...document.querySelectorAll('#checks li[data-source=page]')].map(e => e.getAttribute('data-kind'));
+  const line = document.getElementById('donation-line'); o.donationLine = line ? line.textContent : null;
+  const hl = document.getElementById('hsa-line'), hw = document.getElementById('hsa-why');
+  o.hsa = { line: hl ? hl.textContent : null, why: hw ? hw.textContent : null, by: {} };
+  document.querySelectorAll('[data-hsa]').forEach(e => { o.hsa.by[e.getAttribute('data-hsa')] = e.textContent; });
+  const rate = document.getElementById('donation-rate'); o.donationRate = rate ? rate.textContent : null;
+  o.donationBands = [...document.querySelectorAll('#donation-bands li')].map(e => e.textContent);
+  const range = document.getElementById('donations-range');
+  o.slider = { value: range.value, max: range.max, step: range.step, valuetext: range.getAttribute('aria-valuetext'), box: document.getElementById('donations').value };
+  const ny = document.getElementById('method-ny'); o.nyMethod = ny ? ny.textContent : null;
+  const nj = document.getElementById('method-nj'); o.njMethod = nj ? nj.textContent : null;
+  return o;
+})())`;
+
+const TAB_ORDER = ['income', 'family', 'expenses', 'paid', 'full'];
+async function openPage(s) {
+  const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+  const call = (m, p) => s.send(m, p, sessionId);
+  const problems = [], requests = [];
+  s.on(msg => {
+    if (msg.sessionId !== sessionId) return;
+    if (msg.method === 'Runtime.exceptionThrown') problems.push('exception: ' + JSON.stringify(msg.params.exceptionDetails).slice(0, 300));
+    if (msg.method === 'Runtime.consoleAPICalled' && (msg.params.type === 'error' || msg.params.type === 'assert')) {
+      problems.push('console.' + msg.params.type + ': ' + msg.params.args.map(a => a.value || a.description).join(' '));
+    }
+    if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') problems.push('log: ' + msg.params.entry.text);
+    if (msg.method === 'Network.requestWillBeSent') requests.push(msg.params.request.url);
+    if (msg.method === 'Network.webSocketCreated') requests.push(msg.params.url);
+  });
+  await call('Runtime.enable'); await call('Log.enable'); await call('Network.enable'); await call('Page.enable');
+  await call('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const evalJs = async expr => {
+    const r = await call('Runtime.evaluate', { expression: expr, returnByValue: true });
+    if (r.exceptionDetails) throw new Error('page eval failed: ' + JSON.stringify(r.exceptionDetails).slice(0, 300));
+    return r.result.value;
+  };
+  async function navigate() {
+    await call('Page.navigate', { url: PAGE_URL });
+    for (let i = 0; i < 200; i++) {
+      if ((await evalJs("document.readyState + ':' + !!document.getElementById('card-income')")) === 'complete:true') return;
+      await new Promise(r => setTimeout(r, 25));
+    }
+    throw new Error('page did not finish loading');
+  }
+  // A fresh page: anything saved by an earlier scenario is wiped first. keep: reload with what is saved.
+  async function load(opts = {}) {
+    await navigate();
+    if (opts.keep) return;
+    if (await evalJs('localStorage.length')) { await evalJs('localStorage.clear(), true'); await navigate(); }
+  }
+  // Click the element's tab if its category is hidden, then the summary of any closed <details> around it, as a user would.
+  const reveal = id => evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)});
+    const panel = e.closest('[role=tabpanel]');
+    if (panel && panel.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click();
+    for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) if (!d.open) d.querySelector('summary').click();
+    return true; })()`);
+  async function focusSelect(id) {
+    await reveal(id);
+    const ok = await evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.focus(); e.select();
+      return document.activeElement === e; })()`);
+    assert.ok(ok, `could not focus ${id}`);
+  }
+  async function type(id, text) { await focusSelect(id); await call('Input.insertText', { text }); }
+  async function clearField(id) {
+    await focusSelect(id);
+    if (!(await evalJs(`document.getElementById(${JSON.stringify(id)}).value`))) return;
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+  }
+  async function choose(id, value) {
+    await reveal(id);
+    await evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.focus(); e.value = ${JSON.stringify(value)};
+      e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  }
+  // Pick a tax year in the header menu, as a user would.
+  async function chooseYear(y) {
+    await evalJs(`(() => { const e = document.getElementById('year'); e.focus(); e.value = ${JSON.stringify(String(y))};
+      e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  }
+  // The header menu, then "Clear <year> data", then the dialog's red button.
+  async function clearViaMenu(confirm = true) {
+    await click('#more-btn'); await click('#menu-clear');
+    assert.ok(await evalJs("document.getElementById('clear-dialog').open"), 'dialog opened');
+    await click(confirm ? '#clear-confirm' : '#clear-cancel');
+  }
+  // Tick a checkbox with a real click, as a user would.
+  async function tick(id) {
+    await reveal(id);
+    await evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e.checked) e.click(); return true; })()`);
+  }
+  const click = selector => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.click(); return true; })()`);
+  // Open the "Check your entries" list from the pill in the band, as a user would.
+  const openChecks = () => evalJs(`(() => { const p = document.getElementById('check-pill');
+    if (p.getAttribute('aria-expanded') === 'false') p.click(); return !document.getElementById('checks-drop').hidden; })()`);
+  const blur = () => evalJs('document.activeElement && document.activeElement.blur(), true');
+  async function fill(sc) {
+    await chooseYear(sc.year);
+    for (const [id, v] of Object.entries(sc.f)) if (SELECT_IDS.has(id)) await choose(id, v);
+    for (const id of MONEY_IDS) if (sc.f[id] !== undefined) await type(id, sc.f[id]);
+    for (const id of CHECK_IDS) if (sc.f[id] === true) await tick(id);
+    if (sc.f['hsa-coverage']) await choose('hsa-coverage', sc.f['hsa-coverage']);
+    const counts = groupCounts(sc.deps);
+    for (const id of COUNT_IDS) if (counts[id]) await type(id, String(counts[id]));
+    await blur();
+    await openAll();
+  }
+  // Open every collapsed results section, as a user would, so each number is on screen.
+  async function openAll() {
+    await evalJs("document.querySelectorAll('details[data-open-key]:not([open]) > summary').forEach(s => s.click()), true");
+  }
+  // Each tab shows its own results: visit every tab, then go back to the one the user was on.
+  // A key counts as hidden only if no tab shows it on screen.
+  const read = async () => {
+    const was = await evalJs("document.querySelector('[role=tab][aria-selected=true]').id");
+    let a = null; const seen = new Set();
+    for (const t of TAB_ORDER) {
+      await evalJs(`document.getElementById('tab-${t}').click(), true`);
+      const d = JSON.parse(await evalJs(READ_DOM));
+      if (!a) a = d;
+      d.visible.forEach(k => seen.add(k));
+    }
+    await evalJs(`document.getElementById(${JSON.stringify(was)}).click(), true`);
+    a.hidden = Object.keys(a.counts).filter(k => !seen.has(k));
+    return a;
+  };
+  const pageInput = async () => JSON.parse(await evalJs('JSON.stringify(TaxUI.gatherInput())'));
+  const plainWarnings = async ws => JSON.parse(await evalJs(`JSON.stringify(${JSON.stringify(ws)}.map(TaxUI.plainWarning).filter(Boolean))`));
+  const settle = () => new Promise(r => setTimeout(r, 150));   // toggle events and saves are queued tasks
+  const formState = () => evalJs(`JSON.stringify({
+    fields: Object.fromEntries([...document.querySelectorAll('#inputs input[type=text], #inputs select')].map(e => [e.id, e.value])),
+    year: document.getElementById('year').value,
+    open: [...document.querySelectorAll('details')].filter(d => d.open).map(d => d.id || d.getAttribute('data-open-key')) })`).then(JSON.parse);
+  return { call, evalJs, load, fill, openAll, read, type, clearField, click, openChecks, blur, pageInput, plainWarnings, settle, formState, problems, requests,
+    chooseYear, clearViaMenu, reveal, tick, choose };
+}
+
+// ---------------------------------------------------------------- checks
+// Every engine warning shows in "Check your entries" in plain words, unless a page check of the same kind already says it.
+async function checkEngineWarnings(page, dom, warnings) {
+  const metas = JSON.parse(await page.evalJs(`JSON.stringify(${JSON.stringify(warnings)}.map(w => ({ plain: TaxUI.plainWarning(w), kind: TaxUI.warningMeta(w).kind })))`));
+  for (const m of metas) {
+    if (m.plain === null) continue;
+    assert.ok(dom.warnings.includes(m.plain) || dom.pageKinds.includes(m.kind), 'engine warning not shown: ' + m.plain);
+  }
+  for (const t of dom.warnings) assert.ok(metas.some(m => m.plain === t), 'unexpected engine item: ' + t);
+}
+let passed = 0, failed = 0;
+const disagreements = [];
+async function test(name, fn) {
+  try { await fn(); passed++; console.log(`  ok   ${name}`); }
+  catch (e) { failed++; console.log(`  FAIL ${name}\n       ${String(e && e.stack || e).split('\n').slice(0, 5).join('\n       ')}`); }
+}
+
+// Every contract key on screen exactly once and visible, matching engine and reference after formatting.
+function dollars(t) { const m = /^(-?)\$([\d,]+)$/.exec(t); assert.ok(m, 'not a dollar amount: ' + t); return (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')); }
+function checkShown(dom, input, eng, ref, label) {
+  assert.strictEqual(dom.status, 'ok', `${label}: results did not render`);
+  const showNy = input.spouses.some(s => s.workState === 'NY');
+  for (const key of ALL_KEYS) {
+    assert.ok(key in eng, `${label}: engine has no ${key}`);
+    if (ref) {
+      assert.ok(key in ref, `${label}: reference has no ${key}`);
+      if (!sameValue(key, eng[key], ref[key])) disagreements.push(`${label}: ${key} engine ${eng[key]} reference ${ref[key]}`);
+    }
+    assert.strictEqual(dom.counts[key], 1, `${label}: ${key} shown ${dom.counts[key]} times`);
+    assert.ok(!dom.hidden.includes(key), `${label}: ${key} is in the DOM but not visible`);
+    assert.strictEqual(dom.keys[key], expectedText(key, eng[key], eng), `${label}: ${key} page "${dom.keys[key]}" vs engine ${eng[key]}`);
+    if (ref) assert.strictEqual(dom.keys[key], expectedText(key, ref[key], ref), `${label}: ${key} page "${dom.keys[key]}" vs reference ${ref[key]}`);
+  }
+  // "Where the tax goes": four rows add up to the total; each row's lines add up to the row.
+  assert.strictEqual(eng.fed_total_tax + eng.payroll_total + eng.ny_tax + eng.nj_total_tax, eng.total_tax, `${label}: four rows vs total`);
+  assert.strictEqual(dom.sum, money(eng.total_tax), `${label}: total row`);
+  const sum = o => Object.entries(o).reduce((t, [k, x]) => t + (k === 'ny_income_pct' ? 0 : dollars(x)), 0);
+  assert.strictEqual(sum(dom.lines.fed), eng.fed_total_tax, `${label}: federal lines ${JSON.stringify(dom.lines.fed)}`);
+  assert.strictEqual(sum(dom.lines.payroll), eng.payroll_total, `${label}: payroll lines`);
+  assert.strictEqual(sum(dom.lines.nj), eng.nj_total_tax, `${label}: New Jersey lines`);
+  for (const r of ['fed', 'payroll', 'nj', 'ny']) for (const [k, x] of Object.entries(dom.lines[r])) assert.ok(x !== '$0' || k === 'ny_income_pct', `${label}: zero line ${k}`);
+  assert.strictEqual(dom.lines.payroll.ss || '$0', money(eng.ss_a + eng.ss_b), `${label}: Social Security line`);
+  assert.strictEqual(dom.lines.payroll.nj_payroll || '$0', money(['nj_ui', 'nj_tdi', 'nj_fli'].reduce((t, k) => t + eng[k + '_a'] + eng[k + '_b'], 0)), `${label}: NJ payroll line`);
+  if (showNy) assert.strictEqual(dom.lines.ny.ny_income_pct, expectedText('ny_income_pct', eng.ny_income_pct), `${label}: NY share line`);
+  assert.strictEqual(dom.sameAs.investment_income, money(eng.investment_income), `${label}: NJ investment cell`);
+  for (const [k, t] of dom.copies) {
+    assert.strictEqual(t, dom.keys[k], `${label}: copy of ${k} "${t}" differs from the original "${dom.keys[k]}"`);
+    assert.strictEqual(t, expectedText(k, eng[k], eng), `${label}: copy of ${k} vs engine`);
+  }
+  assert.strictEqual(dom.nyMethod, showNy ? 'New York figures tax as if all your income were New York income, then charges only the share earned in New York.'
+    : 'Neither of you works in New York, so there is no New York tax.', `${label}: NY sentence`);
+  const njNoTax = eng.nj_gross_income > 0 && eng.nj_gross_income <= 20000;
+  if (njNoTax) assert.strictEqual(eng.nj_tax_before_credits, 0, `${label}: no New Jersey tax at or below $20,000`);
+  assert.strictEqual(dom.njMethod, njNoTax ? NJ_NO_TAX_LINE
+    : 'New Jersey taxes all your income, then gives a credit for New York tax on income both states tax.', `${label}: New Jersey sentence`);
+  const anyWithholding = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null));
+  assert.strictEqual(dom.hasBalance, anyWithholding, `${label}: "At tax time" balances shown only with withholding`);
+  assert.deepStrictEqual(dom.outside, [], `${label}: values outside the band and result areas`);
+  assert.ok(!/provisional/i.test(dom.text), `${label}: no provisional note`);
+  assert.ok(dom.text.includes('Saved in this browser only.'), `${label}: saved note`);
+}
+
+function exactMoney(n) {
+  const whole = Math.floor(Math.abs(n)), cents = Math.round((Math.abs(n) - whole) * 100);
+  return (n < 0 ? '-$' : '$') + whole.toLocaleString('en-US') + (cents ? '.' + String(cents).padStart(2, '0') : '');
+}
+// The donations box: what the amount saves, its real cost and the per-$100 figure, all from the engine with only donations changed.
+function checkDonations(dom, input, eng, engNoDon, refNoDon, label) {
+  const tax = d => Engine.computeTaxes(Object.assign(JSON.parse(JSON.stringify(input)), { donations: d })).values.total_tax;
+  const x = Math.max(0, input.donations);
+  assert.strictEqual(dom.slider.valuetext, money(x), `${label}: slider value text`);
+  assert.ok(Number(dom.slider.max) >= Math.max(10000, x), `${label}: slider max ${dom.slider.max}`);
+  assert.ok(dom.donationBands.length >= 1 && dom.donationBands.length <= 3, `${label}: ${dom.donationBands.length} bands`);
+  const more = Math.round((tax(x) - tax(x + 1000)) / 10);
+  if (more > 0) assert.ok(new RegExp('about \\' + money(more) + '\\.').test(dom.donationRate), `${label}: per $100 "${dom.donationRate}" vs ${more}`);
+  if (!(x > 0)) {
+    assert.strictEqual(dom.donationLine, 'Type an amount or move the slider to see how much tax giving saves.', `${label}: no donations`);
+    assert.deepStrictEqual(dom.donation, {}, `${label}: no tax-by-tax table without donations`);
+    return;
+  }
+  const s = eng.donation_savings;
+  assert.strictEqual(Math.round(tax(0) - tax(x)), s, `${label}: total_tax(0) - total_tax(X) vs donation_savings`);
+  const parts = { fed: engNoDon.fed_total_tax - eng.fed_total_tax, ny: engNoDon.ny_tax - eng.ny_tax, nj: engNoDon.nj_total_tax - eng.nj_total_tax };
+  assert.strictEqual(parts.fed + parts.ny + parts.nj, s, `${label}: breakdown does not add up to donation_savings`);
+  if (refNoDon) {
+    const refParts = { fed: refNoDon.fed_total_tax, ny: refNoDon.ny_tax, nj: refNoDon.nj_total_tax };
+    for (const [k, rk] of [['fed', 'fed_total_tax'], ['ny', 'ny_tax'], ['nj', 'nj_total_tax']]) {
+      if (refParts[k] !== engNoDon[rk]) disagreements.push(`${label} (donations 0): ${rk} engine ${engNoDon[rk]} reference ${refParts[k]}`);
+    }
+  }
+  const showNy = input.spouses.some(sp => sp.workState === 'NY');
+  if (Object.values(parts).some(p => Math.round(p) !== 0)) {
+    for (const k of ['fed', 'ny', 'nj']) {
+      if (k === 'ny' && !showNy) { assert.ok(!('ny' in dom.donation)); assert.strictEqual(parts.ny, 0); continue; }
+      assert.strictEqual(dom.donation[k], changeText(parts[k]), `${label}: donation effect ${k}`);
+    }
+    assert.strictEqual(dom.donation.total, changeText(s), `${label}: donation total`);
+  }
+  const give = 'Giving ' + exactMoney(x);
+  if (s > 0) assert.strictEqual(dom.donationLine, `${give} saves ${money(s)} in tax. Real cost to you: ${exactMoney(x - s)}.`, `${label}: donation sentence`);
+  else if (s < 0) assert.strictEqual(dom.donationLine, `${give} raises your tax by ${money(-s)}. Real cost to you: ${exactMoney(x - s)}.`, `${label}: donation sentence`);
+  else assert.ok(dom.donationLine.startsWith(`${give} does not change your tax this year`) && dom.donationLine.endsWith(`Real cost to you: the full ${exactMoney(x)}.`), `${label}: ${dom.donationLine}`);
+}
+
+// The HSA part of the Expenses card: the saving is total_tax with both HSA amounts at 0 minus total_tax as entered, from the engine.
+// Health FSA lowers federal wages (and New York wages for a New York job) and leaves New Jersey wages as they were.
+function checkHealthFsa(input, eng, label) {
+  const c = JSON.parse(JSON.stringify(input)); c.spouses.forEach(sp => { sp.healthFsa = 0; });
+  const no = Engine.computeTaxes(c).values;
+  assert.ok(eng.health_fsa_total > 0, `${label}: health FSA counted`);
+  assert.ok(eng.fed_total_tax < no.fed_total_tax, `${label}: health FSA lowers federal tax`);
+  assert.deepStrictEqual([eng.nj_wages_a, eng.nj_wages_b], [no.nj_wages_a, no.nj_wages_b], `${label}: New Jersey wages unchanged`);
+  input.spouses.forEach((sp, i) => {
+    const k = i ? '_b' : '_a';
+    if (sp.workState === 'NY' && eng['health_fsa' + k] > 0) assert.ok(eng['ny_source_wages' + k] < no['ny_source_wages' + k], `${label}: New York wages lowered`);
+  });
+}
+function withoutHsa(input) { const c = JSON.parse(JSON.stringify(input)); c.spouses.forEach(sp => { sp.hsa = 0; }); return c; }
+function checkHsa(dom, input, eng, label) {
+  if (!input.spouses.some(sp => sp.hsa > 0)) { assert.strictEqual(dom.hsa.line, null, `${label}: no HSA part without HSA`); return null; }
+  const no = Engine.computeTaxes(withoutHsa(input)).values;
+  const saved = Math.round(no.total_tax - eng.total_tax);
+  const d = keys => Math.round(keys.reduce((t, k) => t + no[k] - eng[k], 0));
+  const names = [['federal tax', ['fed_total_tax']], ['Social Security', ['ss_a', 'ss_b']], ['Medicare', ['medicare_a', 'medicare_b']], ['New York', ['ny_tax']]]
+    .filter(x => d(x[1]) > 0).map(x => x[0]);
+  const list = names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  const head = saved > 0 ? `saves ${money(saved)} in tax.` : saved < 0 ? `raises your tax by ${money(-saved)}.` : 'does not change your tax.';
+  assert.strictEqual(dom.hsa.line, `Your HSA of ${money(eng.hsa_total)} ${head}`, `${label}: HSA sentence`);
+  assert.strictEqual(dom.hsa.why, 'New Jersey gives no tax break for HSA money' + (names.length ? ', so this saving comes from ' + list : '') + '.', `${label}: HSA why`);
+  assert.strictEqual(dom.hsa.why.includes('New York'), d(['ny_tax']) > 0, `${label}: New York named only when its tax changes`);
+  if (saved !== 0) {
+    assert.strictEqual(dom.hsa.by.total, changeText(saved), `${label}: HSA by-tax total`);
+    assert.strictEqual(dom.hsa.by.fed, changeText(no.fed_total_tax - eng.fed_total_tax), `${label}: HSA federal`);
+    assert.strictEqual(dom.hsa.by.nj, changeText(no.nj_total_tax - eng.nj_total_tax), `${label}: HSA New Jersey`);
+  }
+  return { saved, no };
+}
+
+(async () => {
+  console.log('Static checks');
+  await test('built file references no http:// or https:// resources; the only URL is the source link a person clicks', () => {
+    const urls = html.match(/https?:\/\/[^\s"'<>)]*/gi) || [];
+    assert.deepStrictEqual(urls, [SOURCE_URL], 'URLs in the built page: ' + urls.join(', '));
+    assert.ok(html.includes('<a href="' + SOURCE_URL + '" id="source-link">'), 'only as a plain link');
+    assert.strictEqual((html.match(/<link\b/gi) || []).length, 1, 'one link tag: the inline icon');
+    assert.ok(INLINE_ICON.test(html), 'the icon is an inline data URI');
+    assert.ok(!/<link\b|<img\b|<iframe\b|\ssrc\s*=|@import|url\(/i.test(html.replace(INLINE_ICON, '')), 'external resource tag');
+    assert.ok(!html.includes('—'), 'em dash in the built page');
+  });
+
+  await test('Chrome gets --no-sandbox only when CI is set or when running as root', () => {
+    const src = fs.readFileSync(__filename, 'utf8').match(/const CHROME_CI_FLAGS = (.*);/)[1];
+    const flags = proc => new Function('process', 'return ' + src)(proc);
+    assert.deepStrictEqual(flags({ env: { CI: 'true' }, getuid: () => 501 }), ['--no-sandbox']);
+    assert.deepStrictEqual(flags({ env: {}, getuid: () => 0 }), ['--no-sandbox']);
+    assert.deepStrictEqual(flags({ env: {}, getuid: () => 501 }), []);
+    assert.deepStrictEqual(flags({ env: {} }), [], 'no getuid (Windows)');
+  });
+
+  // Reference outputs for every scenario, with and without donations, in one batch.
+  const inputs = SCENARIOS.map(intendedInput);
+  const refAll = runReference(inputs.concat(inputs.map(withoutDonations)));
+  const ref = refAll.slice(0, inputs.length), refNoDon = refAll.slice(inputs.length);
+
+  const s = cdpSession(CHROME);
+  const killer = setTimeout(() => { console.log('FAIL timed out'); s.close(); process.exit(1); }, 15 * 60 * 1000);
+  try {
+    await s.send('Browser.getVersion');
+    const page = await openPage(s);
+    await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+
+    console.log(`Scenarios (${SCENARIOS.length}: ${BASE.length} per year)`);
+    for (let i = 0; i < SCENARIOS.length; i++) {
+      const sc = SCENARIOS[i], input = inputs[i];
+      await test(sc.name, async () => {
+        const before = page.problems.length;
+        await page.load();
+        await page.fill(sc);
+        assert.deepStrictEqual(await page.pageInput(), input, 'typed values did not reach the engine as intended');
+        const dom = await page.read();
+        const res = Engine.computeTaxes(input), eng = res.values;
+        assert.deepStrictEqual(Engine.computeTaxes(trueAgesInput(sc)).values, eng, 'the age group gives a different result than the real ages');
+        checkShown(dom, input, eng, ref[i].values, sc.name);
+        checkDonations(dom, input, eng, Engine.computeTaxes(withoutDonations(input)).values, refNoDon[i].values, sc.name);
+        const hsa = checkHsa(dom, input, eng, sc.name);
+        if (sc.hsa) {
+          assert.ok(hsa.saved > 0, `${sc.name}: HSA saves tax`);
+          assert.strictEqual(Math.round(hsa.no.ny_tax) !== Math.round(eng.ny_tax), sc.hsa === 'NY worker', `${sc.name}: New York tax changes only for a New York worker`);
+        }
+        if (sc.fsa) checkHealthFsa(input, eng, sc.name);
+        await checkEngineWarnings(page, dom, res.warnings);
+        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+      });
+    }
+
+    console.log('Amendments 9 and 10');
+    await test('2026 New York itemizer with donations: every engine call sends the floor option false; totals equal the engine and the reference', async () => {
+      const i = SCENARIOS.findIndex(x => x.year === 2026 && /^2026 itemizers: property tax, mortgage, big donations$/.test(x.name));
+      const sc = SCENARIOS[i], input = inputs[i];
+      await page.load(); await page.fill(sc);
+      await page.evalJs(`(() => { const E = window.TaxEngine, real = E.computeTaxes; window.__opts = [];
+        E.computeTaxes = function (inp) { window.__opts.push(JSON.stringify(inp.options)); return real.apply(E, arguments); }; return true; })()`);
+      await page.type('donations', '25,000');
+      await page.evalJs(`(() => { const r = document.getElementById('donations-range'); r.value = '28000';
+        r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      await page.type('donations', '30,000'); await page.blur(); await page.openAll();
+      const opts = JSON.parse(await page.evalJs('JSON.stringify(window.__opts)'));
+      assert.ok(opts.length > 10, 'engine calls seen: ' + opts.length);
+      for (const o of opts) assert.deepStrictEqual(JSON.parse(o), OPTIONS);
+      assert.deepStrictEqual((await page.pageInput()).options, OPTIONS);
+      const dom = await page.read(), eng = Engine.computeTaxes(input).values;
+      const withFloor = Engine.computeTaxes(Object.assign({}, input, { options: Object.assign({}, OPTIONS, { ny2026CharityUsesFederalFloor: true }) })).values;
+      assert.ok(withFloor.ny_tax > eng.ny_tax, `the option matters here: New York ${withFloor.ny_tax} with the floor vs ${eng.ny_tax}`);
+      for (const k of ['total_tax', 'ny_tax', 'fed_total_tax', 'nj_total_tax', 'donation_savings']) assert.strictEqual(dom.keys[k], expectedText(k, eng[k], eng), k);
+      for (const k of ['total_tax', 'ny_tax', 'nj_total_tax', 'fed_total_tax']) assert.strictEqual(ref[i].values[k], eng[k], `reference ${k}`);
+      const noDon = Engine.computeTaxes(withoutDonations(input)).values;
+      assert.strictEqual(dom.donation.ny, changeText(noDon.ny_tax - eng.ny_tax), '"By tax" New York row');
+    });
+    await test('New Jersey income $18,000 with one child: New Jersey tax at most $0 and the no-tax line; $20,500 has neither', async () => {
+      for (const year of [2025, 2026]) {
+        for (const [name, low] of [['New Jersey income $18,000, one child', true], ['New Jersey income just above $20,000, one child', false]]) {
+          const i = SCENARIOS.findIndex(x => x.name === `${year} ${name}`), input = inputs[i];
+          await page.load(); await page.fill(SCENARIOS[i]);
+          const dom = await page.read(), eng = Engine.computeTaxes(input).values;
+          assert.strictEqual(dom.keys.nj_total_tax, money(eng.nj_total_tax), `${year} ${name}: New Jersey row`);
+          if (low) {
+            assert.ok(eng.nj_total_tax <= 0 && eng.nj_tax_before_credits === 0, `${year}: ${eng.nj_total_tax}`);
+            assert.strictEqual(dom.njMethod, NJ_NO_TAX_LINE);
+            assert.strictEqual(dom.keys.nj_uses_property_deduction, 'None');
+          } else {
+            assert.ok(eng.nj_tax_before_credits > 0, `${year}: ${eng.nj_tax_before_credits}`);
+            assert.ok(!dom.text.includes(NJ_NO_TAX_LINE), `${year}: line must not show above $20,000`);
+          }
+        }
+      }
+    });
+
+    console.log('Interactions');
+    await test('switching the year changes results; switching back restores them', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2026 && /high earners/.test(x.name));
+      await page.load(); await page.fill(sc);
+      const a = await page.read();
+      await page.chooseYear(2025);
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2025, f: {} }), '2025 starts empty');
+      await page.click('#copy-year');                  // the same household, copied into 2025
+      await page.openAll();
+      const b = await page.read();
+      assert.notStrictEqual(b.keys.total_tax, a.keys.total_tax, 'total tax did not change with the year');
+      const in2025 = Object.assign(intendedInput(sc), { year: 2025 });
+      assert.deepStrictEqual(await page.pageInput(), in2025);
+      checkShown(b, in2025, Engine.computeTaxes(in2025).values, runReference([in2025])[0].values, '2025 after switch');
+      await page.chooseYear(2026);
+      const c = await page.read();
+      assert.deepStrictEqual(c.keys, a.keys, 'switching back did not restore the results');
+      assert.strictEqual(c.text, a.text);
+    });
+
+    await test('removing a dependent updates the results', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2025 && /four dependents/.test(x.name));
+      await page.load(); await page.fill(sc);
+      const before = await page.read();
+      await page.click('button[data-step="dep-college"][data-delta="-1"]');   // one fewer college student
+      const input = intendedInput(sc); input.dependents.splice(input.dependents.findIndex(d => d.student), 1);
+      assert.deepStrictEqual(await page.pageInput(), input);
+      const after = await page.read();
+      assert.notStrictEqual(after.keys.total_tax, before.keys.total_tax, 'total tax did not change');
+      checkShown(after, input, Engine.computeTaxes(input).values, runReference([input])[0].values, 'after removing a dependent');
+    });
+
+    await test('clearing every field returns all results to zero without errors', async () => {
+      const before = page.problems.length;
+      const sc = SCENARIOS.find(x => x.year === 2026 && /commas and cents/.test(x.name));
+      await page.load(); await page.fill(sc);
+      await page.click('button[data-step="dep-adult"][data-delta="1"]');
+      for (const id of MONEY_IDS.concat(COUNT_IDS)) await page.clearField(id);
+      await page.blur();
+      await page.openAll();
+      const input = await page.pageInput();
+      for (const sp of input.spouses) {
+        assert.ok(sp.salary === 0 && sp.k401 === 0 && sp.healthPremiums === 0);
+        assert.deepStrictEqual(sp.withheld, { fed: null, ny: null, nj: null });
+      }
+      assert.deepStrictEqual(input.dependents, []);
+      const dom = await page.read();
+      const eng = Engine.computeTaxes(input).values;
+      checkShown(dom, input, eng, runReference([input])[0].values, 'cleared form');
+      const ALLOWANCES = new Set(['fed_std_deduction', 'nj_exemptions']);   // fixed allowances, not results
+      for (const [k, v] of Object.entries(eng)) {
+        if (ALLOWANCES.has(k)) continue;
+        if (typeof v === 'number') assert.strictEqual(v, 0, `engine ${k} is ${v} on a cleared form`);
+        if (!(k in dom.keys)) continue;
+        assert.ok(/^(\$0|0\.0%|0\.00%|\$0, nothing owed or refunded|Standard deduction|None|no change)$/.test(dom.keys[k]),
+          `${k} shows "${dom.keys[k]}" on a cleared form`);
+      }
+      assert.deepStrictEqual(dom.warnings, []);
+      assert.deepStrictEqual(page.problems.slice(before), []);
+    });
+
+    await test('New York withholding field hides when neither spouse works in New York, and its entry is not sent', async () => {
+      const sc = { year: 2026, f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '110,000', 's1-salary': '60,000', 'wh-fed': '15,000', 'wh-ny': '6,000' } };
+      await page.load(); await page.fill(sc);
+      const nyHidden = () => page.evalJs("document.getElementById('wh-ny').offsetParent === null");
+      assert.strictEqual(await nyHidden(), false, 'New York field visible while a spouse works in New York');
+      assert.deepStrictEqual(await page.pageInput(), intendedInput(sc));
+      await page.evalJs(`(() => { const e = document.getElementById('s0-work'); e.value = 'NJ';
+        e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+      assert.strictEqual(await nyHidden(), true, 'New York field hidden when nobody works in New York');
+      const nj = { year: 2026, f: Object.assign({}, sc.f, { 's0-work': 'NJ' }) };
+      const input = await page.pageInput();
+      assert.deepStrictEqual(input, intendedInput(nj));
+      assert.deepStrictEqual(input.spouses.map(sp => sp.withheld.ny), [null, null]);
+      await page.openAll();
+      checkShown(await page.read(), input, Engine.computeTaxes(input).values, runReference([input])[0].values, 'New York field hidden');
+    });
+
+    await test('HSA: inputs hide for someone not working, coverage shows only with an amount, summary, over-limit check appears and clears', async () => {
+      const before = page.problems.length;
+      await page.load();
+      const shown = id => page.evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)}); return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); })()`);
+      await page.fill({ year: 2025, f: { 's0-salary': '150,000', 's1-salary': '90,000', 's0-k401': '20,000', 's0-health': '4,800' } });
+      await page.reveal('s0-hsa');
+      assert.deepStrictEqual([await shown('s0-hsa'), await shown('s1-hsa'), await shown('s0-age55'), await shown('hsa-coverage')], [true, true, true, false]);
+      assert.strictEqual(await page.evalJs("document.getElementById('hsa-coverage').value"), 'family');
+      await page.type('s0-hsa', '6,000'); await page.type('s1-hsa', '4,000');
+      assert.strictEqual(await shown('hsa-coverage'), true, 'coverage shows once an amount is entered');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-paycheck-sum').textContent"), '401(k) $20,000 · Health premiums $4,800 · HSA $10,000');
+      assert.strictEqual(await page.evalJs("document.getElementById('check-pill').textContent"), '1 to check');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-paycheck-status').getAttribute('data-status')"), 'caution');
+      assert.ok((await page.evalJs("document.getElementById('s0-hsa-msg').textContent")).includes('above the yearly limit of $8,550'));
+      const input = await page.pageInput();
+      assert.deepStrictEqual(input.spouses.map(sp => [sp.hsa, sp.age55]), [[6000, false], [4000, false]]);
+      const eng = Engine.computeTaxes(input);
+      assert.strictEqual(eng.values.hsa_total, 8550);
+      await page.openAll();
+      const dom = await page.read();
+      await checkEngineWarnings(page, dom, eng.warnings);
+      checkHsa(dom, input, eng.values, 'over the limit');
+      await page.tick('s1-age55');
+      await page.type('s0-hsa', '4,550');
+      assert.strictEqual(await page.evalJs("document.getElementById('check-pill').textContent"), 'All set', 'clears under the limit');
+      assert.strictEqual(await page.evalJs("document.getElementById('s0-hsa-msg').textContent"), '');
+      await page.choose('s1-work', 'none');
+      assert.deepStrictEqual([await shown('s1-hsa'), await shown('s1-age55')], [false, false], 'hidden for someone not working');
+      assert.deepStrictEqual((await page.pageInput()).spouses[1], { workState: 'none', salary: 90000, k401: 0, healthPremiums: 0, healthFsa: 0, hsa: 0, age55: false,
+        withheld: { fed: null, ny: null, nj: null } });
+      await page.type('s0-hsa', '0');
+      assert.strictEqual(await shown('hsa-coverage'), false, 'coverage hides again at $0');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors');
+    });
+
+    await test('HSA fields persist per year, are copied to another year and cleared; old saved data without them loads', async () => {
+      const before = page.problems.length;
+      const f = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '160,000', 's1-salary': '70,000', 's0-hsa': '4,000', 's1-age55': true, 's1-hsa': '1,500', 'hsa-coverage': 'self' };
+      await page.load(); await page.fill({ year: 2025, f });
+      const in2025 = intendedInput({ year: 2025, f });
+      assert.deepStrictEqual(await page.pageInput(), in2025);
+      await page.settle();
+      await page.load({ keep: true });
+      assert.deepStrictEqual(await page.pageInput(), in2025, 'after reload');
+      assert.strictEqual(await page.evalJs("document.getElementById('s1-age55').checked"), true);
+      await page.chooseYear(2026);
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f: {} }), '2026 starts empty');
+      await page.click('#copy-year');
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f }), 'copied from 2025');
+      await page.clearViaMenu();
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f: {} }), 'cleared');
+      assert.deepStrictEqual(await page.evalJs("[document.getElementById('s1-age55').checked, document.getElementById('hsa-coverage').value]"), [false, 'family']);
+      await page.chooseYear(2025);
+      assert.deepStrictEqual(await page.pageInput(), in2025, '2025 untouched');
+      const old = { version: 3, year: 2025, tab: 'expenses', open: { 'sec-paycheck': true }, results: {},
+        years: { 2025: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '99,000', 's0-k401': '5,000', 's1-salary': '40,000' } } };
+      await page.evalJs(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(old))}), true`);
+      await page.load({ keep: true });
+      const loaded = await page.pageInput();
+      assert.deepStrictEqual(loaded, intendedInput({ year: 2025, f: old.years[2025] }), 'old data loads with HSA 0, unchecked, Family');
+      assert.ok(await page.evalJs(`!!localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), 'not discarded');
+      await page.openAll();
+      checkShown(await page.read(), loaded, Engine.computeTaxes(loaded).values, null, 'old version 3 data');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors');
+    });
+
+    await test('health FSA: a field for each person after health premiums, warnings in plain words with links, saved per year, old data loads', async () => {
+      const before = page.problems.length;
+      await page.load();
+      const shown = id => page.evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)}); return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length); })()`);
+      await page.reveal('s0-healthfsa');
+      assert.deepStrictEqual([await shown('s0-healthfsa'), await shown('s1-healthfsa')], [true, true]);
+      const labels = await page.evalJs(`JSON.stringify(['s0-healthfsa', 's1-healthfsa', 'dcfsa-amount'].map(id => [document.querySelector('label[for=' + id + ']').textContent,
+        document.getElementById(id + '-hint').textContent]))`).then(JSON.parse);
+      assert.deepStrictEqual(labels, [['Health FSA', 'Set aside from pay before tax, calendar-year total'], ['Health FSA', 'Set aside from pay before tax, calendar-year total'],
+        ['Dependent care FSA', 'Set aside from pay before tax']]);
+      const order = await page.evalJs(`JSON.stringify([...document.querySelectorAll('#sec-paycheck fieldset')].map(fs => [...fs.querySelectorAll('input.money-input')].map(e => e.id)))`).then(JSON.parse);
+      assert.deepStrictEqual(order, [['s0-k401', 's0-health', 's0-healthfsa', 's0-hsa'], ['s1-k401', 's1-health', 's1-healthfsa', 's1-hsa']]);
+      assert.ok(await page.evalJs("!!document.getElementById('dcfsa-amount').closest('#sec-childcare') && !!document.getElementById('dcfsa-spouse').closest('#sec-childcare')"));
+      assert.ok(!/dependent care account/i.test(await page.evalJs('document.body.textContent')), 'old wording gone');
+      // Over one plan-year limit: used as entered, a note in plain words on the person's field, and a link that goes there.
+      const f = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 's1-healthfsa': '4,000' };
+      await page.fill({ year: 2025, f });
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2025, f }));
+      assert.strictEqual(await page.evalJs("document.getElementById('s1-healthfsa-msg').textContent"), "Your spouse's health FSA is above the 2025 limit of $3,300 for one plan year. That can be right when your plan year is not the calendar year, so the amount you entered was used.");
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-paycheck-sum').textContent"), 'Health FSA $4,000');
+      assert.ok(await page.openChecks(), 'check list opens');
+      assert.ok(await page.evalJs(`[...document.querySelectorAll('#checks-drop [data-goto]')].some(e => e.getAttribute('data-goto') === 's1-healthfsa' && e.textContent.includes('health FSA is above the 2025 limit'))`), 'link to the field');
+      await page.click('#checks-drop [data-goto="s1-healthfsa"]');
+      assert.strictEqual(await page.evalJs('document.activeElement && document.activeElement.id'), 's1-healthfsa', 'link focuses the field');
+      // With an HSA as well: the note about both.
+      await page.type('s0-hsa', '2,000');
+      const note = 'You entered both a health FSA and an HSA. A regular health FSA normally blocks HSA contributions for both of you. Only a limited-purpose FSA (dental and vision) allows both.';
+      assert.ok((await page.evalJs("document.getElementById('checks-drop').textContent")).includes(note), 'both-entered note');
+      assert.strictEqual(await page.evalJs("document.getElementById('s1-healthfsa-msg').textContent").then(t => t.includes(note)), true, 'note on the health FSA field');
+      await page.clearField('s0-hsa');
+      await page.type('s1-healthfsa', '3,000');
+      const in2025 = await page.pageInput();
+      assert.deepStrictEqual(in2025.spouses.map(sp => sp.healthFsa), [0, 3000]);
+      await page.openAll();
+      const eng = Engine.computeTaxes(in2025);
+      checkShown(await page.read(), in2025, eng.values, runReference([in2025])[0].values, 'health FSA');
+      assert.strictEqual(await page.evalJs("document.getElementById('health-fsa-numbers').textContent"), 'Health FSA from your paycheck $3,000 (you $0, your spouse $3,000)');
+      // Saved per year, copied, and cleared for that year only.
+      await page.settle();
+      await page.load({ keep: true });
+      assert.deepStrictEqual(await page.pageInput(), in2025, 'after reload');
+      await page.chooseYear(2026);
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f: {} }), '2026 starts empty');
+      await page.click('#copy-year');
+      assert.deepStrictEqual(await page.pageInput(), Object.assign({}, in2025, { year: 2026 }), 'copied from 2025');
+      await page.clearViaMenu();
+      assert.deepStrictEqual(await page.evalJs("[document.getElementById('s0-healthfsa').value, document.getElementById('s1-healthfsa').value]"), ['', '']);
+      await page.chooseYear(2025);
+      assert.deepStrictEqual(await page.pageInput(), in2025, '2025 untouched');
+      // 2026, a plan year that is not the calendar year: 3875.50 is sent and used unchanged, with a note, not an error.
+      const f26 = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 's0-healthfsa': '3875.50' };
+      await page.fill({ year: 2026, f: f26 });
+      const in2026 = await page.pageInput();
+      assert.deepStrictEqual(in2026, intendedInput({ year: 2026, f: f26 }));
+      assert.strictEqual(in2026.spouses[0].healthFsa, 3875.5, 'sent to the engine unchanged');
+      const eng26 = Engine.computeTaxes(in2026);
+      assert.strictEqual(eng26.values.health_fsa_a, 3876, 'used as entered, shown in whole dollars like every output');
+      assert.strictEqual(await page.evalJs("document.getElementById('s0-healthfsa-msg').textContent"),
+        'Your health FSA is above the 2026 limit of $3,400 for one plan year. That can be right when your plan year is not the calendar year, so the amount you entered was used.');
+      assert.notStrictEqual(await page.evalJs("document.getElementById('sec-paycheck-status').getAttribute('data-status')"), 'problem', 'no error state');
+      await page.openAll();
+      checkShown(await page.read(), in2026, eng26.values, runReference([in2026])[0].values, 'health FSA above one plan-year limit');
+      // Saved data from before the field existed loads with it blank.
+      const old = { version: 3, year: 2025, tab: 'expenses', open: { 'sec-paycheck': true }, results: {},
+        years: { 2025: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '99,000', 's0-health': '2,000', 's1-salary': '40,000', 's1-hsa': '1,000' } } };
+      await page.evalJs(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(old))}), true`);
+      await page.load({ keep: true });
+      const loaded = await page.pageInput();
+      assert.deepStrictEqual(loaded, intendedInput({ year: 2025, f: old.years[2025] }), 'old data loads with the health FSA blank');
+      assert.deepStrictEqual(await page.evalJs("[document.getElementById('s0-healthfsa').value, document.getElementById('s1-healthfsa').value]"), ['', '']);
+      assert.ok(await page.evalJs(`!!localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), 'not discarded');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors');
+    });
+
+    await test('"Check this" notes get an "I checked this, it is right" box: keyboard, status, pill, saved per year, no layout shift, 1280 and 390', async () => {
+      const before = page.problems.length;
+      const f26 = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 's0-healthfsa': '3875.50' };
+      const note = 'Your health FSA is above the 2026 limit of $3,400 for one plan year. That can be right when your plan year is not the calendar year, so the amount you entered was used.';
+      const FIELD_BOX = '#s0-healthfsa-msg .confirm-box';
+      const state = () => page.evalJs(`JSON.stringify((() => { const box = document.querySelector(${JSON.stringify(FIELD_BOX)});
+        const msg = document.querySelector('#s0-healthfsa-msg .msg'), next = document.getElementById('s0-hsa');
+        const label = box && box.closest('label'), text = label && label.querySelector('.confirm-text');
+        const r = label ? label.getBoundingClientRect() : null;
+        return { box: !!box, checked: box ? box.checked : null, type: box ? box.type : null, inLabel: !!label, labels: box ? box.labels.length : 0,
+          aria: box ? box.getAttribute('aria-label') : null, words: text ? getComputedStyle(text, '::after').content : null,
+          msgText: document.getElementById('s0-healthfsa-msg').textContent, msgClass: msg ? msg.className : null,
+          msgColor: msg ? getComputedStyle(msg).color : null, muted: getComputedStyle(document.querySelector('.sec-sum')).color,
+          msgH: msg ? Math.round(msg.getBoundingClientRect().height * 10) / 10 : 0, nextTop: Math.round((next.getBoundingClientRect().top + window.scrollY) * 10) / 10,
+          labelRight: r ? r.right : 0, labelW: r ? r.width : 0, pageW: document.documentElement.scrollWidth,
+          status: document.getElementById('sec-paycheck-status').getAttribute('data-status'), statusText: document.getElementById('sec-paycheck-status').textContent,
+          tab: document.getElementById('tab-expenses-status').getAttribute('data-status'),
+          pill: document.getElementById('check-pill').textContent,
+          focus: document.activeElement && document.activeElement.classList.contains('confirm-box') ? document.activeElement.getAttribute('data-where') : null }; })())`).then(JSON.parse);
+      const space = async () => {
+        await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' });
+        await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+      };
+      const saved = () => page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`).then(JSON.parse);
+      for (const [W, H, mobile] of [[1280, 900, false], [390, 844, true]]) {
+        await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile });
+        try {
+          await page.load();
+          await page.fill({ year: 2026, f: f26 });
+          await page.reveal('s0-healthfsa');
+          const input = await page.pageInput();
+          const numbers = await page.read();
+          await page.evalJs(`document.querySelector(${JSON.stringify(FIELD_BOX)}).focus(), true`);
+          const a = await state();
+          assert.deepStrictEqual([a.box, a.checked, a.type, a.inLabel, a.labels, a.aria, a.words], [true, false, 'checkbox', true, 1, 'I checked this, it is right', '"I checked this, it is right"'], W + ': ' + JSON.stringify(a));
+          assert.deepStrictEqual([a.msgText, a.msgClass, a.status, a.statusText, a.tab, a.pill], [note, 'msg lvl-caution', 'caution', 'Check this', 'caution', '1 to check'], JSON.stringify(a));
+          assert.ok(a.labelW > 0 && a.labelRight <= W && a.pageW <= W, `${W}: box fits: ${JSON.stringify(a)}`);
+          // Keyboard: Space on the focused box.
+          await space();
+          const b = await state();
+          assert.deepStrictEqual([b.checked, b.msgClass, b.status, b.statusText, b.tab, b.pill, b.focus], [true, 'msg lvl-confirmed', 'ok', 'Looks good', 'ok', 'All set', 'field'], JSON.stringify(b));
+          assert.strictEqual(b.msgText, note, 'note still shown');
+          assert.strictEqual(b.msgColor, b.muted, 'muted like other quiet text');
+          assert.notStrictEqual(a.msgColor, b.msgColor, 'highlight color removed');
+          assert.deepStrictEqual([b.msgH, b.nextTop], [a.msgH, a.nextTop], 'no layout shift');
+          assert.ok(await page.evalJs(`document.querySelector('#s0-healthfsa-msg .msg svg path').getAttribute('d') === 'M5 12.5l4.5 4.5L19 7.5'`), 'check mark');
+          assert.deepStrictEqual(await page.pageInput(), input, 'engine input unchanged');
+          assert.deepStrictEqual(await page.read().then(d => [d.keys, d.lines, d.donation]), [numbers.keys, numbers.lines, numbers.donation], 'every number unchanged');
+          // Unchecking restores (reading every tab above moved focus away); checking again with a real click.
+          await page.evalJs(`document.querySelector(${JSON.stringify(FIELD_BOX)}).focus(), true`);
+          const a2 = await state();
+          await space();
+          const c = await state();
+          assert.deepStrictEqual([c.checked, c.msgClass, c.status, c.pill, c.msgH, c.nextTop], [false, 'msg lvl-caution', 'caution', '1 to check', a.msgH, a2.nextTop]);
+          await page.click(FIELD_BOX);
+          assert.strictEqual((await state()).status, 'ok');
+        } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+      }
+      // Saved with 2026 and kept after reload.
+      await page.settle();
+      assert.deepStrictEqual((await saved()).years['2026'].confirmed, [{ kind: 'health-fsa-limit', field: 's0-healthfsa', text: note }]);
+      await page.load({ keep: true });
+      await page.reveal('s0-healthfsa');
+      assert.deepStrictEqual(await state().then(s => [s.checked, s.status, s.pill]), [true, 'ok', 'All set'], 'after reload');
+      // Per year: 2025 with an amount over its own limit is unchecked, and 2026 keeps its box.
+      await page.fill({ year: 2025, f: f26 });
+      await page.reveal('s0-healthfsa');
+      assert.deepStrictEqual(await state().then(s => [s.box, s.checked, s.status]), [true, false, 'caution'], '2025');
+      await page.chooseYear(2026);
+      await page.reveal('s0-healthfsa');
+      assert.strictEqual((await state()).checked, true, '2026 kept');
+      // Under the limit the note goes; back above it, the box is unchecked again.
+      await page.type('s0-healthfsa', '1,000');
+      assert.strictEqual((await state()).box, false);
+      await page.type('s0-healthfsa', '3875.50');
+      assert.deepStrictEqual(await state().then(s => [s.checked, s.status]), [false, 'caution'], 'comes back unchecked');
+      // The box in the check list does the same, and keeps focus.
+      assert.ok(await page.openChecks());
+      assert.strictEqual(await page.evalJs("document.querySelectorAll('#checks .lvl-problem .confirm-box').length"), 0);
+      await page.evalJs("document.querySelector('#checks-drop .confirm-box').focus(), true");
+      await space();
+      const l = await state();
+      assert.deepStrictEqual([l.checked, l.status, l.pill, l.focus], [true, 'ok', 'All set', 'list']);
+      assert.ok(await page.evalJs("document.querySelector('#checks-drop li.lvl-confirmed .confirm-box').checked"));
+      // Clear removes it.
+      await page.evalJs("document.getElementById('check-pill').focus(), true");
+      await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await page.clearViaMenu();
+      assert.ok(!(await saved()).years['2026'], '2026 cleared');
+      await page.fill({ year: 2026, f: f26 });
+      await page.reveal('s0-healthfsa');
+      assert.deepStrictEqual(await state().then(s => [s.checked, s.status]), [false, 'caution'], 'unchecked after Clear');
+      // An error gets no box.
+      await page.type('interest', 'abc');
+      assert.ok(await page.evalJs("!document.querySelector('#interest-msg .confirm-box') && !!document.querySelector('#interest-msg .lvl-problem')"), 'no box on an error');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors');
+    });
+
+    await test('input labels and hints use everyday words: no form names, numbers or boxes', async () => {
+      await page.load();
+      await page.evalJs("document.querySelectorAll('#inputs details').forEach(d => { d.open = true; }), true");
+      const text = await page.evalJs(`[...document.querySelectorAll('#inputs label, #inputs .hint, #inputs legend, #inputs h2, #inputs h3, #inputs summary')]
+        .map(e => e.textContent).join(' | ')`);
+      for (const t of ['Federal income tax', 'New Jersey income tax', 'Qualified dividends']) {
+        assert.ok(text.includes(t), 'missing label: ' + t);
+      }
+      for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!text.includes(word), `"${word}" in a visible input label or hint`);
+    });
+
+    console.log('Sections, checks and saved open state');
+    const openState = () => page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('details')]
+      .map(d => [d.id && !d.getAttribute('data-open-key') ? d.id : d.getAttribute('data-open-key'), d.open])))`).then(JSON.parse);
+
+    await test('section summaries show what is entered, and the empty wording when blank', async () => {
+      await page.load();
+      const sums = () => page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('.sec-sum')].map(e => [e.id, e.textContent])))`).then(JSON.parse);
+      assert.deepStrictEqual(await sums(), { 'sec-jobs-sum': 'You $0 in New York · Spouse $0 in New Jersey', 'sec-deps-sum': 'None', 'sec-donations-sum': 'None',
+        'sec-paycheck-sum': 'None', 'sec-childcare-sum': 'None', 'sec-home-sum': 'None', 'sec-invest-sum': 'None', 'sec-withheld-sum': 'Not entered' });
+      await page.fill({ year: 2026, f: { 's0-salary': '180,000', 's1-salary': '95,000', 'donations': '5,000', 's0-k401': '23,500', 's1-health': '4,800',
+        'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '9,000', 'interest': '8,200',
+        'wh-fed': '41,000', 'wh-ny': '9,800', 'wh-nj': '2,100' }, deps: [{ age: '2' }, { age: '8' }] });
+      assert.deepStrictEqual(await sums(), { 'sec-jobs-sum': 'You $180,000 in New York · Spouse $95,000 in New Jersey',
+        'sec-deps-sum': '2 kids: 1 under 6, 1 age 6 to 12', 'sec-donations-sum': '$5,000', 'sec-paycheck-sum': '401(k) $23,500 · Health premiums $4,800',
+        'sec-childcare-sum': '$12,000 paid · $5,000 dependent care FSA', 'sec-home-sum': 'Property tax $14,000 · Mortgage interest $9,000',
+        'sec-invest-sum': '$8,200 total', 'sec-withheld-sum': 'Federal $41,000 · New York $9,800 · New Jersey $2,100' });
+    });
+
+    await test('collapsing every input section never changes the results', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name));
+      await page.load(); await page.fill(sc);
+      const before = await page.read();
+      for (const id of ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld']) {
+        if (await page.evalJs(`document.getElementById('${id}').open`)) await page.click(`#${id} > summary`);
+      }
+      await page.settle();
+      const after = await page.read();
+      assert.deepStrictEqual(after.keys, before.keys);
+      assert.strictEqual(after.text, before.text);
+      assert.deepStrictEqual(await page.pageInput(), intendedInput(sc));
+    });
+
+    await test('clicking an item in "Check your entries" opens its section and focuses the field', async () => {
+      await page.load();
+      await page.fill({ year: 2025, f: { 's0-salary': '150,000', 's1-salary': '90,000', 'interest': 'abc' } });
+      await page.click('#sec-invest > summary');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-invest').open"), false);
+      const statuses = await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('.sec-status')].map(e => [e.id, e.getAttribute('data-status') + ':' + e.textContent])))`).then(JSON.parse);
+      assert.strictEqual(statuses['sec-invest-status'], 'problem:Needs a fix');
+      assert.strictEqual(statuses['sec-jobs-status'], 'ok:Looks good');
+      assert.strictEqual(statuses['sec-home-status'], 'empty:Optional');
+      assert.ok(await page.evalJs("document.getElementById('interest-msg').textContent.includes('This is not an amount')"), 'inline message');
+      assert.strictEqual(await page.evalJs("document.getElementById('check-pill').textContent"), '1 to fix');
+      assert.ok(await page.openChecks(), 'list opens below the band');
+      await page.click('#checks [data-goto="interest"]');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-invest').open"), true, 'section opened');
+      assert.strictEqual(await page.evalJs('document.activeElement && document.activeElement.id'), 'interest', 'field focused');
+      assert.strictEqual(await page.evalJs("document.getElementById('checks-drop').hidden"), true, 'list closes after the jump');
+      await page.type('interest', '1,200');
+      assert.strictEqual(await page.evalJs("document.getElementById('check-pill').textContent"), 'All set', 'clears once fixed');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-invest-status').getAttribute('data-status')"), 'ok');
+      await page.load();
+      assert.strictEqual(await page.evalJs("document.getElementById('check-pill').textContent"), 'Enter a salary', 'blank form: one neutral line');
+      assert.strictEqual(await page.evalJs("document.querySelectorAll('#checks li').length"), 0);
+      assert.ok(await page.evalJs("[...document.querySelectorAll('.sec-status')].every(e => e.getAttribute('data-status') === 'empty')"), 'blank form: all sections gray');
+      await page.click('#sec-jobs > summary');
+      await page.click('#check-pill');
+      assert.strictEqual(await page.evalJs('document.activeElement.id'), 's0-salary', 'blank pill jumps to the salary');
+      await page.type('donations', '100');
+      await page.click('#sec-jobs > summary');
+      await page.openChecks();
+      await page.click('#checks [data-goto="s0-salary"]');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-jobs').open"), true);
+      assert.strictEqual(await page.evalJs('document.activeElement.id'), 's0-salary');
+    });
+
+    await test('every collapsible keeps its open or closed state across a reload; Clear leaves them as they were', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name));
+      await page.load();
+      await page.fill(Object.assign({}, sc, { f: Object.assign({}, sc.f, { 'donations': '3,000' }) }));
+      const all = await openState();
+      for (const k of ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld',
+        'row-fed', 'row-payroll', 'row-ny', 'row-nj', 'donations', 'notes']) assert.ok(k in all, 'collapsible missing: ' + k);
+      assert.ok(!('all' in all) && !('income' in all), 'All the numbers and the income table are not collapsible');
+      // Flip a mixed set: every other one ends up open, the rest closed.
+      const keys = Object.keys(all), want = {};
+      keys.forEach((k, i) => { want[k] = i % 2 === 0; });
+      for (const k of keys) {
+        const sel = k.startsWith('sec-') ? `#${k} > summary` : `[data-open-key="${k}"] > summary`;
+        if ((await openState())[k] !== want[k]) await page.click(sel);
+      }
+      await page.settle();
+      assert.deepStrictEqual(await openState(), want, 'states set');
+      await page.load({ keep: true });
+      assert.deepStrictEqual(await openState(), want, 'states after reload');
+      await page.clearViaMenu();
+      await page.settle();
+      const after = await openState();
+      for (const [k, v] of Object.entries(after)) assert.strictEqual(v, want[k], 'kept after Clear: ' + k);
+      await page.load({ keep: true });
+      assert.deepStrictEqual(await openState(), after, 'same after reload');
+    });
+
+    const tabState = () => page.evalJs(`JSON.stringify({
+      selected: document.querySelector('[role=tab][aria-selected=true]').id,
+      focused: document.activeElement && document.activeElement.id,
+      tabindex: [...document.querySelectorAll('[role=tab]')].map(t => t.getAttribute('tabindex')).join(''),
+      panels: [...document.querySelectorAll('[role=tabpanel]')].filter(p => !p.hidden).map(p => p.id),
+      statuses: Object.fromEntries([...document.querySelectorAll('.tab-status')].map(e => [e.id, e.getAttribute('data-status')])) })`).then(JSON.parse);
+
+    await test('header band: compact, spans the content width at 1280px, holds the year, numbers and check pill, on every tab', async () => {
+      await page.load(); await page.fill(SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name)));
+      for (const tab of TAB_ORDER) {
+        await page.click('#tab-' + tab);
+        const m = JSON.parse(await page.evalJs(`JSON.stringify((() => {
+          const band = document.getElementById('band').getBoundingClientRect(), wrap = document.querySelector('.band-wrap'), cs = getComputedStyle(wrap);
+          const inner = wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          const inBand = id => !!document.querySelector('#band #' + id);
+          return { W: window.innerWidth, band: band.width, inner, bandH: band.height, top: band.top,
+            parts: ['year', 'headline', 'check-pill', 'more-btn'].every(inBand), visible: document.querySelector('#band [data-key=take_home]').offsetHeight > 0,
+            inResults: !!document.querySelector('.cat-result [data-key=take_home], #band #checks') };
+        })())`));
+        assert.strictEqual(m.W, 1280);
+        assert.ok(m.band >= 0.9 * m.inner, `${tab}: band ${m.band}px of ${m.inner}px`);
+        assert.ok(m.parts && m.visible && !m.inResults, `${tab}: band contents`);
+        assert.ok(m.bandH <= 96, `${tab}: band is ${m.bandH}px tall`);
+      }
+    });
+
+    await test('check list opens as a dropdown below the band; the band never grows; Escape closes it', async () => {
+      await page.load();
+      await page.fill({ year: 2025, f: { 's0-salary': '150,000', 's1-salary': '', 'interest': 'abc', 'childcare': '5,000' } });
+      const geo = () => page.evalJs(`JSON.stringify({ band: document.getElementById('band').getBoundingClientRect().height,
+        bandBottom: document.getElementById('band').getBoundingClientRect().bottom, drop: document.getElementById('checks-drop').getBoundingClientRect().top,
+        hidden: document.getElementById('checks-drop').hidden, expanded: document.getElementById('check-pill').getAttribute('aria-expanded'),
+        pill: document.getElementById('check-pill').textContent })`).then(JSON.parse);
+      const closed = await geo();
+      assert.deepStrictEqual([closed.hidden, closed.expanded, closed.pill], [true, 'false', '2 to fix · 1 to check']);
+      await page.click('#check-pill');
+      const open = await geo();
+      assert.deepStrictEqual([open.hidden, open.expanded], [false, 'true']);
+      assert.strictEqual(open.band, closed.band, 'band height unchanged');
+      assert.ok(open.drop >= open.bandBottom, 'list sits below the band');
+      assert.strictEqual(await page.evalJs("document.querySelectorAll('#checks li').length"), 3);
+      await page.evalJs("document.getElementById('check-pill').focus(), true");
+      await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      assert.deepStrictEqual([(await geo()).hidden, await page.evalJs('document.activeElement.id')], [true, 'check-pill']);
+    });
+
+    await test('one content column: each input tab shows its inputs, then its result card below them; nothing sticky', async () => {
+      await page.load(); await page.fill(SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name)));
+      const cards = { income: 'card-income', family: 'card-family', expenses: 'card-deductions', paid: 'card-balance' };
+      for (const [tab, card] of Object.entries(cards)) {
+        await page.click('#tab-' + tab);
+        const m = JSON.parse(await page.evalJs(`JSON.stringify((() => {
+          const panel = document.getElementById('panel-${tab}'), inputs = panel.querySelector('.cat-inputs').getBoundingClientRect();
+          const c = document.getElementById('${card}'), r = c.getBoundingClientRect();
+          const sticky = [...document.querySelectorAll('body *')].filter(e => ['sticky', 'fixed'].includes(getComputedStyle(e).position)).map(e => e.id || e.className);
+          return { visible: c.offsetHeight > 0, below: r.top >= inputs.bottom, sameLeft: Math.abs(r.left - inputs.left) < 1, sameWidth: Math.abs(r.width - inputs.width) < 1,
+            kicker: c.querySelector('.result-kicker').textContent, sticky, results: !!document.getElementById('results') };
+        })())`));
+        assert.ok(m.visible && m.below && m.sameLeft && m.sameWidth, `${tab}: ${JSON.stringify(m)}`);
+        assert.strictEqual(m.kicker, 'What this means for your tax');
+        assert.deepStrictEqual(m.sticky, [], 'nothing sticky or fixed');
+        assert.strictEqual(m.results, false, 'no results column');
+      }
+    });
+
+    await test('year switch in the band still recalculates', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name));
+      await page.load(); await page.fill(sc);
+      const a = await page.read();
+      await page.chooseYear(2025);
+      assert.strictEqual((await page.pageInput()).year, 2025);
+      await page.click('#copy-year'); await page.openAll();
+      const b = await page.read();
+      assert.notStrictEqual(b.keys.total_tax, a.keys.total_tax);
+      const in2025 = Object.assign(intendedInput(sc), { year: 2025 });
+      checkShown(b, in2025, Engine.computeTaxes(in2025).values, null, 'after year switch in the band');
+    });
+
+    await test('tabs: click and keyboard switching, one panel at a time, roving focus', async () => {
+      await page.load();
+      let t = await tabState();
+      assert.deepStrictEqual([t.selected, t.panels, t.tabindex], ['tab-income', ['panel-income'], '0-1-1-1-1']);
+      await page.click('#tab-family');
+      t = await tabState();
+      assert.deepStrictEqual([t.selected, t.panels], ['tab-family', ['panel-family']]);
+      const key = async k => { await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: { ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35 }[k] });
+        await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k }); };
+      await page.evalJs("document.getElementById('tab-family').focus(), true");
+      await key('ArrowRight');
+      t = await tabState();
+      assert.deepStrictEqual([t.selected, t.focused], ['tab-expenses', 'tab-expenses']);
+      await key('End');
+      t = await tabState();
+      assert.deepStrictEqual([t.selected, t.focused, t.panels], ['tab-full', 'tab-full', ['panel-full']]);
+      assert.ok(await page.evalJs("document.getElementById('card-all').offsetHeight > 0"), 'numbers tables shown in their tab');
+      assert.strictEqual(await page.evalJs("document.querySelector('#tab-full .lbl-full').textContent"), 'Full breakdown');
+      assert.strictEqual(await page.evalJs("document.querySelectorAll('#tab-full svg.tab-icon').length"), 1, 'icon, no number');
+      await key('ArrowRight');
+      assert.strictEqual((await tabState()).selected, 'tab-income', 'wraps around');
+      await key('ArrowLeft');
+      assert.strictEqual((await tabState()).selected, 'tab-full');
+      await key('Home');
+      assert.strictEqual((await tabState()).selected, 'tab-income');
+      // Back / Next walk through the categories in order; "Full breakdown" has only Back.
+      const order = [];
+      for (let i = 0; i < 4; i++) { await page.click('[role=tabpanel]:not([hidden]) .nav-btn.next'); order.push((await tabState()).selected); }
+      assert.deepStrictEqual(order, ['tab-family', 'tab-expenses', 'tab-paid', 'tab-full']);
+      assert.strictEqual(await page.evalJs("document.querySelectorAll('[role=tabpanel] .nav-btn:not(.next)').length"), 0, 'no Back buttons');
+      assert.strictEqual(await page.evalJs("document.querySelectorAll('#panel-full .nav-btn').length"), 0, 'nothing after the last step');
+    });
+
+    await test('tab status is the worst status of its sections', async () => {
+      await page.load();
+      await page.fill({ year: 2025, f: { 's0-salary': '150,000', 's1-salary': '90,000', 'interest': 'abc', 'childcare': '5,000', 'mortgage': '9,000' } });
+      const t = await tabState();
+      assert.deepStrictEqual(t.statuses, { 'tab-income-status': 'problem', 'tab-family-status': 'caution', 'tab-expenses-status': 'ok', 'tab-paid-status': 'empty' });
+      assert.ok(await page.evalJs("[...document.querySelectorAll('.tab-status')].every(e => e.querySelector('svg') && e.textContent.trim().length > 3)"), 'icon plus words');
+    });
+
+    await test('"Check your entries" switches to the right tab, opens the section and focuses the field', async () => {
+      await page.load();
+      await page.fill({ year: 2025, f: { 's0-salary': '150,000', 's1-salary': '90,000', 'childcare': '5,000', 'wh-fed': '100', 'wh-ny': '9,000', 'wh-nj': '1,000' } });
+      for (const [field, tab, sec] of [['childcare', 'tab-family', 'sec-childcare'], ['wh-fed', 'tab-paid', 'sec-withheld']]) {
+        await page.click('#tab-full');
+        await page.evalJs(`document.getElementById('${sec}').open = false, true`);
+        await page.openChecks();
+        await page.click(`#checks [data-goto="${field}"]`);
+        const t = await tabState();
+        assert.deepStrictEqual([t.selected, t.focused], [tab, field]);
+        assert.strictEqual(await page.evalJs(`document.getElementById('${sec}').open`), true);
+      }
+    });
+
+    await test('navigating between tabs never changes the results or the inputs', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2026 && /four dependents/.test(x.name));
+      await page.load(); await page.fill(sc);
+      const before = { dom: await page.read(), input: await page.pageInput() };
+      for (const tab of ['full', 'paid', 'expenses', 'family', 'income']) {
+        await page.click('#tab-' + tab);
+        assert.deepStrictEqual(await page.pageInput(), before.input, tab);
+        const dom = await page.read();
+        assert.deepStrictEqual(dom.keys, before.dom.keys, tab);
+      }
+    });
+
+    await test('selected tab is saved and restored; Clear keeps the selected tab', async () => {
+      await page.load();
+      await page.type('s0-salary', '100,000');
+      await page.click('#tab-expenses');
+      await page.settle();
+      await page.load({ keep: true });
+      assert.strictEqual((await tabState()).selected, 'tab-expenses');
+      await page.click('#tab-full');
+      await page.load({ keep: true });
+      let t = await tabState();
+      assert.deepStrictEqual([t.selected, t.panels], ['tab-full', ['panel-full']]);
+      await page.clearViaMenu();
+      t = await tabState();
+      assert.deepStrictEqual([t.selected, t.panels], ['tab-full', ['panel-full']]);
+      await page.load({ keep: true });
+      assert.strictEqual((await tabState()).selected, 'tab-full');
+    });
+
+    await test('"Full breakdown" tab: Where the tax goes, then the All the numbers tables (no toggle), then What this does not cover', async () => {
+      await page.load(); await page.fill(SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name)));
+      await page.click('#tab-full');
+      const m = JSON.parse(await page.evalJs(`JSON.stringify((() => {
+        const top = id => document.getElementById(id).getBoundingClientRect().top;
+        const card = document.getElementById('card-all').getBoundingClientRect(), panel = document.getElementById('panel-full').getBoundingClientRect();
+        return { card: card.width, panel: panel.width, tag: document.getElementById('card-all').tagName,
+          visible: ['card-breakdown', 'card-all', 'notes'].every(id => document.getElementById(id).offsetHeight > 0),
+          order: top('card-breakdown') < top('card-all') && top('card-all') < top('notes') };
+      })())`));
+      assert.strictEqual(m.tag, 'SECTION', 'plain section, no toggle');
+      assert.ok(m.visible && m.order, JSON.stringify(m));
+      assert.ok(m.card >= 0.99 * m.panel, `card is ${m.card}px of ${m.panel}px`);
+    });
+
+    await test('the page shows no "provisional" text in any year, with everything opened', async () => {
+      for (const year of [2025, 2026]) {
+        const sc = SCENARIOS.find(x => x.year === year && /full withholding/.test(x.name));
+        await page.load(); await page.fill(sc);
+        await page.evalJs("document.querySelectorAll('details').forEach(d => { d.open = true; }), true");
+        const text = await page.evalJs("[...document.querySelectorAll('body > header, body > nav, body > main')].map(e => e.textContent).join(' ')");
+        assert.ok(text.includes('What this does not cover'), 'page rendered');
+        assert.ok(!/provisional/i.test(text), `${year}: provisional text on the page`);
+      }
+    });
+
+    console.log('Saved state');
+    await test('default view: every results section starts collapsed', async () => {
+      await page.load();
+      const dom = await page.read();
+      assert.deepStrictEqual(dom.defaultOpen, []);
+      const open = JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#inputs details[open]')].map(d => d.id))"));
+      assert.deepStrictEqual(open, ['sec-jobs', 'sec-deps', 'sec-donations'], 'input sections open on first visit');
+    });
+
+    await test('reload restores every field, count, open section and result exactly', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2025 && /four dependents/.test(x.name));
+      const scWithAll = Object.assign({}, sc, { f: Object.assign({}, sc.f, { 'wh-fed': '21,000.50', 'wh-nj': '0', 'donations': '4,000',
+        'property-tax': '9,500', 'ord-div': '1,000', 'qual-div': '800' }), deps: sc.deps.concat([{ age: '23', student: true }, { age: '40' }]) });
+      await page.load(); await page.fill(scWithAll);
+      await page.click('#row-nj > summary');      // close one section again so a mix of open and closed is saved
+      await page.settle();
+      const before = { form: await page.formState(), dom: await page.read(), input: await page.pageInput() };
+      assert.ok(before.form.open.includes('sec-invest') && before.form.open.includes('sec-withheld'), 'sections were opened while filling');
+      assert.ok(!before.form.open.includes('row-nj'));
+      await page.load({ keep: true });
+      const after = { form: await page.formState(), dom: await page.read(), input: await page.pageInput() };
+      assert.deepStrictEqual(after.input, before.input, 'engine input after reload');
+      assert.deepStrictEqual(after.form, before.form, 'fields, year and open sections after reload');
+      assert.deepStrictEqual(after.dom.keys, before.dom.keys, 'results after reload');
+      assert.strictEqual(after.dom.text, before.dom.text);
+      checkShown(after.dom, after.input, Engine.computeTaxes(after.input).values, null, 'after reload');
+    });
+
+    await test('"Clear everything" empties the selected year in the form and the saved data; reload stays empty', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2026 && /four dependents/.test(x.name));
+      await page.load(); await page.fill(sc);
+      await page.settle();
+      assert.ok(await page.evalJs(`JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})).years['2026'] !== undefined`), 'nothing was saved');
+      await page.clearViaMenu();
+      await page.settle();
+      assert.deepStrictEqual(await page.evalJs(`JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)})).years`), {}, 'saved fields not deleted');
+      const empty = intendedInput({ year: 2026, f: {} });
+      assert.deepStrictEqual(await page.pageInput(), empty);
+      await page.load({ keep: true });
+      assert.deepStrictEqual(await page.pageInput(), empty, 'form not empty after reload');
+      const form = await page.formState();
+      for (const id of MONEY_IDS) assert.strictEqual(form.fields[id], '', id);
+      for (const id of COUNT_IDS) assert.strictEqual(form.fields[id], '0', id);
+      checkShown(await page.read(), empty, Engine.computeTaxes(empty).values, null, 'after Clear');
+    });
+
+    console.log('Header menu and the clear dialog');
+    const saved = () => page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`);
+    const menuState = () => page.evalJs(`JSON.stringify({ hidden: document.getElementById('more-menu').hidden, expanded: document.getElementById('more-btn').getAttribute('aria-expanded'),
+      focus: document.activeElement && document.activeElement.id, dialog: document.getElementById('clear-dialog').open, checks: !document.getElementById('checks-drop').hidden })`).then(JSON.parse);
+    const key = async k => { const code = { Escape: 27, Enter: 13, ArrowDown: 40, ArrowUp: 38, ArrowRight: 39, ArrowLeft: 37, Tab: 9 }[k];
+      await page.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: code });
+      if (k === 'Enter') await page.call('Input.dispatchKeyEvent', { type: 'char', key: k, text: '\r', windowsVirtualKeyCode: code });
+      await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code }); };
+    const mouseAt = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await page.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+
+    await test('footer has no Clear all; the three-dot menu opens and closes by click, Escape and outside click; arrows and Enter work', async () => {
+      await page.load();
+      assert.strictEqual(await page.evalJs("!!document.getElementById('clear-all') || !!document.querySelector('.page-foot')"), false, 'no Clear all in the footer');
+      await page.click('#more-btn');
+      let m = await menuState();
+      assert.deepStrictEqual([m.hidden, m.expanded, m.focus], [false, 'true', 'menu-export'], 'opens with focus on the first item');
+      assert.strictEqual(await page.evalJs("document.getElementById('menu-clear').textContent"), 'Clear 2026 data');
+      for (const want of ['menu-import', 'menu-clear', 'menu-export']) { await key('ArrowDown'); assert.strictEqual((await menuState()).focus, want, 'arrow keys move through the items and stay in the menu'); }
+      await key('ArrowUp');
+      assert.strictEqual((await menuState()).focus, 'menu-clear', 'ArrowUp wraps to the last item');
+      await key('Escape');
+      m = await menuState();
+      assert.deepStrictEqual([m.hidden, m.expanded, m.focus], [true, 'false', 'more-btn'], 'Escape closes, focus back on the button');
+      await key('ArrowDown');
+      assert.deepStrictEqual([(await menuState()).hidden, (await menuState()).focus], [false, 'menu-export'], 'ArrowDown on the button opens it');
+      await mouseAt(1260, 600);
+      m = await menuState();
+      assert.deepStrictEqual([m.hidden, m.focus], [true, 'more-btn'], 'outside click closes it');
+      await page.click('#more-btn'); await page.click('#more-btn');
+      assert.strictEqual((await menuState()).hidden, true, 'button toggles');
+      await page.click('#more-btn');
+      await key('Enter');
+      m = await menuState();
+      assert.deepStrictEqual([m.hidden, m.focus, await page.evalJs("document.getElementById('export-dialog').open")], [false, 'menu-export', false], 'Enter on the disabled Export does nothing');
+      await key('ArrowUp');
+      await key('Enter');
+      m = await menuState();
+      assert.deepStrictEqual([m.hidden, m.dialog, m.focus], [true, true, 'clear-cancel'], 'Enter on the item opens the dialog, Cancel focused');
+      await key('Escape');
+      assert.deepStrictEqual([(await menuState()).dialog, (await menuState()).focus], [false, 'more-btn']);
+    });
+
+    await test('the menu and the check list never show together', async () => {
+      await page.load();
+      await page.fill({ year: 2025, f: { 's0-salary': '150,000', 'interest': 'abc' } });
+      await page.openChecks();
+      await page.click('#more-btn');
+      let m = await menuState();
+      assert.deepStrictEqual([m.hidden, m.checks], [false, false], 'opening the menu closes the list');
+      await page.click('#check-pill');
+      m = await menuState();
+      assert.deepStrictEqual([m.hidden, m.checks], [true, true], 'opening the list closes the menu');
+    });
+
+    await test('Cancel, Escape and a backdrop click leave every input and the saved data untouched', async () => {
+      const sc = SCENARIOS.find(x => x.year === 2026 && /four dependents/.test(x.name));
+      await page.load(); await page.fill(sc); await page.settle();
+      const before = { form: await page.formState(), store: await saved() };
+      for (const how of ['cancel', 'escape', 'backdrop']) {
+        await page.click('#more-btn'); await page.click('#menu-clear');
+        const d = JSON.parse(await page.evalJs(`JSON.stringify({ open: document.getElementById('clear-dialog').open, focus: document.activeElement.id,
+          title: document.getElementById('clear-title').textContent, body: document.getElementById('clear-body').textContent,
+          buttons: [...document.querySelectorAll('#clear-dialog button')].map(b => b.textContent),
+          red: getComputedStyle(document.getElementById('clear-confirm')).backgroundColor, modal: document.getElementById('clear-dialog').matches(':modal') })`));
+        assert.deepStrictEqual(d, { open: true, focus: 'clear-cancel', title: 'Clear 2026 data?',
+          body: 'This removes every number you entered for 2026. Other years are not touched. It cannot be undone.', buttons: ['Cancel', 'Clear 2026'],
+          red: d.red, modal: true });
+        assert.ok(/^rgb\((1[5-9]\d|2\d\d), /.test(d.red), 'destructive button is red: ' + d.red);
+        if (how === 'cancel') await page.click('#clear-cancel');
+        else if (how === 'escape') await key('Escape');
+        else await mouseAt(5, 5);
+        await page.settle();
+        assert.strictEqual(await page.evalJs("document.getElementById('clear-dialog').open"), false, how + ': dialog closed');
+        assert.deepStrictEqual(await page.formState(), before.form, how + ': inputs changed');
+        assert.strictEqual(await saved(), before.store, how + ': saved data changed');
+        assert.strictEqual(await page.evalJs('document.activeElement.id'), 'more-btn', how + ': focus back on the menu button');
+      }
+    });
+
+    console.log('Tax years');
+    await test('year menu lists the supported years newest first and recomputes on change', async () => {
+      await page.load();
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#year option')].map(o => o.value))")), ['2026', '2025']);
+      assert.strictEqual(await page.evalJs("document.querySelector('label[for=year]').textContent"), 'Tax year');
+      assert.strictEqual(await page.evalJs('document.title'), 'Tax Calculator');
+      assert.strictEqual(await page.evalJs("document.querySelector('#band h1').textContent"), 'Tax Calculator');
+      const sc = { year: 2025, f: { 's0-salary': '140,000', 's1-salary': '60,000', 'donations': '2,000' } };
+      await page.fill(sc);
+      const in2025 = intendedInput(sc);
+      checkShown(await page.read(), in2025, Engine.computeTaxes(in2025).values, null, '2025 via the year menu');
+      assert.strictEqual(await page.evalJs("document.getElementById('menu-clear').textContent"), 'Clear 2025 data', 'menu names the year');
+    });
+
+    await test('each year keeps its own entries across switching and reload; an empty year offers a one-click copy', async () => {
+      await page.load();
+      const f25 = { 's0-salary': '101,000', 's1-salary': '44,000', 'donations': '1,234.56' };
+      await page.fill({ year: 2025, f: f25 });
+      const in2025 = intendedInput({ year: 2025, f: f25 });
+      await page.chooseYear(2026);
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f: {} }), '2026 starts empty');
+      assert.strictEqual(await page.evalJs("document.getElementById('check-pill').textContent"), 'Enter a salary', 'neutral blank state');
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('copy-offer').hidden, document.getElementById('copy-year').textContent])")),
+        [false, 'Copy your entries from 2025']);
+      await page.chooseYear(2025);
+      assert.deepStrictEqual(await page.pageInput(), in2025, '2025 entries back after switching');
+      await page.load({ keep: true });
+      assert.deepStrictEqual(await page.pageInput(), in2025, '2025 entries back after reload');
+      await page.chooseYear(2026);
+      await page.click('#copy-year');
+      assert.deepStrictEqual(await page.pageInput(), Object.assign({}, in2025, { year: 2026 }), 'copied into 2026');
+      assert.strictEqual(await page.evalJs("document.getElementById('copy-offer').hidden"), true, 'offer gone');
+      await page.type('s0-salary', '105,000');
+      await page.settle();
+      await page.load({ keep: true });
+      assert.strictEqual((await page.pageInput()).spouses[0].salary, 105000, '2026 kept after reload');
+      await page.chooseYear(2025);
+      assert.deepStrictEqual(await page.pageInput(), in2025, '2025 untouched by the 2026 edit');
+      await page.load();
+      await page.fill({ year: 2025, f: f25 });
+      await page.chooseYear(2026);
+      await page.click('#copy-dismiss');
+      assert.strictEqual(await page.evalJs("document.getElementById('copy-offer').hidden"), true, 'dismissed');
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f: {} }), 'never copied automatically');
+    });
+
+    await test('Clear with one year selected leaves the other year intact, in the form and in storage', async () => {
+      for (const [clear, keep] of [[2025, 2026], [2026, 2025]]) {
+        await page.load();
+        const fk = { 's0-salary': '88,000', 'donations': '900' }, fc = { 's0-salary': '77,000', 'mortgage': '9,000' };
+        await page.fill({ year: keep, f: fk });
+        await page.chooseYear(clear);
+        await page.fill({ year: clear, f: fc });
+        await page.click('#tab-family');
+        await page.settle();
+        const tabBefore = (await tabState()).selected, openBefore = (await page.formState()).open;
+        await page.clearViaMenu();
+        await page.settle();
+        assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: clear, f: {} }), `${clear} emptied`);
+        const store = JSON.parse(await saved());
+        assert.deepStrictEqual([Object.keys(store.years), store.year, store.tab], [[String(keep)], clear, 'family'], 'storage after Clear');
+        assert.strictEqual(store.years[keep]['s0-salary'], '88,000');
+        assert.deepStrictEqual([(await tabState()).selected, (await page.formState()).open], [tabBefore, openBefore], 'tab and open sections kept');
+        await page.load({ keep: true });
+        assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: clear, f: {} }), `${clear} stays empty after reload`);
+        await page.chooseYear(keep);
+        assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: keep, f: fk }), `${keep} untouched`);
+      }
+    });
+
+    await test('version 2 and version 1 saved data move into the year they were saved under', async () => {
+      const v2 = { version: 2, year: 2025, tab: 'expenses', open: { 'sec-jobs': true }, results: {}, fields: { 's0-salary': '64,000', 's1-work': 'none', 'donations': '500' } };
+      await page.load();
+      await page.evalJs(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(v2))}), true`);
+      await page.load({ keep: true });
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2025, f: { 's0-salary': '64,000', 's1-work': 'none', 'donations': '500' } }));
+      assert.strictEqual((await tabState()).selected, 'tab-expenses');
+      await page.chooseYear(2026);
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f: {} }), 'other year empty');
+      const store = JSON.parse(await saved());
+      assert.deepStrictEqual([store.version, Object.keys(store.years)], [3, ['2025']]);
+    });
+
+    await test('both years persist across a reload; clearing 2025 leaves 2026; header totals equal the engine; 2025 non-itemizer donation', async () => {
+      await page.load();
+      const f = { 2025: { 's0-salary': '70,000', 's1-salary': '20,000', 'donations': '2,000' }, 2026: { 's0-salary': '90,000' } };
+      for (const y of [2025, 2026]) {
+        await page.chooseYear(y);
+        if (y !== 2025) assert.strictEqual(await page.evalJs("document.getElementById('copy-year').textContent"), 'Copy your entries from ' + (y - 1), 'most recent year with data');
+        await page.fill({ year: y, f: f[y] });
+      }
+      await page.load({ keep: true });
+      for (const y of [2025, 2026]) {
+        await page.chooseYear(y);
+        const input = intendedInput({ year: y, f: f[y] });
+        assert.deepStrictEqual(await page.pageInput(), input, y + ' after reload');
+        checkShown(await page.read(), input, Engine.computeTaxes(input).values, null, y + ' header and results');
+      }
+      await page.chooseYear(2025);
+      const d = await page.read();
+      const in25 = intendedInput({ year: 2025, f: f[2025] });
+      checkDonations(d, in25, Engine.computeTaxes(in25).values, Engine.computeTaxes(withoutDonations(in25)).values, null, '2025 non-itemizer');
+      assert.ok(/standard deduction/.test(d.donationLine) && !/0\.5%|on top of the standard/.test(d.donationLine + d.donationBands.join(' ')), d.donationLine);
+      await page.clearViaMenu();
+      assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2025, f: {} }));
+      assert.deepStrictEqual(Object.keys(JSON.parse(await saved()).years).sort(), ['2026']);
+      await page.chooseYear(2026); assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: 2026, f: f[2026] }), '2026 untouched');
+    });
+
+    await test('data saved for 2024 by an older version stays in storage untouched, is never shown, and causes no error', async () => {
+      const before = page.problems.length;
+      const old2024 = { 's0-salary': '70,000', 'donations': '2,000' };
+      const stored = { version: 3, year: 2024, tab: 'income', open: {}, results: {}, years: { 2024: old2024, 2025: { 's0-salary': '80,000' } } };
+      await page.load();
+      await page.evalJs(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(stored))}), true`);
+      await page.load({ keep: true });
+      assert.strictEqual(await page.evalJs("document.getElementById('year').value"), '2026', 'falls back to the newest year');
+      assert.strictEqual(await page.evalJs("document.getElementById('band').getAttribute('data-status')"), 'ok');
+      assert.strictEqual(await page.evalJs("document.getElementById('copy-year').textContent"), 'Copy your entries from 2025', 'copy offer skips 2024');
+      await page.type('s0-salary', '90,000'); await page.blur(); await page.settle();
+      await page.chooseYear(2025); await page.clearViaMenu(); await page.settle();
+      const after = JSON.parse(await saved());
+      assert.deepStrictEqual(after.years['2024'], old2024, '2024 left exactly as it was');
+      assert.deepStrictEqual(Object.keys(after.years).sort(), ['2024', '2026']);
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors');
+    });
+
+    console.log('Export and import');
+    const ioDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taxcalc-io-'));
+    const downloads = path.join(ioDir, 'downloads');
+    fs.mkdirSync(downloads);
+    await s.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+    const until = async (expr, what) => {
+      for (let i = 0; i < 200; i++) { if (await page.evalJs(expr)) return; await new Promise(r => setTimeout(r, 25)); }
+      throw new Error('timed out waiting for ' + what);
+    };
+    const today = () => page.evalJs("(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })()");
+    async function download(name) {
+      const file = path.join(downloads, name);
+      for (let i = 0; i < 200 && !fs.existsSync(file); i++) await new Promise(r => setTimeout(r, 25));
+      assert.ok(fs.existsSync(file), 'downloaded ' + name + '; have: ' + fs.readdirSync(downloads).join(', '));
+      const text = fs.readFileSync(file, 'utf8'); fs.unlinkSync(file);
+      return text;
+    }
+    const writeFile = (name, text) => { const f = path.join(ioDir, name); fs.writeFileSync(f, text); return f; };
+    // Open Import from the menu and choose a file in the dialog's file box, as a user would.
+    async function importFile(file) {
+      await page.click('#more-btn'); await page.click('#menu-import');
+      assert.ok(await page.evalJs("document.getElementById('import-dialog').open"), 'import dialog open');
+      const { result } = await page.call('Runtime.evaluate', { expression: "document.getElementById('import-file')" });
+      await page.call('DOM.setFileInputFiles', { files: [file], objectId: result.objectId });
+      await until("!document.getElementById('import-review').hidden || !document.getElementById('import-error').hidden", 'the file to be read');
+    }
+    const dialogText = () => page.evalJs(`JSON.stringify({ error: document.getElementById('import-error').hidden ? null : document.getElementById('import-error').textContent,
+      years: [...document.querySelectorAll('#import-years .imp-year')].map(b => ({ year: b.getAttribute('data-year'), title: b.querySelector('h3').textContent,
+        rows: [...b.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent)), head: [...b.querySelectorAll('thead th')].map(c => c.textContent),
+        same: (b.querySelector('p') || {}).textContent || null, picks: [...b.querySelectorAll('input[type=radio]')].map(i => i.parentNode.textContent + (i.checked ? ' *' : '')) })),
+      notes: [...document.querySelectorAll('#import-notes p')].map(p => p.textContent), from: document.getElementById('import-file-name').textContent,
+      go: document.getElementById('import-confirm').hidden ? null : !document.getElementById('import-confirm').disabled })`).then(JSON.parse);
+
+    await test('menu: Export is disabled with a reason until something is entered; Export and Import open native dialogs styled like Clear', async () => {
+      await page.load();
+      const blank = JSON.parse(await page.evalJs(`JSON.stringify({ items: [...document.querySelectorAll('#more-menu [role=menuitem]')].map(e => e.id),
+        disabled: document.getElementById('menu-export').getAttribute('aria-disabled'), why: document.getElementById('menu-export-why').textContent })`));
+      await page.click('#more-btn');
+      assert.deepStrictEqual(blank.items, ['menu-export', 'menu-import', 'menu-clear']);
+      assert.deepStrictEqual(JSON.parse(await page.evalJs(`JSON.stringify([document.getElementById('menu-export').getAttribute('aria-disabled'),
+        getComputedStyle(document.getElementById('menu-export-why')).display !== 'none', document.getElementById('menu-export-why').textContent])`)), ['true', true, 'Nothing entered yet']);
+      await page.click('#menu-export');
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('export-dialog').open, document.getElementById('more-menu').hidden])")), [false, false], 'disabled item does nothing');
+      await page.click('#more-btn');
+      await page.type('s0-salary', '90,000'); await page.blur();
+      await page.click('#more-btn');
+      assert.deepStrictEqual(JSON.parse(await page.evalJs(`JSON.stringify([document.getElementById('menu-export').getAttribute('aria-disabled'), document.getElementById('menu-export-why').hidden])`)), ['false', true]);
+      await page.click('#menu-export');
+      const look = id => page.evalJs(`JSON.stringify((() => { const d = document.getElementById(${JSON.stringify(id)}), s = getComputedStyle(d);
+        return { modal: d.matches(':modal'), radius: s.borderRadius, bg: s.backgroundColor, pad: getComputedStyle(d.querySelector('.dialog-body')).padding }; })())`).then(JSON.parse);
+      const ex = await look('export-dialog');
+      await page.click('#export-cancel');
+      await page.click('#more-btn'); await page.click('#menu-clear');
+      const cl = await look('clear-dialog');
+      await page.click('#clear-cancel');
+      assert.deepStrictEqual(ex, cl, 'same frame as the clear dialog');
+      assert.strictEqual(ex.modal, true);
+    });
+
+    await test('export: one year with data downloads that year without a choice; several years offer This year or All years; the file is the page\'s data', async () => {
+      await page.load();
+      await page.fill({ year: 2026, f: { 's0-salary': '150,000', 's1-work': 'none', 'donations': '2,500.50' }, deps: [{ age: '4' }] });
+      await page.click('#more-btn'); await page.click('#menu-export');
+      const one = JSON.parse(await page.evalJs(`JSON.stringify({ choice: document.getElementById('export-choice').hidden, body: document.getElementById('export-body').textContent,
+        focus: document.activeElement.id, buttons: [...document.querySelectorAll('#export-dialog button')].map(b => b.textContent) })`));
+      assert.deepStrictEqual(one, { choice: true, body: 'Saves your 2026 numbers in a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.',
+        focus: 'export-confirm', buttons: ['Cancel', 'Download'] });
+      await page.click('#export-confirm');
+      const date = await today();
+      const text = await download(`tax-calculator-2026-${date}.json`);
+      assert.strictEqual(text, await page.evalJs(`TaxUI.exportText(2026, ${JSON.stringify(date)})`));
+      assert.ok(text.startsWith('{\n  "app": "tax-calculator",\n  "format": 1,\n  "exported": "' + date + '",'), text.slice(0, 80));
+      assert.deepStrictEqual(JSON.parse(text).years, { 2026: { filing: 'joint', home: 'NJ', you: { salary: 150000 }, spouse: { work: 'none' }, dependents: { under6: 1 }, donations: 2500.5 } });
+      assert.strictEqual(await page.evalJs("document.getElementById('export-dialog').open"), false, 'closed after download');
+      await page.fill({ year: 2025, f: { 's0-salary': '80,000' } });
+      await page.click('#more-btn'); await page.click('#menu-export');
+      const two = JSON.parse(await page.evalJs(`JSON.stringify({ choice: document.getElementById('export-choice').hidden, labels: [...document.querySelectorAll('#export-choice label')].map(l => l.textContent),
+        checked: document.querySelector('input[name=export-scope]:checked').id, focus: document.activeElement.id })`));
+      assert.deepStrictEqual(two, { choice: false, labels: ['This year (2025)', 'All years (2025, 2026)'], checked: 'export-this', focus: 'export-this' });
+      await page.click('#export-all'); await page.click('#export-confirm');
+      const all = JSON.parse(await download(`tax-calculator-all-${date}.json`));
+      assert.deepStrictEqual(Object.keys(all.years), ['2025', '2026']);
+      await page.click('#more-btn'); await page.click('#menu-export'); await page.click('#export-this'); await page.click('#export-confirm');
+      assert.deepStrictEqual(Object.keys(JSON.parse(await download(`tax-calculator-2025-${date}.json`)).years), ['2025'], 'this year only');
+    });
+
+    await test('round trip in the browser: export all, clear both years, import the downloaded file: same saved state, same numbers on screen', async () => {
+      await page.load();
+      const f25 = { 's0-salary': '180,000', 's1-salary': '90,000', 's0-k401': '23,000', 'childcare': '8,000', 'dcfsa-amount': '5,000', 'dcfsa-spouse': '1',
+        'wh-fed': '40,000', 'wh-nj': '3,000', 's0-hsa': '4,000', 'hsa-coverage': 'self', 's0-age55': true, 'interest': '0' };
+      const f26 = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 's0-healthfsa': '3875.50', 'donations': '6,000' };
+      await page.fill({ year: 2025, f: f25, deps: [{ age: '3' }, { age: '19', student: true }] });
+      await page.fill({ year: 2026, f: f26 });
+      await page.reveal('s0-healthfsa');
+      await page.evalJs("document.querySelector('#s0-healthfsa-msg .confirm-box').click(), true");
+      await page.settle();
+      const before = JSON.parse(await saved()).years;
+      assert.ok(before['2026'].confirmed && before['2026'].confirmed.length === 1, 'a confirmed note to carry');
+      const shown = {};
+      for (const y of [2025, 2026]) { await page.chooseYear(y); await page.openAll(); shown[y] = (await page.read()).keys; }
+      await page.click('#more-btn'); await page.click('#menu-export'); await page.click('#export-all'); await page.click('#export-confirm');
+      const file = writeFile('round-trip.json', await download(`tax-calculator-all-${await today()}.json`));
+      for (const y of [2025, 2026]) { await page.chooseYear(y); await page.clearViaMenu(); }
+      await page.settle();
+      assert.deepStrictEqual(JSON.parse(await saved()).years, {}, 'everything cleared');
+      await importFile(file);
+      const d = await dialogText();
+      assert.deepStrictEqual(d.years.map(y => y.title), ['2025: new, 14 values', '2026: new, 4 values']);
+      assert.strictEqual(d.from, 'From round-trip.json');
+      await page.click('#import-confirm');
+      await page.settle();
+      assert.deepStrictEqual(JSON.parse(await saved()).years, before, 'saved state identical');
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('import-done').textContent, document.getElementById('import-done').hidden, document.getElementById('import-dialog').open])")),
+        ['Imported 2025 and 2026.', false, false]);
+      for (const y of [2025, 2026]) { await page.chooseYear(y); await page.openAll(); assert.deepStrictEqual((await page.read()).keys, shown[y], y + ' numbers on screen'); }
+      await page.load({ keep: true });
+      assert.deepStrictEqual(JSON.parse(await saved()).years, before, 'after reload');
+    });
+
+    await test('import review: new, identical and conflicting years; only differing fields with plain labels; keep versus use; Cancel changes nothing', async () => {
+      await page.load();
+      await page.fill({ year: 2025, f: { 's0-salary': '80,000' } });
+      await page.fill({ year: 2026, f: { 's0-salary': '185,000', 's1-salary': '92,000', 'donations': '6,000', 's1-work': 'NJ' } });
+      await page.settle();
+      const store = await saved();
+      const fileText = JSON.stringify({ app: 'tax-calculator', format: 1, exported: '2026-12-10', years: {
+        2024: { you: { salary: 70000 } },
+        2025: { you: { salary: 80000 } },
+        2026: { you: { salary: 190000 }, spouse: { salary: 92000, work: 'NY' }, withheld: { fed: 30000 }, pets: 2, dcfsa: { from: 'spouse', amount: 0 } } } });
+      const file = writeFile('review.json', fileText);
+      await importFile(file);
+      const d = await dialogText();
+      assert.strictEqual(d.error, null);
+      assert.deepStrictEqual(d.years.map(y => [y.year, y.title]), [['2025', '2025: identical, nothing to do'], ['2026', '2026: 6 values differ from what is saved']]);
+      assert.deepStrictEqual(d.years[1].head, ['Field', 'Saved now', 'In the file']);
+      assert.deepStrictEqual(d.years[1].rows, [['Your salary', '$185,000', '$190,000'], ['Where your spouse\'s job is', 'New Jersey', 'New York'],
+        ['Dependent care FSA', 'empty', '$0'], ['Whose paycheck the dependent care FSA comes from', 'You', 'Your spouse'],
+        ['Donations to charity', '$6,000', 'empty'], ['Federal income tax already taken out', 'empty', '$30,000']]);
+      assert.strictEqual(d.years[1].same, '30 other values are the same');
+      assert.deepStrictEqual(d.years[1].picks, ['Use the file *', 'Keep what is saved']);
+      assert.deepStrictEqual(d.notes, ['2024 is not supported by this version and was skipped', '1 unknown field was skipped: pets']);
+      assert.strictEqual(d.go, true, 'Import button on');
+      assert.strictEqual(await page.evalJs('document.activeElement.name'), 'import-2026', 'focus on the first choice');
+      await page.click('#import-cancel');
+      assert.strictEqual(await saved(), store, 'Cancel: nothing saved');
+      // Keep what is saved for 2026: nothing changes; Use the file: 2026 replaced, 2025 untouched.
+      await importFile(file);
+      await page.click('input[name=import-2026][value=keep]');
+      await page.click('#import-confirm'); await page.settle();
+      assert.strictEqual(await saved(), store, 'kept');
+      assert.strictEqual(await page.evalJs("document.getElementById('import-done').textContent"), 'Nothing was changed.');
+      await importFile(file);
+      await page.click('#import-confirm'); await page.settle();
+      const after = JSON.parse(await saved()).years;
+      assert.deepStrictEqual(after['2025'], JSON.parse(store).years['2025'], '2025 untouched');
+      assert.deepStrictEqual([after['2026']['s0-salary'], after['2026']['s1-work'], after['2026']['donations'], after['2026']['wh-fed']], ['190,000', 'NY', '', '30,000']);
+      assert.strictEqual(await page.evalJs("document.getElementById('year').value"), '2026', 'the replaced year is on screen');
+      const input = await page.pageInput();
+      assert.strictEqual(input.spouses[0].salary, 190000, 'recalculated from the file');
+      await page.openAll();
+      checkShown(await page.read(), input, Engine.computeTaxes(input).values, null, 'after import');
+    });
+
+    await test('bad files: not JSON, from another app, a newer format, over 1 MB; the error shows in the dialog and nothing changes', async () => {
+      await page.load();
+      await page.fill({ year: 2026, f: { 's0-salary': '90,000' } }); await page.settle();
+      const store = await saved();
+      const cases = [
+        ['notes.json', 'hello', 'This file could not be read. Choose a file exported from this calculator.'],
+        ['other.json', JSON.stringify({ app: 'budget', format: 1, years: {} }), 'This file was not exported from this calculator.'],
+        ['newer.json', JSON.stringify({ app: 'tax-calculator', format: 2, years: { 2026: {} } }), 'This file was made by a newer version of the calculator. Open the newest version of the calculator to import it.'],
+        ['big.json', ' '.repeat(1024 * 1024 + 10), 'This file is too large (over 1 MB) to be from this calculator.']
+      ];
+      for (const [name, text, want] of cases) {
+        await importFile(writeFile(name, text));
+        const d = await dialogText();
+        assert.deepStrictEqual([d.error, d.go], [want, null], name);
+        assert.strictEqual(await page.evalJs("document.getElementById('import-pick').hidden"), false, name + ': can choose another file');
+        await key('Escape');
+        assert.deepStrictEqual([await page.evalJs("document.getElementById('import-dialog').open"), await page.evalJs('document.activeElement.id')], [false, 'more-btn'], 'Escape closes');
+        assert.strictEqual(await saved(), store, name + ': nothing changed');
+      }
+    });
+
+    await test('a file dropped on the dialog is read the same way; nothing from the file or its name becomes page markup', async () => {
+      await page.load();
+      await page.click('#more-btn'); await page.click('#menu-import');
+      const evil = '<img src=x onerror="window.__pwned=1">';
+      const text = JSON.stringify({ app: 'tax-calculator', format: 1, years: { [evil]: {}, 2026: { you: { salary: 50000 }, [evil]: 1 } } });
+      await page.evalJs(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(evil + '.json')}, { type: 'application/json' }));
+        document.getElementById('import-dialog').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
+      await until("!document.getElementById('import-review').hidden", 'the dropped file');
+      const d = await dialogText();
+      assert.deepStrictEqual(d.years.map(y => y.title), ['2026: new, 1 value']);
+      assert.strictEqual(d.from, 'From ' + (evil + '.json').slice(0, 40) + '...');
+      assert.ok(d.notes.some(n => n.startsWith('<img src=x')), JSON.stringify(d.notes));
+      await new Promise(r => setTimeout(r, 100));
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.querySelectorAll('#import-dialog img').length, window.__pwned === undefined])")), [0, true]);
+      await page.click('#import-confirm'); await page.settle();
+      assert.strictEqual((await page.pageInput()).spouses[0].salary, 50000);
+    });
+
+    await test('import review at 390 wide: the conflict table fits inside the dialog; keyboard reaches every choice', async () => {
+      await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      try {
+        await page.load();
+        await page.fill({ year: 2026, f: { 's0-salary': '185,000', 's1-salary': '92,000', 'donations': '6,000' } });
+        await importFile(writeFile('phone.json', JSON.stringify({ app: 'tax-calculator', format: 1, years: { 2026: { you: { salary: 190000, healthPremiums: 1234567.89 }, spouse: { work: 'none' } } } })));
+        const m = JSON.parse(await page.evalJs(`JSON.stringify((() => { const d = document.getElementById('import-dialog'), r = d.getBoundingClientRect();
+          return { left: r.left, right: r.right, W: innerWidth, overflow: d.scrollWidth - d.clientWidth,
+            cells: [...d.querySelectorAll('td, th, label, button')].filter(e => e.getClientRects().length).filter(e => { const b = e.getBoundingClientRect(); return b.right > r.right + 0.5 || b.left < r.left - 0.5; }).map(e => e.textContent) }; })())`));
+        assert.ok(m.left >= 0 && m.right <= m.W, JSON.stringify(m));
+        assert.deepStrictEqual([m.overflow <= 0, m.cells], [true, []], JSON.stringify(m));
+        const order = [];
+        for (let i = 0; i < 4; i++) { await key('Tab'); order.push(await page.evalJs("document.activeElement.id || document.activeElement.name || document.activeElement.textContent")); }
+        assert.ok(order.includes('import-confirm') && order.includes('import-cancel'), order.join(', '));
+        await key('Escape');
+      } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+    });
+
+    await test('footer on every tab: estimate wording, source link that opens in the same tab, years covered; title, description and inline icon', async () => {
+      await page.load();
+      for (const t of TAB_ORDER) {
+        await page.click('#tab-' + t);
+        const f = JSON.parse(await page.evalJs(`JSON.stringify((() => { const f = document.getElementById('site-foot'), a = document.getElementById('source-link');
+          return { visible: !!(f.offsetWidth && f.offsetHeight), text: f.textContent.replace(/\\s+/g, ' ').trim(), href: a.href, target: a.target }; })())`));
+        assert.deepStrictEqual(f, { visible: true, text: 'An estimate, not tax advice and not a filed return. Your numbers stay in this browser. Source and how it is checked · Covers 2025, 2026',
+          href: SOURCE_URL, target: '' }, t);
+      }
+      assert.deepStrictEqual(JSON.parse(await page.evalJs(`JSON.stringify([document.documentElement.lang, document.title, !!document.querySelector('meta[name=viewport]'),
+        document.querySelector('meta[name=description]').content.length > 40, document.querySelector('link[rel=icon]').href.startsWith('data:image/svg+xml;base64,')])`)),
+        ['en', 'Tax Calculator', true, true, true]);
+    });
+    fs.rmSync(ioDir, { recursive: true, force: true });
+
+    console.log('Donations slider');
+    const sliderState = () => page.evalJs(`JSON.stringify((() => { const r = document.getElementById('donations-range');
+      return { value: r.value, max: r.max, step: r.step, text: r.getAttribute('aria-valuetext'), box: document.getElementById('donations').value,
+        total: document.querySelector('#band [data-key=total_tax]').textContent, line: document.getElementById('donation-line').textContent,
+        label: r.labels && r.labels[0] && r.labels[0].textContent }; })())`).then(JSON.parse);
+    await test('slider and number box stay in sync both ways; dragging updates everything live; the range only grows when the drag ends', async () => {
+      await page.load();
+      await page.fill({ year: 2026, f: { 's0-salary': '60,000', 's1-salary': '30,000', 'donations': '2,500.50' } });
+      await page.click('#tab-expenses');
+      let st = await sliderState();
+      assert.deepStrictEqual([st.box, st.value, st.max, st.step, st.text], ['2,500.50', '2500', '10000', '100', '$2,501'], 'typed cents kept, slider follows');
+      assert.ok(/slider/i.test(st.label), 'slider has a label');
+      // Drag the thumb with the mouse to the far right.
+      const g = JSON.parse(await page.evalJs(`JSON.stringify((() => { const r = document.getElementById('donations-range'); r.scrollIntoView({ block: 'center' });
+        const b = r.getBoundingClientRect(); return { x: b.left, y: b.top + b.height / 2, w: b.width }; })())`));
+      const thumbX = g.x + 8 + (g.w - 16) * 0.25;
+      await page.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: thumbX, y: g.y, button: 'left', clickCount: 1 });
+      await page.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g.x + g.w * 0.6, y: g.y, button: 'left' });
+      const mid = await sliderState();
+      await page.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: g.x + g.w + 20, y: g.y, button: 'left' });
+      const during = await sliderState();
+      assert.deepStrictEqual([during.value, during.box, during.max], ['10000', '10,000', '10000'], 'max stays while dragging');
+      const at = v => intendedInput({ year: 2026, f: { 's0-salary': '60,000', 's1-salary': '30,000', 'donations': String(v) } });
+      assert.ok(Number(mid.value) > 2500 && Number(mid.value) < 10000 && mid.box === Number(mid.value).toLocaleString('en-US'), 'box follows mid-drag: ' + JSON.stringify(mid));
+      assert.strictEqual(mid.total, money(Engine.computeTaxes(at(mid.value)).values.total_tax), 'header total live during the drag');
+      assert.ok(mid.line.startsWith('Giving $' + mid.box + ' '), 'donations box live during the drag');
+      const in10k = at(10000);
+      assert.strictEqual(during.total, money(Engine.computeTaxes(in10k).values.total_tax), 'header total matches the engine');
+      await page.call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: g.x + g.w + 20, y: g.y, button: 'left', clickCount: 1 });
+      st = await sliderState();
+      assert.deepStrictEqual([st.value, st.max], ['10000', '20000'], 'max recomputed after the drag');
+      // Keyboard: arrows move one step.
+      await page.evalJs("document.getElementById('donations-range').focus(), true");
+      await key('ArrowRight');
+      st = await sliderState();
+      assert.deepStrictEqual([st.value, st.box, st.text], ['10100', '10,100', '$10,100'], 'arrow key moves one step');
+      // Typing above the max raises it.
+      await page.type('donations', '45,000');
+      st = await sliderState();
+      assert.deepStrictEqual([st.value, st.max], ['45000', '100000'], 'typing above the max raises it');
+      await page.settle();
+      await page.load({ keep: true });
+      st = await sliderState();
+      assert.deepStrictEqual([st.box, st.value], ['45,000', '45000'], 'restored after reload');
+    });
+
+    await test('donations box equals the engine for four households (Chrome)', async () => {
+      const homes = [
+        { year: 2025, f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '45,000', 's1-salary': '30,000', 'donations': '1,500' } },
+        { year: 2026, f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '45,000', 's1-salary': '30,000', 'donations': '1,500' } },
+        { year: 2026, f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '300,000', 's1-salary': '200,000', 'property-tax': '15,000', 'mortgage': '20,000', 'donations': '12,000' } },
+        { year: 2026, f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '80,000' } }
+      ];
+      for (const h of homes) {
+        await page.load(); await page.fill(h);
+        const input = intendedInput(h), res = Engine.computeTaxes(input);
+        checkDonations(await page.read(), input, res.values, Engine.computeTaxes(withoutDonations(input)).values, null, JSON.stringify(h.f));
+      }
+    });
+
+    console.log('Step bar');
+    await test('step bar: one strip, icons, any step reachable from any other, passed steps marked, no end arrows, fits at 390', async () => {
+      await page.load();
+      const bar = () => page.evalJs(`JSON.stringify({ sel: document.querySelector('[role=tab][aria-selected=true]').id,
+        passed: [...document.querySelectorAll('.tab.passed')].map(t => t.id), icons: document.querySelectorAll('[role=tab] svg.tab-icon').length,
+        nums: document.querySelectorAll('.step-num').length, arrows: document.querySelectorAll('.step-arrow, #step-prev, #step-next').length })`).then(JSON.parse);
+      let b = await bar();
+      assert.deepStrictEqual([b.icons, b.nums, b.arrows], [5, 0, 0]);
+      for (const from of TAB_ORDER) for (const to of TAB_ORDER) {
+        await page.click('#tab-' + from); await page.click('#tab-' + to);
+        b = await bar();
+        assert.strictEqual(b.sel, 'tab-' + to, `${from} to ${to}`);
+        assert.deepStrictEqual(b.passed, TAB_ORDER.slice(0, TAB_ORDER.indexOf(to)).map(t => 'tab-' + t), 'steps before are passed');
+      }
+      const gaps = JSON.parse(await page.evalJs(`JSON.stringify([...document.querySelectorAll('[role=tab]')].map(t => t.getBoundingClientRect()).map((r, i, a) => i ? Math.round(r.left - a[i - 1].right) : 0))`));
+      assert.ok(gaps.every(g => g <= 0), 'steps touch or overlap: ' + gaps);
+      await page.click('#tab-paid'); await page.settle();
+      await page.load({ keep: true });
+      assert.strictEqual((await bar()).sel, 'tab-paid', 'selected step persists after reload');
+      await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      try {
+        for (const t of TAB_ORDER) {
+          await page.click('#tab-' + t);
+          const m = JSON.parse(await page.evalJs(`JSON.stringify((() => { const tabs = document.getElementById('tabs'), sel = document.querySelector('[role=tab][aria-selected=true]');
+            const rows = new Set([...document.querySelectorAll('[role=tab]')].map(e => Math.round(e.getBoundingClientRect().top)));
+            const lbl = sel.querySelector('.lbl-short').getBoundingClientRect();
+            return { rows: rows.size, overflow: tabs.scrollWidth - tabs.clientWidth, label: lbl.width > 0 && lbl.right <= sel.getBoundingClientRect().right + 0.5,
+              page: document.documentElement.scrollWidth }; })())`));
+          assert.deepStrictEqual([m.rows, m.overflow <= 0, m.label, m.page <= 390], [1, true, true, true], t + ': ' + JSON.stringify(m));
+        }
+      } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+    });
+
+    await test('corrupted or old saved data does not break the page', async () => {
+      const before = page.problems.length;
+      for (const bad of ['{not json', '[]', JSON.stringify({ version: 0, fields: { 's0-salary': '5' } }),
+        JSON.stringify({ version: 1, year: 1999, fields: { 's0-work': 'Mars', 's0-salary': 7, 'dep-u6': 'many' }, open: null })]) {
+        await page.load();
+        await page.evalJs(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, ${JSON.stringify(bad)}), true`);
+        await page.load({ keep: true });
+        const dom = await page.read();
+        assert.strictEqual(dom.status, 'ok', bad);
+        const input = await page.pageInput();
+        assert.deepStrictEqual(input, intendedInput({ year: 2026, f: {} }), 'not an empty form for ' + bad);
+      }
+      assert.deepStrictEqual(page.problems.slice(before), []);
+    });
+
+    await test('version 1 saved data with per-person withholding is migrated to the household totals', async () => {
+      const v1 = { version: 1, year: 2026, open: {}, results: {}, fields: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '80,000',
+        's0-wh-fed': '18,000', 's1-wh-fed': '7,500.25', 's0-wh-ny': '6,000', 's1-wh-ny': '', 's0-wh-nj': '', 's1-wh-nj': '' } };
+      await page.load();
+      await page.evalJs(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(v1))}), true`);
+      await page.load({ keep: true });
+      const form = await page.formState();
+      assert.strictEqual(form.fields['wh-fed'], '25,500.25');
+      assert.strictEqual(form.fields['wh-ny'], '6,000');
+      assert.strictEqual(form.fields['wh-nj'], '');
+      const want = intendedInput({ year: 2026, f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '80,000',
+        'wh-fed': '25,500.25', 'wh-ny': '6,000' } });
+      const input = await page.pageInput();
+      assert.deepStrictEqual(input, want);
+      await page.openAll();
+      checkShown(await page.read(), input, Engine.computeTaxes(input).values, runReference([input])[0].values, 'migrated version 1 data');
+    });
+
+    await test('no console errors or exceptions during the whole run', () => assert.deepStrictEqual(page.problems, []));
+    await test('the page made no network requests (only its own file)', () => {
+      assert.ok(page.requests.length > 0, 'request tracking saw nothing');
+      const other = page.requests.filter(u => u !== PAGE_URL);
+      assert.deepStrictEqual(other, [], 'unexpected requests');
+    });
+
+    if (process.env.SCREENSHOT_DIR) {
+      for (const [w, h, mobile] of [[1280, 900, false], [390, 844, true]]) {
+        for (const scheme of ['light', 'dark']) {
+          await page.call('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+          await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+          await page.load(); await page.fill(SCENARIOS.find(x => x.year === 2026 && /four dependents/.test(x.name)));
+          await page.type('donations', '12,000'); await page.blur();
+          const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png' });
+          fs.writeFileSync(path.join(process.env.SCREENSHOT_DIR, `e2e-${w}-${scheme}.png`), Buffer.from(data, 'base64'));
+        }
+      }
+    }
+  } finally { clearTimeout(killer); s.close(); }
+
+  if (disagreements.length) {
+    failed++;
+    console.log(`  FAIL engine and reference disagree (${disagreements.length}):\n       ` + disagreements.slice(0, 30).join('\n       '));
+  } else console.log('  ok   engine and reference agree on every key of every scenario');
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();

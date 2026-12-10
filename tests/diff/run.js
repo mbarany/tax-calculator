@@ -1,0 +1,718 @@
+#!/usr/bin/env node
+/*
+ * Differential harness: engine.js vs tests/reference/ref.py over the scenarios from gen.js.
+ * Usage: node tests/diff/run.js
+ * Writes tests/diff/report.md and tests/diff/mismatches.json. Deterministic (seeded generator).
+ * Standard library only. Finds and classifies disagreements; never edits either implementation.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const E = require('../../src/engine.js');
+const { generate, NJ_LOW_T } = require('./gen.js');
+const DIAG = require('./diagnoses.js');
+
+const DIR = __dirname;
+const REF_RUNNER = path.join(DIR, 'ref_runner.py');
+
+// ---------------------------------------------------------------- key order (computation order)
+const ORDER = [
+  // payroll HSA counted after the legal-limit and salary clamps, health FSA after the salary clamp only
+  // (AMENDMENT 8 item 8, AMENDMENT 11 item 5, AMENDMENT 12 item 3), then federal wages and income
+  // (fed_eitc depends only on these, both sides compute it first)
+  'hsa_a', 'hsa_b', 'hsa_total', 'health_fsa_a', 'health_fsa_b', 'health_fsa_total', 'fed_wages_a', 'fed_wages_b', 'fed_wages', 'nj_wages_a', 'nj_wages_b', 'ny_source_wages_a', 'ny_source_wages_b',
+  'investment_income', 'gross_income', 'fed_agi', 'fed_eitc',
+  // payroll
+  'ss_a', 'medicare_a', 'ny_sdi_a', 'ny_pfl_a', 'nj_ui_a', 'nj_tdi_a', 'nj_fli_a',
+  'ss_b', 'medicare_b', 'ny_sdi_b', 'ny_pfl_b', 'nj_ui_b', 'nj_tdi_b', 'nj_fli_b', 'payroll_total',
+  'fed_addl_medicare_withheld',
+  // New York
+  'ny_federal_agi', 'ny_source_income', 'ny_deduction', 'ny_itemizes', 'ny_exemptions', 'ny_taxable_income',
+  'ny_tax_before_credits', 'ny_credits', 'ny_base_tax', 'ny_income_pct', 'ny_tax', 'ny_withheld', 'ny_balance',
+  // New Jersey
+  'nj_gross_income', 'nj_exemptions', 'nj_income_taxed_by_ny', 'nj_property_deduction', 'nj_uses_property_deduction',
+  'nj_taxable_income', 'nj_tax_before_credits', 'nj_coj_credit', 'nj_property_credit', 'nj_ctc', 'nj_eitc',
+  'nj_care_credit', 'nj_total_tax', 'nj_withheld', 'nj_balance',
+  // federal deduction
+  'fed_std_deduction', 'fed_salt_deduction', 'fed_charity_deduction', 'fed_itemized_total', 'fed_itemizes',
+  'fed_taxable_income',
+  // federal tax
+  'fed_regular_tax', 'fed_amt', 'fed_care_credit', 'fed_ctc_nonrefundable', 'fed_actc', 'fed_niit',
+  'fed_addl_medicare', 'fed_total_tax', 'fed_withheld', 'fed_balance',
+  // totals
+  'total_tax', 'effective_rate', 'take_home', 'donation_savings'
+];
+const DECIMAL_KEYS = new Set(['ny_income_pct', 'effective_rate']);
+const BOOL_KEYS = new Set(['fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction']);
+DIAG.setOrder(ORDER);
+const HOUSEHOLD_TOTALS = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax', 'take_home',
+  'fed_balance', 'ny_balance', 'nj_balance', 'donation_savings'];
+
+// ---------------------------------------------------------------- helpers
+function equalVal(k, a, b) {
+  if (DECIMAL_KEYS.has(k)) return typeof a === 'number' && typeof b === 'number' && Math.round(a * 1e4) === Math.round(b * 1e4);
+  return a === b;
+}
+function sanity(values, who) {
+  const probs = [];
+  for (const k of ORDER) {
+    if (!(k in values)) { probs.push(`${who}: missing key ${k}`); continue; }
+    const v = values[k];
+    if (BOOL_KEYS.has(k)) { if (typeof v !== 'boolean') probs.push(`${who}: ${k} not boolean (${v})`); continue; }
+    if (typeof v !== 'number' || Number.isNaN(v)) { probs.push(`${who}: ${k} is NaN/non-number (${v})`); continue; }
+    if (!Number.isFinite(v)) { probs.push(`${who}: ${k} infinite`); continue; }
+    if (DECIMAL_KEYS.has(k)) { if (Math.abs(v * 1e4 - Math.round(v * 1e4)) > 1e-6) probs.push(`${who}: ${k} has more than 4 decimals (${v})`); }
+    else if (!Number.isInteger(v)) probs.push(`${who}: ${k} not a whole dollar (${v})`);
+  }
+  for (const k of Object.keys(values)) if (!ORDER.includes(k)) probs.push(`${who}: unexpected key ${k}`);
+  return probs;
+}
+function compact(inp) {
+  // One-line input without default/zero noise.
+  const o = { year: inp.year };
+  if (inp.hsaCoverage !== undefined) o.hsaCoverage = inp.hsaCoverage;
+  o.spouses = inp.spouses.map(s => {
+    const r = { ws: s.workState, salary: s.salary };
+    if (s.k401) r.k401 = s.k401;
+    if (s.healthPremiums) r.health = s.healthPremiums;
+    if (s.hsa) r.hsa = s.hsa;
+    if (s.healthFsa) r.healthFsa = s.healthFsa;
+    if (s.age55) r.age55 = true;
+    const w = s.withheld || {};
+    if (w.fed != null || w.ny != null || w.nj != null) r.withheld = w;
+    return r;
+  });
+  if (inp.dcfsa && inp.dcfsa.amount) o.dcfsa = inp.dcfsa;
+  if (inp.dependents && inp.dependents.length) o.deps = inp.dependents.map(d => d.age + (d.student ? 's' : ''));
+  for (const k of ['childcare', 'interest', 'ordDividends', 'qualDividends', 'stGains', 'ltGains', 'donations', 'propertyTax', 'mortgageInterest'])
+    if (inp[k]) o[k] = inp[k];
+  return JSON.stringify(o);
+}
+function complexity(inp) {
+  let n = 0, g = 0;
+  inp.spouses.forEach(s => { g += Math.abs(s.salary || 0); if (s.salary) n++; if (s.k401) n++; if (s.healthPremiums) n++; if (s.hsa) { n++; g += Math.abs(s.hsa); } if (s.healthFsa) { n++; g += Math.abs(s.healthFsa); } if (s.age55) n++;
+    const w = s.withheld || {}; ['fed', 'ny', 'nj'].forEach(j => { if (w[j] != null) n++; }); });
+  if (inp.dcfsa && inp.dcfsa.amount) n++;
+  n += (inp.dependents || []).length;
+  for (const k of ['childcare', 'interest', 'ordDividends', 'qualDividends', 'stGains', 'ltGains', 'donations', 'propertyTax', 'mortgageInterest'])
+    if (inp[k]) { n++; g += Math.abs(inp[k]); }
+  return n * 1e9 + g;
+}
+function dist(nums) {
+  if (!nums.length) return 'n/a';
+  const s = nums.slice().sort((a, b) => a - b);
+  const q = p => s[Math.min(s.length - 1, Math.floor(p * (s.length - 1)))];
+  const f = x => (Math.abs(x) < 1 && x !== 0 ? x.toFixed(4) : String(Math.round(x * 10000) / 10000));
+  return `min ${f(s[0])}, median ${f(q(0.5))}, p90 ${f(q(0.9))}, max ${f(s[s.length - 1])}`;
+}
+// Resolve «E:snippet» / «R:snippet» code anchors in diagnosis text to current file:line.
+const SRC = {
+  E: { name: 'engine.js', lines: fs.readFileSync(path.join(DIR, '..', '..', 'src', 'engine.js'), 'utf8').split('\n') },
+  R: { name: 'ref.py', lines: fs.readFileSync(path.join(DIR, '..', 'reference', 'ref.py'), 'utf8').split('\n') }
+};
+const staleAnchors = [];
+function renderRefs(text) {
+  return String(text || '').replace(/«([ER]):(.+?)»/g, (m, f, snip) => {
+    const src = SRC[f];
+    const i = src.lines.findIndex(l => l.includes(snip));
+    if (i < 0) { staleAnchors.push(`${src.name}: ${snip}`); return `\`${snip}\` (${src.name}: NOT FOUND now, code changed since this diagnosis)`; }
+    return `\`${snip}\` (${src.name}:${i + 1})`;
+  });
+}
+
+// Half-up to whole dollars (contract rounding), independent of engine internals.
+function roundHalfUp(x) { const s = x < 0 ? -1 : 1; const r = Math.floor(Math.abs(x) + 0.5 + 1e-9); return r === 0 ? 0 : s * r; }
+function engineValues(inp, errs) {
+  try { return E.computeTaxes(JSON.parse(JSON.stringify(inp))).values; } catch (e) { errs.push(String(e).split('\n')[0]); return null; }
+}
+function runEngine(inp) {
+  try { return E.computeTaxes(JSON.parse(JSON.stringify(inp))); } catch (e) { return { error: String(e && e.stack || e) }; }
+}
+
+// ---------------------------------------------------------------- main
+function main() {
+  const t0 = Date.now();
+  const scen = generate();
+  const inputs = scen.map(s => s.input);
+
+  // Engine
+  const eng = inputs.map(runEngine);
+
+  // Reference (one process, per-scenario exception isolation)
+  const pr = spawnSync('python3', ['-B', REF_RUNNER], { input: JSON.stringify(inputs), maxBuffer: 1 << 30, encoding: 'utf8' });
+  if (pr.status !== 0) { console.error(pr.stderr); throw new Error('reference runner failed'); }
+  const ref = JSON.parse(pr.stdout);
+  if (ref.length !== inputs.length) throw new Error('reference returned wrong count');
+
+  // Compare
+  const failures = [];      // throws / NaN / non-integer / missing
+  const mism = [];
+  let agree = 0;
+  const perKeyDiff = {};
+  scen.forEach((s, i) => {
+    const e = eng[i], r = ref[i];
+    const probs = [];
+    if (e.error) probs.push('engine threw: ' + e.error.split('\n')[0]);
+    if (r.error) probs.push('reference threw: ' + r.error);
+    if (!e.error) probs.push(...sanity(e.values, 'engine'));
+    if (!r.error) probs.push(...sanity(r.values, 'reference'));
+    if (probs.length) failures.push({ id: s.id, set: s.set, label: s.label, problems: probs, input: s.input });
+    if (e.error || r.error) return;
+    const diffs = [];
+    for (const k of ORDER) if (!equalVal(k, e.values[k], r.values[k])) diffs.push(k);
+    if (!diffs.length) { agree++; return; }
+    diffs.forEach(k => { perKeyDiff[k] = (perKeyDiff[k] || 0) + 1; });
+    const ctx = { s, input: s.input, e, r, ev: e.values, rv: r.values, diffs, earliest: diffs[0] };
+    const tags = DIAG.classify(ctx);
+    mism.push({ id: s.id, set: s.set, label: s.label, earliest: diffs[0], diffs, tags,
+      root: tags[0] || ('UNCLASSIFIED:' + diffs[0]), input: s.input,
+      engine: pick(e.values, diffs), reference: pick(r.values, diffs) });
+  });
+  function pick(v, ks) { const o = {}; ks.forEach(k => { o[k] = v[k]; }); return o; }
+
+  // EIC verdicts against the research 09 oracle (per mismatch with fed_eitc differing).
+  mism.forEach(m => {
+    if (m.diffs.includes('fed_eitc')) {
+      const i = m.id; m.eic = DIAG.eicVerdict({ input: scen[i].input, ev: eng[i].values, rv: ref[i].values });
+    }
+  });
+  // donation_savings-only mismatches: rerun both sides with donations = 0 and classify that rerun.
+  const dsOnly = mism.filter(m => m.root === 'DONATION_SAVINGS_RERUN_CASCADE');
+  if (dsOnly.length) {
+    const z = dsOnly.map(m => { const x = JSON.parse(JSON.stringify(m.input)); x.donations = 0; return x; });
+    const ez = z.map(runEngine);
+    const pz = spawnSync('python3', ['-B', REF_RUNNER], { input: JSON.stringify(z), maxBuffer: 1 << 30, encoding: 'utf8' });
+    const rz = JSON.parse(pz.stdout);
+    dsOnly.forEach((m, j) => {
+      const diffs = ORDER.filter(k => k !== 'donation_savings' && !equalVal(k, ez[j].values[k], rz[j].values[k]));
+      const tags = diffs.length ? DIAG.classify({ input: z[j], e: ez[j], r: rz[j], ev: ez[j].values, rv: rz[j].values, diffs, earliest: diffs[0] }) : [];
+      m.rerunRoot = tags[0] || (diffs.length ? 'UNCLASSIFIED:' + diffs[0] : 'none');
+      m.rerunDiffs = diffs;
+    });
+  }
+
+  // Group by root cause
+  const groups = {};
+  mism.forEach(m => { (groups[m.root] = groups[m.root] || []).push(m); });
+  const groupList = Object.keys(groups).map(root => {
+    const ms = groups[root];
+    const smallest = ms.slice().sort((a, b) => complexity(a.input) - complexity(b.input))[0];
+    const earliestKeys = {};
+    ms.forEach(m => { earliestKeys[m.earliest] = (earliestKeys[m.earliest] || 0) + 1; });
+    const ek = Object.entries(earliestKeys).sort((a, b) => b[1] - a[1]);
+    const mainKey = ek[0][0];
+    const sizes = ms.filter(m => m.earliest === mainKey && typeof m.engine[mainKey] === 'number')
+      .map(m => Math.abs(m.engine[mainKey] - m.reference[mainKey]));
+    const totSizes = ms.filter(m => m.diffs.includes('total_tax')).map(m => Math.abs(m.engine.total_tax - m.reference.total_tax));
+    const sets = {}; ms.forEach(m => { sets[m.set] = (sets[m.set] || 0) + 1; });
+    const years = {}; ms.forEach(m => { years[m.input.year] = (years[m.input.year] || 0) + 1; });
+    const d = DIAG.byId[root];
+    const also = {}; ms.forEach(m => m.tags.slice(1).forEach(t => { also[t] = (also[t] || 0) + 1; }));
+    const eicV = {}; ms.forEach(m => { if (m.eic) eicV[m.eic.verdict] = (eicV[m.eic.verdict] || 0) + 1; });
+    const rr = {}; ms.forEach(m => { if (m.rerunRoot) rr[m.rerunRoot] = (rr[m.rerunRoot] || 0) + 1; });
+    return { root, also, eicV, rr, count: ms.length, earliestKeys: ek, mainKey, sizes: dist(sizes), totalSizes: dist(totSizes),
+      totalAffected: totSizes.length, sets, years, smallest, diag: d, priority: d ? d.priority : 50 };
+  }).sort((a, b) => a.priority - b.priority || b.count - a.count);
+
+  // ---------------------------------------------------------------- invariants (engine only)
+  const INV = runInvariants(scen, eng);
+
+  // ---------------------------------------------------------------- write outputs
+  const total = scen.length;
+  const setCounts = {}; scen.forEach(s => { setCounts[s.set] = (setCounts[s.set] || 0) + 1; });
+  const mismSet = new Set(mism.map(m => m.id));
+  const setAgree = {}; scen.forEach((s, i) => { if (!mismSet.has(s.id) && !eng[i].error && !ref[i].error) setAgree[s.set] = (setAgree[s.set] || 0) + 1; });
+  fs.writeFileSync(path.join(DIR, 'mismatches.json'), JSON.stringify({
+    generated: 'node tests/diff/run.js', total, agree, failures,
+    groups: groupList.map(g => ({ root: g.root, title: g.diag ? g.diag.title : null, wrong: g.diag ? g.diag.wrong : null, count: g.count, earliestKeys: g.earliestKeys,
+      smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
+    mismatches: mism, invariants: INV.json
+  }, null, 1));
+
+  const L = [];
+  L.push('# Differential report: engine.js vs reference ref.py', '');
+  L.push(`Generated by \`node tests/diff/run.js\` (seeded, deterministic). Scenarios: ${total} (${Object.entries(setCounts).map(([k, v]) => `${k} ${v}`).join(', ')}).`);
+  L.push(`Full agreement on every key: ${agree} of ${total} (${(100 * agree / total).toFixed(2)}%). Per set: ${Object.keys(setCounts).map(k => `${k} ${setAgree[k] || 0}/${setCounts[k]}`).join(', ')}.`);
+  {
+    const TOT = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax'];
+    const totAgree = scen.filter((s, i) => !eng[i].error && !ref[i].error && TOT.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))).length;
+    L.push(`Agreement on the tax totals only (total_tax, fed_total_tax, payroll_total, ny_tax, nj_total_tax): ${totAgree} of ${total} (${(100 * totAgree / total).toFixed(2)}%).`);
+  }
+  {
+    const pre = scen.filter(s => !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const hs = scen.filter(s => isHsaSet(s.set)), hsAgree = hs.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    L.push(`Scenarios from before AMENDMENT 8 (no HSA input): ${preAgree} of ${pre.length} agree. Payroll HSA scenarios: ${hsAgree} of ${hs.length} agree (per year below).`);
+    console.log(`pre-HSA scenarios agree ${preAgree}/${pre.length}; HSA scenarios agree ${hsAgree}/${hs.length}`);
+    const prior = scen.filter(s => !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const low = scen.filter(s => isNjLowSet(s.set)), lowAgree = low.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const n10 = scen.filter(s => isNy10Set(s.set) && !isHfsaSet(s.set)), n10Agree = n10.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    L.push(`Scenarios from before AMENDMENT 9 (inputs byte-identical to the previous run): ${priorAgree} of ${prior.length} agree. NJ no-tax threshold scenarios (AMENDMENT 9): ${lowAgree} of ${low.length}. NY gift floor option-false scenarios (AMENDMENT 10): ${n10Agree} of ${n10.length}.`);
+    console.log(`pre-A9 agree ${priorAgree}/${prior.length}; NJ-low ${lowAgree}/${low.length}; NY10 ${n10Agree}/${n10.length}`);
+  }
+  L.push(`Mismatching scenarios: ${mism.length}. Root-cause groups: ${groupList.length}. Crashes / NaN / non-integer / missing keys: ${failures.length}.`, '');
+  // Per tax year
+  {
+    const TOT = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax'];
+    const mismIds = new Set(mism.map(m => m.id));
+    const Y = {};
+    scen.forEach((s, i) => {
+      const y = s.input.year;
+      const o = Y[y] = Y[y] || { n: 0, agree: 0, tot: 0, fail: 0, sets: {}, setAgree: {}, keys: {} };
+      o.n++; o.sets[s.set] = (o.sets[s.set] || 0) + 1;
+      if (eng[i].error || ref[i].error) { o.fail++; return; }
+      if (!mismIds.has(s.id)) { o.agree++; o.setAgree[s.set] = (o.setAgree[s.set] || 0) + 1; }
+      if (TOT.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.tot++;
+    });
+    mism.forEach(m => m.diffs.forEach(k => { const o = Y[m.input.year]; o.keys[k] = (o.keys[k] || 0) + 1; }));
+    L.push('## Per tax year', '');
+    L.push('| Year | Scenarios | Full agreement | Tax totals agree | Engine or reference threw | Per set (agree/total) | Keys that differ |');
+    L.push('|---|---|---|---|---|---|---|');
+    Object.keys(Y).sort().forEach(y => {
+      const o = Y[y];
+      L.push(`| ${y} | ${o.n} | ${o.agree} (${(100 * o.agree / o.n).toFixed(2)}%) | ${o.tot} | ${o.fail} | ${Object.keys(o.sets).map(k => `${k} ${o.setAgree[k] || 0}/${o.sets[k]}`).join(', ')} | ${Object.entries(o.keys).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} |`);
+    });
+    L.push('');
+    console.log('per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n} (threw ${Y[y].fail})`).join(', '));
+  }
+  L.push('Comparison: integers and booleans exact; ny_income_pct and effective_rate to 4 decimals. "Earliest key" is the first differing key in computation order (wages -> payroll -> NY -> NJ -> federal deduction -> federal tax -> totals); later keys cascade from it.', '');
+  L.push('## Keys that differ (scenario counts)', '');
+  L.push(Object.entries(perKeyDiff).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none', '');
+  L.push('## Root-cause tags (a scenario can carry several; the group below uses the one whose symptom is earliest)', '');
+  { const tc = {}; mism.forEach(m => m.tags.forEach(t => { tc[t] = (tc[t] || 0) + 1; }));
+    L.push(Object.entries(tc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none', ''); }
+  L.push('## Mismatch groups (priority order)', '');
+  groupList.forEach((g, gi) => {
+    const sm = g.smallest;
+    L.push(`### ${gi + 1}. ${g.diag ? g.diag.title : g.root} (${g.count} scenarios)`, '');
+    L.push(`- Group id: \`${g.root}\`. Years: ${JSON.stringify(g.years)}. Sets: ${JSON.stringify(g.sets)}.`);
+    L.push(`- Earliest differing key(s): ${g.earliestKeys.map(([k, v]) => `${k} (${v})`).join(', ')}.`);
+    L.push(`- |engine - reference| on ${g.mainKey}: ${g.sizes}. On total_tax (${g.totalAffected} scenarios): ${g.totalSizes}.`);
+    L.push(`- Smallest reproducer (#${sm.id}, ${sm.label}): \`${compact(sm.input)}\``);
+    L.push(`  - engine: \`${JSON.stringify(sm.engine)}\``);
+    L.push(`  - reference: \`${JSON.stringify(sm.reference)}\``);
+    if (Object.keys(g.also).length) L.push(`- Same scenarios also carry: ${Object.entries(g.also).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v})`).join(', ')}.`);
+    if (Object.keys(g.eicV).length) L.push(`- EIC vs research 09 oracle table (per scenario): ${Object.entries(g.eicV).map(([k, v]) => `${k} ${v}`).join(', ')}.`);
+    if (Object.keys(g.rr).length) L.push(`- Root cause found in the donations = 0 rerun: ${Object.entries(g.rr).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} (${v})`).join(', ')}.`);
+    if (g.diag) {
+      L.push(`- Wrong side: **${g.diag.wrong}**. Research: ${renderRefs(g.diag.citation)}.`);
+      L.push(`- Diagnosis: ${renderRefs(g.diag.diagnosis)}`);
+    } else {
+      L.push('- Diagnosis: not yet classified.');
+    }
+    L.push('');
+  });
+  // Boundary families: which threshold pins disagree on any key, and on tax totals.
+  L.push('## Boundary pins (threshold -1 / at / +1, each year)', '');
+  {
+    const TOT = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax'];
+    const fam = {};
+    const byId = {}; mism.forEach(m => { byId[m.id] = m; });
+    scen.filter(s => s.set === 'boundary').forEach(s => {
+      const f = s.label.replace(/ T[-+]?1? \(target.*$/, '').replace(/ T \(target.*$/, '');
+      const o = fam[f] = fam[f] || { n: 0, any: 0, tot: 0, approx: 0, roots: {} };
+      o.n++; if (/approx\)/.test(s.label)) o.approx++;
+      const m = byId[s.id];
+      if (m) { o.any++; if (m.diffs.some(k => TOT.includes(k))) { o.tot++; o.roots[m.root] = (o.roots[m.root] || 0) + 1; } }
+    });
+    const fams = Object.entries(fam);
+    const approx = fams.filter(([, o]) => o.approx).map(([f]) => f);
+    L.push(`${fams.length} threshold families, ${scen.filter(s => s.set === 'boundary').length} scenarios. Families where both sides agree on every pinned scenario: ${fams.filter(([, o]) => !o.any).length}. Families with a tax-total disagreement: ${fams.filter(([, o]) => o.tot).length}.`);
+    { const byY = {};
+      fams.forEach(([f, o]) => { const y = (f.match(/^(?:swap: )?(\d{4}) /) || [])[1] || '?'; const b = byY[y] = byY[y] || { n: 0, ok: 0, s: 0 }; b.n++; b.s += o.n; if (!o.any) b.ok++; });
+      L.push(`Per year: ${Object.keys(byY).sort().map(y => `${y} ${byY[y].ok}/${byY[y].n} families agree (${byY[y].s} scenarios)`).join('; ')}.`); }
+    if (approx.length) L.push(`Pins the knob could not land exactly (quantity jumps over the target; nearest value used): ${approx.join('; ')}.`);
+    fams.filter(([, o]) => o.tot).forEach(([f, o]) => L.push(`- ${f}: ${o.tot}/${o.n} disagree on tax totals; roots ${Object.entries(o.roots).map(([k, v]) => `${k} (${v})`).join(', ')}.`));
+    L.push('');
+  }
+  L.push(...hsaSection(scen, eng, ref, mism));
+  L.push(...njLowSection(scen, eng, ref, mism));
+  L.push(...ny10Section(scen, eng, ref, mism));
+  L.push(...hfsaSection(scen, eng, ref, mism));
+  L.push('## EIC conformance to the research 09 oracle table (all scenarios, independent of the diff)', '');
+  {
+    let n = 0, eOk = 0, rOk = 0, bothBad = 0; const exE = [], exR = [];
+    scen.forEach((s, i) => {
+      if (eng[i].error || ref[i].error) return;
+      // each side is checked against the oracle on its own earned income / AGI / investment income
+      const want = DIAG.eicResearch(s.input.year, s.input, eng[i].values), wantR = DIAG.eicResearch(s.input.year, s.input, ref[i].values);
+      if (want === 0 && wantR === 0 && eng[i].values.fed_eitc === 0 && ref[i].values.fed_eitc === 0) return;
+      n++;
+      const e = eng[i].values.fed_eitc === want, r = ref[i].values.fed_eitc === wantR;
+      if (e) eOk++; else exE.push({ s, want, got: eng[i].values.fed_eitc });
+      if (r) rOk++; else exR.push({ s, want: wantR, got: ref[i].values.fed_eitc });
+      if (!e && !r) bothBad++;
+    });
+    { const py = {};
+      scen.forEach((s, i) => {
+        if (eng[i].error || ref[i].error) return;
+        const we = DIAG.eicResearch(s.input.year, s.input, eng[i].values), wr = DIAG.eicResearch(s.input.year, s.input, ref[i].values);
+        if (we === 0 && wr === 0 && eng[i].values.fed_eitc === 0 && ref[i].values.fed_eitc === 0) return;
+        const o = py[s.input.year] = py[s.input.year] || { n: 0, e: 0, r: 0 };
+        o.n++; if (eng[i].values.fed_eitc === we) o.e++; if (ref[i].values.fed_eitc === wr) o.r++;
+      });
+      L.push(`Per year (EIC scenarios / engine matches oracle / reference matches oracle): ${Object.keys(py).sort().map(y => `${y} ${py[y].n}/${py[y].e}/${py[y].r}`).join('; ')}.`); }
+    L.push(`Scenarios with any EIC on either side or in the oracle: ${n}. Engine matches the oracle in ${eOk}, reference in ${rOk}; both wrong in ${bothBad} (these are invisible to the diff when both sides agree). Oracle: research 09 EIC Table rows (tests/oracle-data), Worksheet A, qualifying child under 19 or student under 24, both spouses 25-64 (AMENDMENT 3 item 2).`);
+    const sm = xs => xs.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
+    if (exE.length) { const x = sm(exE); L.push(`- Engine smallest miss #${x.s.id}: \`${compact(x.s.input)}\` engine ${x.got}, oracle ${x.want}.`); }
+    if (exR.length) { const x = sm(exR); L.push(`- Reference smallest miss #${x.s.id}: \`${compact(x.s.input)}\` reference ${x.got}, oracle ${x.want}.`); }
+    L.push('');
+  }
+  L.push('## Crashes, NaN, non-integer amounts, missing keys', '');
+  if (!failures.length) L.push('None in either implementation.', '');
+  else {
+    const byProb = {};
+    failures.forEach(f => f.problems.forEach(p => { const k = p.replace(/\(.*\)/, '').replace(/\d+(\.\d+)?/g, 'N'); (byProb[k] = byProb[k] || []).push(f); }));
+    Object.entries(byProb).forEach(([k, fs_]) => {
+      const sm = fs_.slice().sort((a, b) => complexity(a.input) - complexity(b.input))[0];
+      L.push(`- ${k}: ${fs_.length} scenarios. Smallest #${sm.id}: \`${compact(sm.input)}\` -> ${sm.problems.join('; ')}`);
+    });
+    L.push('');
+  }
+  L.push('## Engine invariants', '');
+  L.push(...INV.md);
+  if (staleAnchors.length) L.push('', `Stale code anchors (implementation changed after diagnosis; re-check these groups): ${[...new Set(staleAnchors)].join('; ')}.`);
+  L.push('', `Run time: ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
+  fs.writeFileSync(path.join(DIR, 'report.md'), L.join('\n') + '\n');
+  console.log(`scenarios ${total}, agree ${agree} (${(100 * agree / total).toFixed(2)}%), mismatches ${mism.length}, groups ${groupList.length}, failures ${failures.length}`);
+  groupList.forEach(g => console.log(`  ${String(g.count).padStart(5)}  ${g.root}  [${g.earliestKeys.slice(0, 3).map(x => x.join(':')).join(' ')}]`));
+  console.log(INV.summary.join('\n'));
+}
+
+// ---------------------------------------------------------------- payroll HSA scenarios (AMENDMENT 8)
+const isHsaSet = set => set.startsWith('hsa-');
+function hsaSection(scen, eng, ref, mism) {
+  const L = [];
+  const TOT = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax'];
+  const HSA_KEYS = ['hsa_a', 'hsa_b', 'hsa_total'];
+  const byId = {}; mism.forEach(m => { byId[m.id] = m; });
+  const Y = {};
+  scen.forEach((s, i) => {
+    if (!isHsaSet(s.set)) return;
+    const o = Y[s.input.year] = Y[s.input.year] || { n: 0, agree: 0, tot: 0, hsaKeys: 0, fail: 0, sets: {}, setAgree: {}, keys: {}, roots: {} };
+    o.n++; o.sets[s.set] = (o.sets[s.set] || 0) + 1;
+    if (eng[i].error || ref[i].error) { o.fail++; return; }
+    const m = byId[s.id];
+    if (!m) { o.agree++; o.setAgree[s.set] = (o.setAgree[s.set] || 0) + 1; }
+    else { m.diffs.forEach(k => { o.keys[k] = (o.keys[k] || 0) + 1; }); o.roots[m.root] = (o.roots[m.root] || 0) + 1; }
+    if (TOT.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.tot++;
+    if (HSA_KEYS.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.hsaKeys++;
+  });
+  const n = Object.values(Y).reduce((a, o) => a + o.n, 0);
+  const ag = Object.values(Y).reduce((a, o) => a + o.agree, 0);
+  L.push('## Payroll HSA scenarios (SPEC AMENDMENT 8, research 12)', '');
+  L.push(`Sets hsa-boundary (limit pins at L-1 / L / L+1 per coverage and catch-up, family split across spouses, threshold pins where the HSA moves wages, pre-tax over salary, non-working spouse with hsa; every two-earner pin also spouse-swapped), hsa-grid and hsa-fuzz, generated after the earlier scenarios with their own seed. Full agreement: ${ag} of ${n}.`, '');
+  L.push('| Year | HSA scenarios | Full agreement | Tax totals agree | hsa_a/hsa_b/hsa_total agree | Engine or reference threw | Per set (agree/total) | Keys that differ | Root-cause groups |');
+  L.push('|---|---|---|---|---|---|---|---|---|');
+  Object.keys(Y).sort().forEach(y => {
+    const o = Y[y];
+    L.push(`| ${y} | ${o.n} | ${o.agree} (${(100 * o.agree / o.n).toFixed(2)}%) | ${o.tot} | ${o.hsaKeys} | ${o.fail} | ${Object.keys(o.sets).map(k => `${k} ${o.setAgree[k] || 0}/${o.sets[k]}`).join(', ')} | ${Object.entries(o.keys).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} | ${Object.entries(o.roots).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} |`);
+  });
+  // HSA boundary families (label without the L-1 / L / L+1 and analytic-target suffixes)
+  const fam = {};
+  scen.forEach(s => {
+    if (s.set !== 'hsa-boundary') return;
+    const f = s.label.replace(/ \(analytic target[^)]*\)/, '').replace(/ L([-+]1)?(?= |$)/, '');
+    const o = fam[f] = fam[f] || { n: 0, any: 0, tot: 0 };
+    o.n++;
+    const m = byId[s.id];
+    if (m) { o.any++; if (m.diffs.some(k => TOT.includes(k))) o.tot++; }
+  });
+  const fams = Object.entries(fam);
+  L.push('', `HSA boundary families: ${fams.length}; all pins agree in ${fams.filter(([, o]) => !o.any).length}; tax-total disagreement in ${fams.filter(([, o]) => o.tot).length}.`);
+  fams.filter(([, o]) => o.any).slice(0, 40).forEach(([f, o]) => L.push(`- ${f}: ${o.any}/${o.n} disagree (${o.tot} on tax totals).`));
+  if (fams.filter(([, o]) => o.any).length > 40) L.push(`- ... ${fams.filter(([, o]) => o.any).length - 40} more families in mismatches.json.`);
+  L.push('');
+  console.log('HSA per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n} (threw ${Y[y].fail})`).join(', '));
+  return L;
+}
+
+// ---------------------------------------------------------------- NJ no-tax threshold (AMENDMENT 9, research 13)
+const isNjLowSet = set => set.startsWith('nj-low-');
+const isNy10Set = set => set.startsWith('ny10-');
+function njLowSection(scen, eng, ref, mism) {
+  const L = [];
+  const byId = {}; mism.forEach(m => { byId[m.id] = m; });
+  const TOT = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax'];
+  const Y = {};
+  const landMiss = [];
+  let pins = 0, landed = 0, swaps = 0;
+  scen.forEach((s, i) => {
+    if (!isNjLowSet(s.set)) return;
+    const o = Y[s.input.year] = Y[s.input.year] || { n: 0, agree: 0, tot: 0, fail: 0, sets: {}, setAgree: {}, keys: {}, roots: {}, below: 0, at: 0, above: 0 };
+    o.n++; o.sets[s.set] = (o.sets[s.set] || 0) + 1;
+    if (/^swap: /.test(s.label)) swaps++;
+    if (eng[i].error || ref[i].error) { o.fail++; return; }
+    const g = ref[i].values.nj_gross_income;
+    if (g < NJ_LOW_T) o.below++; else if (g === NJ_LOW_T) o.at++; else o.above++;
+    const mt = s.label.match(/line29 target (\d+)/);
+    if (mt) {
+      pins++;
+      const T = Number(mt[1]);
+      if (ref[i].values.nj_gross_income === T && eng[i].values.nj_gross_income === T) landed++;
+      else landMiss.push(`#${s.id} ${s.label}: reference ${ref[i].values.nj_gross_income}, engine ${eng[i].values.nj_gross_income}`);
+    }
+    const m = byId[s.id];
+    if (!m) { o.agree++; o.setAgree[s.set] = (o.setAgree[s.set] || 0) + 1; }
+    else { m.diffs.forEach(k => { o.keys[k] = (o.keys[k] || 0) + 1; }); o.roots[m.root] = (o.roots[m.root] || 0) + 1; }
+    if (TOT.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.tot++;
+  });
+  // Amendment 9 invariants on both sides over every scenario with line 29 <= 20,000 (earlier sets included)
+  const inv = { n: 0, earlier: 0, eBad: [], rBad: [] };
+  const a9ok = v => v.nj_tax_before_credits === 0 && v.nj_coj_credit === 0 && v.nj_property_deduction === 0 &&
+    v.nj_uses_property_deduction === false && v.nj_property_credit === 0 &&
+    v.nj_taxable_income === Math.max(0, v.nj_gross_income - v.nj_exemptions) &&
+    v.nj_total_tax === -(v.nj_eitc + v.nj_ctc + v.nj_care_credit);
+  scen.forEach((s, i) => {
+    if (eng[i].error || ref[i].error || ref[i].values.nj_gross_income > NJ_LOW_T) return;
+    inv.n++; if (!isNjLowSet(s.set) && !isNy10Set(s.set)) inv.earlier++;
+    if (!a9ok(eng[i].values)) inv.eBad.push(s.id);
+    if (!a9ok(ref[i].values)) inv.rBad.push(s.id);
+  });
+  const n = Object.values(Y).reduce((a, o) => a + o.n, 0), ag = Object.values(Y).reduce((a, o) => a + o.agree, 0);
+  L.push('## NJ no-tax threshold scenarios (SPEC AMENDMENT 9, research 13)', '');
+  L.push(`Sets nj-low-pin (NJ-1040 line 29 = 19,999 / 20,000 / 20,001 through 12 input mixes: wages only, wages + interest, two NJ earners, NY + NJ workers, NY worker only, 401(k), health premiums, HSA, dependent care FSA, interest above the EIC limit, a mixed NY/NJ household with investments, two earners with 401(k); 6 dependent sets of 0 to 4 children aged 0 to 20; property tax 0 or 4,500; NJ withholding entered or blank; two-earner pins also spouse-swapped: ${swaps}), nj-low-grid (line 29 = 0 to 45,000 every $75) and nj-low-fuzz (odd cents, line 29 about 0 to 45,000), generated after the earlier scenarios with their own seed. Full agreement: ${ag} of ${n}.`);
+  L.push(`Pins landing exactly on the line 29 target on both sides (pin and grid sets, checked against each side's nj_gross_income): ${landed} of ${pins}.${landMiss.length ? ' Misses: ' + landMiss.slice(0, 10).join('; ') : ''}`, '');
+  L.push('| Year | Scenarios | Full agreement | Tax totals agree | Line 29 < / = / > 20,000 (reference) | Engine or reference threw | Per set (agree/total) | Keys that differ | Root-cause groups |');
+  L.push('|---|---|---|---|---|---|---|---|---|');
+  Object.keys(Y).sort().forEach(y => {
+    const o = Y[y];
+    L.push(`| ${y} | ${o.n} | ${o.agree} (${(100 * o.agree / o.n).toFixed(2)}%) | ${o.tot} | ${o.below} / ${o.at} / ${o.above} | ${o.fail} | ${Object.keys(o.sets).map(k => `${k} ${o.setAgree[k] || 0}/${o.sets[k]}`).join(', ')} | ${Object.entries(o.keys).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} | ${Object.entries(o.roots).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} |`);
+  });
+  L.push('', `Amendment 9 invariants (line 29 <= 20,000: line 43 = 0, COJ credit 0, no property deduction or credit, line 42 = max(0, line 29 - exemptions), NJ total = -(NJ EITC + NJ CTC + NJ care credit)) over all ${inv.n} such scenarios (${inv.earlier} from the earlier sets): engine fails ${inv.eBad.length}${inv.eBad.length ? ' (first #' + inv.eBad.slice(0, 5).join(', #') + ')' : ''}, reference fails ${inv.rBad.length}${inv.rBad.length ? ' (first #' + inv.rBad.slice(0, 5).join(', #') + ')' : ''}.`, '');
+  console.log('NJ-low per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n}`).join(', ') + `; pins landed ${landed}/${pins}; A9 invariant fails engine ${inv.eBad.length} reference ${inv.rBad.length} of ${inv.n}`);
+  return L;
+}
+
+// ---------------------------------------------------------------- NY 2026 gift floor option false (AMENDMENT 10, research 05)
+function ny10Section(scen, eng, ref, mism) {
+  const L = [];
+  const byId = {}; mism.forEach(m => { byId[m.id] = m; });
+  const Y = {};
+  const idx = [];
+  scen.forEach((s, i) => {
+    if (!isNy10Set(s.set)) return;
+    idx.push(i);
+    const o = Y[s.input.year] = Y[s.input.year] || { n: 0, agree: 0, fail: 0, missing: 0, item: 0, over60: 0, over1m: 0, keys: {}, roots: {} };
+    o.n++;
+    if (/option missing/.test(s.label)) o.missing++;
+    if (eng[i].error || ref[i].error) { o.fail++; return; }
+    if (ref[i].values.ny_itemizes) o.item++;
+    if (s.input.donations > 0.6 * ref[i].values.fed_agi) o.over60++;
+    if (ref[i].values.ny_federal_agi > 1000000) o.over1m++;
+    const m = byId[s.id];
+    if (!m) o.agree++; else { m.diffs.forEach(k => { o.keys[k] = (o.keys[k] || 0) + 1; }); o.roots[m.root] = (o.roots[m.root] || 0) + 1; }
+  });
+  // Reruns: 2025 with the option true (must equal false); 2026 option-missing with explicit false (must be equal).
+  const re = idx.filter(i => scen[i].input.year !== 2026 || /option missing/.test(scen[i].label)).map(i => {
+    const x = JSON.parse(JSON.stringify(scen[i].input));
+    x.options = Object.assign({}, x.options, { ny2026CharityUsesFederalFloor: x.year !== 2026 });
+    return { i, x };
+  });
+  const rr = JSON.parse(spawnSync('python3', ['-B', REF_RUNNER], { input: JSON.stringify(re.map(r => r.x)), maxBuffer: 1 << 30, encoding: 'utf8' }).stdout);
+  const same = (a, b) => ORDER.every(k => equalVal(k, a[k], b[k]));
+  const R = {};
+  re.forEach((r, j) => {
+    const y = r.x.year, o = R[y] = R[y] || { n: 0, e: 0, r: 0, eBad: [], rBad: [] };
+    o.n++;
+    const e2 = runEngine(r.x);
+    if (!e2.error && !eng[r.i].error && same(e2.values, eng[r.i].values)) o.e++; else o.eBad.push(scen[r.i].id);
+    if (!rr[j].error && !ref[r.i].error && same(rr[j].values, ref[r.i].values)) o.r++; else o.rBad.push(scen[r.i].id);
+  });
+  const n = Object.values(Y).reduce((a, o) => a + o.n, 0), ag = Object.values(Y).reduce((a, o) => a + o.agree, 0);
+  L.push('## NY 2026 gift floor option false (SPEC AMENDMENT 10, research 05)', '');
+  L.push(`Sets ny10-pin (2026: NY AGI at 100,000 / 200,000 / 475,000 / 525,000 / 1,000,000 / 10,000,000 -1 / at / +1 with gifts 0, 0.5%, 10%, 60%, 65% of income, itemizer or not; NY AGI above 1,000,000 with gifts 0 to 120% of income) and ny10-fuzz, own seed, options.ny2026CharityUsesFederalFloor false, every 4th 2026 scenario with the option missing. Full agreement: ${ag} of ${n}.`, '');
+  L.push('| Year | Scenarios | Full agreement | Option missing | NY itemizers (reference) | Gifts > 60% of AGI | NY AGI > 1,000,000 | Threw | Keys that differ | Root-cause groups |');
+  L.push('|---|---|---|---|---|---|---|---|---|---|');
+  Object.keys(Y).sort().forEach(y => {
+    const o = Y[y];
+    L.push(`| ${y} | ${o.n} | ${o.agree} (${(100 * o.agree / o.n).toFixed(2)}%) | ${o.missing} | ${o.item} | ${o.over60} | ${o.over1m} | ${o.fail} | ${Object.entries(o.keys).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} | ${Object.entries(o.roots).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} |`);
+  });
+  L.push('', 'Reruns (each side against itself, every output key): ' + Object.keys(R).sort().map(y => {
+    const o = R[y];
+    return `${y} ${y === '2026' ? 'option missing == explicit false' : 'option false == option true'}: engine ${o.e}/${o.n}${o.eBad.length ? ' (first #' + o.eBad.slice(0, 5).join(', #') + ')' : ''}, reference ${o.r}/${o.n}${o.rBad.length ? ' (first #' + o.rBad.slice(0, 5).join(', #') + ')' : ''}`;
+  }).join('; ') + '.', '');
+  console.log('NY10 per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n}`).join(', ') + '; reruns ' + Object.keys(R).sort().map(y => `${y} e ${R[y].e}/${R[y].n} r ${R[y].r}/${R[y].n}`).join(', '));
+  return L;
+}
+
+// ---------------------------------------------------------------- health FSA through payroll (AMENDMENT 11)
+const isHfsaSet = set => set.startsWith('hfsa-');
+const HFSA_KEYS = ['health_fsa_a', 'health_fsa_b', 'health_fsa_total'];
+const hasHealthFsa = inp => (inp.spouses || []).some(sp => sp.healthFsa != null && Number(sp.healthFsa) !== 0);
+function hfsaSection(scen, eng, ref, mism) {
+  const L = [];
+  const byId = {}; mism.forEach(m => { byId[m.id] = m; });
+  const TOT = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax'];
+  // Split every scenario by whether its input carries a health FSA; earlier sets never do.
+  const G = { with: { n: 0, agree: 0, fail: 0, keys: {}, roots: {} }, other: { n: 0, agree: 0, agreeExNew: 0, fail: 0, keys: {}, roots: {} } };
+  const Y = {};
+  scen.forEach((s, i) => {
+    const g = hasHealthFsa(s.input) ? G.with : G.other;
+    g.n++;
+    if (eng[i].error || ref[i].error) { g.fail++; return; }
+    const m = byId[s.id];
+    if (!m) g.agree++; else { m.diffs.forEach(k => { g.keys[k] = (g.keys[k] || 0) + 1; }); g.roots[m.root] = (g.roots[m.root] || 0) + 1; }
+    if (g === G.other && (!m || m.diffs.every(k => HFSA_KEYS.includes(k)))) g.agreeExNew++;
+    if (!isHfsaSet(s.set)) return;
+    const o = Y[s.input.year] = Y[s.input.year] || { n: 0, agree: 0, tot: 0, fsaKeys: 0, sets: {}, setAgree: {}, keys: {}, roots: {} };
+    o.n++; o.sets[s.set] = (o.sets[s.set] || 0) + 1;
+    if (!m) { o.agree++; o.setAgree[s.set] = (o.setAgree[s.set] || 0) + 1; }
+    else { m.diffs.forEach(k => { o.keys[k] = (o.keys[k] || 0) + 1; }); o.roots[m.root] = (o.roots[m.root] || 0) + 1; }
+    if (TOT.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.tot++;
+    if (HFSA_KEYS.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.fsaKeys++;
+  });
+  const fmt = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
+  L.push('## Health FSA through payroll (SPEC AMENDMENT 11)', '');
+  L.push(`Sets hfsa-boundary (per-spouse limit 3,200 / 3,300 / 3,400 at L-1 / L / L+1 / far above for A, B and both; with payroll HSA, health premiums, dependent care FSA, 401(k); pre-tax over salary; non-working and salary-0 spouses; NJ line 29 at 19,999 / 20,000 / 20,001; EIC, ACTC, tax table, Social Security base, Additional Medicare, NIIT and CTC pins on wages after the FSA; incomes 260,000 to 2,500,000; two-earner pins also spouse-swapped), hfsa-grid, hfsa-fuzz (fuzz households plus health FSA, 30% also payroll HSA) and hfsa-njlow-fuzz (NJ-low fuzz plus health FSA), own seed, appended last.`, '');
+  L.push(`Scenarios with a health FSA input: ${G.with.agree} of ${G.with.n} agree on every key (threw ${G.with.fail}). Keys that differ: ${fmt(G.with.keys)}. Root-cause groups: ${fmt(G.with.roots)}.`);
+  L.push(`All other scenarios: ${G.other.agree} of ${G.other.n} agree on every key (threw ${G.other.fail}); ${G.other.agreeExNew} agree on every key other than the three new health_fsa_* keys. Keys that differ: ${fmt(G.other.keys)}.`, '');
+  L.push('| Year | Health FSA set scenarios | Full agreement | Tax totals agree | health_fsa_a/b/total agree | Per set (agree/total) | Keys that differ | Root-cause groups |');
+  L.push('|---|---|---|---|---|---|---|---|');
+  Object.keys(Y).sort().forEach(y => {
+    const o = Y[y];
+    L.push(`| ${y} | ${o.n} | ${o.agree} (${(100 * o.agree / o.n).toFixed(2)}%) | ${o.tot} | ${o.fsaKeys} | ${Object.keys(o.sets).map(k => `${k} ${o.setAgree[k] || 0}/${o.sets[k]}`).join(', ')} | ${fmt(o.keys)} | ${fmt(o.roots)} |`);
+  });
+  L.push('');
+  console.log(`health FSA: with health FSA ${G.with.agree}/${G.with.n} (threw ${G.with.fail}); all other scenarios ${G.other.agree}/${G.other.n} (excluding new keys ${G.other.agreeExNew}, threw ${G.other.fail}); per year ` +
+    Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n}`).join(', '));
+  return L;
+}
+
+// ---------------------------------------------------------------- invariants
+function runInvariants(scen, eng) {
+  const md = [], summary = [], json = {};
+  const ok = scen.map((s, i) => !eng[i].error);
+  const sumFails = [], thFails = [], dsMismatch = [], dsNeg = [], swapFails = [], njnjFails = [], yearSame = [];
+  const dollarDrops = [], cliffs = [], invErrors = [], nyPctFails = [];
+
+  scen.forEach((s, i) => {
+    if (!ok[i]) return;
+    const v = eng[i].values, d = eng[i].detail;
+    // 1. total_tax = sum of parts
+    const parts = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
+    if (parts !== v.total_tax) sumFails.push({ id: s.id, total: v.total_tax, parts });
+    // 2. take_home identity
+    const pretax = d.wages.reduce((a, w) => a + (w.salary - w.box1), 0);
+    const th = roundHalfUp(v.gross_income - v.total_tax - pretax);
+    if (th !== v.take_home) thFails.push({ id: s.id, take_home: v.take_home, expected: th });
+    // 3. donation savings
+    const z = JSON.parse(JSON.stringify(s.input)); z.donations = 0;
+    const r0 = engineValues(z, invErrors);
+    if (!r0) return;
+    const ds = r0.total_tax - v.total_tax;
+    if (ds !== v.donation_savings) dsMismatch.push({ id: s.id, reported: v.donation_savings, rerun: ds });
+    if (v.donation_savings < 0) dsNeg.push({ id: s.id, s, v, r0, ds: v.donation_savings,
+      dFed: v.fed_total_tax - r0.fed_total_tax, dNy: v.ny_tax - r0.ny_tax, dNj: v.nj_total_tax - r0.nj_total_tax });
+    // 4. swap spouses
+    const w = JSON.parse(JSON.stringify(s.input));
+    w.spouses = [w.spouses[1], w.spouses[0]];
+    if (w.dcfsa) w.dcfsa.spouse = w.dcfsa.spouse === 1 ? 0 : 1;
+    const sv = engineValues(w, invErrors);
+    if (!sv) return;
+    const sd = HOUSEHOLD_TOTALS.filter(k => sv[k] !== v[k]);
+    if (sd.length) swapFails.push({ id: s.id, s, keys: sd, a: pickv(v, sd), b: pickv(sv, sd) });
+    // 4b. NY source cannot exceed the federal column (research 03 IT-203 line 1: "cannot exceed the amount entered in the Federal amount column")
+    if (v.ny_source_income > v.ny_federal_agi || v.ny_income_pct > 1) nyPctFails.push({ id: s.id, s, src: v.ny_source_income, fagi: v.ny_federal_agi, pct: v.ny_income_pct, wagesA: v.fed_wages_a, wagesB: v.fed_wages_b, nyA: v.ny_source_wages_a, nyB: v.ny_source_wages_b });
+    // 5. NJ/NJ couple (or NJ/none): every ny_ amount 0
+    if (!s.input.spouses.some(x => x.workState === 'NY')) {
+      const bad = Object.keys(v).filter(k => k.startsWith('ny_') && v[k] !== 0 && v[k] !== false);
+      if (bad.length) njnjFails.push({ id: s.id, keys: bad });
+    }
+    // 6. year switch
+    const y = JSON.parse(JSON.stringify(s.input)); y.year = { 2025: 2026, 2026: 2025 }[s.input.year];
+    const yv = engineValues(y, invErrors);
+    if (!yv) return;
+    if (Object.keys(v).every(k => equalVal(k, v[k], yv[k]))) yearSame.push({ id: s.id, s, gross: v.gross_income });
+    // 7. monotonicity in salary: +$1 and +$100 on the first working spouse
+    const j = s.input.spouses[0].workState !== 'none' ? 0 : (s.input.spouses[1].workState !== 'none' ? 1 : -1);
+    if (j >= 0 && (Number(s.input.spouses[j].salary) || 0) >= 0) {
+      const p1 = JSON.parse(JSON.stringify(s.input)); p1.spouses[j].salary = Math.max(0, Number(p1.spouses[j].salary) || 0) + 1;
+      const v1 = engineValues(p1, invErrors);
+    if (!v1) return;
+      if (v.total_tax - v1.total_tax > 3) dollarDrops.push({ id: s.id, s, j, delta: v1.total_tax - v.total_tax, driver: driver(v, v1), base: v, next: v1 });
+      const p100 = JSON.parse(JSON.stringify(s.input)); p100.spouses[j].salary = Math.max(0, Number(p100.spouses[j].salary) || 0) + 100;
+      const v100 = engineValues(p100, invErrors);
+    if (!v100) return;
+      const dt = v100.total_tax - v.total_tax;
+      if (dt < 0 || dt > 1500) cliffs.push({ id: s.id, s, j, delta: dt, driver: driver(v, v100), base: v, next: v100 });
+    }
+  });
+  function pickv(v, ks) { const o = {}; ks.forEach(k => { o[k] = v[k]; }); return o; }
+  // Which component moved total_tax the most (credits count with sign as tax effect).
+  function driver(a, b) {
+    const comps = { fed_regular_tax: 1, fed_amt: 1, fed_care_credit: -1, fed_ctc_nonrefundable: -1, fed_actc: -1, fed_eitc: -1,
+      fed_niit: 1, fed_addl_medicare: 1, payroll_total: 1, ny_tax: 1, nj_tax_before_credits: 1, nj_coj_credit: -1,
+      nj_property_credit: -1, nj_ctc: -1, nj_eitc: -1, nj_care_credit: -1 };
+    let best = null, bv = 0;
+    for (const [k, sg] of Object.entries(comps)) { const dv = sg * (b[k] - a[k]); if (Math.abs(dv) > Math.abs(bv)) { bv = dv; best = k; } }
+    return { key: best, effect: bv };
+  }
+  const C = compact;
+
+  md.push(`Checked on the ${ok.filter(Boolean).length} scenarios the engine computed.`, '');
+  md.push(`1. total_tax = fed_total_tax + payroll_total + ny_tax + nj_total_tax: ${sumFails.length ? sumFails.length + ' FAILURES, e.g. ' + JSON.stringify(sumFails[0]) : 'holds everywhere'}.`);
+  md.push(`2. take_home = gross_income - total_tax - (401(k) + health premiums + health FSA + payroll HSA + dependent care FSA): ${thFails.length ? thFails.length + ' FAILURES, e.g. ' + JSON.stringify(thFails[0]) : 'holds everywhere'}.`);
+  md.push(`3a. donation_savings equals the rerun with donations 0: ${dsMismatch.length ? dsMismatch.length + ' FAILURES, e.g. ' + JSON.stringify(dsMismatch[0]) : 'holds everywhere'}.`);
+  if (!dsNeg.length) md.push('3b. donation_savings is never negative.');
+  else {
+    const sm = dsNeg.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
+    const byCause = {};
+    dsNeg.forEach(x => { const k = DIAG.negativeSavingsCause(x); (byCause[k] = byCause[k] || []).push(x); });
+    md.push(`3b. donation_savings NEGATIVE in ${dsNeg.length} scenarios (worst ${Math.min(...dsNeg.map(x => x.ds))}).`);
+    Object.entries(byCause).sort((a, b) => b[1].length - a[1].length).forEach(([k, xs]) => {
+      const s2 = xs.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
+      md.push(`   - ${k}: ${xs.length} scenarios, worst ${Math.min(...xs.map(x => x.ds))}. Smallest #${s2.id}: \`${C(s2.s.input)}\` savings ${s2.ds} (fed ${s2.dFed >= 0 ? '+' : ''}${s2.dFed}, NY ${s2.dNy >= 0 ? '+' : ''}${s2.dNy}, NJ ${s2.dNj >= 0 ? '+' : ''}${s2.dNj} with donations vs without). ${DIAG.negativeSavingsNote(k)}`);
+    });
+    md.push(`   Smallest overall: #${sm.id}.`);
+  }
+  md.push(`4. Swapping spouse A and B (dcfsa.spouse swapped) leaves household totals unchanged: ${swapFails.length ? swapFails.length + ' FAILURES' : 'holds everywhere'}.`);
+  if (swapFails.length) {
+    const byK = {};
+    swapFails.forEach(x => { const k = DIAG.swapCause(x); (byK[k] = byK[k] || []).push(x); });
+    Object.entries(byK).forEach(([k, xs]) => {
+      const sm = xs.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
+      md.push(`   - ${k}: ${xs.length} scenarios. Smallest #${sm.id}: \`${C(sm.s.input)}\` A-B: ${JSON.stringify(sm.a)} vs swapped ${JSON.stringify(sm.b)}`);
+    });
+  }
+  if (invErrors.length) md.push(`Engine threw on ${invErrors.length} perturbed reruns (first: ${invErrors[0]}).`);
+  if (!nyPctFails.length) md.push('4b. NY source income never exceeds the federal column (ny_income_pct <= 1).');
+  else {
+    const sm = nyPctFails.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
+    md.push(`4b. NY source income above the federal column (ny_income_pct > 1) in ${nyPctFails.length} scenarios; IT-203 line 1 NY column "cannot exceed the amount entered in the Federal amount column" (research 03). Smallest #${sm.id}: \`${C(sm.s.input)}\` NY source ${sm.src} vs federal AGI ${sm.fagi}, pct ${sm.pct}; fed_wages_a/b ${sm.wagesA}/${sm.wagesB} vs ny_source_wages_a/b ${sm.nyA}/${sm.nyB}. ${renderRefs(DIAG.nyPctNote)}`);
+  }
+  md.push(`5. No NY worker -> every ny_ value 0: ${njnjFails.length ? njnjFails.length + ' FAILURES, e.g. ' + JSON.stringify(njnjFails[0]) : 'holds everywhere'}.`);
+  const yearSameNonzero = yearSame.filter(x => x.gross > 0);
+  md.push(`6. Year switch (2025 -> 2026, 2026 -> 2025) changes results: identical outputs in ${yearSame.length} scenarios, ${yearSameNonzero.length} of them with gross income > 0${yearSameNonzero.length ? ', e.g. #' + yearSameNonzero[0].id + ' `' + C(yearSameNonzero[0].s.input) + '`' : ''}.`);
+  // Monotonicity
+  md.push(`7a. +$1 salary lowers total_tax by more than $3: ${dollarDrops.length} scenarios.`);
+  const ddBy = {};
+  dollarDrops.forEach(x => { (ddBy[x.driver.key] = ddBy[x.driver.key] || []).push(x); });
+  Object.entries(ddBy).sort((a, b) => b[1].length - a[1].length).forEach(([k, xs]) => {
+    const sm = xs.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
+    md.push(`   - driver ${k}: ${xs.length}, largest drop ${Math.min(...xs.map(x => x.delta))}. Smallest #${sm.id} (spouse ${'AB'[sm.j]} +$1): \`${C(sm.s.input)}\` total change ${sm.delta}. ${DIAG.cliffExplanation(k, sm)}`);
+    const subs = {}; xs.forEach(x => { const n = DIAG.cliffExplanation(k, x); subs[n] = (subs[n] || 0) + 1; });
+    if (Object.keys(subs).length > 1) Object.entries(subs).forEach(([n, c]) => md.push(`     - ${c} x: ${n}`));
+  });
+  md.push(`7b. +$100 salary: total_tax falls, or rises by more than $1,500: ${cliffs.length} scenarios (${cliffs.filter(c => c.delta < 0).length} falls, ${cliffs.filter(c => c.delta > 1500).length} jumps > $1,500).`);
+  const clBy = {};
+  cliffs.forEach(x => { const k = (x.delta < 0 ? 'fall' : 'jump') + ' / ' + x.driver.key; (clBy[k] = clBy[k] || []).push(x); });
+  Object.entries(clBy).sort((a, b) => b[1].length - a[1].length).forEach(([k, xs]) => {
+    const sm = xs.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
+    const ext = xs.reduce((m, x) => (Math.abs(x.delta) > Math.abs(m) ? x.delta : m), 0);
+    md.push(`   - ${k}: ${xs.length}, extreme ${ext}. Smallest #${sm.id} (spouse ${'AB'[sm.j]} +$100): \`${C(sm.s.input)}\` total change ${sm.delta}. ${DIAG.cliffExplanation(sm.driver.key, sm)}`);
+    const subs = {}; xs.forEach(x => { const n = DIAG.cliffExplanation(x.driver.key, x); subs[n] = (subs[n] || 0) + 1; });
+    if (Object.keys(subs).length > 1) Object.entries(subs).forEach(([n, c]) => md.push(`     - ${c} x: ${n}`));
+  });
+
+  summary.push(`invariants: sum ${sumFails.length}, take_home ${thFails.length}, savings mismatch ${dsMismatch.length}, savings<0 ${dsNeg.length}, swap ${swapFails.length}, njnj ${njnjFails.length}, year-same(gross>0) ${yearSameNonzero.length}, +$1 drops ${dollarDrops.length}, +$100 cliffs ${cliffs.length}`);
+  const slim = x => ({ id: x.id, label: x.s && x.s.label, input: x.s && x.s.input, delta: x.delta, driver: x.driver, ds: x.ds, keys: x.keys, a: x.a, b: x.b });
+  json.nyPctAboveOne = nyPctFails.map(x => ({ id: x.id, input: x.s.input, src: x.src, fagi: x.fagi, pct: x.pct }));
+  json.sumFails = sumFails; json.takeHomeFails = thFails; json.donationSavingsMismatch = dsMismatch;
+  json.donationSavingsNegative = dsNeg.map(x => ({ id: x.id, label: x.s.label, input: x.s.input, ds: x.ds, dFed: x.dFed, dNy: x.dNy, dNj: x.dNj }));
+  json.swapFails = swapFails.map(slim); json.noNyFails = njnjFails; json.yearSame = yearSame.map(x => ({ id: x.id, gross: x.gross }));
+  json.dollarDrops = dollarDrops.map(slim); json.cliffs = cliffs.map(slim);
+  return { md, summary, json };
+}
+
+main();

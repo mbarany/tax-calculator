@@ -1,0 +1,2944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tax Calculator</title>
+<meta name="description" content="Estimate federal, New York and New Jersey income tax for a married couple filing jointly who live in New Jersey. Runs in your browser; nothing you enter is sent anywhere.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzFmNWZiZiIvPjxwYXRoIGQ9Ik05IDEwaDE0TTkgMTZoMTRNOSAyMmg4IiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+">
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #62666b; --line: #e2e2e0;
+    --accent: #1f5fbf; --good: #1b7a3a; --bad: #b3261e; --input-bg: #ffffff;
+    --warn: #8a5300; --info: #1f5fbf; --band-bg: #eef3fa;
+    --c-fed: #1f5fbf; --c-pay: #6b4fbb; --c-ny: #0b7480; --c-nj: #a8481a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161718; --panel: #202124; --text: #ececec; --muted: #a8abb0; --line: #36373a;
+      --accent: #8ab4f8; --good: #6fcf8f; --bad: #f28b82; --input-bg: #2a2b2e;
+      --warn: #f2b84b; --info: #8ab4f8; --band-bg: #1c2330;
+      --c-fed: #8ab4f8; --c-pay: #c3b3f5; --c-ny: #5fd0d8; --c-nj: #f3a77a;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  h1 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 4px; }
+  main { padding: 16px 20px 48px; max-width: 1040px; margin: 0 auto; }
+  .panel, .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .cat > * + *, .cat-inputs > * + *, .cat-result > * + * { margin-top: 14px; }
+  .result { border-top: 3px solid var(--accent); }
+  .result-kicker { margin: 0 0 2px; color: var(--muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  table.lines-table th[scope=row] { padding-right: 16px; }
+  table.lines-table tr.group th { font-weight: 700; padding-top: 12px; }
+  table.lines-table tr.group:first-child th { padding-top: 0; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  h3 { font-size: 1rem; margin: 18px 0 8px; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  legend { padding: 0; font-weight: 700; margin-bottom: 6px; }
+  .field { margin: 0 0 12px; }
+  .field label { display: block; font-weight: 600; font-size: 0.95rem; }
+  .hint { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 1px; font-weight: normal; }
+  input[type=text], select { width: 100%; padding: 8px 10px; font: inherit; color: var(--text);
+    background: var(--input-bg); border: 1px solid var(--line); border-radius: 6px; margin-top: 4px; }
+  input[aria-invalid=true] { border-color: var(--bad); }
+  .money { position: relative; display: block; }
+  .money span { position: absolute; left: 10px; top: 50%; transform: translateY(-38%); color: var(--muted); pointer-events: none; }
+  .money input { padding-left: 22px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 16px; }
+  @media (min-width: 520px) { .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--input-bg); color: var(--text); cursor: pointer; }
+  .counts { display: grid; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 720px) { .counts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; } }
+  .ded-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 32px; }
+  @media (min-width: 720px) { .ded-grid { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); } }
+  .ded-grid h3 { margin: 0 0 4px; }
+  .count-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
+  .count-row label { font-size: 0.95rem; }
+  .stepper { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  .stepper button { width: 34px; padding: 4px 0; }
+  .stepper input { width: 46px; text-align: center; margin: 0; padding: 5px 4px; }
+  details > summary { cursor: pointer; font-weight: 600; }
+  details.more > summary { font-size: 1.05rem; }
+  .band-wrap { max-width: 1040px; margin: 0 auto; padding: 16px 20px 0; }
+  .band { display: flex; align-items: center; gap: 12px 24px; min-width: 0;
+    background: var(--band-bg); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 12px; padding: 10px 18px; }
+  .band > * { min-width: 0; }
+  .band-title { display: flex; align-items: center; gap: 12px; flex: 0 1 auto; }
+  .band-title h1 { margin: 0; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .band-numbers { flex: 1 1 auto; }
+  .band-checks { flex: 0 1 auto; display: flex; justify-content: flex-end; }
+  .checks h2 { color: var(--muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 6px; }
+  .headline { display: flex; gap: 0; min-width: 0; }
+  .stat { padding: 0 18px; border-left: 1px solid var(--line); min-width: 0; }
+  .stat:first-child { border-left: 0; padding-left: 0; }
+  .stat .small { display: block; color: var(--muted); font-size: 0.78rem; line-height: 1.2; white-space: nowrap; }
+  .stat .big { display: block; font-size: 1.3rem; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat-main .big { font-size: 1.55rem; }
+  .mix { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); margin-top: 2px; }
+  .mix span { display: block; height: 100%; }
+  .mix .m-fed { background: var(--c-fed); } .mix .m-payroll { background: var(--c-pay); } .mix .m-ny { background: var(--c-ny); } .mix .m-nj { background: var(--c-nj); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid currentColor;
+    background: var(--panel); font-size: 0.88rem; font-weight: 600; max-width: 100%; min-width: 0; margin: 0; white-space: nowrap; line-height: 1.4; }
+  .pill > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .pill .icon { flex: 0 0 auto; }
+  button.pill { cursor: pointer; font: inherit; font-size: 0.88rem; font-weight: 600; line-height: 1.4; }
+  button.pill .chev { transition: transform 0.1s; }
+  button.pill[aria-expanded=true] .chev { transform: rotate(180deg); }
+  .checks-drop { margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; }
+  .checks ul { columns: 2; column-gap: 32px; }
+  .checks li { break-inside: avoid; }
+  @media (max-width: 899px) {
+    .band { flex-wrap: wrap; padding: 10px 14px; }
+    .band-title { flex: 1 1 100%; justify-content: space-between; }
+    .band-numbers { flex: 1 1 auto; }
+    .checks ul { columns: 1; }
+  }
+  @media (max-width: 599px) {
+    .stat { padding: 0 10px; }
+    .stat .big { font-size: 1.1rem; }
+    .stat-main .big { font-size: 1.25rem; }
+    .band-checks { flex: 1 1 100%; justify-content: flex-start; }
+    #card-balance td.num { white-space: normal; width: 45%; }
+  }
+  .warnings { color: var(--muted); font-size: 0.9rem; border-left: 3px solid var(--line); padding: 2px 0 2px 12px; }
+  .warnings ul { margin: 0; padding-left: 18px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 5px 0; vertical-align: top; }
+  th { text-align: left; font-weight: normal; padding-right: 8px; }
+  thead th { color: var(--muted); font-size: 0.85rem; }
+  td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: 8px; }
+  tr.total th, tr.total td { border-top: 1px solid var(--line); font-weight: 700; padding-top: 7px; }
+  .tax-row { border-bottom: 1px solid var(--line); }
+  .tax-row > summary { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-weight: normal; list-style: none; }
+  .tax-row > summary::-webkit-details-marker { display: none; }
+  .tax-row > summary::before { content: "\25B8"; color: var(--muted); margin-right: 6px; display: inline-block; transition: transform 0.1s; }
+  .tax-row[open] > summary::before { transform: rotate(90deg); }
+  .tax-row > summary .label { flex: 1 1 auto; }
+  .tax-row > summary .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tax-row .lines { margin: 0 0 12px 20px; width: calc(100% - 20px); color: var(--muted); font-size: 0.92rem; }
+  .tax-row .lines + .hint, .tax-row > .hint { margin: 0 0 12px 20px; }
+  .tax-total { display: flex; justify-content: space-between; padding: 10px 0 0; font-weight: 700; }
+  .tax-total span:last-child { font-variant-numeric: tabular-nums; }
+  details.card > summary { font-size: 1.05rem; }
+  details.card[open] > summary { margin-bottom: 10px; }
+  .owe { color: var(--warn); font-weight: 700; }
+  .refund { color: var(--good); font-weight: 700; }
+  .tag { font-size: 0.8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+  .muted { color: var(--muted); }
+  .error { color: var(--bad); font-weight: 600; }
+  table.income .tag { display: inline-block; margin: 2px 0 0; white-space: nowrap; }
+  .tax-row .lines .tag { display: inline-block; white-space: nowrap; margin-left: 6px; }
+  .tax-row .lines .line-shares { display: block; font-size: 0.82rem; font-weight: 400; }
+  table.income th[scope=row] { overflow-wrap: anywhere; }
+  table.income thead th.num { white-space: normal; }
+  tr.note-row td { padding-top: 0; }
+  .tabbar-wrap { max-width: 1040px; margin: 0 auto; padding: 12px 20px 0; }
+  .tabbar { display: flex; align-items: center; gap: 6px; }
+  /* One joined strip of chevron steps; every step stays clickable. */
+  .tabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; padding: 2px 0; scrollbar-width: none; }
+  .tab { --notch: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 1 auto; min-width: 0;
+    padding: 8px calc(var(--notch) + 8px) 8px calc(var(--notch) + 10px); margin-left: -10px; border: 0; border-radius: 0;
+    background: var(--line); color: var(--text); font-weight: 600; font-size: 0.92rem; white-space: nowrap;
+    clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% 50%, calc(100% - var(--notch)) 100%, 0 100%, var(--notch) 50%); }
+  .tab:first-child { margin-left: 0; padding-left: 12px; border-radius: 8px 0 0 8px;
+    clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% 50%, calc(100% - var(--notch)) 100%, 0 100%); }
+  .tab:last-child { padding-right: 14px; border-radius: 0 8px 8px 0;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--notch) 50%); }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -5px; }
+  .tab .icon.tab-icon { color: var(--accent); }
+  .tab.passed { background: var(--band-bg); color: var(--accent); }
+  .tab[aria-selected=true] { background: var(--accent); color: var(--panel); }
+  .tab[aria-selected=true] .icon.tab-icon { color: var(--panel); }
+  .tab[aria-selected=true]:focus-visible { outline-color: var(--panel); }
+  .step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .lbl-short { display: none; }
+  .tab-status { display: inline-flex; }
+  .tab-status.lvl-ok .icon, .tab-status.lvl-empty .icon { display: none; }
+  .tab[aria-selected=true] .tab-status:not(.lvl-ok):not(.lvl-empty) { background: var(--panel); border-radius: 999px; padding: 1px; }
+  .cat-nav { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
+  .nav-btn { font-weight: 600; }
+  .nav-btn.next { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (min-width: 720px) { .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; } }
+  @media (max-width: 899px) {
+    .lbl-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .lbl-short { display: inline; }
+  }
+  /* Phone: icons only, with the label of the current step. */
+  @media (max-width: 599px) {
+    .tabbar { gap: 4px; }
+    .tab { --notch: 9px; gap: 4px; padding: 7px calc(var(--notch) + 2px) 7px calc(var(--notch) + 4px); margin-left: -7px; flex: 0 0 auto; font-size: 0.88rem; }
+    .tab:first-child { padding-left: 7px; }
+    .tab:last-child { padding-right: 7px; }
+    .tab[aria-selected=true] { flex: 1 1 auto; }
+    .tab:not([aria-selected=true]) .lbl-short { display: none; }
+    .tab:not([aria-selected=true]) .tab-status.lvl-ok, .tab:not([aria-selected=true]) .tab-status.lvl-empty { display: none; }
+  }
+  /* Header overflow menu and the confirm dialog. */
+  .band-wrap { position: relative; }
+  .band { position: relative; }
+  .more-btn { flex: 0 0 auto; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 8px; background: transparent; border-color: transparent; color: var(--text); }
+  .more-btn:hover, .more-btn[aria-expanded=true] { background: var(--panel); border-color: var(--line); }
+  .more-menu { position: absolute; right: 20px; top: 100%; margin-top: 6px; z-index: 10; min-width: 190px; padding: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+  .more-menu [role=menuitem] { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 6px; color: var(--text); font-weight: 600; }
+  .more-menu #menu-clear { color: var(--bad); }
+  .more-menu [role=separator] { height: 1px; margin: 4px 6px; background: var(--line); }
+  .more-menu [role=menuitem][aria-disabled=true] { color: var(--muted); cursor: default; }
+  .more-menu .menu-why { display: block; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+  .more-menu [role=menuitem]:hover, .more-menu [role=menuitem]:focus { background: var(--bg); outline: none; }
+  .more-menu [role=menuitem]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  dialog.confirm { padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text);
+    width: min(420px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+  dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.45); }
+  .dialog-body { padding: 20px 22px 18px; }
+  .dialog-body h2 { margin: 0 0 8px; font-size: 1.15rem; }
+  .dialog-body p { margin: 0 0 18px; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+  .dialog-actions button { font-weight: 600; padding: 8px 14px; }
+  button.danger { background: var(--bad); border-color: var(--bad); color: var(--panel); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  button.primary:disabled { opacity: 0.5; cursor: default; }
+  /* Export and import dialogs: same frame as the clear dialog; import is wider for its table. */
+  dialog.confirm.wide { width: min(560px, calc(100vw - 32px)); }
+  .dialog-body fieldset { margin: 0 0 18px; }
+  .dialog-choice { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+  .dialog-choice input { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; accent-color: var(--accent); }
+  .dialog-choice input:disabled + span { color: var(--muted); }
+  .drop-zone { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 0 0 18px; padding: 22px 12px;
+    border: 2px dashed var(--line); border-radius: 10px; color: var(--muted); text-align: center; }
+  .drop-zone.over { border-color: var(--accent); background: var(--band-bg); }
+  .drop-zone button { font-weight: 600; }
+  .dialog-body p.error { margin: 0 0 14px; }
+  .imp-year { margin: 0 0 14px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+  .imp-year h3 { margin: 0 0 6px; font-size: 0.98rem; }
+  .imp-year p { margin: 4px 0 0; font-size: 0.9rem; }
+  .imp-diff { font-size: 0.9rem; }
+  .imp-diff th, .imp-diff td { padding: 4px 8px 4px 0; }
+  .imp-diff th[scope=row] { overflow-wrap: anywhere; }
+  .imp-diff td { white-space: nowrap; }
+  .imp-diff thead th { white-space: nowrap; }
+  .imp-pick { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; border: 0; padding: 0; }
+  .imp-notes { color: var(--muted); font-size: 0.88rem; margin: 0 0 14px; }
+  .imp-notes p { margin: 0 0 4px; overflow-wrap: anywhere; }
+  .import-done { margin: 0 0 12px; padding: 8px 12px; background: var(--band-bg); border: 1px solid var(--line); border-radius: 10px; font-size: 0.92rem; }
+  .site-foot { max-width: 1040px; margin: 0 auto; padding: 0 20px 32px; color: var(--muted); font-size: 0.85rem; text-align: center; }
+  .site-foot p { margin: 2px 0; }
+  .site-foot a { color: var(--accent); text-underline-offset: 2px; }
+  @media (min-width: 900px) { .band-more { order: 9; } }
+  @media (max-width: 899px) {
+    .band-more { position: absolute; top: 8px; right: 8px; }
+    .band-title { padding-right: 40px; }
+  }
+  .year-select { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; }
+  .year-select select { appearance: none; -webkit-appearance: none; width: auto; margin: 0; padding: 3px 30px 3px 12px; font-weight: 600;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  .year-select .icon { position: absolute; right: 9px; pointer-events: none; color: var(--accent); vertical-align: 0; }
+  .copy-offer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 12px;
+    background: var(--band-bg); border: 1px solid var(--line); border-radius: 10px; font-size: 0.92rem; }
+  .copy-offer .copy-text { flex: 1 1 200px; color: var(--muted); }
+  .copy-offer #copy-year { font-weight: 600; color: var(--accent); }
+  .copy-offer #copy-dismiss { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; }
+  @media (max-width: 420px) { .more-menu { right: 12px; } }
+  /* Donations: number box plus slider, and what the amount does to the tax. */
+  .don-range { display: block; width: 100%; margin: 12px 0 0; accent-color: var(--accent); }
+  .range-ends { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+  .don-chart { display: block; width: 100%; height: 40px; margin-top: 4px; padding: 0 8px; }
+  .don-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .don-impact { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .don-impact > p { margin: 0 0 6px; }
+  .don-impact .don-head { font-size: 1.02rem; }
+  .don-bands { list-style: none; margin: 8px 0 0; padding: 0; font-size: 0.92rem; }
+  .don-bands li { margin: 0 0 4px; padding: 1px 0 1px 10px; border-left: 3px solid var(--line); }
+  .don-impact details { margin-top: 8px; font-size: 0.92rem; }
+  .don-impact details > summary { font-weight: 600; }
+  .don-impact table { max-width: 360px; }
+  /* HSA: amount box with the age checkbox beside it, and the household coverage choice. */
+  .hsa-row { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+  .hsa-row .money { flex: 1 1 140px; min-width: 0; }
+  .field label.check-inline { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-top: 4px; white-space: nowrap; cursor: pointer; }
+  .check-inline input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+  @media (min-width: 520px) { #hsa-coverage-field { max-width: calc(50% - 8px); } }
+  .hsa-impact { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .hsa-impact h3 { margin: 0 0 4px; }
+  .hsa-impact p { margin: 0 0 6px; }
+  .hsa-impact details { margin-top: 4px; font-size: 0.92rem; }
+  .hsa-impact table { max-width: 360px; }
+  #card-all h3:first-of-type { margin-top: 4px; }
+  #card-all table { font-size: 0.92rem; }
+  .table-scroll { max-width: 100%; overflow-x: auto; }
+  .icon { flex: 0 0 auto; vertical-align: -3px; }
+  details.sec > summary { list-style: none; cursor: pointer; min-width: 0; }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec[open] > summary { margin-bottom: 12px; }
+  .sec-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sec-head::before { content: "\25B8"; color: var(--muted); display: inline-block; transition: transform 0.1s; flex: 0 0 auto; }
+  details.sec[open] .sec-head::before { transform: rotate(90deg); }
+  .sec-icon { color: var(--accent); }
+  .sec-title { font-weight: 700; font-size: 1.05rem; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sec-status { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 600; flex: 0 0 auto; }
+  .sec-sum { display: block; color: var(--muted); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 46px; }
+  .lvl-problem { color: var(--bad); } .lvl-caution { color: var(--warn); } .lvl-ok { color: var(--good); }
+  .lvl-empty { color: var(--muted); } .lvl-info { color: var(--info); }
+  .field-msg { display: block; }
+  .field-msg .msg { display: flex; gap: 6px; align-items: flex-start; font-size: 0.85rem; margin-top: 4px; font-weight: 600; }
+  .checks ul { list-style: none; margin: 0; padding: 0; }
+  .checks li { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; margin: 0; }
+  .checks li > span { color: var(--text); }
+  .check-link { display: flex; gap: 8px; align-items: flex-start; background: none; border: 0; padding: 0; text-align: left; color: inherit; }
+  .check-link span { color: var(--text); text-underline-offset: 2px; }
+  .check-link:hover span, .check-link:focus-visible span { text-decoration: underline; }
+  .check-link { cursor: pointer; }
+  /* A "Check this" note the person confirmed: muted with a check mark. Same sizes either way, so nothing moves. */
+  .lvl-confirmed { color: var(--muted); }
+  .checks li.lvl-confirmed > span, .checks li.lvl-confirmed .check-link span { color: var(--muted); }
+  .msg-body { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+  .field .msg label.confirm, .checks label.confirm { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 0.85rem; font-weight: 400;
+    line-height: 1.4; color: var(--muted); cursor: pointer; }
+  .checks li { flex-wrap: wrap; }
+  .checks li > label.confirm { flex: 0 0 100%; padding-left: 26px; }
+  label.confirm input { width: 16px; height: 16px; margin: 0; flex: 0 0 auto; accent-color: var(--accent); cursor: pointer; }
+  .confirm-text::after { content: "I checked this, it is right"; }
+  .pill span { color: inherit; }
+  .tax-row > summary { position: relative; }
+  .tax-row.j-fed { --jc: var(--c-fed); } .tax-row.j-payroll { --jc: var(--c-pay); } .tax-row.j-ny { --jc: var(--c-ny); } .tax-row.j-nj { --jc: var(--c-nj); }
+  .tax-row > summary .label { border-left: 4px solid var(--jc, var(--line)); padding-left: 8px; }
+  .share-bar { position: absolute; left: 32px; right: 0; bottom: 3px; height: 3px; }
+  .share-bar span { display: block; height: 100%; border-radius: 2px; background: var(--jc, var(--line)); }
+  table.compare th.j-fed { border-bottom: 3px solid var(--c-fed); }
+  table.compare th.j-ny { border-bottom: 3px solid var(--c-ny); }
+  table.compare th.j-nj { border-bottom: 3px solid var(--c-nj); }
+  table.compare th[scope=row] { overflow-wrap: normal; hyphens: manual; min-width: 6em; }
+  table.compare td.num { white-space: normal; }
+  table.compare thead th.num { white-space: nowrap; }
+  .notes { color: var(--muted); font-size: 0.88rem; padding: 0 4px; }
+  .notes p { margin: 4px 0; }
+  .notes ul { margin: 6px 0 0; padding-left: 20px; }
+  .notes details > summary { font-weight: normal; }
+  @media (max-width: 420px) {
+    .panel, .card { padding: 14px; }
+    .band-wrap, main, .tabbar-wrap, .site-foot { padding-left: 12px; padding-right: 12px; }
+    table.income, #card-all table { font-size: 0.85rem; }
+    table.income td.num, table.compare td.num, table.compare th.num { padding-left: 4px; }
+  }
+</style>
+</head>
+<body>
+<header class="band-wrap">
+  <div class="band" id="band">
+    <div class="band-title">
+      <h1 title="Married filing jointly, living in New Jersey, working in New York or New Jersey">Tax Calculator</h1>
+      <span class="year-select"><label for="year" class="sr">Tax year</label><select id="year"></select>
+        <svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
+    </div>
+    <div class="band-numbers" id="band-numbers"></div>
+    <div class="band-checks" id="band-checks"></div>
+    <div class="band-more">
+      <button type="button" class="more-btn" id="more-btn" aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu">
+        <svg class="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="checks-drop" id="checks-drop" hidden></div>
+  <div class="more-menu" id="more-menu" role="menu" aria-label="More options" hidden>
+    <button type="button" role="menuitem" id="menu-export" tabindex="-1">Export<span class="menu-why" id="menu-export-why" hidden>Nothing entered yet</span></button>
+    <button type="button" role="menuitem" id="menu-import" tabindex="-1">Import</button>
+    <div role="separator"></div>
+    <button type="button" role="menuitem" id="menu-clear" tabindex="-1">Clear this year's data</button>
+  </div>
+</header>
+<nav class="tabbar-wrap" aria-label="Steps">
+  <div class="tabbar">
+    <div class="tabs" role="tablist" aria-label="Steps" id="tabs"></div>
+  </div>
+</nav>
+<main id="app">
+  <p class="import-done" id="import-done" role="status" hidden></p>
+  <div class="copy-offer" id="copy-offer" hidden>
+    <span class="copy-text" id="copy-text">Nothing entered for this year yet.</span>
+    <button type="button" id="copy-year">Copy your entries</button>
+    <button type="button" id="copy-dismiss" aria-label="Dismiss">Not now</button>
+  </div>
+  <form id="inputs" autocomplete="off" onsubmit="return false" aria-label="Your information">
+    <div id="sections"></div>
+  </form>
+</main>
+<dialog class="confirm" id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-body">
+  <div class="dialog-body">
+    <h2 id="clear-title">Clear this year's data?</h2>
+    <p id="clear-body">This removes every number you entered for this year. Other years are not touched. It cannot be undone.</p>
+    <div class="dialog-actions">
+      <button type="button" id="clear-cancel" autofocus>Cancel</button>
+      <button type="button" id="clear-confirm" class="danger">Clear everything</button>
+    </div>
+  </div>
+</dialog>
+<dialog class="confirm" id="export-dialog" aria-labelledby="export-title" aria-describedby="export-body">
+  <div class="dialog-body">
+    <h2 id="export-title">Export your data</h2>
+    <p id="export-body">Saves a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.</p>
+    <fieldset id="export-choice">
+      <legend class="sr">What to export</legend>
+      <label class="dialog-choice"><input type="radio" name="export-scope" id="export-this" value="this"><span id="export-this-text">This year</span></label>
+      <label class="dialog-choice"><input type="radio" name="export-scope" id="export-all" value="all"><span id="export-all-text">All years</span></label>
+    </fieldset>
+    <div class="dialog-actions">
+      <button type="button" id="export-cancel">Cancel</button>
+      <button type="button" id="export-confirm" class="primary">Download</button>
+    </div>
+  </div>
+</dialog>
+<dialog class="confirm wide" id="import-dialog" aria-labelledby="import-title" aria-describedby="import-body">
+  <div class="dialog-body">
+    <h2 id="import-title">Import data</h2>
+    <div id="import-pick">
+      <p id="import-body">Choose a file exported from this calculator, or drop it here. Nothing changes until you confirm.</p>
+      <div class="drop-zone" id="import-drop">
+        <button type="button" id="import-choose">Choose a file</button><span>or drop it here</span>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <p class="error" id="import-error" role="alert" hidden></p>
+    <div id="import-review" hidden>
+      <p id="import-file-name" class="imp-notes"></p>
+      <div id="import-years"></div>
+      <div id="import-notes" class="imp-notes"></div>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="import-cancel">Cancel</button>
+      <button type="button" id="import-confirm" class="primary" hidden>Import</button>
+    </div>
+  </div>
+</dialog>
+<footer class="site-foot" id="site-foot">
+  <p>An estimate, not tax advice and not a filed return. Your numbers stay in this browser.</p>
+  <p><a href="https://github.com/mbarany/tax-calculator" id="source-link">Source and how it is checked</a> · <span id="years-covered"></span></p>
+</footer>
+
+<script id="engine-script">
+/*__ENGINE__*/
+</script>
+
+<script id="ui-script">
+(function (root) {
+  'use strict';
+  var doc = root.document;
+  var MAX_MONEY = 999999999999;
+  var MAX_COUNT = 20;
+  var STORAGE_KEY = 'nj-ny-tax-calculator';
+  // Version 3: each tax year keeps its own fields; year, tab and open sections are shared.
+  // Version 2 (one set of fields) and version 1 (per-person withholding) are migrated.
+  var STORAGE_VERSION = 3;
+  // Tax years the engine supports. Adding a year is this one line; the menu lists them newest first.
+  var SUPPORTED_YEARS = [2025, 2026];
+  var YEARS_NEWEST_FIRST = SUPPORTED_YEARS.slice().sort(function (a, b) { return b - a; });
+  var DEFAULT_YEAR = YEARS_NEWEST_FIRST[0];
+  var currentYear = DEFAULT_YEAR;
+  // Sent with every engine call (SPEC Amendment 10: New York 2026 gifts have no 0.5% floor). A fresh copy each time.
+  function engineOptions() { return { ny2026CharityUsesFederalFloor: false, niitStateTaxAllocation: 'prorate' }; }
+  var yearFields = {};          // saved fields of every year other than the one in the form
+  var otherSavedYears = {};     // saved entries under a year this version does not offer (such as 2024): kept in storage exactly as found, never shown
+  var copyDismissed = {};
+  // Notes the person marked "I checked this, it is right", per year: key (kind, field, full text) -> true. Saved as years[y].confirmed.
+  var confirmedByYear = {};
+  var openDetails = {};
+  var lastSavedOpen = {};
+
+  // Each group stands for every age inside it: the engine's age tests (6, 13, 17, 19; students 22, 24)
+  // never fall inside a group, so the representative age gives the same result (checked in tests/ui.test.js).
+  var DEP_GROUPS = [
+    { id: 'dep-u6', label: 'Under 6', age: 3, student: false },
+    { id: 'dep-6-12', label: '6 to 12', age: 9, student: false },
+    { id: 'dep-13-16', label: '13 to 16', age: 14, student: false },
+    { id: 'dep-17-18', label: '17 or 18, not in college', age: 17, student: false },
+    { id: 'dep-college', label: 'Full-time college students, 17 to 21', age: 20, student: true },
+    { id: 'dep-college-older', label: 'Full-time college students, 22 or 23', age: 22, student: true },
+    { id: 'dep-adult', label: 'Other dependents (adults you support)', hint: 'Includes students 24 and older', age: 30, student: false }
+  ];
+  var PEOPLE = ['You', 'Your spouse'];
+  var MONEY_IDS = ['s0-salary', 's1-salary', 'donations', 's0-k401', 's0-health', 's1-k401', 's1-health', 's0-hsa', 's1-hsa', 'childcare', 'dcfsa-amount',
+    's0-healthfsa', 's1-healthfsa',
+    'property-tax', 'mortgage', 'interest', 'ord-div', 'qual-div', 'st-gains', 'lt-gains',
+    'wh-fed', 'wh-ny', 'wh-nj'];
+  var CHECK_IDS = ['s0-age55', 's1-age55'];
+  var WITHHOLDING_KEYS = ['fed', 'ny', 'nj'];
+  var SELECT_OPTIONS = { 's0-work': ['NY', 'NJ', 'none'], 's1-work': ['NY', 'NJ', 'none'], 'dcfsa-spouse': ['0', '1'], 'hsa-coverage': ['family', 'self'] };
+  var SELECT_DEFAULTS = { 's0-work': 'NY', 's1-work': 'NJ', 'dcfsa-spouse': '0', 'hsa-coverage': 'family' };
+  var INPUT_DETAILS = ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld'];
+
+  function $(id) { return doc.getElementById(id); }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // "$12,500.75" -> 12500.75 (cents kept; the engine rounds form lines). Blank or unreadable -> 0.
+  // Minus signs pass through; the engine warns and clamps.
+  var MONEY_TEXT = /^-?(\d+\.?\d*|\.\d+)$/;
+  function cleanMoneyText(raw) { return String(raw == null ? '' : raw).replace(/[\s$,]/g, ''); }
+  function parseMoney(raw) {
+    var s = cleanMoneyText(raw);
+    if (!MONEY_TEXT.test(s)) return 0;
+    var n = Math.round(Number(s) * 100) / 100;
+    if (!isFinite(n)) return 0;
+    return Math.max(-MAX_MONEY, Math.min(MAX_MONEY, n));
+  }
+  function isMoneyText(raw) {
+    var s = cleanMoneyText(raw);
+    return s === '' || MONEY_TEXT.test(s);
+  }
+  // 12500.5 -> "12,500.50"; whole amounts keep no cents.
+  function formatMoneyInput(n) {
+    var abs = Math.abs(n), whole = Math.floor(abs), cents = Math.round((abs - whole) * 100);
+    if (cents === 100) { whole += 1; cents = 0; }
+    return (n < 0 ? '-' : '') + groupDigits(whole) + (cents ? '.' + (cents < 10 ? '0' : '') + cents : '');
+  }
+  function parseOptionalMoney(raw) {
+    return String(raw == null ? '' : raw).trim() === '' ? null : parseMoney(raw);
+  }
+  function parseCount(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!/^\d+$/.test(s)) return 0;
+    return Math.min(MAX_COUNT, parseInt(s, 10));
+  }
+
+  function groupDigits(n) { return n.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function fmtMoney(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return 'n/a';
+    var n = Math.round(v);
+    return (n < 0 ? '-$' : '$') + groupDigits(Math.abs(n));
+  }
+  function fmtPct(v, digits) {
+    if (typeof v !== 'number' || !isFinite(v)) return 'n/a';
+    return (v * 100).toFixed(digits) + '%';
+  }
+  function fmtBalance(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return { text: 'n/a', cls: '' };
+    var n = Math.round(v);
+    if (n > 0) return { text: 'You owe ' + fmtMoney(n), cls: 'owe' };
+    if (n < 0) return { text: 'Refund of ' + fmtMoney(-n), cls: 'refund' };
+    return { text: '$0, nothing owed or refunded', cls: '' };
+  }
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
+  function isZero(v) { return Math.round(num(v)) === 0; }
+
+  // ---------- form construction ----------
+
+  function fieldMsg(id) { return '<span class="field-msg" id="' + id + '-msg" role="status"></span>'; }
+  function moneyField(id, label, hint) {
+    var hintId = id + '-hint', described = (hint ? hintId + ' ' : '') + id + '-msg';
+    return '<div class="field"><label for="' + id + '">' + label + '</label>' +
+      (hint ? '<span class="hint" id="' + hintId + '">' + hint + '</span>' : '') +
+      '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + id + '"' +
+      ' aria-describedby="' + described + '"></span>' + fieldMsg(id) + '</div>';
+  }
+  function selectField(id, label, options) {
+    return '<div class="field"><label for="' + id + '">' + label + '</label><select id="' + id + '" aria-describedby="' + id + '-msg">' +
+      options.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' + fieldMsg(id) + '</div>';
+  }
+  function perPerson(fn) {
+    return '<div class="pair">' + [0, 1].map(function (i) {
+      return '<fieldset><legend>' + PEOPLE[i] + '</legend>' + fn('s' + i + '-', i) + '</fieldset>';
+    }).join('') + '</div>';
+  }
+
+  function jobsHtml() {
+    return '<div class="pair" id="spouses">' + [0, 1].map(function (i) {
+      var p = 's' + i + '-';
+      return '<fieldset><legend>' + PEOPLE[i] + '</legend>' +
+        moneyField(p + 'salary', 'Yearly salary', 'Before deductions') +
+        selectField(p + 'work', 'Where the job is', [['NY', 'New York'], ['NJ', 'New Jersey'], ['none', 'Not working']]) +
+        '</fieldset>';
+    }).join('') + '</div>';
+  }
+
+  function depsHtml() {
+    return '<p class="hint" id="deps-hint">Age at the end of the year.</p>' +
+      '<div class="counts" id="deps">' + DEP_GROUPS.map(function (g) {
+      return '<div class="count-row"><label for="' + g.id + '">' + g.label + (g.hint ? '<span class="hint">' + g.hint + '</span>' : '') +
+        '</label><span class="stepper">' +
+        '<button type="button" data-step="' + g.id + '" data-delta="-1" aria-label="One fewer: ' + g.label + '">&minus;</button>' +
+        '<input type="text" inputmode="numeric" class="count-input" id="' + g.id + '" value="0">' +
+        '<button type="button" data-step="' + g.id + '" data-delta="1" aria-label="One more: ' + g.label + '">+</button>' +
+        '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  function donationsHtml() {
+    return moneyField('donations', 'Donations to charity', 'Cash gifts') +
+      '<label for="donations-range" class="sr">Donations to charity, slider</label>' +
+      '<input type="range" id="donations-range" class="don-range" min="0" max="10000" step="100" value="0" aria-valuetext="$0">' +
+      '<div class="don-chart" id="donations-chart" aria-hidden="true"></div>' +
+      '<div class="range-ends" aria-hidden="true"><span>$0</span><span id="donations-range-max">$10,000</span></div>' +
+      '<div class="don-impact" id="donations-impact"></div>';
+  }
+  // HSA amount with the age checkbox beside it; the whole block hides when that person is not working.
+  function hsaField(p) {
+    var id = p + 'hsa';
+    return '<div id="' + p + 'hsa-field"><div class="field"><label for="' + id + '">HSA from your paycheck</label>' +
+      '<span class="hint" id="' + id + '-hint">Your own contributions for the year, not your employer\'s</span>' +
+      '<div class="hsa-row"><span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + id + '"' +
+      ' aria-describedby="' + id + '-hint ' + id + '-msg"></span>' +
+      '<label class="check-inline" for="' + p + 'age55"><input type="checkbox" id="' + p + 'age55">Age 55 or older</label></div>' +
+      fieldMsg(id) + '</div></div>';
+  }
+  function paycheckHtml() {
+    return perPerson(function (p) {
+        return moneyField(p + 'k401', '401(k) contributions', 'Pre-tax only, not Roth') +
+          moneyField(p + 'health', 'Health insurance premiums', 'Your share, before tax') +
+          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside from pay before tax, calendar-year total') + hsaField(p);
+      }) +
+      '<div id="hsa-coverage-field" hidden>' + selectField('hsa-coverage', 'Health plan coverage', [['family', 'Family plan'], ['self', 'Self-only plans']]) + '</div>';
+  }
+  function childcareHtml() {
+    return '<div class="grid2">' + moneyField('childcare', 'Childcare you paid for', 'For children under 13') +
+      moneyField('dcfsa-amount', 'Dependent care FSA', 'Set aside from pay before tax') +
+      selectField('dcfsa-spouse', 'Whose paycheck it comes from', [['0', 'You'], ['1', 'Your spouse']]) + '</div>';
+  }
+  function homeHtml() {
+    return '<div class="grid2">' + moneyField('property-tax', 'Property tax', 'On your New Jersey home') +
+      moneyField('mortgage', 'Mortgage interest') + '</div>';
+  }
+  function investHtml() {
+    return '<div class="grid2">' + moneyField('interest', 'Interest', 'Bank and bond') +
+      moneyField('ord-div', 'Dividends', 'All dividends') +
+      moneyField('qual-div', 'Qualified dividends', 'The part marked qualified') +
+      moneyField('st-gains', 'Short-term profits from sales', 'Held one year or less') +
+      moneyField('lt-gains', 'Long-term profits from sales', 'Held over one year') + '</div>';
+  }
+  function withheldHtml() {
+    return '<p class="hint" id="wh-hint">Yearly totals for both of you, from your last pay stubs. Leave blank to skip.</p>' +
+      '<div class="grid2">' + moneyField('wh-fed', 'Federal income tax') +
+      '<div id="wh-ny-field">' + moneyField('wh-ny', 'New York income tax') + '</div>' +
+      moneyField('wh-nj', 'New Jersey income tax') + '</div>';
+  }
+
+  // Inline icons (stroke follows the text color). Paths are simple 24x24 outlines.
+  var ICON_PATHS = {
+    jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+    deps: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M14 20c0-2 1.5-3.5 3-3.5s3 1.5 3 3.5"/>',
+    donations: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+    paycheck: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+    childcare: '<circle cx="12" cy="7" r="3"/><path d="M6 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/>',
+    home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+    invest: '<path d="M3 20h18"/><path d="M5 16l5-5 4 3 6-7"/>',
+    withheld: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/>',
+    ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    empty: '<path d="M7 12h10"/>',
+    caution: '<path d="M12 4L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.5"/>',
+    problem: '<path d="M6 6l12 12M18 6L6 18"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'
+  };
+  function icon(name, cls) {
+    return '<svg class="icon' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" ' +
+      'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON_PATHS[name] + '</svg>';
+  }
+
+  // Input sections: each is a collapsible <details> with a live one-line summary and a status.
+  var SECTIONS = [
+    { id: 'sec-jobs', title: 'Income and jobs', icon: 'jobs', html: jobsHtml, open: true, required: true },
+    { id: 'sec-deps', title: 'Kids and dependents', icon: 'deps', html: depsHtml, open: true },
+    { id: 'sec-donations', title: 'Donations', icon: 'donations', html: donationsHtml, open: true },
+    { id: 'sec-paycheck', title: 'Paycheck deductions', icon: 'paycheck', html: paycheckHtml },
+    { id: 'sec-childcare', title: 'Childcare', icon: 'childcare', html: childcareHtml },
+    { id: 'sec-home', title: 'Home', icon: 'home', html: homeHtml },
+    { id: 'sec-invest', title: 'Investments', icon: 'invest', html: investHtml },
+    { id: 'sec-withheld', title: 'Tax already taken out', icon: 'withheld', html: withheldHtml }
+  ];
+  var SECTION_OF_FIELD = {
+    's0-salary': 'sec-jobs', 's1-salary': 'sec-jobs', 's0-work': 'sec-jobs', 's1-work': 'sec-jobs', 'donations': 'sec-donations',
+    's0-k401': 'sec-paycheck', 's1-k401': 'sec-paycheck', 's0-health': 'sec-paycheck', 's1-health': 'sec-paycheck',
+    's0-healthfsa': 'sec-paycheck', 's1-healthfsa': 'sec-paycheck',
+    's0-hsa': 'sec-paycheck', 's1-hsa': 'sec-paycheck', 's0-age55': 'sec-paycheck', 's1-age55': 'sec-paycheck', 'hsa-coverage': 'sec-paycheck',
+    'childcare': 'sec-childcare', 'dcfsa-amount': 'sec-childcare', 'dcfsa-spouse': 'sec-childcare',
+    'property-tax': 'sec-home', 'mortgage': 'sec-home',
+    'interest': 'sec-invest', 'ord-div': 'sec-invest', 'qual-div': 'sec-invest', 'st-gains': 'sec-invest', 'lt-gains': 'sec-invest',
+    'wh-fed': 'sec-withheld', 'wh-ny': 'sec-withheld', 'wh-nj': 'sec-withheld'
+  };
+  DEP_GROUPS.forEach(function (g) { SECTION_OF_FIELD[g.id] = 'sec-deps'; });
+  var DEFAULT_OPEN_SECTIONS = SECTIONS.filter(function (x) { return x.open; }).map(function (x) { return x.id; });
+
+  // Navigation: four input categories (inputs, then what they mean for the tax) and the full breakdown.
+  var CATEGORIES = [
+    { id: 'income', title: 'Income', short: 'Income', icon: 'jobs', sections: ['sec-jobs', 'sec-invest'] },
+    { id: 'family', title: 'Family', short: 'Family', icon: 'deps', sections: ['sec-deps', 'sec-childcare'] },
+    { id: 'expenses', title: 'Expenses and deductions', short: 'Expenses', icon: 'home', sections: ['sec-donations', 'sec-home', 'sec-paycheck'] },
+    { id: 'paid', title: 'Taxes already paid', short: 'Paid', icon: 'withheld', sections: ['sec-withheld'] },
+    { id: 'full', title: 'Full breakdown', short: 'Breakdown', icon: 'table', sections: [] }
+  ];
+  var TAB_IDS = CATEGORIES.map(function (c) { return c.id; });
+  var DEFAULT_TAB = 'income';
+  var selectedTab = DEFAULT_TAB;
+  function categoryOfSection(secId) {
+    for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].sections.indexOf(secId) >= 0) return CATEGORIES[i].id;
+    return null;
+  }
+
+  function sectionHtml(x) {
+    return '<details class="panel sec" id="' + x.id + '" data-section="' + x.id + '">' +
+      '<summary><span class="sec-head">' + icon(x.icon, 'sec-icon') + '<span class="sec-title">' + x.title + '</span>' +
+      '<span class="sec-status" id="' + x.id + '-status"></span></span>' +
+      '<span class="sec-sum" id="' + x.id + '-sum"></span></summary>' +
+      '<div class="sec-body">' + x.html() + '</div></details>';
+  }
+  // Going back is the step bar's job; each tab's footer only moves forward.
+  function navButtons(i) {
+    var next = CATEGORIES[i + 1];
+    return next ? '<div class="cat-nav"><button type="button" class="nav-btn next" data-goto-tab="' + next.id + '">Next: ' + next.title + '</button></div>' : '';
+  }
+  function sectionsHtml() {
+    return CATEGORIES.map(function (c, i) {
+      var body = c.sections.length
+        ? '<div class="cat-inputs">' + c.sections.map(function (id) { return sectionHtml(SECTIONS.filter(function (x) { return x.id === id; })[0]); }).join('') + '</div>' +
+          '<div class="cat-result" id="res-' + c.id + '"></div>'
+        : '<div id="res-full"></div><div id="all-numbers"></div><div id="res-notes"></div>';
+      return '<div class="cat" role="tabpanel" id="panel-' + c.id + '" aria-labelledby="tab-' + c.id + '"' + (c.id === DEFAULT_TAB ? '' : ' hidden') + '>' +
+        body + navButtons(i) + '</div>';
+    }).join('');
+  }
+  function tabsHtml() {
+    return CATEGORIES.map(function (c) {
+      var on = c.id === DEFAULT_TAB;
+      return '<button type="button" class="tab" role="tab" id="tab-' + c.id + '" aria-controls="panel-' + c.id + '" aria-selected="' + on + '"' +
+        ' tabindex="' + (on ? 0 : -1) + '" data-tab="' + c.id + '" title="' + c.title + '">' + icon(c.icon, 'tab-icon') +
+        '<span class="step-label"><span class="lbl-full">' + c.title + '</span>' +
+        '<span class="lbl-short" aria-hidden="true">' + c.short + '</span></span>' +
+        (c.sections.length ? '<span class="tab-status" id="tab-' + c.id + '-status"></span>' : '') + '</button>';
+    }).join('');
+  }
+
+  // Shows one tab panel; every panel stays in the DOM. Steps before the current one are marked as passed.
+  function selectTab(id, opts) {
+    if (TAB_IDS.indexOf(id) < 0) id = DEFAULT_TAB;
+    selectedTab = id;
+    var at = TAB_IDS.indexOf(id);
+    CATEGORIES.forEach(function (c, i) {
+      var tab = $('tab-' + c.id), panel = $('panel-' + c.id), on = c.id === id;
+      if (tab && tab.setAttribute) {
+        tab.setAttribute('aria-selected', on ? 'true' : 'false'); tab.setAttribute('tabindex', on ? '0' : '-1');
+        if (tab.classList && tab.classList.toggle) tab.classList.toggle('passed', i < at);
+      }
+      if (panel) panel.hidden = !on;
+    });
+    var cur = $('tab-' + id);
+    if (opts && opts.focus) { if (cur && cur.focus) cur.focus(); }
+    var bar = cur && cur.parentNode;
+    if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2);
+    if (!(opts && opts.quiet)) saveState();
+  }
+  function onTabKey(e) {
+    var i = TAB_IDS.indexOf(selectedTab), n = TAB_IDS.length, k = e && e.key, to = null;
+    if (k === 'ArrowRight') to = (i + 1) % n;
+    else if (k === 'ArrowLeft') to = (i - 1 + n) % n;
+    else if (k === 'Home') to = 0;
+    else if (k === 'End') to = n - 1;
+    if (to === null) return;
+    if (e.preventDefault) e.preventDefault();
+    selectTab(TAB_IDS[to], { focus: true });
+  }
+
+  // ---------- section summaries (plain text, rebuilt on every recalculation) ----------
+
+  var SUMMARY_SEP = ' · ';
+  var DEP_SHORT = { 'dep-u6': 'under 6', 'dep-6-12': 'age 6 to 12', 'dep-13-16': 'age 13 to 16', 'dep-17-18': 'age 17 or 18',
+    'dep-college': 'in college, 17 to 21', 'dep-college-older': 'in college, 22 or 23', 'dep-adult': 'other dependent' };
+  function moneyParts(pairs) {
+    return pairs.filter(function (p) { return !isZero(p[1]); }).map(function (p) { return p[0] + ' ' + fmtMoney(p[1]); }).join(SUMMARY_SEP);
+  }
+  function sectionSummaries(input) {
+    var sp = input.spouses, out = {};
+    out['sec-jobs'] = sp.map(function (s, i) {
+      var who = i === 0 ? 'You' : 'Spouse';
+      if (s.workState === 'none') return who + (isZero(s.salary) ? ' not working' : ' ' + fmtMoney(s.salary) + ', marked not working');
+      return who + ' ' + fmtMoney(s.salary) + ' in ' + WORK_STATE_NAME[s.workState];
+    }).join(SUMMARY_SEP);
+    var counts = DEP_GROUPS.map(function (g) { return [g.id, parseCount(val(g.id))]; }).filter(function (c) { return c[1] > 0; });
+    var total = counts.reduce(function (t, c) { return t + c[1]; }, 0);
+    var kidsOnly = counts.every(function (c) { return c[0] !== 'dep-adult'; });
+    out['sec-deps'] = total ? total + ' ' + (kidsOnly ? (total === 1 ? 'kid' : 'kids') : (total === 1 ? 'dependent' : 'dependents')) + ': ' +
+      counts.map(function (c) { return c[1] + ' ' + DEP_SHORT[c[0]]; }).join(', ') : 'None';
+    out['sec-donations'] = isZero(input.donations) ? 'None' : fmtMoney(input.donations);
+    out['sec-paycheck'] = moneyParts([['401(k)', sp[0].k401 + sp[1].k401], ['Health premiums', sp[0].healthPremiums + sp[1].healthPremiums],
+      ['Health FSA', sp[0].healthFsa + sp[1].healthFsa], ['HSA', sp[0].hsa + sp[1].hsa]]) || 'None';
+    var care = [];
+    if (!isZero(input.childcare)) care.push(fmtMoney(input.childcare) + ' paid');
+    if (!isZero(input.dcfsa.amount)) care.push(fmtMoney(input.dcfsa.amount) + ' dependent care FSA');
+    out['sec-childcare'] = care.join(SUMMARY_SEP) || 'None';
+    out['sec-home'] = moneyParts([['Property tax', input.propertyTax], ['Mortgage interest', input.mortgageInterest]]) || 'None';
+    var inv = input.interest + input.ordDividends + input.stGains + input.ltGains;
+    out['sec-invest'] = [input.interest, input.ordDividends, input.stGains, input.ltGains].every(isZero) ? 'None' : fmtMoney(inv) + ' total';
+    var w = sp[0].withheld;
+    out['sec-withheld'] = [['Federal', w.fed], ['New York', w.ny], ['New Jersey', w.nj]].filter(function (p) { return p[1] !== null; })
+      .map(function (p) { return p[0] + ' ' + fmtMoney(p[1]); }).join(SUMMARY_SEP) || 'Not entered';
+    return out;
+  }
+
+  // The New York withholding field only applies when someone works in New York.
+  function syncWithholdingFields(input) {
+    var box = $('wh-ny-field');
+    if (box) box.hidden = !anyWorksInNy(input);
+  }
+  // HSA inputs show only for someone who works; the coverage choice only once an HSA amount is entered.
+  function syncHsaFields(input) {
+    input.spouses.forEach(function (s, i) { var f = $('s' + i + '-hsa-field'); if (f) f.hidden = s.workState === 'none'; });
+    var cov = $('hsa-coverage-field');
+    if (cov) cov.hidden = !anyHsa(input);
+  }
+  function anyHsa(input) { return input.spouses.some(function (s) { return num(s.hsa) > 0; }); }
+
+  // ---------- gather input (the engine contract) ----------
+
+  function val(id) { var el = $(id); return el ? el.value : ''; }
+  function isChecked(id) { var el = $(id); return !!(el && el.checked); }
+
+  function dependentsFromCounts() {
+    var list = [];
+    DEP_GROUPS.forEach(function (g) {
+      for (var n = parseCount(val(g.id)); n > 0; n--) list.push({ age: g.age, student: g.student });
+    });
+    return list;
+  }
+
+  // Household withholding totals go on spouse 1; spouse 2 gets null (the engine counts a null as 0 once one is filled).
+  function gatherInput() {
+    function spouse(i) {
+      var p = 's' + i + '-';
+      var ws = val(p + 'work'), working = ws === 'NY' || ws === 'NJ';
+      return {
+        workState: working ? ws : 'none',
+        salary: parseMoney(val(p + 'salary')),
+        k401: parseMoney(val(p + 'k401')),
+        healthPremiums: parseMoney(val(p + 'health')),
+        healthFsa: parseMoney(val(p + 'healthfsa')),
+        // Hidden for someone not working, so a leftover amount there is not sent.
+        hsa: working ? parseMoney(val(p + 'hsa')) : 0,
+        age55: working && isChecked(p + 'age55'),
+        withheld: { fed: null, ny: null, nj: null }
+      };
+    }
+    var spouses = [spouse(0), spouse(1)];
+    var worksInNy = spouses.some(function (s) { return s.workState === 'NY'; });
+    WITHHOLDING_KEYS.forEach(function (k) {
+      spouses[0].withheld[k] = k === 'ny' && !worksInNy ? null : parseOptionalMoney(val('wh-' + k));
+    });
+    return {
+      year: currentYear,
+      spouses: spouses,
+      hsaCoverage: val('hsa-coverage') === 'self' ? 'self' : 'family',
+      dcfsa: { amount: parseMoney(val('dcfsa-amount')), spouse: val('dcfsa-spouse') === '1' ? 1 : 0 },
+      dependents: dependentsFromCounts(),
+      childcare: parseMoney(val('childcare')),
+      interest: parseMoney(val('interest')),
+      ordDividends: parseMoney(val('ord-div')),
+      qualDividends: parseMoney(val('qual-div')),
+      stGains: parseMoney(val('st-gains')),
+      ltGains: parseMoney(val('lt-gains')),
+      donations: parseMoney(val('donations')),
+      propertyTax: parseMoney(val('property-tax')),
+      mortgageInterest: parseMoney(val('mortgage')),
+      options: engineOptions()
+    };
+  }
+
+  // ---------- saved state (this browser only) ----------
+
+  function storage() {
+    try { return root.localStorage || null; } catch (e) { return null; }
+  }
+  var FIELD_IDS = MONEY_IDS.concat(Object.keys(SELECT_OPTIONS), DEP_GROUPS.map(function (g) { return g.id; }));
+  function isSupportedYear(y) { return SUPPORTED_YEARS.indexOf(y) >= 0; }
+  // Checkboxes are saved as "true" or "".
+  function formFields() {
+    var fields = {};
+    FIELD_IDS.forEach(function (id) { fields[id] = String(val(id)); });
+    CHECK_IDS.forEach(function (id) { fields[id] = isChecked(id) ? 'true' : ''; });
+    return fields;
+  }
+  // A year has data once any amount or count is entered, a box is ticked, or a choice differs from its default.
+  function fieldsHaveData(f) {
+    if (!f || typeof f !== 'object') return false;
+    return MONEY_IDS.some(function (id) { return typeof f[id] === 'string' && f[id].trim() !== ''; }) ||
+      DEP_GROUPS.some(function (g) { return parseCount(f[g.id]) > 0; }) ||
+      CHECK_IDS.some(function (id) { return f[id] === 'true'; }) ||
+      Object.keys(SELECT_DEFAULTS).some(function (id) { return typeof f[id] === 'string' && SELECT_OPTIONS[id].indexOf(f[id]) >= 0 && f[id] !== SELECT_DEFAULTS[id]; });
+  }
+  // Every year's saved fields, with the form standing in for the current year. Years with nothing entered are left out.
+  function allYearFields() {
+    var years = {};
+    Object.keys(yearFields).forEach(function (y) { if (Number(y) !== currentYear && fieldsHaveData(yearFields[y])) years[y] = withConfirmed(y, yearFields[y]); });
+    var f = formFields();
+    if (fieldsHaveData(f)) years[currentYear] = withConfirmed(currentYear, f);
+    return years;
+  }
+  function confirmKey(kind, field, text) { return JSON.stringify([String(kind), field ? String(field) : null, String(text)]); }
+  // One year's fields plus its confirmed notes (left out when there are none, so older saved data looks the same).
+  function withConfirmed(y, f) {
+    var out = {}, mine = confirmedByYear[y] || {};
+    Object.keys(f).forEach(function (k) { if (k !== 'confirmed') out[k] = f[k]; });
+    var list = Object.keys(mine).map(function (k) { var a = JSON.parse(k); return { kind: a[0], field: a[1], text: a[2] }; });
+    if (list.length) out.confirmed = list;
+    return out;
+  }
+  // Saved confirmations of one year; anything unreadable is skipped. A missing list means none.
+  function readConfirmed(y, list) {
+    if (!Array.isArray(list)) return;
+    list.forEach(function (c) {
+      if (!c || typeof c !== 'object' || typeof c.kind !== 'string' || typeof c.text !== 'string') return;
+      if (c.field !== null && c.field !== undefined && typeof c.field !== 'string') return;
+      (confirmedByYear[y] = confirmedByYear[y] || {})[confirmKey(c.kind, c.field, c.text)] = true;
+    });
+  }
+  function snapshot() {
+    var open = {};
+    INPUT_DETAILS.forEach(function (id) { var el = $(id); if (el && el.open) open[id] = true; });
+    var years = allYearFields();
+    Object.keys(otherSavedYears).forEach(function (y) { if (!Object.prototype.hasOwnProperty.call(years, y)) years[y] = otherSavedYears[y]; });
+    return { version: STORAGE_VERSION, year: currentYear, tab: selectedTab, open: open, results: openDetails, years: years };
+  }
+  function saveState() {
+    var s = storage();
+    if (!s) return false;
+    var snap = snapshot();
+    lastSavedOpen = snap.open;
+    try { s.setItem(STORAGE_KEY, JSON.stringify(snap)); return true; } catch (e) { return false; }
+  }
+  function forgetState() {
+    var s = storage();
+    if (s) { try { s.removeItem(STORAGE_KEY); } catch (e) { /* storage unavailable */ } }
+  }
+  // Version 1 kept withholding per person; sum the two into the household total (both blank stays blank).
+  function migrateV1(data) {
+    var f = {};
+    Object.keys(data.fields).forEach(function (id) { f[id] = data.fields[id]; });
+    WITHHOLDING_KEYS.forEach(function (k) {
+      var parts = ['s0-wh-' + k, 's1-wh-' + k].map(function (id) {
+        var v = f[id];
+        delete f[id];
+        return typeof v === 'string' ? parseOptionalMoney(v) : null;
+      });
+      f['wh-' + k] = parts[0] === null && parts[1] === null ? '' : formatMoneyInput(num(parts[0]) + num(parts[1]));
+    });
+    var open = {}, wasOpen = data.open && typeof data.open === 'object' && data.open['more-details'] === true;
+    INPUT_DETAILS.forEach(function (id) { if (wasOpen || DEFAULT_OPEN_SECTIONS.indexOf(id) >= 0) open[id] = true; });
+    return Object.assign({}, data, { version: 2, fields: f, open: open });
+  }
+  // Version 2 held one set of fields: they become the data of the year they were saved under.
+  function migrateV2(data) {
+    var year = isSupportedYear(data.year) ? data.year : DEFAULT_YEAR, years = {};
+    years[year] = data.fields;
+    return { version: 3, year: year, tab: data.tab, open: data.open, results: data.results, years: years };
+  }
+  // upgrade[n] turns saved data of version n into version n + 1; reading runs every step from the saved version up.
+  var STORAGE_UPGRADES = { 1: migrateV1, 2: migrateV2 };
+  function readSaved() {
+    var s = storage(), raw = null, data = null;
+    if (!s) return null;
+    try { raw = s.getItem(STORAGE_KEY); } catch (e) { return null; }
+    if (raw == null) return null;
+    try { data = JSON.parse(raw); } catch (e) { data = null; }
+    var hasFields = function (d) { return d && typeof d === 'object' && d.fields && typeof d.fields === 'object'; };
+    while (hasFields(data) && Object.prototype.hasOwnProperty.call(STORAGE_UPGRADES, data.version)) data = STORAGE_UPGRADES[data.version](data);
+    if (!data || typeof data !== 'object' || data.version !== STORAGE_VERSION || !data.years || typeof data.years !== 'object') {
+      forgetState();
+      return null;
+    }
+    return data;
+  }
+  function setField(id, value) { var el = $(id); if (el) el.value = value; }
+  // Puts one year's fields in the form; anything missing or unreadable becomes blank or the default.
+  function applyFields(f) {
+    f = f && typeof f === 'object' ? f : {};
+    MONEY_IDS.forEach(function (id) {
+      setField(id, typeof f[id] === 'string' ? f[id].slice(0, 40) : '');
+      var el = $(id); if (el && el.setAttribute) el.setAttribute('aria-invalid', isMoneyText(val(id)) ? 'false' : 'true');
+    });
+    Object.keys(SELECT_OPTIONS).forEach(function (id) {
+      setField(id, SELECT_OPTIONS[id].indexOf(f[id]) >= 0 ? f[id] : SELECT_DEFAULTS[id]);
+    });
+    DEP_GROUPS.forEach(function (g) { setField(g.id, typeof f[g.id] === 'string' ? String(parseCount(f[g.id])) : '0'); });
+    CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
+  }
+  function yearOptionsHtml() {
+    return YEARS_NEWEST_FIRST.map(function (y) { return '<option value="' + y + '">' + y + '</option>'; }).join('');
+  }
+  function showYear(y) {
+    currentYear = y;
+    setField('year', String(y));
+    var item = $('menu-clear'), title = $('clear-title'), body = $('clear-body'), btn = $('clear-confirm');
+    if (item) item.textContent = 'Clear ' + y + ' data';
+    if (title) title.textContent = 'Clear ' + y + ' data?';
+    if (body) body.textContent = 'This removes every number you entered for ' + y + '. Other years are not touched. It cannot be undone.';
+    if (btn) btn.textContent = 'Clear ' + y;
+  }
+  function applyState(data) {
+    var tab = data.tab === 'numbers' ? 'full' : data.tab;
+    selectTab(TAB_IDS.indexOf(tab) >= 0 ? tab : DEFAULT_TAB, { quiet: true });
+    yearFields = {};
+    confirmedByYear = {};
+    otherSavedYears = {};
+    Object.keys(data.years).forEach(function (y) {
+      var f = data.years[y];
+      if (!isSupportedYear(Number(y))) otherSavedYears[y] = f;
+      else if (f && typeof f === 'object') { yearFields[y] = f; readConfirmed(y, f.confirmed); }
+    });
+    showYear(isSupportedYear(data.year) ? data.year : DEFAULT_YEAR);
+    applyFields(yearFields[currentYear]);
+    var open = data.open && typeof data.open === 'object' ? data.open : {};
+    INPUT_DETAILS.forEach(function (id) { var el = $(id); if (el) el.open = open[id] === true; });
+    lastSavedOpen = snapshot().open;
+    openDetails = {};
+    if (data.results && typeof data.results === 'object') {
+      // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
+      Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
+    }
+  }
+  function restoreState() {
+    var data = readSaved();
+    if (!data) return false;
+    try { applyState(data); return true; } catch (e) { forgetState(); return false; }
+  }
+  // Keeps the fields of the year being left, then shows the fields of the chosen year (blank if it has none).
+  function switchYear(y) {
+    if (!isSupportedYear(y)) { setField('year', String(currentYear)); return null; }
+    if (y === currentYear) return null;
+    var leaving = formFields();
+    if (fieldsHaveData(leaving)) yearFields[currentYear] = leaving; else delete yearFields[currentYear];
+    showYear(y);
+    applyFields(yearFields[y]);
+    var run = recalc();
+    saveState();
+    return run;
+  }
+  // The most recent other year with entries, offered while the current year is still blank.
+  function copySourceYear() {
+    if (copyDismissed[currentYear] || fieldsHaveData(formFields())) return null;
+    for (var i = 0; i < YEARS_NEWEST_FIRST.length; i++) {
+      var y = YEARS_NEWEST_FIRST[i];
+      if (y !== currentYear && fieldsHaveData(yearFields[y])) return y;
+    }
+    return null;
+  }
+  function updateCopyOffer() {
+    var box = $('copy-offer'), from = copySourceYear();
+    if (!box) return from;
+    box.hidden = from === null;
+    if (from !== null) {
+      var text = $('copy-text'), btn = $('copy-year');
+      if (text) text.textContent = 'Nothing entered for ' + currentYear + ' yet.';
+      if (btn) btn.textContent = 'Copy your entries from ' + from;
+    }
+    return from;
+  }
+  function copyFromYear() {
+    var from = copySourceYear();
+    if (from === null) return null;
+    applyFields(yearFields[from]);
+    var run = recalc();
+    saveState();
+    var first = $('s0-salary');
+    if (first && first.focus) first.focus();
+    return run;
+  }
+  function dismissCopy() {
+    copyDismissed[currentYear] = true;
+    updateCopyOffer();
+    var first = $('s0-salary');
+    if (first && first.focus) first.focus();
+  }
+
+  function setDefaultOpen() {
+    INPUT_DETAILS.forEach(function (id) { var el = $(id); if (el) el.open = DEFAULT_OPEN_SECTIONS.indexOf(id) >= 0; });
+  }
+  // Empties the selected year only, in the form and in storage. Other years, the tab and open sections stay as they are.
+  function clearYear() {
+    applyFields({});
+    delete yearFields[currentYear];
+    delete copyDismissed[currentYear];
+    delete confirmedByYear[currentYear];
+    var run = recalc();
+    saveState();
+    return run;
+  }
+
+  function stepCount(id, delta) {
+    var el = $(id);
+    if (!el) return;
+    el.value = String(Math.max(0, Math.min(MAX_COUNT, parseCount(el.value) + delta)));
+    recalc();
+    saveState();
+  }
+
+  // ---------- export and import: a file the person keeps, described in docs/export-format.md ----------
+
+  // Field names in the file are the calculation's own input names, never this page's element ids, so a redesign
+  // never breaks an old file. Rules: fields are only ever added (never renamed, removed or given a new meaning),
+  // a missing field means its default, and FILE_FORMAT only ever goes up by one, with a step in FILE_UPGRADES.
+  var FILE_APP = 'tax-calculator';
+  var FILE_FORMAT = 1;
+  var FILE_MAX_BYTES = 1024 * 1024;
+  // FILE_UPGRADES[n] turns a format n file into format n + 1. Empty while the format is 1.
+  var FILE_UPGRADES = {};
+  var FILE_FILING = { joint: true }, FILE_HOME = { NJ: true };
+  var FILE_GROUPS = { you: true, spouse: true, dependents: true, dcfsa: true, withheld: true };
+  var WORK_CHOICES = [['NY', 'NY', 'New York'], ['NJ', 'NJ', 'New Jersey'], ['none', 'none', 'Not working']];
+  function personFileFields(who, i) {
+    var p = 's' + i + '-', your = i === 0 ? 'Your ' : 'Your spouse\'s ';
+    return [
+      { path: who + '.work', id: p + 'work', type: 'choice', choices: WORK_CHOICES, label: i === 0 ? 'Where your job is' : 'Where your spouse\'s job is' },
+      { path: who + '.salary', id: p + 'salary', type: 'money', label: your + 'salary' },
+      { path: who + '.k401', id: p + 'k401', type: 'money', label: your + '401(k) contributions' },
+      { path: who + '.healthPremiums', id: p + 'health', type: 'money', label: your + 'health insurance premiums' },
+      { path: who + '.healthFsa', id: p + 'healthfsa', type: 'money', label: your + 'health FSA' },
+      { path: who + '.hsa', id: p + 'hsa', type: 'money', label: your + 'HSA from paycheck' },
+      { path: who + '.age55', id: p + 'age55', type: 'yesno', label: i === 0 ? 'You are 55 or older' : 'Your spouse is 55 or older' }
+    ];
+  }
+  var DEP_FILE_NAMES = { 'dep-u6': 'under6', 'dep-6-12': 'age6to12', 'dep-13-16': 'age13to16', 'dep-17-18': 'age17to18',
+    'dep-college': 'college17to21', 'dep-college-older': 'college22to23', 'dep-adult': 'other' };
+  var DEP_FILE_LABELS = { 'dep-u6': 'Kids under 6', 'dep-6-12': 'Kids 6 to 12', 'dep-13-16': 'Kids 13 to 16', 'dep-17-18': 'Kids 17 or 18, not in college',
+    'dep-college': 'College students, 17 to 21', 'dep-college-older': 'College students, 22 or 23', 'dep-adult': 'Other dependents' };
+  // Every value the page saves, in file order. Only add to this list.
+  var FILE_FIELDS = personFileFields('you', 0).concat(personFileFields('spouse', 1),
+    DEP_GROUPS.map(function (g) { return { path: 'dependents.' + DEP_FILE_NAMES[g.id], id: g.id, type: 'count', label: DEP_FILE_LABELS[g.id] }; }), [
+      { path: 'hsaCoverage', id: 'hsa-coverage', type: 'choice', choices: [['family', 'family', 'Family plan'], ['self', 'self', 'Self-only plans']], label: 'Health plan coverage' },
+      { path: 'childcare', id: 'childcare', type: 'money', label: 'Childcare you paid for' },
+      { path: 'dcfsa.amount', id: 'dcfsa-amount', type: 'money', label: 'Dependent care FSA' },
+      { path: 'dcfsa.from', id: 'dcfsa-spouse', type: 'choice', choices: [['you', '0', 'You'], ['spouse', '1', 'Your spouse']], label: 'Whose paycheck the dependent care FSA comes from' },
+      { path: 'interest', id: 'interest', type: 'money', label: 'Interest' },
+      { path: 'ordDividends', id: 'ord-div', type: 'money', label: 'Dividends' },
+      { path: 'qualDividends', id: 'qual-div', type: 'money', label: 'Qualified dividends' },
+      { path: 'stGains', id: 'st-gains', type: 'money', label: 'Short-term profits from sales' },
+      { path: 'ltGains', id: 'lt-gains', type: 'money', label: 'Long-term profits from sales' },
+      { path: 'donations', id: 'donations', type: 'money', label: 'Donations to charity' },
+      { path: 'propertyTax', id: 'property-tax', type: 'money', label: 'Property tax' },
+      { path: 'mortgageInterest', id: 'mortgage', type: 'money', label: 'Mortgage interest' },
+      { path: 'withheld.fed', id: 'wh-fed', type: 'money', label: 'Federal income tax already taken out' },
+      { path: 'withheld.ny', id: 'wh-ny', type: 'money', label: 'New York income tax already taken out' },
+      { path: 'withheld.nj', id: 'wh-nj', type: 'money', label: 'New Jersey income tax already taken out' }
+    ]);
+  var FILE_FIELD_BY_PATH = {}, FILE_PATH_BY_ID = {};
+  FILE_FIELDS.forEach(function (fd) { FILE_FIELD_BY_PATH[fd.path] = fd; FILE_PATH_BY_ID[fd.id] = fd.path; });
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function isPlainObject(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
+
+  // One saved field (the text in the form) as a file value; undefined when empty, the default, or unreadable.
+  function fileValueOf(fd, f) {
+    var raw = f[fd.id];
+    if (fd.type === 'money') return typeof raw === 'string' && raw.trim() !== '' && isMoneyText(raw) ? parseMoney(raw) : undefined;
+    if (fd.type === 'count') { var n = parseCount(raw); return n > 0 ? n : undefined; }
+    if (fd.type === 'yesno') return raw === 'true' ? true : undefined;
+    var pageValue = SELECT_OPTIONS[fd.id].indexOf(raw) >= 0 ? raw : SELECT_DEFAULTS[fd.id];
+    if (pageValue === SELECT_DEFAULTS[fd.id]) return undefined;
+    return fd.choices.filter(function (c) { return c[1] === pageValue; })[0][0];
+  }
+  function fileValues(f) {
+    var out = {};
+    f = isPlainObject(f) ? f : {};
+    FILE_FIELDS.forEach(function (fd) { var v = fileValueOf(fd, f); if (v !== undefined) out[fd.path] = v; });
+    return out;
+  }
+  // The saved fields of one year, in the form the page keeps them, from file values.
+  function fieldsFromFileValues(vals) {
+    var f = {};
+    FIELD_IDS.concat(CHECK_IDS).forEach(function (id) {
+      var path = FILE_PATH_BY_ID[id], fd = FILE_FIELD_BY_PATH[path], v = vals[path];
+      if (fd.type === 'money') f[id] = v === undefined ? '' : formatMoneyInput(v);
+      else if (fd.type === 'count') f[id] = String(v || 0);
+      else if (fd.type === 'yesno') f[id] = v === true ? 'true' : '';
+      else f[id] = v === undefined ? SELECT_DEFAULTS[id] : fd.choices.filter(function (c) { return c[0] === v; })[0][1];
+    });
+    return f;
+  }
+  function confirmedFor(y) {
+    var mine = confirmedByYear[y] || {};
+    return Object.keys(mine).map(function (k) { var a = JSON.parse(k); return { kind: a[0], field: a[1], text: a[2] }; });
+  }
+  // One year in the file: filing and home first, then every value that is not empty or the default.
+  function exportYear(f, confirmed) {
+    var vals = fileValues(f), out = { filing: 'joint', home: 'NJ' };
+    FILE_FIELDS.forEach(function (fd) {
+      if (!own(vals, fd.path)) return;
+      var parts = fd.path.split('.');
+      if (parts.length === 1) out[parts[0]] = vals[fd.path];
+      else (out[parts[0]] = out[parts[0]] || {})[parts[1]] = vals[fd.path];
+    });
+    var notes = (confirmed || []).filter(function (c) { return c.field === null || own(FILE_PATH_BY_ID, c.field); })
+      .map(function (c) { return { kind: c.kind, field: c.field === null ? null : FILE_PATH_BY_ID[c.field], text: c.text }; });
+    if (notes.length) out.confirmed = notes;
+    return out;
+  }
+  // Years with something entered, oldest first; only years this version offers.
+  function yearsWithData() {
+    var all = allYearFields();
+    return SUPPORTED_YEARS.filter(function (y) { return own(all, String(y)); });
+  }
+  function localDate(d) {
+    d = d || new Date();
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+  }
+  // scope: 'all' or one year.
+  function exportData(scope, date) {
+    var all = allYearFields(), years = {};
+    yearsWithData().forEach(function (y) {
+      if (scope === 'all' || Number(scope) === y) years[y] = exportYear(all[y], confirmedFor(y));
+    });
+    return { app: FILE_APP, format: FILE_FORMAT, exported: date || localDate(), years: years };
+  }
+  function exportFileName(scope, date) { return 'tax-calculator-' + (scope === 'all' ? 'all' : String(scope)) + '-' + (date || localDate()) + '.json'; }
+  function exportText(scope, date) { return JSON.stringify(exportData(scope, date), null, 2) + '\n'; }
+
+  // Runs every upgrade step from the file's format up to the target. A missing step is a bug, so the file is refused.
+  function upgradeFile(data, upgrades, target) {
+    var d = data;
+    while (d.format < target) {
+      if (!own(upgrades, d.format)) return null;
+      d = upgrades[d.format](d);
+      if (!isPlainObject(d) || typeof d.format !== 'number') return null;
+    }
+    return d;
+  }
+
+  var IMPORT_ERRORS = {
+    notJson: 'This file could not be read. Choose a file exported from this calculator.',
+    notOurs: 'This file was not exported from this calculator.',
+    tooBig: 'This file is too large (over 1 MB) to be from this calculator.',
+    tooNew: 'This file was made by a newer version of the calculator. Open the newest version of the calculator to import it.',
+    empty: 'There is nothing in this file to import.'
+  };
+  function shortName(k) { k = String(k); return k.length > 40 ? k.slice(0, 40) + '...' : k; }
+  // One value from the file, cleaned the way typed input is. { ok: false } when it cannot be read.
+  function cleanFileValue(fd, v) {
+    if (v === null || v === undefined) return { ok: true };
+    if (fd.type === 'money') {
+      var s = typeof v === 'number' && isFinite(v) ? String(v) : typeof v === 'string' ? v : null;
+      if (s === null || s.length > 40 || !isMoneyText(s)) return { ok: false };
+      return cleanMoneyText(s) === '' ? { ok: true } : { ok: true, value: parseMoney(s) };
+    }
+    if (fd.type === 'count') {
+      var t = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : '';
+      if (!/^\d+$/.test(t)) return { ok: false };
+      var n = parseCount(t);
+      return n > 0 ? { ok: true, value: n } : { ok: true };
+    }
+    if (fd.type === 'yesno') {
+      if (typeof v !== 'boolean') return { ok: false };
+      return v ? { ok: true, value: true } : { ok: true };
+    }
+    var c = fd.choices.filter(function (x) { return x[0] === v; })[0];
+    if (!c) return { ok: false };
+    return c[1] === SELECT_DEFAULTS[fd.id] ? { ok: true } : { ok: true, value: v };
+  }
+  // One year of the file: its values, its confirmations (as the page keys them), and what was skipped.
+  function readFileYear(y, obj) {
+    var r = { values: {}, confirmed: {}, unknown: [], unreadable: [], refused: null };
+    if (!isPlainObject(obj)) { r.refused = y + ' could not be read and was skipped'; return r; }
+    if (own(obj, 'filing') && !own(FILE_FILING, obj.filing)) { r.refused = y + ' was skipped: this calculator only handles married couples filing jointly'; return r; }
+    if (own(obj, 'home') && !own(FILE_HOME, obj.home)) { r.refused = y + ' was skipped: this calculator only handles a home in New Jersey'; return r; }
+    function take(path, v) {
+      if (!own(FILE_FIELD_BY_PATH, path)) { r.unknown.push(path); return; }
+      var c = cleanFileValue(FILE_FIELD_BY_PATH[path], v);
+      if (!c.ok) r.unreadable.push(y + ' ' + path);
+      else if (c.value !== undefined) r.values[path] = c.value;
+    }
+    Object.keys(obj).forEach(function (k) {
+      if (k === 'filing' || k === 'home') return;
+      if (k === 'confirmed') {
+        if (!Array.isArray(obj.confirmed)) { r.unreadable.push(y + ' confirmed'); return; }
+        obj.confirmed.forEach(function (c) {
+          if (!isPlainObject(c) || typeof c.kind !== 'string' || typeof c.text !== 'string') return;
+          var field = c.field === null || c.field === undefined ? null : typeof c.field === 'string' && own(FILE_FIELD_BY_PATH, c.field) ? FILE_FIELD_BY_PATH[c.field].id : undefined;
+          if (field !== undefined) r.confirmed[confirmKey(c.kind, field, c.text)] = true;
+        });
+        return;
+      }
+      if (own(FILE_GROUPS, k)) {
+        if (!isPlainObject(obj[k])) { r.unreadable.push(y + ' ' + k); return; }
+        Object.keys(obj[k]).forEach(function (sub) { take(k + '.' + sub, obj[k][sub]); });
+        return;
+      }
+      take(k, obj[k]);
+    });
+    return r;
+  }
+  function sameKeys(a, b) {
+    var ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
+    return ka.length === kb.length && ka.every(function (k, i) { return k === kb[i]; });
+  }
+  function displayValue(fd, v) {
+    if (v === undefined) {
+      if (fd.type === 'money') return 'empty';
+      if (fd.type === 'count') return '0';
+      if (fd.type === 'yesno') return 'No';
+      v = fd.choices.filter(function (c) { return c[1] === SELECT_DEFAULTS[fd.id]; })[0][0];
+    }
+    if (fd.type === 'money') return (v < 0 ? '-$' : '$') + formatMoneyInput(Math.abs(v));
+    if (fd.type === 'count') return String(v);
+    if (fd.type === 'yesno') return v ? 'Yes' : 'No';
+    return fd.choices.filter(function (c) { return c[0] === v; })[0][2];
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function savedYear(y) {
+    var f = y === currentYear ? formFields() : yearFields[y];
+    return { fields: fieldsHaveData(f) ? f : null, confirmed: Object.assign({}, confirmedByYear[y] || {}) };
+  }
+  // Reads a file's text and compares it with what is saved. Changes nothing.
+  function planImport(text) {
+    if (typeof text !== 'string' || text.length > FILE_MAX_BYTES) return { error: IMPORT_ERRORS.tooBig };
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return { error: IMPORT_ERRORS.notJson }; }
+    if (!isPlainObject(data) || data.app !== FILE_APP) return { error: IMPORT_ERRORS.notOurs };
+    if (typeof data.format !== 'number' || !isFinite(data.format) || Math.floor(data.format) !== data.format || data.format < 1) return { error: IMPORT_ERRORS.notOurs };
+    if (data.format > FILE_FORMAT) return { error: IMPORT_ERRORS.tooNew };
+    data = upgradeFile(data, FILE_UPGRADES, FILE_FORMAT);
+    if (!data || !isPlainObject(data.years)) return { error: IMPORT_ERRORS.notOurs };
+    var plan = { years: [], notes: [] }, unknown = [], unreadable = [];
+    var keys = Object.keys(data.years).sort();
+    keys.forEach(function (k) {
+      var y = Number(k);
+      if (!/^\d{4}$/.test(k) || !isSupportedYear(y)) { plan.notes.push(shortName(k) + ' is not supported by this version and was skipped'); return; }
+      var r = readFileYear(y, data.years[k]);
+      if (r.refused) { plan.notes.push(r.refused); return; }
+      r.unknown.forEach(function (u) { if (unknown.indexOf(u) < 0) unknown.push(u); });
+      unreadable = unreadable.concat(r.unreadable);
+      var now = savedYear(y), nowVals = now.fields ? fileValues(now.fields) : {}, rows = [];
+      FILE_FIELDS.forEach(function (fd) {
+        var a = nowVals[fd.path], b = r.values[fd.path];
+        if (a !== b) rows.push({ path: fd.path, label: fd.label, now: displayValue(fd, a), file: displayValue(fd, b) });
+      });
+      var sameNotes = sameKeys(now.confirmed, r.confirmed);
+      var count = Object.keys(r.values).length;
+      var entry = { year: y, count: count, rows: rows, same: FILE_FIELDS.length - rows.length, fields: fieldsFromFileValues(r.values), confirmed: r.confirmed };
+      if (!sameNotes) {
+        var nNow = Object.keys(now.confirmed).length, nFile = Object.keys(r.confirmed).length;
+        entry.rows = rows.concat([{ path: 'confirmed', label: 'Notes marked "I checked this"', now: nNow ? plural(nNow, 'note', 'notes') : 'none', file: nFile ? plural(nFile, 'note', 'notes') : 'none' }]);
+      }
+      if (!now.fields && !Object.keys(now.confirmed).length && count) { entry.status = 'new'; entry.summary = y + ': new, ' + plural(count, 'value', 'values'); }
+      else if (!entry.rows.length) { entry.status = 'same'; entry.summary = y + ': identical, nothing to do'; }
+      else { entry.status = 'diff'; entry.summary = y + ': ' + (rows.length ? plural(rows.length, 'value differs', 'values differ') : 'only the checked notes differ') + ' from what is saved'; }
+      plan.years.push(entry);
+    });
+    if (unknown.length) plan.notes.push(plural(unknown.length, 'unknown field was', 'unknown fields were') + ' skipped: ' + unknown.slice(0, 10).map(shortName).join(', ') + (unknown.length > 10 ? ' and ' + (unknown.length - 10) + ' more' : ''));
+    if (unreadable.length) plan.notes.push(plural(unreadable.length, 'value', 'values') + ' could not be read and ' + (unreadable.length === 1 ? 'was' : 'were') + ' skipped: ' + unreadable.slice(0, 10).map(shortName).join(', ') + (unreadable.length > 10 ? ' and ' + (unreadable.length - 10) + ' more' : ''));
+    if (!plan.years.length) plan.error = IMPORT_ERRORS.empty;
+    return plan;
+  }
+  // choices: year -> 'file' or 'keep' (default 'file'). Years not in the file are never touched.
+  function applyImport(plan, choices) {
+    choices = choices || {};
+    var done = [], formYearDone = false;
+    (plan && plan.years || []).forEach(function (e) {
+      if (e.status === 'same' || (e.status === 'diff' && choices[e.year] === 'keep')) return;
+      var y = e.year, hasData = fieldsHaveData(e.fields);
+      if (y === currentYear) { applyFields(e.fields); formYearDone = true; }
+      if (hasData) yearFields[y] = e.fields; else delete yearFields[y];
+      if (Object.keys(e.confirmed).length) confirmedByYear[y] = Object.assign({}, e.confirmed); else delete confirmedByYear[y];
+      delete copyDismissed[y];
+      done.push(y);
+    });
+    // Nothing on screen yet for this year: show the newest imported year instead.
+    if (done.length && !formYearDone && !fieldsHaveData(formFields())) {
+      var show = done.filter(function (y) { return fieldsHaveData(yearFields[y]); }).pop();
+      if (show !== undefined) { showYear(show); applyFields(yearFields[show]); }
+    }
+    var message = done.length ? 'Imported ' + joinWords(done.map(String)) + '.' : 'Nothing was changed.';
+    var run = recalc();
+    saveState();
+    var note = $('import-done');
+    if (note) { note.textContent = message; note.hidden = false; }
+    return { imported: done, message: message, run: run };
+  }
+
+  // ---------- export and import dialogs (file content only ever reaches the page through textContent) ----------
+
+  function el(tag, text, cls) {
+    var e = doc.createElement(tag);
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    if (cls) e.className = cls;
+    return e;
+  }
+  function syncExportItem() {
+    var item = $('menu-export'), why = $('menu-export-why'), none = !yearsWithData().length;
+    if (item && item.setAttribute) item.setAttribute('aria-disabled', none ? 'true' : 'false');
+    if (why) why.hidden = !none;
+    return !none;
+  }
+  function showDialog(d, focusId) {
+    if (!d || typeof d.showModal !== 'function') return false;
+    if (!d.open) d.showModal();
+    var f = $(focusId);
+    if (f && f.focus) f.focus();
+    return true;
+  }
+  function closeDialog(id) {
+    var d = $(id);
+    if (d && d.open && d.close) d.close();
+    var b = $('more-btn');
+    if (b && b.focus) b.focus();
+  }
+  var exportScope = null;
+  // One year with data: no choice, that year. Several: "This year" (when it has data) or "All years".
+  function openExportDialog() {
+    var years = yearsWithData();
+    if (!years.length) return false;
+    var choice = $('export-choice'), body = $('export-body'), thisHas = years.indexOf(currentYear) >= 0;
+    if (years.length === 1) {
+      exportScope = years[0];
+      if (choice) choice.hidden = true;
+      if (body) body.textContent = 'Saves your ' + years[0] + ' numbers in a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.';
+    } else {
+      exportScope = null;
+      if (choice) choice.hidden = false;
+      if (body) body.textContent = 'Saves a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.';
+      var one = $('export-this'), all = $('export-all');
+      $('export-this-text').textContent = 'This year (' + currentYear + ')' + (thisHas ? '' : ', nothing entered');
+      $('export-all-text').textContent = 'All years (' + years.join(', ') + ')';
+      if (one) { one.disabled = !thisHas; one.checked = thisHas; }
+      if (all) all.checked = !thisHas;
+    }
+    return showDialog($('export-dialog'), years.length === 1 ? 'export-confirm' : (thisHas ? 'export-this' : 'export-all'));
+  }
+  function chosenExportScope() {
+    if (exportScope !== null) return exportScope;
+    var all = $('export-all');
+    return all && all.checked ? 'all' : currentYear;
+  }
+  // The file is built in the page and handed to the browser's own download; nothing leaves the computer.
+  function downloadText(name, text) {
+    var a = doc.createElement('a');
+    a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text); a.download = name; a.hidden = true;
+    doc.body.appendChild(a); a.click(); doc.body.removeChild(a);
+  }
+  function confirmExport() {
+    var scope = chosenExportScope(), date = localDate();
+    var name = exportFileName(scope, date), text = exportText(scope, date);
+    closeDialog('export-dialog');
+    downloadText(name, text);
+    return { name: name, text: text };
+  }
+
+  var importPlan = null;
+  function setImportError(message) {
+    var e = $('import-error');
+    if (!e) return;
+    e.textContent = message || '';
+    e.hidden = !message;
+  }
+  function resetImportDialog() {
+    importPlan = null;
+    setImportError('');
+    $('import-pick').hidden = false;
+    $('import-review').hidden = true;
+    $('import-confirm').hidden = true;
+    $('import-years').textContent = '';
+    $('import-notes').textContent = '';
+    $('import-file-name').textContent = '';
+    var input = $('import-file');
+    if (input) input.value = '';
+  }
+  function openImportDialog() {
+    resetImportDialog();
+    return showDialog($('import-dialog'), 'import-choose');
+  }
+  function yearBlock(e) {
+    var box = el('section', null, 'imp-year');
+    box.setAttribute('data-year', String(e.year));
+    box.setAttribute('data-status', e.status);
+    box.appendChild(el('h3', e.summary));
+    if (e.status !== 'diff') return box;
+    var wrap = el('div', null, 'table-scroll'), table = el('table', null, 'imp-diff'), head = el('thead'), hr = el('tr'), body = el('tbody');
+    ['Field', 'Saved now', 'In the file'].forEach(function (t) { var th = el('th', t); th.setAttribute('scope', 'col'); hr.appendChild(th); });
+    head.appendChild(hr); table.appendChild(head);
+    e.rows.forEach(function (r) {
+      var tr = el('tr'), th = el('th', r.label);
+      th.setAttribute('scope', 'row');
+      tr.setAttribute('data-path', r.path);
+      tr.appendChild(th); tr.appendChild(el('td', r.now)); tr.appendChild(el('td', r.file));
+      body.appendChild(tr);
+    });
+    table.appendChild(body); wrap.appendChild(table); box.appendChild(wrap);
+    box.appendChild(el('p', plural(e.same, 'other value is', 'other values are') + ' the same', 'muted'));
+    var pick = el('fieldset', null, 'imp-pick'), legend = el('legend', 'For ' + e.year, 'sr');
+    pick.appendChild(legend);
+    [['file', 'Use the file'], ['keep', 'Keep what is saved']].forEach(function (c) {
+      var label = el('label', null, 'dialog-choice'), input = el('input');
+      input.type = 'radio'; input.name = 'import-' + e.year; input.value = c[0]; input.checked = c[0] === 'file';
+      input.setAttribute('data-import-year', String(e.year));
+      label.appendChild(input); label.appendChild(el('span', c[1]));
+      pick.appendChild(label);
+    });
+    box.appendChild(pick);
+    return box;
+  }
+  // Shows the comparison for a file's text; nothing is saved until Import is pressed.
+  function showImportPlan(text, fileName) {
+    resetImportDialog();
+    var plan = planImport(text);
+    if (plan.error && !plan.notes) { setImportError(plan.error); return plan; }
+    $('import-pick').hidden = true;
+    $('import-review').hidden = false;
+    $('import-file-name').textContent = fileName ? 'From ' + shortName(fileName) : '';
+    var years = $('import-years'), notes = $('import-notes');
+    plan.years.forEach(function (e) { years.appendChild(yearBlock(e)); });
+    plan.notes.forEach(function (n) { notes.appendChild(el('p', n)); });
+    if (plan.error) setImportError(plan.error);
+    else {
+      importPlan = plan;
+      var go = $('import-confirm');
+      go.hidden = false;
+      go.disabled = !plan.years.some(function (e) { return e.status !== 'same'; });
+    }
+    var first = doc.querySelector('#import-years input') || $(importPlan && !$('import-confirm').disabled ? 'import-confirm' : 'import-cancel');
+    if (first && first.focus) first.focus();
+    return plan;
+  }
+  function readImportFile(file) {
+    if (!file) return;
+    if (file.size > FILE_MAX_BYTES) { resetImportDialog(); setImportError(IMPORT_ERRORS.tooBig); return; }
+    var reader = new root.FileReader();
+    reader.onload = function () { showImportPlan(String(reader.result), file.name); };
+    reader.onerror = function () { resetImportDialog(); setImportError(IMPORT_ERRORS.notJson); };
+    reader.readAsText(file);
+  }
+  function confirmImport() {
+    if (!importPlan) return null;
+    var choices = {};
+    Array.prototype.slice.call(doc.querySelectorAll('#import-years input[data-import-year]')).forEach(function (i) {
+      if (i.checked) choices[i.getAttribute('data-import-year')] = i.value;
+    });
+    var plan = importPlan;
+    importPlan = null;
+    closeDialog('import-dialog');
+    return applyImport(plan, choices);
+  }
+
+  // ---------- results ----------
+
+  // Plain labels for every contract key. kind: money (default), credit, pct, balance, change, bool:<true>:<false>.
+  var LABELS = {
+    fed_wages: ['Wages after paycheck deductions'],
+    fed_agi: ['Total income after paycheck deductions'],
+    fed_std_deduction: ['Standard deduction'],
+    fed_salt_deduction: ['State and local taxes you can deduct (after the limit)'],
+    fed_charity_deduction: ['Donations deducted'],
+    fed_itemized_total: ['Itemized deductions total'],
+    fed_itemizes: ['Deduction used', 'bool:Itemized deductions:Standard deduction'],
+    fed_taxable_income: ['Taxable income'],
+    fed_regular_tax: ['Income tax before credits'],
+    fed_amt: ['Minimum tax (AMT)'],
+    fed_care_credit: ['Childcare credit', 'credit'],
+    fed_ctc_nonrefundable: ['Child and dependent tax credit', 'credit'],
+    fed_actc: ['Refundable part of the child tax credit', 'credit'],
+    fed_eitc: ['Earned income credit', 'credit'],
+    fed_niit: ['Tax on investment income (3.8%)'],
+    fed_addl_medicare: ['Extra Medicare tax on high earners'],
+    fed_addl_medicare_withheld: ['Extra Medicare tax already taken out of pay'],
+    fed_total_tax: ['Federal income tax'],
+    fed_withheld: ['Federal tax taken out of pay'],
+    fed_balance: ['Federal refund or amount owed', 'balance'],
+    ss: ['Social Security'], medicare: ['Medicare (1.45%)'],
+    ny_sdi: ['New York disability'], ny_pfl: ['New York paid family leave'],
+    nj_ui: ['New Jersey unemployment and workforce'], nj_tdi: ['New Jersey disability'], nj_fli: ['New Jersey family leave'],
+    payroll_total: ['Social Security, Medicare and state payroll taxes'],
+    ny_federal_agi: ['Federal income New York starts from'],
+    ny_source_income: ['Income earned in New York'],
+    ny_deduction: ['New York deduction'],
+    ny_itemizes: ['Deduction used', 'bool:Itemized deductions:Standard deduction'],
+    ny_exemptions: ['Dependent exemptions'],
+    ny_taxable_income: ['Taxable income (all sources)'],
+    ny_tax_before_credits: ['Tax figured on all your income'],
+    ny_credits: ['Credits', 'credit'],
+    ny_base_tax: ['Tax after credits, before the New York share'],
+    ny_income_pct: ['Share of your income earned in New York', 'pct'],
+    ny_tax: ['New York income tax'],
+    ny_withheld: ['New York tax taken out of pay'],
+    ny_balance: ['New York refund or amount owed', 'balance'],
+    nj_gross_income: ['New Jersey income'],
+    nj_exemptions: ['Exemptions'],
+    nj_property_deduction: ['Property tax deduction'],
+    nj_uses_property_deduction: ['Property tax benefit used', 'bool:Property tax deduction:$50 property tax credit'],
+    nj_taxable_income: ['Taxable income'],
+    nj_tax_before_credits: ['Tax before credits'],
+    nj_coj_credit: ['Credit for tax paid to New York', 'credit'],
+    nj_property_credit: ['Property tax credit', 'credit'],
+    nj_ctc: ['Child tax credit', 'credit'],
+    nj_eitc: ['Earned income credit', 'credit'],
+    nj_care_credit: ['Childcare credit', 'credit'],
+    nj_total_tax: ['New Jersey income tax'],
+    nj_withheld: ['New Jersey tax taken out of pay'],
+    nj_balance: ['New Jersey refund or amount owed', 'balance'],
+    total_tax: ['Total tax'], gross_income: ['Total income'], effective_rate: ['Share of income going to tax', 'pct1'],
+    take_home: ['Take-home pay'], donation_savings: ['Tax saved by your donations', 'change'],
+    hsa_total: ['HSA from your paycheck'], hsa: ['HSA from your paycheck'],
+    health_fsa_total: ['Health FSA from your paycheck'], health_fsa: ['Health FSA from your paycheck']
+  };
+  var PAYROLL_PARTS = ['ss', 'medicare', 'ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'];
+
+  function changeText(n) {
+    n = Math.round(n);
+    if (n > 0) return 'lowered by ' + fmtMoney(n);
+    if (n < 0) return 'raised by ' + fmtMoney(-n);
+    return 'no change';
+  }
+  function fmtValue(v, kind) {
+    kind = kind || 'money';
+    if (kind.indexOf('bool:') === 0) { var parts = kind.split(':'); return v ? parts[1] : parts[2]; }
+    if (kind === 'pct') return fmtPct(v, 2);
+    if (kind === 'pct1') return fmtPct(v, 1);
+    if (kind === 'balance') return fmtBalance(v).text;
+    if (kind === 'change') return typeof v === 'number' && isFinite(v) ? changeText(v) : 'n/a';
+    if (kind === 'credit') return typeof v === 'number' && v > 0 ? '-' + fmtMoney(v) : fmtMoney(v);
+    return fmtMoney(v);
+  }
+  function labelOf(key) {
+    var base = key.replace(/_[ab]$/, '');
+    return LABELS[key] || LABELS[base] || [key];
+  }
+
+  // A renderer that tracks which contract keys are on the page, so "All the numbers" can show the rest exactly once.
+  function keyWriter(values) {
+    var placed = {};
+    return {
+      placed: placed,
+      // The first showing of a key carries data-key; any later showing on another tab is a copy (data-same-as).
+      cell: function (key, kindOverride, cls) {
+        var kind = kindOverride || labelOf(key)[1], attr = placed[key] ? 'data-same-as' : 'data-key';
+        placed[key] = true;
+        var text = key === 'nj_uses_property_deduction' && !values[key] && isZero(values.nj_property_credit) ? 'None' : fmtValue(values[key], kind);
+        return '<span' + (cls ? ' class="' + cls + '"' : '') + ' ' + attr + '="' + key + '">' + escapeHtml(text) + '</span>';
+      }
+    };
+  }
+
+  function anyWorksInNy(input) { return input.spouses.some(function (s) { return s.workState === 'NY'; }); }
+  function withheldWasBlank(input, key) { return input.spouses.every(function (s) { return s.withheld[key] === null; }); }
+  function anyWithholding(input) {
+    return input.spouses.some(function (s) { return ['fed', 'ny', 'nj'].some(function (k) { return s.withheld[k] !== null; }); });
+  }
+
+  // who: [your part, your spouse's part] of a per-person line. One payer gets a tag; two get their shares under the label.
+  function lineRow(name, label, amount, kind, who) {
+    var a = who ? Math.round(who[0]) : 0, b = who ? Math.round(who[1]) : 0, owner = '';
+    if (who && (a !== 0) !== (b !== 0)) owner = '<span class="tag" data-owner="' + (a !== 0 ? 'a' : 'b') + '">' + PEOPLE[a !== 0 ? 0 : 1] + '</span>';
+    else if (who && a !== 0) {
+      owner = '<span class="hint line-shares" data-shares="' + name + '">' + PEOPLE[0] + ' ' + escapeHtml(fmtMoney(a)) + ' · ' +
+        PEOPLE[1] + ' ' + escapeHtml(fmtMoney(b)) + '</span>';
+    }
+    return '<tr><th scope="row">' + label + owner + '</th><td class="num" data-line="' + name + '">' + escapeHtml(fmtValue(amount, kind)) + '</td></tr>';
+  }
+  // Lines of one jurisdiction; zero-value lines are hidden.
+  function linesTable(rows) {
+    var shown = rows.filter(function (r) { return r[4] === 'always' || !isZero(r[2]); });
+    return shown.length ? '<table class="lines"><tbody>' + shown.map(function (r) { return lineRow(r[0], r[1], r[2], r[3], r[5]); }).join('') + '</tbody></table>' : '';
+  }
+  // A paycheck tax line: the household total plus each person's part, from the engine's per-person keys.
+  function personLine(v, name, label, parts) {
+    var who = [sumKeys(v, parts.map(function (p) { return p + '_a'; })), sumKeys(v, parts.map(function (p) { return p + '_b'; }))];
+    return [name, label, who[0] + who[1], null, null, who];
+  }
+
+  function sumKeys(v, keys) { return keys.reduce(function (t, k) { return t + num(v[k]); }, 0); }
+
+  // share: this row's part of the total tax (0 to 1), drawn as a thin bar in the row's color.
+  function taxRow(key, title, w, body) {
+    var pct = Math.round(Math.max(0, Math.min(1, num(body.share))) * 1000) / 10;
+    return '<details class="tax-row j-' + key + '" id="row-' + key + '" data-open-key="row-' + key + '"' + (openDetails['row-' + key] ? ' open' : '') + '>' +
+      '<summary><span class="label">' + title + '</span><span class="amt">' + body.amount + '</span>' +
+      '<span class="share-bar" aria-hidden="true" data-share="' + pct + '"><span style="width:' + pct + '%"></span></span></summary>' + body.inner + '</details>';
+  }
+  function shareOf(v, key) { return num(v.total_tax) > 0 ? num(v[key]) / num(v.total_tax) : 0; }
+
+  // SPEC Amendment 9: no New Jersey income tax at or below the engine's gross-income threshold.
+  // Returns the sentence for that household, or null.
+  function njNoTaxLine(v, year) {
+    var p = root.TaxEngine && root.TaxEngine.PARAMS && root.TaxEngine.PARAMS[year];
+    var limit = p && p.nj && typeof p.nj.noTaxGrossThreshold === 'number' ? p.nj.noTaxGrossThreshold : null;
+    var gross = num(v.nj_gross_income);
+    if (limit === null || !(gross > 0 && gross <= limit) || !isZero(v.nj_tax_before_credits)) return null;
+    return 'New Jersey charges no income tax when your New Jersey income is ' + fmtMoney(limit) + ' or less.';
+  }
+  function breakdownCard(v, input, w) {
+    var showNy = anyWorksInNy(input);
+    var fedDeduction = v.fed_itemizes ? 'your itemized deductions' : 'the standard deduction';
+    var fed = linesTable([
+      ['fed_regular_tax', 'Income tax', v.fed_regular_tax],
+      ['fed_amt', 'Minimum tax (AMT)', v.fed_amt],
+      ['fed_ctc_nonrefundable', 'Child and dependent tax credit', v.fed_ctc_nonrefundable, 'credit'],
+      ['fed_care_credit', 'Childcare credit', v.fed_care_credit, 'credit'],
+      ['fed_niit', 'Tax on investment income (3.8%)', v.fed_niit],
+      ['fed_addl_medicare', 'Extra Medicare tax on high earners (0.9%)', v.fed_addl_medicare],
+      ['fed_actc', 'Refundable part of the child tax credit', v.fed_actc, 'credit'],
+      ['fed_eitc', 'Earned income credit', v.fed_eitc, 'credit']
+    ]) + '<p class="hint">Figured on taxable income of ' + escapeHtml(fmtMoney(v.fed_taxable_income)) + ', after ' + fedDeduction + '.' +
+      (isZero(v.fed_addl_medicare) ? '' : ' The extra Medicare tax is counted here, not under payroll taxes.') + '</p>';
+    var pay = linesTable([
+      personLine(v, 'ss', 'Social Security', ['ss']),
+      personLine(v, 'medicare', 'Medicare (1.45%)', ['medicare']),
+      personLine(v, 'ny_payroll', 'New York disability and paid family leave', ['ny_sdi', 'ny_pfl']),
+      personLine(v, 'nj_payroll', 'New Jersey unemployment, disability and family leave', ['nj_ui', 'nj_tdi', 'nj_fli'])
+    ]) + '<p class="hint">Taken out of each paycheck.</p>';
+    var ny = showNy ? linesTable([
+      ['ny_tax_before_credits', 'Tax figured on all your income', v.ny_tax_before_credits],
+      ['ny_credits', 'Credits', v.ny_credits, 'credit'],
+      ['ny_income_pct', 'Share of your income earned in New York', v.ny_income_pct, 'pct', 'always']
+    ]) + '<p class="hint" id="method-ny">New York figures tax as if all your income were New York income, then charges only the share earned in New York.</p>'
+      : '<p class="hint" id="method-ny">Neither of you works in New York, so there is no New York tax.</p>';
+    var nj = linesTable([
+      ['nj_tax_before_credits', 'Tax before credits', v.nj_tax_before_credits],
+      ['nj_coj_credit', 'Credit for tax paid to New York', v.nj_coj_credit, 'credit'],
+      ['nj_property_credit', 'Property tax credit', v.nj_property_credit, 'credit'],
+      ['nj_ctc', 'Child tax credit', v.nj_ctc, 'credit'],
+      ['nj_eitc', 'Earned income credit', v.nj_eitc, 'credit'],
+      ['nj_care_credit', 'Childcare credit', v.nj_care_credit, 'credit']
+    ]) + '<p class="hint" id="method-nj">' + (njNoTaxLine(v, input.year)
+      || 'New Jersey taxes all your income, then gives a credit for New York tax on income both states tax.') + '</p>';
+    return '<section class="card" id="card-breakdown"><h2>Where the tax goes</h2>' +
+      taxRow('fed', 'Federal income tax', w, { amount: w.cell('fed_total_tax'), inner: fed, share: shareOf(v, 'fed_total_tax') }) +
+      taxRow('payroll', 'Social Security, Medicare and state payroll taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
+      taxRow('ny', 'New York income tax', w, { amount: w.cell('ny_tax'), inner: ny, share: shareOf(v, 'ny_tax') }) +
+      taxRow('nj', 'New Jersey income tax', w, { amount: w.cell('nj_total_tax'), inner: nj, share: shareOf(v, 'nj_total_tax') }) +
+      '<div class="tax-total"><span>Total tax</span><span data-sum="total_tax">' + escapeHtml(fmtMoney(v.total_tax)) + '</span></div>' +
+      '<p class="hint" id="gross-line">On total income of ' + w.cell('gross_income') + '</p></section>';
+  }
+
+  function balanceEmptyCard() {
+    return '<section class="card result" id="card-balance-empty"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2>' +
+      '<p class="hint">Enter what was taken out to see your refund or amount owed.</p></section>';
+  }
+  function balanceCard(v, input, w) {
+    var showNy = anyWorksInNy(input) || !isZero(v.ny_withheld) || !isZero(v.ny_balance);
+    var rows = [['Federal', 'fed'], ['New York', 'ny'], ['New Jersey', 'nj']].filter(function (r) { return r[1] !== 'ny' || showNy; });
+    return '<section class="card result" id="card-balance"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2><table><tbody>' + rows.map(function (r) {
+      var assumed = withheldWasBlank(input, r[1]);
+      var b = fmtBalance(v[r[1] + '_balance']);
+      return '<tr data-jurisdiction="' + r[1] + '"><th scope="row">' + r[0] +
+        '<span class="hint">' + (assumed ? 'Blank, so assumed: ' : 'Taken out: ') +
+        w.cell(r[1] + '_withheld') + '</span></th><td class="num">' + w.cell(r[1] + '_balance', 'balance', b.cls) + '</td></tr>';
+    }).join('') + '</tbody></table></section>';
+  }
+
+  // Effect of the donations per jurisdiction: tax without donations minus tax with them (positive = lowered).
+  function donationBreakdown(v, noDonation) {
+    var x = (noDonation && noDonation.values) || {};
+    return { fed: num(x.fed_total_tax) - num(v.fed_total_tax), ny: num(x.ny_tax) - num(v.ny_tax), nj: num(x.nj_total_tax) - num(v.nj_total_tax) };
+  }
+  // ---------- donations: slider, and what giving more or less does to the tax ----------
+  // Every figure comes from the engine, run again with only the donation amount changed. No rates are written here.
+  var DON_MIN_MAX = 10000, DON_WINDOW = 1000, DON_MAX_BANDS = 3;
+  var donScale = null, donScan = null, donPointer = false;
+  function niceCeil(x) {
+    if (!(x > 0)) return 0;
+    var p = Math.pow(10, Math.floor(Math.log(x) / Math.LN10 + 1e-9)), m = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+    for (var i = 0; i < m.length; i++) if (m[i] * p >= x - 1e-6) return m[i] * p;
+    return 10 * p;
+  }
+  // Slider range: at least $10,000, otherwise about the larger of twice the amount and a tenth of income.
+  function donationScale(donations, gross) {
+    var max = Math.max(DON_MIN_MAX, niceCeil(Math.max(2 * num(donations), 0.1 * num(gross))));
+    // Large ranges use a coarser step so the slider and the scan stay at about 400 positions.
+    var step = max <= 20000 ? 100 : max <= 100000 ? 250 : 500;
+    while (step * 400 < max) step *= String(step).charAt(0) === '1' ? 2.5 : 2;
+    return { max: Math.ceil(max / step) * step, step: step };
+  }
+  function withDonations(input, d) { var c = JSON.parse(JSON.stringify(input)); c.donations = d; return c; }
+  function moneyExact(n) { return (n < 0 ? '-$' : '$') + formatMoneyInput(Math.abs(n)); }
+  // The engine outputs that explain why a donation does or does not lower the tax.
+  function donationPoint(res, d, year) {
+    var v = (res && res.values) || {}, fed = (res && res.detail && res.detail.federal) || {}, clampPct = null;
+    ((res && res.warnings) || []).forEach(function (w) { var m = String(w).match(/^Donations above (\d+)% of federal AGI/); if (m) clampPct = m[1]; });
+    return { d: d, year: year, tax: num(v.total_tax), itemizes: !!v.fed_itemizes, deducted: num(v.fed_charity_deduction),
+      allowed: typeof fed.donationsAllowed === 'number' ? fed.donationsAllowed : d, std: num(v.fed_std_deduction),
+      itemized: num(v.fed_itemized_total), taxable: num(v.fed_taxable_income), agi: num(v.fed_agi), clampPct: clampPct };
+  }
+  // Tax at every slider step, cached until a non-donation input, the year or the slider range changes.
+  function donationScan(engine, input, scale) {
+    var base = withDonations(input, 0);
+    var key = JSON.stringify(base) + '|' + scale.max + '|' + scale.step;
+    if (donScan && donScan.key === key) return donScan;
+    var pts = [], floor = null, exact = [];
+    for (var d = 0; d <= scale.max; d += scale.step) { base.donations = d; pts.push(donationPoint(engine.computeTaxes(base), d, input.year)); }
+    // Federal itemizers may lose a first slice of their donations (2026, federal only); the engine shows it as allowed minus deducted.
+    pts.forEach(function (p) {
+      if (floor === null && p.itemizes && p.deducted > 0 && p.allowed > p.deducted) floor = p.allowed - p.deducted;
+      // Amounts where the engine itself says the deduction stops growing: the non-itemizer cap and the income-percentage limit.
+      if (!p.itemizes && p.deducted > 0 && p.deducted < p.allowed) exact.push(p.deducted);
+      if (p.clampPct && p.allowed < p.d) exact.push(p.allowed);
+    });
+    if (floor !== null) exact.push(floor);
+    var t0 = pts.length ? pts[0].tax : 0;
+    var savedAt = function (amount) { base.donations = amount; return t0 - num(engine.computeTaxes(base).values.total_tax); };
+    donScan = { key: key, pts: pts, floor: floor, bands: donationBands(pts, scale, savedAt, exact) };
+    return donScan;
+  }
+  // Splits tax saved versus amount into straight stretches. Tax-table rounding of a few dollars never starts a new stretch,
+  // and stretches whose saving per $100 differs by $1 or less are merged.
+  function donationBands(pts, scale, savedAt, exactEdges) {
+    var n = pts.length;
+    if (n < 2) return [];
+    var S = pts.map(function (p) { return pts[0].tax - p.tax; });
+    function fits(a, b) {
+      var L = pts[b].d - pts[a].d, tol = Math.max(8, 0.0025 * L);
+      for (var k = a + 1; k < b; k++) {
+        if (Math.abs(S[k] - (S[a] + (S[b] - S[a]) * (pts[k].d - pts[a].d) / L)) > tol) return false;
+      }
+      return true;
+    }
+    var segs = [], a = 0;
+    while (a < n - 1) {
+      var b = a + 1;
+      while (b + 1 < n && fits(a, b + 1)) b++;
+      segs.push([a, b]); a = b;
+    }
+    function rate(s) { return (S[s[1]] - S[s[0]]) / (pts[s[1]].d - pts[s[0]].d) * 100; }
+    function len(s) { return pts[s[1]].d - pts[s[0]].d; }
+    function join(i) { segs.splice(i, 2, [segs[i][0], segs[i + 1][1]]); }
+    var minLen = Math.max(DON_WINDOW, 2 * scale.step), changed = true;
+    while (changed && segs.length > 1) {
+      changed = false;
+      for (var i = 0; i < segs.length - 1; i++) if (Math.abs(rate(segs[i]) - rate(segs[i + 1])) <= 1) { join(i); changed = true; break; }
+      if (changed) continue;
+      for (var j = 0; j < segs.length; j++) {
+        if (len(segs[j]) >= minLen) continue;
+        var left = j > 0 ? Math.abs(rate(segs[j - 1]) - rate(segs[j])) : Infinity;
+        var right = j < segs.length - 1 ? Math.abs(rate(segs[j + 1]) - rate(segs[j])) : Infinity;
+        join(left <= right ? j - 1 : j); changed = true; break;
+      }
+    }
+    while (segs.length > DON_MAX_BANDS) {
+      var best = 0;
+      for (var k = 1; k < segs.length - 1; k++) if (Math.abs(rate(segs[k]) - rate(segs[k + 1])) < Math.abs(rate(segs[best]) - rate(segs[best + 1]))) best = k;
+      join(best);
+    }
+    if (!savedAt || segs.length < 2) {
+      return segs.map(function (s) {
+        return { from: pts[s[0]].d, to: pts[s[1]].d, rate: rate(s), saved: S[s[1]] - S[s[0]], mid: pts[Math.round((s[0] + s[1]) / 2)] };
+      });
+    }
+    return refineDonationBands(pts, S, segs, savedAt, exactEdges || []);
+  }
+  // Scan edges sit on slider steps. Each edge is found again inside the step around it with the engine (bisection to $10,
+  // then where the two bands' lines meet), and each band's rate comes only from amounts on its own side of its edges.
+  var DON_EDGE_RES = 10;
+  // Least-squares line through points {d, s}; one point gives a flat line.
+  function donationLine(P) {
+    var n = P.length, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    P.forEach(function (q) { var x = q.d / 1000; sx += x; sy += q.s; sxx += x * x; sxy += x * q.s; });
+    var den = n * sxx - sx * sx, m = n > 1 && den > 0 ? (n * sxy - sx * sy) / den : 0, c = n ? (sy - m * sx) / n : 0;
+    return { m: m / 1000, at: function (d) { return c + m * d / 1000; } };
+  }
+  // Scan index where a bent line (two straight pieces joined at that amount) fits points a..b best, by least squares.
+  function donationSplit(pts, S, a, b) {
+    var x = [], tot = [0, 0, 0, 0, 0], suf = [];
+    for (var j = a; j <= b; j++) x.push((pts[j].d - pts[a].d) / 1000);
+    for (j = x.length - 1; j >= 0; j--) {
+      var y = S[a + j];
+      tot = [tot[0] + 1, tot[1] + x[j], tot[2] + x[j] * x[j], tot[3] + y, tot[4] + x[j] * y];
+      suf[j] = tot;
+    }
+    var all = suf[0], best = a + 1, bestFit = -Infinity;
+    function det(m) {
+      return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    }
+    for (var c = 1; c < x.length - 1; c++) {
+      var t = suf[c + 1], k = x[c], n = all[0], sx = all[1], sxx = all[2], sy = all[3], sxy = all[4];
+      var sh = t[1] - t[0] * k, sxh = t[2] - k * t[1], shh = t[2] - 2 * k * t[1] + t[0] * k * k, shy = t[4] - k * t[3];
+      var M = [[n, sx, sh], [sx, sxx, sxh], [sh, sxh, shh]], r = [sy, sxy, shy], D = det(M);
+      if (!(Math.abs(D) > 1e-12)) continue;
+      // Explained sum of squares; the largest leaves the smallest error.
+      var fit = 0;
+      for (var col = 0; col < 3; col++) {
+        var Mc = M.map(function (row, i) { return row.map(function (v, jj) { return jj === col ? r[i] : v; }); });
+        fit += det(Mc) / D * r[col];
+      }
+      if (fit > bestFit) { bestFit = fit; best = a + c; }
+    }
+    return best;
+  }
+  function refineDonationBands(pts, S, segs, savedAt, exactEdges) {
+    var n = pts.length, step = pts[1].d - pts[0].d, W = Math.max(4, Math.ceil(DON_WINDOW / step)), edges = [], prev = 0;
+    for (var i = 0; i < segs.length - 1; i++) {
+      // Search near the scan's edge only, so a cliff or a second edge further away does not pull the split.
+      var near = Math.max(8, Math.ceil(2000 / step)), k0 = segs[i][1];
+      var start = Math.max(segs[i][0], prev, k0 - near), end = Math.min(segs[i + 1][1], k0 + near);
+      if (end - start < 2) continue;
+      var c = donationSplit(pts, S, start, end), side = [[], []];
+      prev = c;
+      // The best split can land a step off the true edge, so the search covers two steps on each side.
+      var cl = Math.max(start, c - 2), ch = Math.min(end, c + 2);
+      for (var j = Math.max(start, cl - W); j <= cl; j++) side[0].push({ d: pts[j].d, s: S[j] });
+      for (j = ch; j <= Math.min(end, ch + W); j++) side[1].push({ d: pts[j].d, s: S[j] });
+      var L = donationLine(side[0]), R = donationLine(side[1]), lo = pts[cl].d, hi = pts[ch].d;
+      // The engine, run inside the step, says on which side of the edge each amount lies.
+      while (hi - lo > DON_EDGE_RES) {
+        var mid = Math.round((lo + hi) / 2 / DON_EDGE_RES) * DON_EDGE_RES;
+        if (mid <= lo || mid >= hi) mid = (lo + hi) / 2;
+        var s = savedAt(mid), left = Math.abs(s - L.at(mid)) <= Math.abs(s - R.at(mid));
+        side[left ? 0 : 1].push({ d: mid, s: s });
+        if (left) lo = mid; else hi = mid;
+      }
+      // Where the two lines meet, kept inside the bracket; an amount the engine names (a floor or a cap) wins when it is there.
+      var edge = L.m !== R.m ? (R.at(0) - L.at(0)) / (L.m - R.m) : (lo + hi) / 2;
+      if (!(edge >= lo && edge <= hi)) edge = edge < hi ? lo : hi;
+      edge = Math.round(edge / DON_EDGE_RES) * DON_EDGE_RES;
+      exactEdges.forEach(function (x) { if (x >= lo - DON_EDGE_RES && x <= hi + DON_EDGE_RES) edge = x; });
+      edges.push({ at: edge, lo: lo, hi: hi, saved: savedAt(edge), extra: side });
+    }
+    // Each band's rate uses only amounts between its edges' brackets, so no step that straddles an edge is averaged in.
+    var bands = [];
+    for (var k = 0; k <= edges.length; k++) {
+      var E0 = edges[k - 1], E1 = edges[k], known = [];
+      var from = E0 ? E0.at : 0, to = E1 ? E1.at : pts[n - 1].d, inLo = E0 ? E0.hi : 0, inHi = E1 ? E1.lo : pts[n - 1].d;
+      pts.forEach(function (p, q) { if (p.d >= inLo && p.d <= inHi) known.push({ d: p.d, s: S[q] }); });
+      if (E0) known = known.concat(E0.extra[1].filter(function (p) { return p.d >= inLo && p.d <= inHi; }));
+      if (E1) known = known.concat(E1.extra[0].filter(function (p) { return p.d >= inLo && p.d <= inHi; }));
+      var savedFrom = E0 ? E0.saved : S[0], savedTo = E1 ? E1.saved : S[n - 1];
+      if (known.length < 2) known = [{ d: from, s: savedFrom }, { d: to, s: savedTo }];
+      if (to > from) bands.push({ known: known, from: from, to: to, savedFrom: savedFrom, savedTo: savedTo });
+    }
+    function rateOf(b) { return donationLine(b.known).m * 100; }
+    // Bands that now turn out to save the same per $100 (within $1) are one band.
+    for (var m = 0; m < bands.length - 1; m++) {
+      if (Math.abs(rateOf(bands[m]) - rateOf(bands[m + 1])) <= 1) {
+        bands.splice(m, 2, { known: bands[m].known.concat(bands[m + 1].known), from: bands[m].from, to: bands[m + 1].to,
+          savedFrom: bands[m].savedFrom, savedTo: bands[m + 1].savedTo });
+        m = -1;
+      }
+    }
+    return bands.map(function (b) {
+      var centre = (b.from + b.to) / 2, mid = null;
+      pts.forEach(function (p) { if (p.d >= b.from && p.d <= b.to && (!mid || Math.abs(p.d - centre) < Math.abs(mid.d - centre))) mid = p; });
+      return { from: b.from, to: b.to, rate: rateOf(b), saved: b.savedTo - b.savedFrom, mid: mid || pts[0] };
+    });
+  }
+  // Why giving more does not lower the tax at this point, in words built from the engine's own numbers. null when unclear.
+  function donationReason(p, floor) {
+    if (p.clampPct && p.allowed < p.d) return 'donations above ' + p.clampPct + '% of your income cannot be deducted this year';
+    if (p.taxable <= 0 && !p.itemizes) return 'your federal taxable income is already $0';
+    if (!p.itemizes) {
+      var std = 'the standard deduction (' + fmtMoney(p.std) + ') is larger than your itemized total (' + fmtMoney(p.itemized) + ')';
+      // The engine's standard side already includes the donations deducted without itemizing.
+      if (p.deducted > 0 && p.deducted < p.allowed) {
+        return 'without itemizing you can deduct at most ' + fmtMoney(p.deducted) + ' on top of the standard deduction (' + fmtMoney(p.std - p.deducted) +
+          '), and that is still more than your itemized total (' + fmtMoney(p.itemized) + ')';
+      }
+      return std;
+    }
+    if (p.deducted <= 0 && floor > 0) {
+      var pct = p.agi > 0 ? Math.round(floor / p.agi * 1000) / 10 : 0;
+      return 'when you itemize on your federal return in ' + p.year + ', only donations above ' + fmtMoney(floor) + (pct > 0 ? ' (' + pct + '% of your income)' : '') + ' count';
+    }
+    return null;
+  }
+  function bandText(band, i, count, scan, max) {
+    // Under $1 per $100 is tax rounding, not a saving worth a band of its own.
+    var r = Math.abs(band.rate) < 1 ? 0 : Math.round(band.rate), from = fmtMoney(band.from), to = fmtMoney(band.to);
+    if (r !== 0) {
+      var effect = r > 0 ? 'each $100 saves about ' + fmtMoney(r) : 'each $100 raises your tax by about ' + fmtMoney(-r);
+      if (count === 1) return 'From $0 to ' + fmtMoney(max) + ', ' + effect + '.';
+      if (i === 0) return 'Up to ' + to + ', ' + effect + '.';
+      if (i === count - 1) return 'Above ' + from + ', ' + effect + '.';
+      return 'From ' + from + ' to ' + to + ', ' + effect + '.';
+    }
+    var why = donationReason(band.mid, scan.floor), tail = why ? ', because ' + why + '.' : '.';
+    var nothing = Math.abs(band.saved) < 5 ? 'saves nothing' : 'saves almost nothing';
+    if (count === 1) return 'Giving up to ' + fmtMoney(max) + ' ' + nothing + tail;
+    if (i === 0) return 'The first ' + to + ' ' + nothing + tail;
+    if (i === count - 1) return 'Above ' + from + ', giving more ' + nothing + tail;
+    return 'From ' + from + ' to ' + to + ', giving more ' + nothing + tail;
+  }
+  // One line for "give $100 more" and "give $1,000 less", folded into one when the two agree.
+  function donationRateText(x, perHundredMore, lessCost) {
+    var a = perHundredMore, more;
+    if (x >= DON_WINDOW && Math.round(lessCost / 10) === a) {
+      if (a > 0) return 'Each $100 more or less from here changes your tax by about ' + fmtMoney(a) + '.';
+      if (a < 0) return 'Each $100 more from here raises your tax by about ' + fmtMoney(-a) + ', and each $100 less lowers it by about the same.';
+      return 'Giving $1,000 more or less from here would not change your tax.';
+    }
+    if (a > 0) more = 'Each extra $100 from here saves about ' + fmtMoney(a) + '.';
+    else if (a < 0) more = 'Each extra $100 from here raises your tax by about ' + fmtMoney(-a) + '.';
+    else more = 'Giving more from here would not lower your tax.';
+    if (x < DON_WINDOW) return more;
+    var b = Math.round(lessCost), less;
+    if (b > 0) less = 'Giving $1,000 less would cost you ' + fmtMoney(b) + ' more in tax.';
+    else if (b < 0) less = 'Giving $1,000 less would lower your tax by ' + fmtMoney(-b) + '.';
+    else less = 'Giving $1,000 less would not change your tax.';
+    return more + ' ' + less;
+  }
+  function donationChart(scan, max, x) {
+    var pts = scan.pts, S = pts.map(function (p) { return pts[0].tax - p.tax; });
+    var lo = Math.min.apply(null, [0].concat(S)), hi = Math.max.apply(null, [1].concat(S)), W = 300, H = 40;
+    var px = function (d) { return (Math.max(0, Math.min(max, d)) / max * W).toFixed(1); };
+    var py = function (s) { return (H - 2 - (s - lo) / (hi - lo) * (H - 4)).toFixed(1); };
+    var line = pts.map(function (p, i) { return px(p.d) + ',' + py(S[i]); }).join(' ');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" focusable="false">' +
+      '<polygon points="0,' + py(0) + ' ' + line + ' ' + W + ',' + py(0) + '" style="fill: var(--accent); fill-opacity: 0.14; stroke: none"/>' +
+      '<polyline points="' + line + '" style="fill: none; stroke: var(--accent); stroke-width: 2" vector-effect="non-scaling-stroke"/>' +
+      '<line data-marker x1="' + px(x) + '" x2="' + px(x) + '" y1="0" y2="' + H + '" style="stroke: var(--text); stroke-width: 1.5" vector-effect="non-scaling-stroke"/></svg>';
+  }
+  // Everything shown under the slider. ctx: input, res (engine result at the amount), noDonation (at $0), engine, scale.
+  function donationImpact(ctx) {
+    var input = ctx.input, x = Math.max(0, num(input.donations)), v = ctx.res.values, engine = ctx.engine, scale = ctx.scale;
+    var taxAt = function (d) { return num(engine.computeTaxes(withDonations(input, d)).values.total_tax); };
+    var tX = num(v.total_tax), t0 = ctx.noDonation ? num(ctx.noDonation.values.total_tax) : (x > 0 ? taxAt(0) : tX);
+    var saved = Math.round(t0 - tX), scan = donationScan(engine, input, scale), head;
+    var give = '<strong data-donation="amount">' + escapeHtml(moneyExact(x)) + '</strong>';
+    if (x <= 0) head = 'Type an amount or move the slider to see how much tax giving saves.';
+    else if (saved > 0) {
+      head = 'Giving ' + give + ' saves <strong data-donation="headline">' + fmtMoney(saved) + '</strong> in tax. ' +
+        'Real cost to you: <strong data-donation="cost">' + escapeHtml(moneyExact(x - saved)) + '</strong>.';
+    } else if (saved < 0) {
+      head = 'Giving ' + give + ' raises your tax by <strong data-donation="headline">' + fmtMoney(-saved) + '</strong>. ' +
+        'Real cost to you: <strong data-donation="cost">' + escapeHtml(moneyExact(x - saved)) + '</strong>.';
+    } else {
+      var why = donationReason(donationPoint(ctx.res, Math.round(x), input.year), scan.floor);
+      head = 'Giving ' + give + ' does not change your tax this year' + (why ? ', because ' + escapeHtml(why) : '') + '. ' +
+        'Real cost to you: the full <strong data-donation="cost">' + escapeHtml(moneyExact(x)) + '</strong>.';
+    }
+    var more = Math.round((tX - taxAt(x + DON_WINDOW)) / 10), less = x >= DON_WINDOW ? taxAt(x - DON_WINDOW) - tX : 0;
+    var bands = scan.bands, max = scale.max;
+    var h = '<p class="don-head" id="donation-line">' + head + '</p>' +
+      '<p id="donation-rate">' + escapeHtml(donationRateText(x, more, less)) + '</p>';
+    if (bands.length) {
+      h += '<ul class="don-bands" id="donation-bands" aria-label="How the saving changes with the amount">' + bands.map(function (b, i) {
+        return '<li>' + escapeHtml(bandText(b, i, bands.length, scan, max)) + '</li>';
+      }).join('') + '</ul>';
+      var atMax = Math.round(scan.pts[0].tax - scan.pts[scan.pts.length - 1].tax);
+      if (atMax !== 0) {
+        h += '<p class="hint" id="donation-chart-note">The shaded line under the slider shows the tax saved at each amount, ' +
+          (atMax > 0 ? 'reaching ' + fmtMoney(atMax) : 'ending at ' + fmtMoney(atMax)) + ' at ' + fmtMoney(max) + '.</p>';
+      }
+    }
+    var b = x > 0 && ctx.noDonation ? donationBreakdown(v, ctx.noDonation) : null;
+    if (b && (Math.round(b.fed) || Math.round(b.ny) || Math.round(b.nj))) {
+      var rows = [['fed', 'Federal tax']].concat(anyWorksInNy(input) ? [['ny', 'New York tax']] : [], [['nj', 'New Jersey tax']]);
+      h += '<details data-open-key="donations"' + (openDetails.donations ? ' open' : '') + '><summary>By tax</summary>' +
+        '<table class="donation-breakdown"><tbody>' + rows.map(function (r) {
+          return '<tr><th scope="row">' + r[1] + '</th><td class="num" data-donation="' + r[0] + '">' + escapeHtml(changeText(b[r[0]])) + '</td></tr>';
+        }).join('') + '<tr class="total"><th scope="row">Total tax</th><td class="num" data-donation="total">' + escapeHtml(changeText(saved)) + '</td></tr></tbody></table>' +
+        '<p class="hint">Compared with giving nothing.</p></details>';
+    }
+    return { html: h, chart: bands.length ? donationChart(scan, max, x) : '', saved: saved, more: more, less: less, bands: bands, scale: scale };
+  }
+  // Keeps the slider in step with the number box. keepScale: the slider itself moved, so its range must not jump.
+  function syncDonations(input, res, noDonation, keepScale) {
+    var range = $('donations-range'), impact = $('donations-impact'), chart = $('donations-chart'), out = null;
+    if (!range) return null;
+    if (!keepScale || !donScale) donScale = donationScale(input.donations, res && res.values && res.values.gross_income);
+    var x = Math.max(0, num(input.donations));
+    if (keepScale && x > donScale.max) donScale = donationScale(input.donations, res && res.values && res.values.gross_income);
+    range.setAttribute('max', String(donScale.max)); range.setAttribute('step', String(donScale.step));
+    if (!keepScale) range.value = String(Math.min(donScale.max, x));
+    range.setAttribute('aria-valuetext', fmtMoney(x));
+    var maxEl = $('donations-range-max');
+    if (maxEl) maxEl.textContent = fmtMoney(donScale.max);
+    try {
+      if (!res || !root.TaxEngine) throw new Error('no result');
+      out = donationImpact({ input: input, res: res, noDonation: noDonation, engine: root.TaxEngine, scale: donScale });
+      if (impact) impact.innerHTML = out.html;
+      if (chart) chart.innerHTML = out.chart;
+    } catch (e) {
+      if (impact) impact.innerHTML = '';
+      if (chart) chart.innerHTML = '';
+    }
+    return out;
+  }
+
+  var WORK_STATE_NAME = { NY: 'New York', NJ: 'New Jersey' };
+  // A small label | amount table; rows with a zero amount are left out unless keep is set.
+  function resultRows(v, w, rows) {
+    return rows.filter(function (r) { return r.keep || !isZero(v[r.key]); }).map(function (r) {
+      return '<tr><th scope="row">' + r.label + '</th><td class="num">' + w.cell(r.key) + '</td></tr>';
+    }).join('');
+  }
+  function familyCard(v, input, w) {
+    var showNy = anyWorksInNy(input);
+    var credits = resultRows(v, w, [
+      { label: 'Child and dependent tax credit (federal)', key: 'fed_ctc_nonrefundable' },
+      { label: 'Refundable part of the child tax credit', key: 'fed_actc' },
+      { label: 'Earned income credit (federal)', key: 'fed_eitc' },
+      { label: 'Childcare credit (federal)', key: 'fed_care_credit' },
+      { label: 'New York credits (childcare, earned income and others)', key: showNy ? 'ny_credits' : '_none' },
+      { label: 'New Jersey child tax credit', key: 'nj_ctc' },
+      { label: 'New Jersey earned income credit', key: 'nj_eitc' },
+      { label: 'New Jersey childcare credit', key: 'nj_care_credit' }
+    ]);
+    var exemptions = resultRows(v, w, [
+      { label: 'New York dependent exemptions', key: showNy ? 'ny_exemptions' : '_none' },
+      { label: 'New Jersey exemptions (you, your spouse and dependents)', key: 'nj_exemptions' }
+    ]);
+    var none = input.dependents.length ? 'No family credits at your income.' : 'Add a child to see credits.';
+    return '<section class="card result" id="card-family"><p class="result-kicker">What this means for your tax</p><h2>Credits for your family</h2>' +
+      (credits ? '<table class="lines-table"><tbody>' + credits + '</tbody></table>' : '<p class="hint" id="family-none">' + none + '</p>') +
+      (exemptions ? '<table class="lines-table"><tbody>' + exemptions + '</tbody></table>' : '') + '</section>';
+  }
+  function deductionsCard(v, input, w, noHsa) {
+    var group = function (title, rows) {
+      var body = resultRows(v, w, rows);
+      return body ? '<div class="ded-col"><h3>' + title + '</h3><table class="lines-table"><tbody>' + body + '</tbody></table></div>' : '';
+    };
+    var body = group('Federal', [
+      { label: 'Deduction used', key: 'fed_itemizes', keep: true },
+      { label: 'Standard deduction', key: 'fed_std_deduction', keep: true },
+      { label: 'Itemized total', key: 'fed_itemized_total', keep: true },
+      { label: 'State and local taxes (after the limit)', key: 'fed_salt_deduction' },
+      { label: 'Donations deducted', key: 'fed_charity_deduction' }
+    ]) + (anyWorksInNy(input) ? group('New York', [
+      { label: 'Deduction used', key: 'ny_itemizes', keep: true },
+      { label: 'Amount', key: 'ny_deduction', keep: true }
+    ]) : '') + group('New Jersey', [
+      { label: 'Benefit used', key: 'nj_uses_property_deduction', keep: true },
+      { label: 'Deduction amount', key: 'nj_property_deduction' },
+      { label: 'Credit amount', key: 'nj_property_credit' }
+    ]);
+    return '<section class="card result" id="card-deductions"><p class="result-kicker">What this means for your tax</p><h2>What your deductions did</h2>' +
+      '<div class="ded-grid">' + body + '</div>' + hsaImpact(v, input, w, noHsa) + '</section>';
+  }
+
+  // ---------- HSA: the tax saved, from the engine run again with both HSA amounts at $0 ----------
+  function withoutHsa(input) {
+    var c = JSON.parse(JSON.stringify(input));
+    c.spouses.forEach(function (s) { s.hsa = 0; });
+    return c;
+  }
+  function joinWords(list) {
+    return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
+  }
+  // Change per tax, without the HSA minus with it (positive = lowered).
+  function hsaBreakdown(v, noHsa) {
+    var x = (noHsa && noHsa.values) || {}, d = function (keys) { return sumKeys(x, keys) - sumKeys(v, keys); };
+    return { fed: d(['fed_total_tax']), ss: d(['ss_a', 'ss_b']), medicare: d(['medicare_a', 'medicare_b']), ny: d(['ny_tax']), nj: d(['nj_total_tax']),
+      total: d(['total_tax']) };
+  }
+  function hsaImpact(v, input, w, noHsa) {
+    if (!anyHsa(input) || !('hsa_total' in v)) return '';
+    if (!noHsa && root.TaxEngine) { try { noHsa = root.TaxEngine.computeTaxes(withoutHsa(input)); } catch (e) { noHsa = null; } }
+    if (!noHsa) return '';
+    var b = hsaBreakdown(v, noHsa), saved = Math.round(b.total);
+    var head = saved > 0 ? 'saves <strong data-hsa="saved">' + fmtMoney(saved) + '</strong> in tax.'
+      : saved < 0 ? 'raises your tax by <strong data-hsa="saved">' + fmtMoney(-saved) + '</strong>.'
+      : 'does not change your tax.';
+    var names = [['fed', 'federal tax'], ['ss', 'Social Security'], ['medicare', 'Medicare'], ['ny', 'New York']]
+      .filter(function (r) { return Math.round(b[r[0]]) > 0; }).map(function (r) { return r[1]; });
+    var why = 'New Jersey gives no tax break for HSA money' + (names.length ? ', so this saving comes from ' + joinWords(names) : '') + '.';
+    var rows = [['fed', 'Federal tax'], ['ss', 'Social Security'], ['medicare', 'Medicare']]
+      .concat(anyWorksInNy(input) ? [['ny', 'New York tax']] : [], [['nj', 'New Jersey tax']]);
+    var table = '<details data-open-key="hsa"' + (openDetails.hsa ? ' open' : '') + '><summary>By tax</summary>' +
+      '<table class="hsa-breakdown"><tbody>' + rows.map(function (r) {
+        return '<tr><th scope="row">' + r[1] + '</th><td class="num" data-hsa="' + r[0] + '">' + escapeHtml(changeText(b[r[0]])) + '</td></tr>';
+      }).join('') + '<tr class="total"><th scope="row">Total tax</th><td class="num" data-hsa="total">' + escapeHtml(changeText(saved)) + '</td></tr></tbody></table>' +
+      '<p class="hint">Compared with no HSA money.</p></details>';
+    return '<div class="hsa-impact" id="hsa-impact"><h3>HSA</h3><p id="hsa-line">Your HSA of ' + w.cell('hsa_total') + ' ' + head + '</p>' +
+      '<p class="hint" id="hsa-why">' + escapeHtml(why) + '</p>' + (saved !== 0 ? table : '') + '</div>';
+  }
+
+  function incomeCard(v, input, w) {
+    var rows = [['_a', 0], ['_b', 1]].map(function (s) {
+      var suf = s[0], i = s[1];
+      var where = WORK_STATE_NAME[input.spouses[i].workState];
+      return '<tr id="income-row' + suf + '"><th scope="row">' + (i === 0 ? 'Your salary' : 'Your spouse\'s salary') +
+        (where ? '<span class="tag" data-work-state="' + input.spouses[i].workState + '">' + where + '</span>' : '') + '</th>' +
+        ['fed_wages', 'ny_source_wages', 'nj_wages'].map(function (k) { return '<td class="num">' + w.cell(k + suf) + '</td>'; }).join('') + '</tr>';
+    });
+    rows.push('<tr id="income-row-inv"><th scope="row">Investment income</th><td class="num">' + w.cell('investment_income') + '</td>' +
+      '<td class="num muted">not taxed</td><td class="num" data-same-as="investment_income">' + escapeHtml(fmtMoney(v.investment_income)) + '</td></tr>' +
+      '<tr class="note-row"><td colspan="4"><span class="hint">Not New York income, but it raises the New York rate on your New York wages.</span></td></tr>');
+    return '<section class="card result" id="card-income"><p class="result-kicker">What this means for your tax</p><h2>Where your income is taxed</h2>' +
+      '<table class="income"><thead><tr><th></th><th class="num" scope="col">Federal</th><th class="num" scope="col">New York</th>' +
+      '<th class="num" scope="col">New Jersey</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+      '<p>Taxed by both states' + (njNoTaxLine(v, input.year) ? '' : ' (New Jersey credits the New York tax on it)') + ': <strong>' + w.cell('nj_income_taxed_by_ny') + '</strong></p>' +
+      '<p class="hint">Columns differ because each one counts wages differently. New Jersey taxes health premiums and health FSA money, for example.</p></section>';
+  }
+
+  // One row per concept; columns are [Federal, New York, New Jersey] keys, null = no such line (shown as a dash).
+  // keep: never folded into the "$0 for you" line, even when every amount is zero.
+  function comparisonRows(v) {
+    var fedUsed = v.fed_itemizes ? 'fed_itemized_total' : 'fed_std_deduction';
+    var fedUnused = v.fed_itemizes ? 'fed_std_deduction' : 'fed_itemized_total';
+    return [
+      { label: 'Total income', keys: ['fed_agi', 'ny_federal_agi', 'nj_gross_income'] },
+      { label: 'Wages after paycheck deductions', keys: ['fed_wages', null, null] },
+      { label: 'Income earned in New York', keys: [null, 'ny_source_income', null] },
+      { label: 'Deduction used', keys: ['fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction'], keep: true },
+      { label: 'Deduction amount', keys: [fedUsed, 'ny_deduction', 'nj_property_deduction'] },
+      { label: v.fed_itemizes ? 'Standard deduction (not used)' : 'Itemized deductions total (not used)', keys: [fedUnused, null, null] },
+      { label: 'State and local taxes deducted (after the limit)', keys: ['fed_salt_deduction', null, null] },
+      { label: 'Donations deducted', keys: ['fed_charity_deduction', null, null] },
+      { label: 'Exemptions', keys: [null, 'ny_exemptions', 'nj_exemptions'] },
+      { label: 'Taxable income', keys: ['fed_taxable_income', 'ny_taxable_income', 'nj_taxable_income'] },
+      { label: 'Tax before credits', keys: ['fed_regular_tax', 'ny_tax_before_credits', 'nj_tax_before_credits'] },
+      { label: 'Minimum tax (AMT)', keys: ['fed_amt', null, null] },
+      { label: 'Tax on investment income (3.8%)', keys: ['fed_niit', null, null] },
+      { label: 'Extra Medicare tax on high earners', keys: ['fed_addl_medicare', null, null] },
+      { label: 'Child tax credit', keys: ['fed_ctc_nonrefundable', null, 'nj_ctc'] },
+      { label: 'Refundable part of the child tax credit', keys: ['fed_actc', null, null] },
+      { label: 'Earned income credit', keys: ['fed_eitc', null, 'nj_eitc'] },
+      { label: 'Childcare credit', keys: ['fed_care_credit', null, 'nj_care_credit'] },
+      { label: 'New York credits (all together)', keys: [null, 'ny_credits', null] },
+      { label: 'Credit for tax paid to New York', keys: [null, null, 'nj_coj_credit'] },
+      { label: 'Property tax credit', keys: [null, null, 'nj_property_credit'] },
+      { label: 'Tax after credits, before the New York share', keys: [null, 'ny_base_tax', null] },
+      { label: 'Share of your income earned in New York', keys: [null, 'ny_income_pct', null], keep: true },
+      { label: 'Total tax', keys: ['fed_total_tax', 'ny_tax', 'nj_total_tax'] },
+      { label: 'Extra Medicare tax already taken out of pay', keys: ['fed_addl_medicare_withheld', null, null] },
+      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] },
+      { label: 'Refund or amount owed', keys: ['fed_balance', 'ny_balance', 'nj_balance'], keep: true }
+    ];
+  }
+  var JURISDICTIONS = ['Federal', 'New York', 'New Jersey'];
+
+  // A key already on the page elsewhere is repeated here as a copy (data-same-as), so each data-key stays unique.
+  function keyOrCopy(w, v, key) { return w.cell(key); }
+  function rowIsZero(v, row) {
+    return !row.keep && row.keys.every(function (k) { return k === null || isZero(v[k]); });
+  }
+
+  function allNumbersCard(v, w) {
+    var rows = comparisonRows(v), zeroItems = [];
+    var body = rows.map(function (row) {
+      if (rowIsZero(v, row)) {
+        var several = row.keys.filter(function (k) { return k !== null; }).length > 1;
+        row.keys.forEach(function (k, j) {
+          if (k !== null && !w.placed[k]) zeroItems.push(row.label + (several ? ' (' + JURISDICTIONS[j] + ')' : '') + ' ' + w.cell(k));
+        });
+        return '';
+      }
+      return '<tr><th scope="row">' + row.label + '</th>' + row.keys.map(function (k) {
+        return k === null ? '<td class="num muted">-</td>' : '<td class="num">' + keyOrCopy(w, v, k) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    var h = '<div class="table-scroll"><table class="compare"><thead><tr><th></th>' +
+      JURISDICTIONS.map(function (j, i) { return '<th class="num j-' + ['fed', 'ny', 'nj'][i] + '" scope="col">' + j + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    // HSA counted after the limits, per person; all $0 joins the "$0 for you" line.
+    var hsaLine = '';
+    if ('hsa_total' in v) {
+      var hsaText = 'HSA from your paycheck ' + w.cell('hsa_total') +
+        ' (' + PEOPLE[0].toLowerCase() + ' ' + w.cell('hsa_a') + ', ' + PEOPLE[1].toLowerCase() + ' ' + w.cell('hsa_b') + ')';
+      if (isZero(v.hsa_total) && isZero(v.hsa_a) && isZero(v.hsa_b)) zeroItems.push(hsaText);
+      else hsaLine = '<p id="hsa-numbers">' + hsaText + '</p>';
+    }
+    // Health FSA counted after the limits, per person, shown the same way as the HSA.
+    var fsaLine = '';
+    if ('health_fsa_total' in v) {
+      var fsaText = 'Health FSA from your paycheck ' + w.cell('health_fsa_total') +
+        ' (' + PEOPLE[0].toLowerCase() + ' ' + w.cell('health_fsa_a') + ', ' + PEOPLE[1].toLowerCase() + ' ' + w.cell('health_fsa_b') + ')';
+      if (isZero(v.health_fsa_total) && isZero(v.health_fsa_a) && isZero(v.health_fsa_b)) zeroItems.push(fsaText);
+      else fsaLine = '<p id="health-fsa-numbers">' + fsaText + '</p>';
+    }
+    if (zeroItems.length) h += '<p class="hint" id="all-zero">$0 for you: ' + zeroItems.join(', ') + '.</p>';
+    if (!w.placed.donation_savings) h += '<p>Tax saved by your donations: ' + w.cell('donation_savings') + '</p>';
+    h += hsaLine + fsaLine;
+
+    var payRows = PAYROLL_PARTS.filter(function (p) { return !(isZero(v[p + '_a']) && isZero(v[p + '_b'])); });
+    var payZero = PAYROLL_PARTS.filter(function (p) { return payRows.indexOf(p) < 0; });
+    h += '<h3>Paycheck taxes, per person</h3>';
+    if (payRows.length) {
+      h += '<div class="table-scroll"><table class="compare"><thead><tr><th></th><th class="num" scope="col">' + PEOPLE[0] + '</th>' +
+        '<th class="num" scope="col">' + PEOPLE[1] + '</th></tr></thead><tbody>' + payRows.map(function (p) {
+          return '<tr><th scope="row">' + labelOf(p)[0] + '</th><td class="num">' + w.cell(p + '_a') + '</td><td class="num">' + w.cell(p + '_b') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (payZero.length) {
+      h += '<p class="hint" id="pay-zero">$0 for you: ' + payZero.map(function (p) {
+        return labelOf(p)[0] + ' (' + PEOPLE[0].toLowerCase() + ' ' + w.cell(p + '_a') + ', ' + PEOPLE[1].toLowerCase() + ' ' + w.cell(p + '_b') + ')';
+      }).join(', ') + '.</p>';
+    }
+    return '<section class="card" id="card-all"><h2>All the numbers</h2>' + h + '</section>';
+  }
+
+  var NOT_COVERED = [
+    'Filing separately', 'Part-year residents', 'Self-employment income', 'Capital losses',
+    'Either spouse younger than 25 or 65 and older (the calculator assumes both are 25 to 64)',
+    'Deductions for tips, overtime and car loan interest', 'Yonkers tax',
+    'Splitting New York wages by days worked from home (all wages from a New York job are treated as New York income)',
+    'More than one employer per spouse', 'Donated items and donor-advised fund gifts', 'Donation carryovers to later years',
+    'Medical expense deductions', 'New Jersey college savings (529) and tuition deductions', 'Private disability or family leave plans',
+    'HSA money from your employer, or put in outside your paycheck',
+    'Health FSA money from your employer, and amounts carried over from an earlier year',
+    'Children without a Social Security number (every child and dependent is assumed to have one)'
+  ];
+
+  function groupDollarAmounts(s) {
+    return s.replace(/\$(\d{4,})\b/g, function (m, d) { return '$' + groupDigits(Number(d)); });
+  }
+  function whose(tag) { return tag === 'Spouse 1' ? 'Your' : 'Your spouse\'s'; }
+  // HSA warnings from the engine (AMENDMENT 8): over the yearly limit, or HSA set to 0 for someone with no pay.
+  var HSA_LIMIT_WARNING = /^(Spouse \d HSA above the \d{4} self-only limit|HSA contributions above the \d{4} family limit)/;
+  var HSA_NO_PAY_WARNING = /^Spouse \d has no (work state|salary); HSA through payroll set to 0\.$/;
+  // Health FSA warnings from the engine: above one plan-year limit but used as entered (AMENDMENT 12), or entered together with an HSA.
+  var HEALTH_FSA_LIMIT_WARNING = /^(Spouse \d) health FSA above the (\d{4}) plan-year limit of (\$[\d,]+(?:\.\d+)?); used as entered\.$/;
+  var HEALTH_FSA_AND_HSA_WARNING = /^Health FSA and HSA both entered:/;
+  // The page's own words; the limit amount is taken from the engine's text.
+  function hsaLimitText(s) {
+    var amt = /\$[\d,]+(\.\d+)?/.exec(s), self = /self-only/i.test(s);
+    var who = /Spouse 2/.test(s) ? 'Your spouse\'s HSA' : /Spouse 1/.test(s) ? 'Your HSA' : 'The HSA amount';
+    return who + ' is above the yearly limit' + (amt ? ' of ' + amt[0] : '') + (self ? ' for a self-only plan' : '') +
+      ', so only the limit is counted. Money left in the account above the limit is taxed and owes a 6% extra tax. ' +
+      'The limit also counts what an employer puts in, which this calculator leaves out.';
+  }
+
+  // Engine warnings in plain words. Returns null for a warning the page already says elsewhere.
+  var WARNING_REWRITES = [
+    // The engine's 2026 New York status note is never shown.
+    [/^Provisional: NY 2026 forms not yet published/, function () { return null; }],
+    [/^(Spouse \d) (.*) was negative; set to 0\.$/, function (m) { return whose(m[1]) + ' ' + m[2] + ' was negative, so $0 was used.'; }],
+    [/^(.*) was negative; set to 0\.$/, function (m) { return m[1] + ' was negative, so $0 was used.'; }],
+    [/^(Spouse \d) (.*) is not a number; treated as 0\.$/, function (m) { return whose(m[1]) + ' ' + m[2] + ' is not a number, so $0 was used.'; }],
+    [/^(.*) is not a number; treated as 0\.$/, function (m) { return m[1] + ' is not a number, so $0 was used.'; }],
+    [/^Dependent care FSA above the (\d{4}) limit of (\$\d+); clamped to the limit\.$/, function (m) {
+      return 'The dependent care FSA is above the ' + m[1] + ' limit of ' + m[2] + ', so ' + m[2] + ' was used.'; }],
+    [HEALTH_FSA_LIMIT_WARNING, function (m) {
+      return whose(m[1]) + ' health FSA is above the ' + m[2] + ' limit of ' + m[3] + ' for one plan year. ' +
+        'That can be right when your plan year is not the calendar year, so the amount you entered was used.'; }],
+    [HEALTH_FSA_AND_HSA_WARNING, function () {
+      return 'You entered both a health FSA and an HSA. A regular health FSA normally blocks HSA contributions for both of you. ' +
+        'Only a limited-purpose FSA (dental and vision) allows both.'; }],
+    [/^(Spouse \d) has no work state; salary ignored\.$/, function (m) {
+      return whose(m[1]) + ' job is set to "Not working", so that salary is ignored.'; }],
+    [/^(Spouse \d) pre-tax amounts exceed salary;.*$/, function (m) {
+      return whose(m[1]) + ' paycheck deductions add up to more than the salary. They were reduced to fit: ' +
+        (/\bHSA\b/.test(m[0]) ? 'the HSA first, then health premiums' : 'health premiums first') +
+        (/\bhealth FSA\b/.test(m[0]) ? ', then the health FSA' : '') + ', then the dependent care FSA, then the 401(k).'; }],
+    [/^(Spouse \d) 401\(k\) above the (\d{4}) elective deferral limit of (\$\d+)\.$/, function (m) {
+      return whose(m[1]) + ' 401(k) contributions are above the ' + m[2] + ' limit of ' + m[3] + '. The amount you entered is still used.'; }],
+    [HSA_LIMIT_WARNING, function (m) { return hsaLimitText(m.input); }],
+    [HSA_NO_PAY_WARNING, function (m) {
+      return 'HSA money only counts when it comes out of a paycheck. ' + (/Spouse 2/.test(m[0]) ? 'Your spouse has' : 'You have') +
+        ' no salary entered, so $0 was used.'; }],
+    [/^Qualified dividends exceed ordinary dividends; clamped\.$/, function () {
+      return 'Qualified dividends cannot be more than the total dividends, so the total dividends amount was used.'; }],
+    [/^Dependent care FSA above your childcare costs is treated as forfeited/, function () {
+      return 'The part of the dependent care FSA above your childcare costs for children under 13 is treated as lost.'; }],
+    [/^Part of the dependent care FSA \((\$\d+)\) is not excludable.*$/, function (m) {
+      return m[1] + ' of the dependent care FSA is more than the lower-earning spouse\'s pay, so it is taxed as wages.'; }],
+    [/^Dependent care FSA entered but no dependent under 13\.$/, function () {
+      return 'You entered a dependent care FSA but no child under 13. Childcare costs only count for children under 13.'; }],
+    [/^Donations above 60% of federal AGI; clamped to (\$\d+).*$/, function (m) {
+      return 'Donations above 60% of your income cannot be deducted this year, so ' + m[1] +
+        ' was used. The rest would carry over to later years, which this calculator does not cover.'; }],
+    [/^Federal \/ state interaction did not converge\.$/, function () {
+      return 'The federal and state calculations did not settle on one answer. Treat these results with extra care.'; }],
+    [/^NY withholding entered but neither spouse works in NY.*$/, function () {
+      return 'You entered New York tax taken out of pay, but neither of you works in New York, so New York amounts are $0 and that entry is ignored.'; }]
+  ];
+  function plainWarning(w) {
+    var s = String(w);
+    for (var i = 0; i < WARNING_REWRITES.length; i++) {
+      var m = s.match(WARNING_REWRITES[i][0]);
+      if (m) { s = WARNING_REWRITES[i][1](m); break; }
+    }
+    if (s === null) return null;
+    return groupDollarAmounts(s.replace(/\bNY\b/g, 'New York').replace(/\bNJ\b/g, 'New Jersey'));
+  }
+
+  // ---------- entry checks (advisory only: nothing here changes the numbers) ----------
+
+  var LEVEL_ICON = { problem: 'problem', caution: 'caution', info: 'info' };
+  var LEVEL_RANK = { problem: 0, caution: 1, info: 2 };
+  function personWord(i, cap) { return i === 0 ? (cap ? 'You' : 'you') : (cap ? 'Your spouse' : 'your spouse'); }
+
+  // Engine warnings by kind, with the field they point at. A page check of the same kind replaces the engine's wording.
+  var WARNING_KINDS = [
+    [/was negative; set to 0\.$/, 'bad-entry'],
+    [/is not a number; treated as 0\.$/, 'bad-entry'],
+    [/^Dependent care FSA above the \d{4} limit/, 'fsa-limit', function () { return 'dcfsa-amount'; }],
+    [/^(Spouse \d) has no work state; salary ignored\.$/, 'not-working-salary', function (m) { return spouseField(m[1], 'work'); }],
+    [/^(Spouse \d) pre-tax amounts exceed salary/, 'pretax', function (m) { return spouseField(m[1], 'k401'); }],
+    [/^(Spouse \d) 401\(k\) above the \d{4} elective deferral limit/, 'k401-limit', function (m) { return spouseField(m[1], 'k401'); }],
+    [HSA_LIMIT_WARNING, 'hsa-limit', function (m) { return /Spouse 2/.test(m[0]) ? 's1-hsa' : /Spouse 1/.test(m[0]) ? 's0-hsa' : null; }],
+    [HSA_NO_PAY_WARNING, 'hsa-no-pay', function (m) { return /Spouse 2/.test(m[0]) ? 's1-hsa' : 's0-hsa'; }],
+    [HEALTH_FSA_LIMIT_WARNING, 'health-fsa-limit', function (m) { return spouseField(m[1], 'healthfsa'); }],
+    [HEALTH_FSA_AND_HSA_WARNING, 'health-fsa-hsa', function () { return null; }],
+    [/^Qualified dividends exceed ordinary dividends/, 'qual-div', function () { return 'qual-div'; }],
+    [/^Dependent care FSA above your childcare costs is treated as forfeited/, 'fsa-lost', function () { return 'dcfsa-amount'; }],
+    [/^Part of the dependent care FSA .* is not excludable/, 'fsa-taxed', function () { return 'dcfsa-amount'; }],
+    [/^Dependent care FSA entered but no dependent under 13\.$/, 'fsa-no-child', function () { return 'dcfsa-amount'; }],
+    [/^Donations above 60% of federal AGI/, 'donation-limit', function () { return 'donations'; }],
+    [/^NY withholding entered but neither spouse works in NY/, 'ny-wh-no-ny', function () { return 's0-work'; }]
+  ];
+  function spouseField(tag, name) { return (tag === 'Spouse 2' ? 's1-' : 's0-') + name; }
+  function warningMeta(w) {
+    var s = String(w);
+    for (var i = 0; i < WARNING_KINDS.length; i++) {
+      var m = s.match(WARNING_KINDS[i][0]);
+      if (m) return { kind: WARNING_KINDS[i][1], field: WARNING_KINDS[i][2] ? WARNING_KINDS[i][2](m) : null };
+    }
+    return { kind: 'engine', field: null };
+  }
+
+  // A form with nothing typed and every choice at its default (first visit, or after Clear all).
+  function nothingEntered() {
+    return MONEY_IDS.every(function (id) { return String(val(id)).trim() === ''; }) &&
+      DEP_GROUPS.every(function (g) { return parseCount(val(g.id)) === 0 && /^\s*0?\s*$/.test(String(val(g.id))); }) &&
+      CHECK_IDS.every(function (id) { return !isChecked(id); }) &&
+      Object.keys(SELECT_DEFAULTS).every(function (id) { return val(id) === SELECT_DEFAULTS[id]; });
+  }
+
+  function pageChecks(input, v) {
+    var out = [], sp = input.spouses;
+    if (nothingEntered()) return out;
+    function add(level, kind, field, text) { out.push({ level: level, kind: kind, field: field, text: text, source: 'page' }); }
+    var nyVisible = anyWorksInNy(input);
+    MONEY_IDS.forEach(function (id) {
+      if (id === 'wh-ny' && !nyVisible) return;
+      var hsaOf = /^s([01])-hsa$/.exec(id);
+      if (hsaOf && sp[Number(hsaOf[1])].workState === 'none') return;
+      var raw = val(id);
+      if (!isMoneyText(raw)) add('problem', 'bad-entry', id, 'This is not an amount. Enter a number like 12,500.');
+      else if (parseMoney(raw) < 0) add('problem', 'bad-entry', id, 'This cannot be negative. Enter the amount without a minus sign.');
+    });
+    DEP_GROUPS.forEach(function (g) {
+      var raw = String(val(g.id)).trim();
+      if (raw !== '' && !/^\d+$/.test(raw)) add('problem', 'bad-entry', g.id, 'Enter a whole number of people.');
+    });
+    var invest = num(input.interest) + num(input.ordDividends) + num(input.stGains) + num(input.ltGains);
+    var salaries = num(sp[0].salary) + num(sp[1].salary);
+    var noIncome = salaries <= 0 && invest <= 0;
+    if (noIncome) add('problem', 'no-income', 's0-salary', 'Enter a yearly salary for at least one of you, or some investment income.');
+    sp.forEach(function (s, i) {
+      var p = 's' + i + '-', who = personWord(i, true), salary = num(s.salary);
+      if (s.workState === 'none' && salary > 0) {
+        add('problem', 'not-working-salary', p + 'work', who + (i === 0 ? ' have' : ' has') + ' a salary but ' + (i === 0 ? 'are' : 'is') +
+          ' marked Not working. Pick where the job is, or clear the salary.');
+      }
+      if (s.workState !== 'none' && salary <= 0 && !noIncome) {
+        add('problem', 'job-no-salary', p + 'salary', 'Enter ' + (i === 0 ? 'your' : 'your spouse\'s') + ' salary, or set the job to Not working.');
+      }
+      var pretax = num(s.k401) + num(s.healthPremiums) + num(s.healthFsa) + num(s.hsa) + (input.dcfsa.spouse === i ? num(input.dcfsa.amount) : 0);
+      if (pretax > 0 && pretax > salary) {
+        add('problem', 'pretax', p + 'k401', 'Paycheck deductions for ' + personWord(i) + ' are more than the salary.');
+      }
+      if (salary > 0 && (salary < 1000 || salary > 5000000)) add('caution', 'salary-range', p + 'salary', 'Double-check this. Enter the yearly amount.');
+    });
+    if (num(input.qualDividends) > num(input.ordDividends)) {
+      add('problem', 'qual-div', 'qual-div', 'Qualified dividends cannot be more than total dividends.');
+    }
+    var w = sp[0].withheld, entered = WITHHOLDING_KEYS.filter(function (k) { return w[k] !== null; });
+    var takenOut = entered.reduce(function (t, k) { return t + num(w[k]); }, 0);
+    if (takenOut > 0 && takenOut > salaries) {
+      add('problem', 'wh-over-salary', 'wh-' + entered[0], 'Tax taken out is more than both salaries. Enter yearly household totals.');
+    }
+    if (!nyVisible && String(val('wh-ny')).trim() !== '') {
+      add('caution', 'ny-wh-no-ny', 's0-work', 'Neither of you works in New York, so New York tax taken out is ignored.');
+    }
+    if (entered.length) {
+      var applies = { fed: true, ny: nyVisible, nj: num(v.nj_total_tax) > 0 };
+      var names = { fed: 'Federal', ny: 'New York', nj: 'New Jersey' };
+      WITHHOLDING_KEYS.forEach(function (k) {
+        if (applies[k] && w[k] === null) {
+          add('caution', 'partial-wh', 'wh-' + k, names[k] + ' tax taken out is blank, so that refund or amount owed is assumed.');
+        }
+      });
+      if (salaries > 0) {
+        entered.forEach(function (k) {
+          var ratio = num(w[k]) / salaries;
+          if (ratio > 0.6 || (k === 'fed' && ratio < 0.02)) {
+            add('caution', 'wh-range', 'wh-' + k, 'Double-check this. It should be the yearly total.');
+          }
+        });
+      }
+    }
+    if (num(input.childcare) > 0 && parseCount(val('dep-u6')) + parseCount(val('dep-6-12')) === 0) {
+      add('caution', 'childcare-no-kid', 'childcare', 'Childcare only counts for children under 13. Add them under Kids and dependents.');
+    }
+    return out;
+  }
+
+  function allChecks(input, v, warnings) {
+    var list = pageChecks(input, v || {});
+    if (nothingEntered()) return list;
+    var kinds = {};
+    list.forEach(function (c) { kinds[c.kind] = true; });
+    (Array.isArray(warnings) ? warnings : []).forEach(function (wr) {
+      var meta = warningMeta(wr), text = plainWarning(wr);
+      if (text === null || kinds[meta.kind]) return;
+      // A household HSA limit names no one: point at the first HSA amount entered.
+      if (meta.kind === 'hsa-limit' && !meta.field) meta.field = num(input.spouses[0].hsa) > 0 || !(num(input.spouses[1].hsa) > 0) ? 's0-hsa' : 's1-hsa';
+      // The health FSA and HSA note names no one either: point at the first health FSA entered.
+      if (meta.kind === 'health-fsa-hsa' && !meta.field) meta.field = num(input.spouses[0].healthFsa) > 0 || !(num(input.spouses[1].healthFsa) > 0) ? 's0-healthfsa' : 's1-healthfsa';
+      list.push({ level: 'caution', kind: meta.kind, field: meta.field, text: text, source: 'engine' });
+    });
+    var mine = confirmedByYear[currentYear] || {};
+    return list.map(function (c, i) {
+      c.order = i;
+      // Only "Check this" notes can be confirmed; "Needs a fix" items always count.
+      c.key = c.level === 'caution' ? confirmKey(c.kind, c.field, c.text) : null;
+      c.confirmed = !!(c.key && mine[c.key]);
+      return c;
+    }).sort(function (a, b) { return LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.order - b.order; });
+  }
+  // A check still waiting on the person: not info, and not confirmed.
+  function isOpenCheck(c) { return c.level !== 'info' && !c.confirmed; }
+  // Confirmations of notes that are no longer shown are dropped, so a changed amount, limit or year asks again.
+  function pruneConfirmed(checks) {
+    var mine = confirmedByYear[currentYear];
+    if (!mine) return;
+    var live = {};
+    checks.forEach(function (c) { if (c.key) live[c.key] = true; });
+    Object.keys(mine).forEach(function (k) { if (!live[k]) delete mine[k]; });
+    if (!Object.keys(mine).length) delete confirmedByYear[currentYear];
+  }
+  // The checkbox on a "Check this" note. Its visible words come from CSS so the note's own text stays the note.
+  var CONFIRM_LABEL = 'I checked this, it is right';
+  function confirmBox(c, i, where) {
+    if (!c.key) return '';
+    return '<label class="confirm"><input type="checkbox" class="confirm-box" data-confirm="' + i + '" data-where="' + where + '"' +
+      (c.confirmed ? ' checked' : '') + ' aria-label="' + CONFIRM_LABEL + '"><span class="confirm-text" aria-hidden="true"></span></label>';
+  }
+  function checkLevelClass(c) { return c.confirmed ? 'confirmed' : c.level; }
+  function checkIcon(c) { return icon(c.confirmed ? 'ok' : LEVEL_ICON[c.level]); }
+  // Marks one note as checked (or not) for the current year. Never changes what is sent to the engine.
+  function setConfirmed(key, on) {
+    if (typeof key !== 'string' || !key) return null;
+    var mine = confirmedByYear[currentYear] = confirmedByYear[currentYear] || {};
+    if (on) mine[key] = true; else delete mine[key];
+    if (!Object.keys(mine).length) delete confirmedByYear[currentYear];
+    var run = recalc();
+    saveState();
+    return run;
+  }
+  var lastChecks = [];
+  // A confirm checkbox changed: update, re-render, then put focus back on the same box.
+  function onConfirmChange(t) {
+    var i = Number(t.getAttribute('data-confirm')), where = t.getAttribute('data-where'), c = lastChecks[i];
+    if (!c || !c.key) return;
+    setConfirmed(c.key, !!t.checked);
+    var again = doc.querySelector ? doc.querySelector('.confirm-box[data-confirm="' + i + '"][data-where="' + where + '"]') : null;
+    if (again && again.focus) again.focus();
+  }
+  function isConfirmBox(t) { return !!(t && t.getAttribute && t.getAttribute('data-confirm') !== null && t.getAttribute('data-confirm') !== undefined); }
+
+  var checksOpen = false;
+  function checksButton(checks) {
+    var open = checks.filter(isOpenCheck);
+    if (nothingEntered()) {
+      return '<button type="button" class="pill check-start lvl-empty" id="check-pill" data-goto="s0-salary">' + icon('info') + '<span>Enter a salary</span></button>';
+    }
+    if (!open.length) return '<p class="pill check-clear lvl-ok" id="check-pill" role="status">' + icon('ok') + '<span>All set</span></p>';
+    var fix = open.filter(function (c) { return c.level === 'problem'; }).length, look = open.length - fix;
+    var text = [fix ? fix + ' to fix' : '', look ? look + ' to check' : ''].filter(Boolean).join(' · ');
+    return '<button type="button" class="pill check-count lvl-' + (fix ? 'problem' : 'caution') + '" id="check-pill" aria-controls="checks-drop"' +
+      ' aria-expanded="' + checksOpen + '" title="Check your entries">' + icon(fix ? 'problem' : 'caution') + '<span>' + text + '</span>' +
+      '<svg class="icon chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>';
+  }
+  function checksList(checks) {
+    var items = nothingEntered() ? '' : checks.map(function (c, i) {
+      var body = checkIcon(c) + '<span>' + escapeHtml(c.text) + '</span>';
+      return '<li class="check lvl-' + checkLevelClass(c) + '" data-kind="' + c.kind + '" data-source="' + c.source + '"' + (c.field ? ' data-field="' + c.field + '"' : '') + '>' +
+        (c.field ? '<button type="button" class="check-link" data-goto="' + c.field + '">' + body + '</button>' : body) + confirmBox(c, i, 'list') + '</li>';
+    }).join('');
+    return '<section class="checks" id="checks" aria-label="Check your entries" data-items="' + (items ? 'true' : 'false') + '">' +
+      '<h2>Check your entries</h2>' + (items ? '<ul>' + items + '</ul>' : '') + '</section>';
+  }
+  // The list opens below the band, so the band itself never grows.
+  function syncChecksDrop() {
+    var drop = $('checks-drop'), pill = $('check-pill'), c = $('checks');
+    var has = !!(c && c.getAttribute && c.getAttribute('data-items') === 'true');
+    if (!has) checksOpen = false;
+    if (drop) drop.hidden = !checksOpen;
+    if (pill && pill.setAttribute && pill.hasAttribute && pill.hasAttribute('aria-expanded')) pill.setAttribute('aria-expanded', checksOpen ? 'true' : 'false');
+  }
+  function setChecksOpen(open) {
+    checksOpen = !!open;
+    if (checksOpen && menuOpen) setMenuOpen(false);
+    syncChecksDrop();
+  }
+
+  var STATUS_TEXT = { problem: 'Needs a fix', caution: 'Check this', ok: 'Looks good', empty: 'Optional' };
+  var STATUS_ICON = { problem: 'problem', caution: 'caution', ok: 'ok', empty: 'empty' };
+  var EMPTY_SUMMARY = { 'None': true, 'Not entered': true };
+  function sectionStatuses(input, checks) {
+    var sums = sectionSummaries(input), out = {}, blank = nothingEntered();
+    SECTIONS.forEach(function (x) {
+      var mine = checks.filter(function (c) { return c.field && SECTION_OF_FIELD[c.field] === x.id && !c.confirmed; });
+      var level = mine.some(function (c) { return c.level === 'problem'; }) ? 'problem'
+        : mine.some(function (c) { return c.level === 'caution'; }) ? 'caution'
+        : blank ? 'empty' : (x.required || !EMPTY_SUMMARY[sums[x.id]]) ? 'ok' : 'empty';
+      out[x.id] = { level: level, summary: sums[x.id] };
+    });
+    return out;
+  }
+  var STATUS_RANK = { problem: 0, caution: 1, ok: 2, empty: 3 };
+  function tabStatuses(st) {
+    var out = {};
+    CATEGORIES.forEach(function (c) {
+      if (!c.sections.length) return;
+      out[c.id] = c.sections.map(function (id) { return st[id].level; })
+        .sort(function (a, b) { return STATUS_RANK[a] - STATUS_RANK[b]; })[0];
+    });
+    return out;
+  }
+  function updateSections(input, checks) {
+    var st = sectionStatuses(input, checks), tabs = tabStatuses(st);
+    Object.keys(tabs).forEach(function (id) {
+      var el = $('tab-' + id + '-status');
+      if (!el) return;
+      el.className = 'tab-status lvl-' + tabs[id];
+      el.setAttribute('data-status', tabs[id]);
+      el.innerHTML = icon(STATUS_ICON[tabs[id]]) + '<span class="sr"> (' + STATUS_TEXT[tabs[id]] + ')</span>';
+    });
+    st.tabs = tabs;
+    SECTIONS.forEach(function (x) {
+      var sum = $(x.id + '-sum'), status = $(x.id + '-status');
+      if (sum) sum.textContent = st[x.id].summary;
+      if (status) {
+        status.className = 'sec-status lvl-' + st[x.id].level;
+        status.setAttribute('data-status', st[x.id].level);
+        status.innerHTML = icon(STATUS_ICON[st[x.id].level]) + '<span>' + STATUS_TEXT[st[x.id].level] + '</span>';
+      }
+    });
+    Object.keys(SECTION_OF_FIELD).forEach(function (id) {
+      var msg = $(id + '-msg');
+      if (!msg) return;
+      var mine = [];
+      checks.forEach(function (c, i) { if (c.field === id && c.level !== 'info') mine.push([c, i]); });
+      setHtmlIfChanged(msg, id + '-msg', mine.map(function (ci) {
+        var c = ci[0], box = confirmBox(c, ci[1], 'field');
+        return '<span class="msg lvl-' + checkLevelClass(c) + '">' + checkIcon(c) +
+          (box ? '<span class="msg-body"><span>' + escapeHtml(c.text) + '</span>' + box + '</span>' : '<span>' + escapeHtml(c.text) + '</span>') + '</span>';
+      }).join(''));
+      mine = mine.map(function (ci) { return ci[0]; });
+      var el = $(id);
+      if (el && el.setAttribute && el.classList && el.classList.contains('money-input')) {
+        el.setAttribute('aria-invalid', mine.some(function (c) { return c.level === 'problem' && c.kind === 'bad-entry'; }) || !isMoneyText(el.value) ? 'true' : 'false');
+      }
+    });
+    return st;
+  }
+
+  // Open the section holding a field and put the cursor in it.
+  function goTo(id) {
+    var secId = SECTION_OF_FIELD[id], sec = secId && $(secId), el = $(id), cat = categoryOfSection(secId);
+    if (cat && cat !== selectedTab) selectTab(cat, { quiet: true });
+    if (sec && !sec.open) sec.open = true;
+    setChecksOpen(false);
+    saveState();
+    if (el && el.focus) el.focus();
+    if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* older browsers */ } }
+    return !!el;
+  }
+
+  // The check list and field notes are left in place when nothing in them changed, so a click or focus on a
+  // checkbox there is not lost when leaving a just-typed field recalculates.
+  var renderedHtml = {};
+  function setHtmlIfChanged(el, id, h) {
+    if (renderedHtml[id] === h) return;
+    el.innerHTML = h;
+    renderedHtml[id] = h;
+  }
+  var PART_IDS = ['band-numbers', 'band-checks', 'checks-drop', 'res-income', 'res-family', 'res-expenses', 'res-paid', 'res-full', 'all-numbers', 'res-notes'];
+  // Puts each rendered part where it belongs. Without parts (an error message) the message goes on every tab.
+  function placeParts(html) {
+    var parts = {}, re = /<!--part:([a-z-]+)-->/g, m, last = null, lastEnd = 0;
+    while ((m = re.exec(html))) {
+      if (last) parts[last] = html.slice(lastEnd, m.index);
+      last = m[1]; lastEnd = re.lastIndex;
+    }
+    if (last) parts[last] = html.slice(lastEnd);
+    var isError = !last;
+    PART_IDS.forEach(function (id) {
+      var el = $(id), h = isError ? (/^res-(income|family|expenses|paid|full)$/.test(id) ? html : '') : (parts[id] || '');
+      if (!el) return;
+      if (id === 'checks-drop') setHtmlIfChanged(el, id, h); else el.innerHTML = h;
+    });
+    syncChecksDrop();
+  }
+
+  function notesHtml() {
+    return '<footer class="notes" id="notes"><p id="saved-note">Saved in this browser only.</p>' +
+      '<details id="not-covered" data-open-key="notes"' + (openDetails.notes ? ' open' : '') + '><summary>What this does not cover</summary>' +
+      '<ul>' + NOT_COVERED.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' +
+      '<p>This is an estimate, not tax advice.</p></details></footer>';
+  }
+  function part(id, html) { return '<!--part:' + id + '-->' + html; }
+  // Rendered in this order on purpose: the first showing of each key gets its data-key, later ones are copies.
+  function renderResults(res, input, noDonation, noHsa) {
+    var v = (res && res.values) || {};
+    var w = keyWriter(v);
+    var mix = [['fed', 'fed_total_tax'], ['payroll', 'payroll_total'], ['ny', 'ny_tax'], ['nj', 'nj_total_tax']].map(function (m) {
+      var pct = Math.round(Math.max(0, Math.min(1, shareOf(v, m[1]))) * 1000) / 10;
+      return pct > 0 ? '<span class="m-' + m[0] + '" style="width:' + pct + '%"></span>' : '';
+    }).join('');
+    var checks = allChecks(input, v, res && res.warnings);
+    var h = [
+      part('band-numbers', '<div class="headline" id="headline" aria-live="polite">' +
+        '<div class="stat stat-main" title="After taxes and paycheck deductions"><span class="small">Take-home</span><span class="big">' + w.cell('take_home') + '</span></div>' +
+        '<div class="stat"><span class="small">Total tax</span><span class="big">' + w.cell('total_tax') + '</span>' +
+        '<span class="mix" aria-hidden="true">' + mix + '</span></div>' +
+        '<div class="stat" title="Share of total income going to tax"><span class="small">Tax rate</span><span class="big">' + w.cell('effective_rate') + '</span></div></div>'),
+      part('band-checks', checksButton(checks)),
+      part('checks-drop', checksList(checks)),
+      part('res-income', incomeCard(v, input, w)),
+      part('res-family', familyCard(v, input, w)),
+      part('res-expenses', deductionsCard(v, input, w, noHsa)),
+      part('res-paid', anyWithholding(input) ? balanceCard(v, input, w) : balanceEmptyCard()),
+      part('res-full', breakdownCard(v, input, w)),
+      part('all-numbers', allNumbersCard(v, w)),
+      part('res-notes', notesHtml())
+    ];
+    return h.join('');
+  }
+
+  function renderError(message) {
+    return '<section class="card"><p class="error">Could not calculate: ' + escapeHtml(message) + '</p></section>';
+  }
+
+  // opts.keepScale: the donation slider itself moved, so its range stays put while it is in use.
+  function recalc(opts) {
+    var out = $('band');
+    if (!out) return null;
+    var input = gatherInput(), res = null, noDonation = null, noHsa = null, html, donation = null;
+    syncWithholdingFields(input);
+    syncHsaFields(input);
+    try {
+      var engine = root.TaxEngine;
+      if (!engine || typeof engine.computeTaxes !== 'function') throw new Error('the calculation engine did not load.');
+      res = engine.computeTaxes(input);
+      if (input.donations > 0) noDonation = engine.computeTaxes(withDonations(input, 0));
+      if (anyHsa(input)) noHsa = engine.computeTaxes(withoutHsa(input));
+      html = renderResults(res, input, noDonation, noHsa);
+      out.setAttribute('data-status', 'ok');
+    } catch (e) {
+      html = renderError(e && e.message ? e.message : String(e));
+      out.setAttribute('data-status', 'error');
+      res = null;
+    }
+    placeParts(html);
+    donation = syncDonations(input, res, noDonation, !!(opts && opts.keepScale));
+    var checks = allChecks(input, (res && res.values) || {}, res && res.warnings);
+    if (res) pruneConfirmed(checks);
+    lastChecks = checks;
+    var sections = updateSections(input, checks);
+    updateCopyOffer();
+    return { input: input, result: res, noDonation: noDonation, noHsa: noHsa, html: html, checks: checks, sections: sections, donation: donation };
+  }
+
+  // ---------- wiring ----------
+
+  // The slider writes whole steps into the number box; typing in the box leaves the typed text (cents included) alone.
+  function onDonationSlider(e, range) {
+    var box = $('donations'), amount = Math.max(0, Number(range.value) || 0);
+    if (box) { box.value = formatMoneyInput(amount); if (box.setAttribute) box.setAttribute('aria-invalid', 'false'); }
+    var dragEnded = e.type === 'change' && donPointer;
+    if (e.type === 'change') donPointer = false;
+    recalc({ keepScale: !dragEnded });
+    saveState();
+  }
+  function onFormInput(e) {
+    var t = e && e.target, done = $('import-done');
+    if (done) done.hidden = true;
+    if (isConfirmBox(t)) { if (e.type === 'change') onConfirmChange(t); return; }
+    if (t && t.id === 'year') { switchYear(Number(t.value)); return; }
+    if (t && t.id === 'donations-range') { onDonationSlider(e, t); return; }
+    if (t && t.classList && t.classList.contains('money-input')) {
+      t.setAttribute('aria-invalid', isMoneyText(t.value) ? 'false' : 'true');
+    }
+    recalc();
+    saveState();
+  }
+
+  // ---------- header menu and the clear dialog ----------
+
+  var menuOpen = false;
+  function menuItems() {
+    var m = $('more-menu');
+    return m && m.querySelectorAll ? Array.prototype.slice.call(m.querySelectorAll('[role=menuitem]')) : [];
+  }
+  function setMenuOpen(open, opts) {
+    menuOpen = !!open;
+    var m = $('more-menu'), b = $('more-btn');
+    if (m) m.hidden = !menuOpen;
+    if (b && b.setAttribute) b.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+    if (menuOpen) {
+      syncExportItem();
+      if (checksOpen) setChecksOpen(false);
+      var first = menuItems()[0];
+      if (first && first.focus) first.focus();
+    } else if (opts && opts.focus && b && b.focus) b.focus();
+  }
+  function onMenuKey(e) {
+    var items = menuItems(), n = items.length, i = items.indexOf(doc.activeElement), k = e.key, to = null;
+    if (k === 'ArrowDown') to = (i + 1) % n;
+    else if (k === 'ArrowUp') to = (i - 1 + n) % n;
+    else if (k === 'Home') to = 0;
+    else if (k === 'End') to = n - 1;
+    else if (k === 'Escape') { e.preventDefault(); setMenuOpen(false, { focus: true }); return; }
+    else if (k === 'Tab') { setMenuOpen(false); return; }
+    if (to !== null && n) { e.preventDefault(); items[to].focus(); }
+  }
+  function openClearDialog() {
+    var d = $('clear-dialog');
+    if (d && typeof d.showModal === 'function') {
+      if (!d.open) d.showModal();
+      var c = $('clear-cancel');
+      if (c && c.focus) c.focus();
+      return true;
+    }
+    // No modal dialog support: fall back to the browser's own confirm box. Never clears without a yes.
+    if (typeof root.confirm === 'function' && root.confirm('Clear ' + currentYear + ' data? This removes every number you entered for ' +
+      currentYear + '. Other years are not touched. It cannot be undone.')) clearYear();
+    return false;
+  }
+  function closeClearDialog(confirmed) {
+    var d = $('clear-dialog');
+    if (d && d.open && d.close) d.close(confirmed ? 'confirm' : 'cancel');
+    if (confirmed) clearYear();
+    var b = $('more-btn');
+    if (b && b.focus) b.focus();
+  }
+
+  function onFocusOut(e) {
+    var t = e && e.target;
+    if (!t || !t.classList) return;
+    if (t.classList.contains('count-input')) {
+      if (String(t.value).trim() !== '') { t.value = String(parseCount(t.value)); saveState(); }
+      return;
+    }
+    if (!t.classList.contains('money-input')) return;
+    if (String(t.value).trim() === '' || !isMoneyText(t.value)) return;
+    t.value = formatMoneyInput(parseMoney(t.value));
+    saveState();
+  }
+
+  function init() {
+    $('sections').innerHTML = sectionsHtml();
+    $('tabs').innerHTML = tabsHtml();
+    $('year').innerHTML = yearOptionsHtml();
+    showYear(DEFAULT_YEAR);
+    selectTab(DEFAULT_TAB, { quiet: true });
+    Object.keys(SELECT_DEFAULTS).forEach(function (id) { setField(id, SELECT_DEFAULTS[id]); });
+    setDefaultOpen();
+    restoreState();
+    lastSavedOpen = snapshot().open;
+    var form = $('inputs');
+    form.addEventListener('input', onFormInput);
+    form.addEventListener('change', onFormInput);
+    form.addEventListener('focusout', onFocusOut);
+    form.addEventListener('toggle', function (e) {
+      var id = e && e.target && e.target.id;
+      if (id && INPUT_DETAILS.indexOf(id) >= 0 && !!lastSavedOpen[id] !== !!e.target.open) saveState();
+    }, true);
+    function onNavClick(e) {
+      var t = e && e.target, b = t && t.closest ? t.closest('[data-goto-tab]') : t;
+      var to = b && b.getAttribute && b.getAttribute('data-goto-tab');
+      if (!to) return;
+      selectTab(to);
+      var bar = $('tabs');
+      if (bar && bar.scrollIntoView) { try { bar.scrollIntoView({ block: 'nearest' }); } catch (x) { /* older browsers */ } }
+    }
+    $('tabs').addEventListener('click', function (e) {
+      var t = e && e.target, b = t && t.closest ? t.closest('[data-tab]') : t;
+      var id = b && b.getAttribute && b.getAttribute('data-tab');
+      if (id) selectTab(id);
+    });
+    $('tabs').addEventListener('keydown', onTabKey);
+    form.addEventListener('click', function (e) {
+      onNavClick(e);
+      var t = e && e.target, id = t && t.getAttribute && t.getAttribute('data-step');
+      if (id) stepCount(id, Number(t.getAttribute('data-delta')) || 0);
+    });
+    form.addEventListener('pointerdown', function (e) { if (e && e.target && e.target.id === 'donations-range') donPointer = true; });
+    $('copy-year').addEventListener('click', function () { copyFromYear(); });
+    $('copy-dismiss').addEventListener('click', function () { dismissCopy(); });
+    var moreBtn = $('more-btn'), moreMenu = $('more-menu'), dialog = $('clear-dialog');
+    moreBtn.addEventListener('click', function () { setMenuOpen(!menuOpen, { focus: true }); });
+    moreBtn.addEventListener('keydown', function (e) {
+      if (e && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !menuOpen) { e.preventDefault(); setMenuOpen(true); }
+    });
+    moreMenu.addEventListener('keydown', onMenuKey);
+    $('menu-clear').addEventListener('click', function () { setMenuOpen(false); openClearDialog(); });
+    $('menu-export').addEventListener('click', function () {
+      if (!syncExportItem()) return;
+      setMenuOpen(false); openExportDialog();
+    });
+    $('menu-import').addEventListener('click', function () { setMenuOpen(false); openImportDialog(); });
+    $('export-cancel').addEventListener('click', function () { closeDialog('export-dialog'); });
+    $('export-confirm').addEventListener('click', function () { confirmExport(); });
+    $('import-cancel').addEventListener('click', function () { closeDialog('import-dialog'); });
+    $('import-confirm').addEventListener('click', function () { confirmImport(); });
+    $('import-choose').addEventListener('click', function () { var f = $('import-file'); if (f && f.click) f.click(); });
+    $('import-file').addEventListener('change', function (e) { var t = e && e.target; if (t && t.files && t.files[0]) readImportFile(t.files[0]); });
+    ['export-dialog', 'import-dialog'].forEach(function (id) {
+      var d = $(id);
+      d.addEventListener('click', function (e) { if (e && e.target === d) closeDialog(id); });
+      d.addEventListener('cancel', function (e) { if (e && e.preventDefault) e.preventDefault(); closeDialog(id); });
+    });
+    var importDialog = $('import-dialog'), drop = $('import-drop');
+    importDialog.addEventListener('dragover', function (e) { if (e && e.preventDefault) e.preventDefault(); if (drop && drop.classList && drop.classList.add) drop.classList.add('over'); });
+    importDialog.addEventListener('dragleave', function () { if (drop && drop.classList && drop.classList.remove) drop.classList.remove('over'); });
+    importDialog.addEventListener('drop', function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (drop && drop.classList && drop.classList.remove) drop.classList.remove('over');
+      var files = e && e.dataTransfer && e.dataTransfer.files;
+      if (files && files[0]) readImportFile(files[0]);
+    });
+    $('years-covered').textContent = 'Covers ' + SUPPORTED_YEARS.join(', ');
+    $('clear-cancel').addEventListener('click', function () { closeClearDialog(false); });
+    $('clear-confirm').addEventListener('click', function () { closeClearDialog(true); });
+    // A click on the backdrop lands on the dialog element itself (its content fills the box).
+    dialog.addEventListener('click', function (e) { if (e && e.target === dialog) closeClearDialog(false); });
+    dialog.addEventListener('cancel', function (e) { if (e && e.preventDefault) e.preventDefault(); closeClearDialog(false); });
+    if (doc.addEventListener) doc.addEventListener('click', function (e) {
+      if (!menuOpen) return;
+      var t = e && e.target;
+      if (t && t.closest && (t.closest('#more-menu') || t.closest('#more-btn'))) return;
+      var a = doc.activeElement, focusBack = !a || a === doc.body || (moreMenu.contains && moreMenu.contains(a));
+      setMenuOpen(false, { focus: focusBack });
+    });
+    var band = $('band');
+    band.addEventListener('input', onFormInput);
+    band.addEventListener('change', onFormInput);
+    function onGotoClick(e) {
+      var t = e && e.target, b = t && t.closest ? t.closest('[data-goto], [aria-controls=checks-drop]') : t;
+      if (!b || !b.getAttribute) return;
+      var id = b.getAttribute('data-goto');
+      if (id) goTo(id);
+      else if (b.getAttribute('aria-controls') === 'checks-drop') setChecksOpen(!checksOpen);
+    }
+    band.addEventListener('click', onGotoClick);
+    $('checks-drop').addEventListener('click', onGotoClick);
+    $('checks-drop').addEventListener('change', function (e) { if (isConfirmBox(e && e.target)) onConfirmChange(e.target); });
+    if (doc.addEventListener) doc.addEventListener('keydown', function (e) {
+      if (e && e.key === 'Escape' && checksOpen) { setChecksOpen(false); var p = $('check-pill'); if (p && p.focus) p.focus(); }
+      else if (e && e.key === 'Escape' && menuOpen) setMenuOpen(false, { focus: true });
+    });
+    form.addEventListener('toggle', function (e) {
+      var k = e.target && e.target.getAttribute && e.target.getAttribute('data-open-key');
+      // Re-rendered sections fire toggle too; save only real changes so Clear all stays cleared.
+      if (k && !!openDetails[k] !== !!e.target.open) { openDetails[k] = !!e.target.open; saveState(); }
+    }, true);
+    recalc();
+  }
+
+  root.TaxUI = {
+    parseMoney: parseMoney, parseOptionalMoney: parseOptionalMoney, parseCount: parseCount,
+    fmtMoney: fmtMoney, fmtPct: fmtPct, fmtBalance: fmtBalance, plainWarning: plainWarning,
+    warningMeta: warningMeta, goTo: goTo, setConfirmed: setConfirmed, CONFIRM_LABEL: CONFIRM_LABEL, setChecksOpen: setChecksOpen, checksOpen: function () { return checksOpen; }, selectTab: selectTab, onTabKey: onTabKey, TAB_IDS: TAB_IDS, selectedTab: function () { return selectedTab; }, SECTIONS: SECTIONS.map(function (x) { return x.id; }), DEFAULT_OPEN_SECTIONS: DEFAULT_OPEN_SECTIONS,
+    donationBreakdown: donationBreakdown, hsaBreakdown: hsaBreakdown, formatMoneyInput: formatMoneyInput,
+    gatherInput: gatherInput, renderResults: renderResults, recalc: recalc,
+    stepCount: stepCount, clearYear: clearYear, saveState: saveState, restoreState: restoreState,
+    switchYear: switchYear, copyFromYear: copyFromYear, dismissCopy: dismissCopy, currentYear: function () { return currentYear; },
+    SUPPORTED_YEARS: SUPPORTED_YEARS.slice(), setMenuOpen: setMenuOpen, menuOpen: function () { return menuOpen; },
+    openClearDialog: openClearDialog, closeClearDialog: closeClearDialog, donationScale: donationScale, donationBands: donationBands,
+    STORAGE_KEY: STORAGE_KEY, STORAGE_VERSION: STORAGE_VERSION,
+    FILE_FORMAT: FILE_FORMAT, FILE_UPGRADES: FILE_UPGRADES, FILE_FIELDS: FILE_FIELDS.map(function (fd) { return { path: fd.path, type: fd.type, label: fd.label }; }),
+    exportData: exportData, exportText: exportText, exportFileName: exportFileName, yearsWithData: yearsWithData, upgradeFile: upgradeFile,
+    planImport: planImport, applyImport: applyImport, showImportPlan: showImportPlan, openExportDialog: openExportDialog, openImportDialog: openImportDialog,
+    confirmExport: confirmExport, confirmImport: confirmImport, syncExportItem: syncExportItem, IMPORT_ERRORS: IMPORT_ERRORS,
+    DEP_GROUPS: DEP_GROUPS.map(function (g) { return { id: g.id, label: g.label, age: g.age, student: g.student }; })
+  };
+
+  if (doc && $('app')) init();
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+</body>
+</html>
