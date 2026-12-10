@@ -183,5 +183,6 @@ the Additional Medicare withheld: no oracle models them. `fed_balance`, `*_withh
 
 New York homes: no tool has NJ-1040NR, IT-112-R (IT-201 line 41), the Yonkers earnings tax for a New Jersey resident
 with its cap, or Schedule NJ-COJ with Yonkers tax (one or two schedules). Their evidence is internal: the hand-worked
-returns of `docs/research/23` and `docs/research/28` and the two implementations (`data/home_unchecked.md`, results.md
+returns of `docs/research/23-worked-returns-new-york-residents.md` and
+`docs/research/28-hand-worked-nj-resident-new-york-and-yonkers-pay.md` and the two implementations (`data/home_unchecked.md`, results.md
 section H7, `docs/verification.md`).
