@@ -1,0 +1,289 @@
+{
+ "meta": {
+  "tax_year": 2025,
+  "form": "IT-203 (2025) line 39 New York State household credit (IT-201 line 40)",
+  "source_url": "https://www.tax.ny.gov/pdf/2025/inc/it203i_2025.pdf",
+  "source": "IT-203-I (2025) page 20, 'New York State household credit table 1', 'table 2', 'table 3 (see Note 5)', with the notes on page 21",
+  "cross_check": "IT-201-I (2025) page 12 (https://www.tax.ny.gov/pdf/2025/inc/it201i_2025.pdf) prints the same three tables; every row and cell is identical (only the line reference differs: IT-201 line 40)",
+  "extracted": "2026-12-10 with pypdf from the official PDFs; rows parsed from the plain text (table order and titles confirmed with pypdf layout mode), not computed",
+  "band_semantics": "'Over' (exclusive) to 'but not over' (inclusive). over=null is the first row '$ (see Note 2)': any amount up to not_over, which Note 2 says could be 0 or a negative amount. Federal AGI over no_credit_over: no credit is allowed.",
+  "key": "Federal adjusted gross income, Form IT-203 line 19 Federal amount column (Note 1). Table 3 uses the federal AGI total from both spouses' returns (Note 4).",
+  "household_size": "Table 2: dependents listed on Form IT-203 item I, plus one for you and one for your spouse if married filing jointly. Table 3: dependents from both returns, plus one for you and one for your spouse. by_household_size[i] is the credit for i+1 people.",
+  "each_additional": "Note 3: for each individual over 7, add each_additional_over_7 to the column 7 amount",
+  "item_c": "If the Yes box at item C is marked (can be claimed as a dependent on another return), no credit",
+  "statuses": "Table 1: filing status 1 (single). Table 2: filing status 2 (married filing jointly), 4 (head of household), 5 (qualifying surviving spouse). Table 3: filing status 3 (married filing separately), credit per return; Note 5: the credit amounts have been rounded.",
+  "tax_year_2026": "Not published as of 2026-12-10: https://www.tax.ny.gov/pdf/2026/inc/it203i_2026.pdf returns HTTP 404 and the tax-tables page lists 2025 as the latest year"
+ },
+ "table1_single": {
+  "filing_status": "1 (single)",
+  "rows": [
+   {
+    "over": null,
+    "not_over": 5000,
+    "credit": 75
+   },
+   {
+    "over": 5000,
+    "not_over": 6000,
+    "credit": 60
+   },
+   {
+    "over": 6000,
+    "not_over": 7000,
+    "credit": 50
+   },
+   {
+    "over": 7000,
+    "not_over": 20000,
+    "credit": 45
+   },
+   {
+    "over": 20000,
+    "not_over": 25000,
+    "credit": 40
+   },
+   {
+    "over": 25000,
+    "not_over": 28000,
+    "credit": 20
+   }
+  ],
+  "no_credit_over": 28000
+ },
+ "table2_mfj_hoh_qss": {
+  "filing_status": "2 (married filing jointly), 4 (head of household), 5 (qualifying surviving spouse)",
+  "rows": [
+   {
+    "over": null,
+    "not_over": 5000,
+    "by_household_size": [
+     90,
+     105,
+     120,
+     135,
+     150,
+     165,
+     180
+    ],
+    "each_additional_over_7": 15
+   },
+   {
+    "over": 5000,
+    "not_over": 6000,
+    "by_household_size": [
+     75,
+     90,
+     105,
+     120,
+     135,
+     150,
+     165
+    ],
+    "each_additional_over_7": 15
+   },
+   {
+    "over": 6000,
+    "not_over": 7000,
+    "by_household_size": [
+     65,
+     80,
+     95,
+     110,
+     125,
+     140,
+     155
+    ],
+    "each_additional_over_7": 15
+   },
+   {
+    "over": 7000,
+    "not_over": 20000,
+    "by_household_size": [
+     60,
+     75,
+     90,
+     105,
+     120,
+     135,
+     150
+    ],
+    "each_additional_over_7": 15
+   },
+   {
+    "over": 20000,
+    "not_over": 22000,
+    "by_household_size": [
+     60,
+     70,
+     80,
+     90,
+     100,
+     110,
+     120
+    ],
+    "each_additional_over_7": 10
+   },
+   {
+    "over": 22000,
+    "not_over": 25000,
+    "by_household_size": [
+     50,
+     60,
+     70,
+     80,
+     90,
+     100,
+     110
+    ],
+    "each_additional_over_7": 10
+   },
+   {
+    "over": 25000,
+    "not_over": 28000,
+    "by_household_size": [
+     40,
+     45,
+     50,
+     55,
+     60,
+     65,
+     70
+    ],
+    "each_additional_over_7": 5
+   },
+   {
+    "over": 28000,
+    "not_over": 32000,
+    "by_household_size": [
+     20,
+     25,
+     30,
+     35,
+     40,
+     45,
+     50
+    ],
+    "each_additional_over_7": 5
+   }
+  ],
+  "no_credit_over": 32000
+ },
+ "table3_mfs": {
+  "filing_status": "3 (married filing separately)",
+  "rows": [
+   {
+    "over": null,
+    "not_over": 5000,
+    "by_household_size": [
+     45,
+     53,
+     60,
+     68,
+     75,
+     83,
+     90
+    ],
+    "each_additional_over_7": 8
+   },
+   {
+    "over": 5000,
+    "not_over": 6000,
+    "by_household_size": [
+     38,
+     45,
+     53,
+     60,
+     68,
+     75,
+     83
+    ],
+    "each_additional_over_7": 8
+   },
+   {
+    "over": 6000,
+    "not_over": 7000,
+    "by_household_size": [
+     33,
+     40,
+     48,
+     55,
+     63,
+     70,
+     78
+    ],
+    "each_additional_over_7": 8
+   },
+   {
+    "over": 7000,
+    "not_over": 20000,
+    "by_household_size": [
+     30,
+     38,
+     45,
+     53,
+     60,
+     68,
+     75
+    ],
+    "each_additional_over_7": 8
+   },
+   {
+    "over": 20000,
+    "not_over": 22000,
+    "by_household_size": [
+     30,
+     35,
+     40,
+     45,
+     50,
+     55,
+     60
+    ],
+    "each_additional_over_7": 5
+   },
+   {
+    "over": 22000,
+    "not_over": 25000,
+    "by_household_size": [
+     25,
+     30,
+     35,
+     40,
+     45,
+     50,
+     55
+    ],
+    "each_additional_over_7": 5
+   },
+   {
+    "over": 25000,
+    "not_over": 28000,
+    "by_household_size": [
+     20,
+     23,
+     25,
+     28,
+     30,
+     33,
+     35
+    ],
+    "each_additional_over_7": 3
+   },
+   {
+    "over": 28000,
+    "not_over": 32000,
+    "by_household_size": [
+     10,
+     13,
+     15,
+     18,
+     20,
+     23,
+     25
+    ],
+    "each_additional_over_7": 3
+   }
+  ],
+  "no_credit_over": 32000
+ }
+}
