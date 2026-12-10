@@ -444,7 +444,7 @@ def run_status_row(s):
 
 
 # ------------------------------------------------------------------------------------------------------------------
-# Homes (docs/spec-new-york-residents-draft.md): New York State ("NY"), New York City ("NYC"), Yonkers homes, and New
+# Homes (docs/spec.md sections 8 and 9): New York State ("NY"), New York City ("NYC"), Yonkers homes, and New
 # Jersey homes with a Yonkers job. Tool use follows research 21 section 6:
 #   PE 2.201.4, state run at the home (state_name NY, in_nyc / in_yonkers, ny_yonkers_nonresident_earnings for Yonkers
 #     workers living outside Yonkers): federal, IT-201 lines 33 to 40, Empire State child credit, NY care credit, NY EITC,

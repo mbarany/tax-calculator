@@ -291,7 +291,7 @@ for (const year of [2025, 2026]) {
   }
 }
 
-// 6. Homes (docs/spec-new-york-residents-draft.md sections 8B, 8D, 8E): 2025 New York State and New York City Tax Tables for
+// 6. Homes (docs/spec.md sections 8B, 8D, 8E): 2025 New York State and New York City Tax Tables for
 // IT-201 filers (tests/oracle-data/ny-it201-tables-2025.json, checked against the official page), and the city and Yonkers
 // credit tables quoted in research 19 (tests/oracle-data/nyc-yonkers-credit-tables-2025.json). Full computeTaxes runs at a
 // New York home: one New York earner (spouse 1), so federal AGI = salary and IT-201 line 38 = salary - standard deduction -

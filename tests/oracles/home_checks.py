@@ -1,4 +1,4 @@
-"""Checks for the home households (docs/spec-new-york-residents-draft.md): New York State outside the two cities (NYS-*),
+"""Checks for the home households (docs/spec.md sections 8 and 9): New York State outside the two cities (NYS-*),
 New York City (NYC-*), Yonkers (YK-*), and New Jersey homes with a Yonkers job (NJY-*). Used by compare.py.
 
 Engine rows: one return of the engine against a tool, an official table or a hand line from the official form. Every line a

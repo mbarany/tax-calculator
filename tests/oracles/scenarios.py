@@ -493,10 +493,10 @@ def separate(y):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Homes (docs/spec-new-york-residents-draft.md sections 1, 2, 8 to 14): New York State outside the two cities ("NY",
+# Homes (docs/spec.md sections 1, 2, 8 to 14): New York State outside the two cities ("NY",
 # ids NYS-*), New York City ("NYC", NYC-*), Yonkers ("Yonkers", YK-*), every filing status, about 120 households per
 # home, status and year; plus New Jersey homes with a Yonkers job (NJY-*). Constants below only place a household on a
-# boundary (draft section 14); the tools compute everything themselves.
+# boundary (docs/spec.md section 14); the tools compute everything themselves.
 HOME_PREFIX = {"NY": "NYS", "NYC": "NYC", "Yonkers": "YK"}
 ST_LETTER = {"joint": "J", "single": "S", "hoh": "H", "separate": "M"}
 NY_STD_ALL = {"joint": 16050, "single": 8000, "hoh": 11200, "separate": 8000}          # IT-201 line 34 standard

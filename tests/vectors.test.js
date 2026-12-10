@@ -2408,7 +2408,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
-// ============================================================ New York residents (docs/spec-new-york-residents-draft.md)
+// ============================================================ New York residents (docs/spec.md sections 1, 2, 8 to 14)
 // Expected values are the research's own arithmetic or official rows (research/16, 18, 19, 20, 23), or hand
 // arithmetic from the rate schedules and tables quoted there (shown in each comment). SP(y, s) = status parameters.
 {
@@ -2443,6 +2443,49 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       nj_total_tax: 1722, nj_coj_credit: 2354, fed_total_tax: 11168, payroll_total: 11974, total_tax: 29048 });
     check('R23 d Y-203 cap', d.detail.yonkers.y203.cap, 1097);
     check('R23 d no cap warning', d.warnings.some(w => /Yonkers earnings tax reduced/.test(w)), false);
+  }
+
+  // ---- research/28: NJ home, A at a Yonkers job, B elsewhere in New York State, 2025, every hand-worked line ----
+  // Joint, kids 6 and 9, interest 3,000. Payroll items rounded first (research/28 Part 2 note): 18,750, total 63,475.
+  {
+    const r28 = s => homeRun(2025, 'NJ', { spouses: [{ workState: 'NY', workInYonkers: true, salary: s },
+      { workState: 'NY', salary: 95000 }], dependents: kids(6, 9), interest: 3000 });
+    const a = r28(140000);
+    checkVals('R28 1', a, { fed_wages: 235000, fed_agi: 238000, fed_std_deduction: 31500, fed_salt_deduction: 14638,
+      fed_itemizes: false, fed_taxable_income: 206500, fed_regular_tax: 35258, fed_amt: 0, fed_ctc_nonrefundable: 4400,
+      fed_actc: 0, fed_eitc: 0, fed_niit: 0, fed_addl_medicare: 0, fed_total_tax: 30858,
+      ss_a: 8680, medicare_a: 2030, ny_sdi_a: 31, ny_pfl_a: 355, ss_b: 5890, medicare_b: 1378, ny_sdi_b: 31, ny_pfl_b: 355,
+      payroll_total: 18750, ny_federal_agi: 238000, ny_source_income: 235000, ny_deduction: 16050, ny_exemptions: 2000,
+      ny_taxable_income: 219950, ny_tax_before_credits: 13197, ny_household_credit: 0, ny_credits: 0, ny_base_tax: 13197,
+      ny_income_pct: 0.9874, ny_tax: 13031, yonkers_wages_a: 140000, yonkers_earnings_tax: 700, yonkers_tax: 700,
+      nj_wages_a: 140000, nj_wages_b: 95000, nj_gross_income: 238000, nj_exemptions: 5000, nj_taxable_income: 233000,
+      nj_property_deduction: 0, nj_tax_before_credits: 10800, nj_income_taxed_by_ny: 235000, nj_coj_credit: 10664,
+      nj_property_credit: 0, nj_ctc: 0, nj_eitc: 0, nj_total_tax: 136, total_tax: 63475 });
+    const ya = a.detail.yonkers, ypa = ya.y203.people[0];
+    check('R28 1 Y-203 line 4', ypa[4], 0); check('R28 1 Y-203 line 5', ypa[5], 140000); check('R28 1 Y-203 line 6', ypa[6], 700);
+    check('R28 1 resident IT-201 line 39', ya.residentBasis[39], 13197); check('R28 1 resident IT-201 line 41', ya.residentBasis[41], 0);
+    check('R28 1 resident IT-201 line 46', ya.residentBasis[46], 13197); check('R28 1 resident IT-213', ya.residentBasis[63], 0);
+    check('R28 1 Yonkers limit line o', ya.y203.cap, 2210); check('R28 1 limit not applied', ya.y203.capped, false);
+    const [s1, s2] = a.detail.nj.propertyAndCoj.columnB.schedules;
+    for (const [n, S, exp] of [[1, s1, { 1: 140000, 3: 0.5882353, 7: 10800, 8: 6353, '9a': 8463, 9: 6353 }],
+      [2, s2, { 1: 95000, 3: 0.3991597, 7: 10800, 8: 4311, '9a': 5268, 9: 4311 }]]) {
+      for (const k of Object.keys(exp)) check(`R28 1 NJ-COJ ${n} line ${k}`, S[k], exp[k]);
+    }
+    check('R28 1 no warnings', a.warnings.length, 0);
+    // Part 3: A's salary 28,000 (Y-203 exclusion 1,000). NJ-COJ values are research/28 observation 3, with the Yonkers
+    // amount measured before the exclusion (spec [OPEN 11]): line 8 = 3,910 x 28,000 / 126,000 = 869 and x 95,000 = 2,948.
+    const b = r28(28000);
+    checkVals('R28 3', b, { yonkers_wages_a: 28000, yonkers_earnings_tax: 135, yonkers_tax: 135, nj_tax_before_credits: 3910,
+      nj_coj_credit: 3817 });
+    const yb = b.detail.yonkers, ypb = yb.y203.people[0];
+    check('R28 3 Y-203 line 3b', ypb['3b'], 28000); check('R28 3 Y-203 line 4', ypb[4], 1000);
+    check('R28 3 Y-203 line 5', ypb[5], 27000); check('R28 3 Y-203 line 6', ypb[6], 135);
+    check('R28 3 resident IT-201 line 33', yb.residentBasis[33], 126000); check('R28 3 resident IT-201 line 39', yb.residentBasis[39], 5727);
+    check('R28 3 resident IT-201 line 46', yb.residentBasis[46], 5727); check('R28 3 resident IT-213', yb.residentBasis[63], 396);
+    check('R28 3 Yonkers limit line o', yb.y203.cap, 893); check('R28 3 limit not applied', yb.y203.capped, false);
+    const [t1, t2] = b.detail.nj.propertyAndCoj.columnB.schedules;
+    check('R28 3 NJ-COJ 1 line 1', t1[1], 28000); check('R28 3 NJ-COJ 1 line 8', t1[8], 869);
+    check('R28 3 NJ-COJ 2 line 1', t2[1], 95000); check('R28 3 NJ-COJ 2 line 8', t2[8], 2948);
   }
 
   // ---- research/18 worked examples A to I (functions, then households) ----
@@ -2484,7 +2527,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
         dependents: kids(8), childcare: 5000 });
       check(`R18 I ${y} household ny_care_credit`, r.values.ny_care_credit, credit);
     }
-    // ESCC, one child aged 4 in 2025 (draft section 13): line 4 = 330, before the phase-out.
+    // ESCC, one child aged 4 in 2025 (docs/spec.md section 13): line 4 = 330, before the phase-out.
     const e4 = homeRun(2025, 'NY', { filingStatus: 'single', spouses: [{ workState: 'NY', salary: 50000 }], dependents: kids(4) });
     check('ESCC age 4 line 4', e4.detail.it201.it213[4], 330); check('ESCC age 4 credit', e4.values.ny_escc, 330);
     // ESCC by age group and year: ages 3 (young) and 16 (older), 17 (none); joint FAGI under 110,000.

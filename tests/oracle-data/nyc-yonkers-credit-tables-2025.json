@@ -2,7 +2,7 @@
   "meta": {
     "tax_year": 2025,
     "source": "Transcribed from the verbatim quotes in docs/research/19-new-york-city-and-yonkers.md: S1 (IT-201-I 2025 lines 48, 69, 69a, NYC household credit tables 4 to 6), S3 (IT-215-I 2025 NYC EIC rate table), S4 (IT-216-I 2025 NYC child and dependent care credit limitation table, page 7), S5 (IT-270-I 2025 line 2 income thresholds table), S23 (Y-203 2025 exclusion table, 12 months, and line 6 rate)",
-    "transcribed": "2026-12-10, for tests/oracles/check_tables.js (independent of src/engine.js and of docs/spec-new-york-residents-draft.md)",
+    "transcribed": "2026-12-10, for tests/oracles/check_tables.js (independent of src/engine.js and of docs/spec.md sections 8D and 8E)",
     "bands": "household, care: 'over / but not over'; EIC rate: 'equal to or over / but under'; school credit rate reduction: 'over / but not over'"
   },
   "nyc_household_table4_single": {"rows": [{"over": null, "not_over": 10000, "credit": 15}, {"over": 10000, "not_over": 12500, "credit": 10}], "no_credit_over": 12500},
