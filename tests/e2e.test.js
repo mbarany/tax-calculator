@@ -49,8 +49,10 @@ const BOOL_TEXT = {
   nj_uses_property_deduction: ['Property tax deduction', '$50 property tax credit']
 };
 const CREDIT_KEYS = new Set(['fed_ctc_nonrefundable', 'fed_care_credit', 'fed_actc', 'fed_eitc', 'ny_credits', 'nj_coj_credit',
-  'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit']);
-const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance']);
+  'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit',
+  'ny_household_credit', 'ny_resident_credit', 'ny_escc', 'ny_care_credit', 'ny_eitc',
+  'nyc_household_credit', 'nyc_school_credit', 'nyc_eitc', 'nyc_care_credit', 'nyc_elimination_credit']);
+const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance', 'nyc_balance', 'yonkers_balance']);
 const STORAGE_KEY = 'nj-ny-tax-calculator';
 const SOURCE_URL = 'https://github.com/mbarany/tax-calculator';
 // The footer's build line links to the one commit the page was built from; no other commit URL shape is allowed.
@@ -89,7 +91,7 @@ function expectedText(key, v, all, column) {
   if (key === 'nj_uses_property_deduction' && !v && all && Math.round(all.nj_property_credit) === 0) return 'None';
   if (key in BOOL_TEXT) return v ? BOOL_TEXT[key][0] : BOOL_TEXT[key][1];
   if (key === 'effective_rate') return (v * 100).toFixed(1) + '%';
-  if (key === 'ny_income_pct') return (v * 100).toFixed(2) + '%';
+  if (key === 'ny_income_pct' || key === 'nj_nr_income_pct') return (v * 100).toFixed(2) + '%';
   if (key === 'donation_savings') return changeText(v);
   if (BALANCE_KEYS.has(key)) {
     if (Math.round(v) > 0) return (column ? 'Owes ' : 'You owe ') + money(v);
@@ -100,7 +102,7 @@ function expectedText(key, v, all, column) {
   return money(v);
 }
 function sameValue(key, a, b) {
-  if (key === 'ny_income_pct' || key === 'effective_rate') return Math.round(a * 1e4) === Math.round(b * 1e4);
+  if (key === 'ny_income_pct' || key === 'nj_nr_income_pct' || key === 'effective_rate') return (a === null && b === null) || Math.round(a * 1e4) === Math.round(b * 1e4);
   return a === b;
 }
 
@@ -256,6 +258,83 @@ const STATUS_SCENARIOS = [
     sep: { 'claim-dep-adult': '0', 'sp-wh-fed': '8,700', 'sp-wh-nj': '2,400' }, deps: [{ age: '40' }] }
 ];
 for (const sc of STATUS_SCENARIOS) sc.name = `${sc.year} ${sc.status}: ${sc.name}`;
+// ---------------------------------------------------------------- New York homes
+// Households typed into the page with a home picked by clicking its radio button. x: the city and Yonkers withholding boxes;
+// yonkers: who has a Yonkers job (ticked box); sep: filing separately inputs. A child aged 4 or 5 is also counted in "How many of them are 4 or 5".
+const HOME_SCENARIOS = [
+  { home: 'NY', status: 'joint', year: 2026, name: 'New York State home, both in New York, three kids (one aged 4), itemizes',
+    f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '118,000', 's1-salary': '74,500', 's0-k401': '8,000', 'property-tax': '14,200', 'mortgage': '16,800',
+      'donations': '2,400', 'childcare': '9,600', 'interest': '700', 'wh-fed': '19,800', 'wh-ny': '9,100' }, deps: [{ age: '2' }, { age: '4' }, { age: '9' }] },
+  { home: 'NYC', status: 'joint', year: 2025, name: 'New York City home, one earner, low pay, two small kids',
+    f: { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '34,000', 'childcare': '3,000', 'wh-fed': '600', 'wh-ny': '700' }, x: { 'wh-nyc': '450' },
+    deps: [{ age: '1' }, { age: '5' }] },
+  { home: 'Yonkers', status: 'joint', year: 2026, name: 'Yonkers home, both in New York, the job of one in Yonkers, a teenager',
+    yonkers: [0], f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '131,000', 's1-salary': '58,000', 's1-health': '2,100', 'ord-div': '3,000', 'qual-div': '2,500',
+      'wh-fed': '21,000', 'wh-ny': '8,900' }, x: { 'wh-yonkers': '1,250' }, deps: [{ age: '14' }] },
+  { home: 'NJ', status: 'joint', year: 2026, name: 'New Jersey home, a Yonkers job and a New Jersey job',
+    yonkers: [0], f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '142,000', 's1-salary': '61,000', 'property-tax': '11,900', 'mortgage': '9,800',
+      'wh-fed': '23,500', 'wh-ny': '7,600', 'wh-nj': '900' }, x: { 'wh-yonkers': '700' }, deps: [{ age: '7' }] },
+  { home: 'NYC', status: 'joint', year: 2026, name: 'New York City couple, one New Jersey job, a child aged 3 and one aged 4',
+    f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '156,000', 's1-salary': '88,000', 's0-hsa': '3,500', 'childcare': '14,000', 'donations': '5,000',
+      'wh-fed': '29,000', 'wh-ny': '9,400', 'wh-nj': '2,300' }, x: { 'wh-nyc': '5,600' }, deps: [{ age: '3' }, { age: '4' }] },
+  { home: 'NYC', status: 'separate', year: 2026, name: 'New York City, married filing separately, a Yonkers job, kids aged 3 and 5 split automatically',
+    yonkers: [1], f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '172,000', 's1-salary': '64,000', 'childcare': '7,000', 'interest': '1,100',
+      'wh-fed': '31,000', 'wh-ny': '9,900' }, x: { 'wh-nyc': '6,100' },
+    sep: { 'sp-wh-fed': '6,200', 'sp-wh-ny': '2,600', 'sp-wh-nyc': '1,500', 'sp-wh-yonkers': '160', 'share-invest': '40' }, deps: [{ age: '3' }, { age: '5' }] }
+];
+for (const sc of HOME_SCENARIOS) sc.name = `${sc.year} ${sc.home} ${sc.status}: ${sc.name}`;
+// The input a person means at a home, from what they typed (independent of the page's parser). Automatic claimants are left out.
+function intendedHomeInput(sc) {
+  const typed = Object.assign({}, sc.f, sc.x || {}, sc.sep || {}), nyHome = sc.home !== 'NJ', yk = sc.yonkers || [];
+  const base = JSON.parse(JSON.stringify(intendedInput(sc)));
+  if (nyHome) base.home = sc.home;
+  base.spouses.forEach((sp, i) => { if (yk.includes(i) && sp.workState === 'NY' && sc.home !== 'Yonkers') sp.workInYonkers = true; });
+  // Which withholding boxes a person (or the household) is asked for.
+  const asks = (k, people) => k === 'fed' || (k === 'ny' ? nyHome || people.some(p => p.workState === 'NY')
+    : k === 'nj' ? !nyHome || people.some(p => p.workState === 'NJ') : k === 'nyc' ? sc.home === 'NYC'
+    : sc.home === 'Yonkers' || people.some(p => p.workInYonkers === true));
+  const keys = ['fed', 'ny', 'nj', 'nyc', 'yonkers'].filter(k => k === 'fed' || k === 'ny' || k === 'nj' || asks(k, base.spouses));
+  if (sc.status === 'separate') {
+    base.spouses.forEach((sp, i) => {
+      const prefix = i ? 'sp-wh-' : 'wh-';
+      sp.withheld = {};
+      for (const k of keys) sp.withheld[k] = asks(k, [sp]) ? typedMoney(typed[prefix + k]) : null;
+    });
+    base.filingStatus = 'separate';
+    base.allocation = {};
+    for (const [id, k] of Object.entries(SHARE_IDS)) base.allocation[k] = typed[id] === undefined ? 0.5 : Number(typed[id]) / 100;
+  } else {
+    base.spouses[0].withheld = {}; base.spouses[1].withheld = {};
+    for (const k of keys) { base.spouses[0].withheld[k] = asks(k, base.spouses) ? typedMoney(typed['wh-' + k]) : null; base.spouses[1].withheld[k] = null; }
+  }
+  // A New York home: the children under 6 go under 4 first (age 3), then the ones aged 4 or 5 (age 4).
+  if (nyHome) {
+    const ages = (sc.deps || []).map(d => Number(d.age)), u4 = ages.filter(a => a < 4).length, a45 = ages.filter(a => a === 4 || a === 5).length;
+    base.dependents = Array(u4).fill(0).map(() => ({ age: 3, student: false })).concat(Array(a45).fill(0).map(() => ({ age: 4, student: false })),
+      base.dependents.filter(d => d.age > 5 || d.student));
+  }
+  return base;
+}
+// The same entries filed jointly: each tax's two amounts added together, then only the boxes the joint form asks for.
+function intendedHomeJointInput(sc) {
+  const x = Object.assign({}, sc.x || {}), f = Object.assign({}, sc.f), sep = sc.sep || {};
+  for (const k of ['fed', 'ny', 'nj', 'nyc', 'yonkers']) {
+    const a = typedMoney((k === 'nyc' || k === 'yonkers' ? x : f)['wh-' + k]), b = typedMoney(sep['sp-wh-' + k]);
+    const sum = a !== null || b !== null ? String((a || 0) + (b || 0)) : undefined;
+    if (k === 'nyc' || k === 'yonkers') { if (sum) x['wh-' + k] = sum; } else if (sum) f['wh-' + k] = sum; else delete f['wh-' + k];
+  }
+  return intendedHomeInput(Object.assign({}, sc, { status: 'joint', f, x, sep: {} }));
+}
+// Keys a New York home shows, and never shows (only a New Jersey resident return has them).
+const NJ_RESIDENT_ONLY = ['nj_coj_credit', 'nj_property_credit', 'nj_property_deduction', 'nj_uses_property_deduction', 'nj_ctc', 'nj_eitc',
+  'nj_care_credit', 'nj_income_taxed_by_ny', 'ny_income_pct', 'ny_source_income'];
+const NYC_KEYS = ['nyc_taxable_income', 'nyc_tax_before_credits', 'nyc_household_credit', 'nyc_base_tax', 'nyc_school_credit', 'nyc_eitc',
+  'nyc_care_credit', 'nyc_elimination_credit', 'nyc_tax', 'nyc_withheld', 'nyc_balance'];
+const YONKERS_KEYS = ['yonkers_surcharge', 'yonkers_earnings_tax', 'yonkers_tax', 'yonkers_withheld', 'yonkers_balance'];
+const NY_RESIDENT_KEYS = ['ny_federal_agi', 'ny_deduction', 'ny_itemizes', 'ny_exemptions', 'ny_taxable_income', 'ny_tax_before_credits', 'ny_credits',
+  'ny_base_tax', 'ny_tax', 'ny_withheld', 'ny_balance', 'ny_household_credit', 'ny_resident_credit', 'ny_income_taxed_by_nj', 'ny_escc', 'ny_care_credit', 'ny_eitc'];
+const NJ_NONRESIDENT_KEYS = ['nj_gross_income', 'nj_exemptions', 'nj_taxable_income', 'nj_tax_before_credits', 'nj_total_tax', 'nj_withheld', 'nj_balance',
+  'nj_nr_source_income', 'nj_nr_income_pct'];
 const SHARE_IDS = { 'share-invest': 'investmentShareA', 'share-property': 'propertyTaxShareA', 'share-mortgage': 'mortgageShareA', 'share-donations': 'donationShareA' };
 // The input a person means, built from what they typed (independent of the page's parser). Automatic claimants are left out.
 function intendedStatusInput(sc) {
@@ -357,7 +436,7 @@ const READ_DOM = `JSON.stringify((() => {
     if (visible(e)) o.visible.push(k);
   });
   document.querySelectorAll('[data-donation]').forEach(e => { o.donation[e.getAttribute('data-donation')] = e.textContent; });
-  ['fed', 'payroll', 'ny', 'nj'].forEach(r => { o.lines[r] = {};
+  ['fed', 'payroll', 'ny', 'nyc', 'yonkers', 'nj'].forEach(r => { o.lines[r] = {};
     document.querySelectorAll('#row-' + r + ' [data-line]').forEach(e => { o.lines[r][e.getAttribute('data-line')] = e.textContent; }); });
   document.querySelectorAll('[data-same-as]').forEach(e => { const k = e.getAttribute('data-same-as'); o.copies.push([k, e.textContent]);
     if (!e.closest('#card-all')) o.sameAs[k] = e.textContent; });
@@ -374,6 +453,9 @@ const READ_DOM = `JSON.stringify((() => {
   o.slider = { value: range.value, max: range.max, step: range.step, valuetext: range.getAttribute('aria-valuetext'), box: document.getElementById('donations').value };
   const ny = document.getElementById('method-ny'); o.nyMethod = ny ? ny.textContent : null;
   const nj = document.getElementById('method-nj'); o.njMethod = nj ? nj.textContent : null;
+  const ln = document.getElementById('law-note'); o.lawNote = ln ? ln.textContent : '';
+  o.balanceRows = [...document.querySelectorAll('#card-balance [data-jurisdiction]')].map(e => e.getAttribute('data-jurisdiction'));
+  o.taxRows = [...document.querySelectorAll('#card-breakdown .tax-row')].map(e => e.id);
   return o;
 })())`;
 
@@ -582,18 +664,22 @@ function checkDonations(dom, input, eng, engNoDon, refNoDon, label) {
   }
   const s = eng.donation_savings;
   assert.strictEqual(Math.round(tax(0) - tax(x)), s, `${label}: total_tax(0) - total_tax(X) vs donation_savings`);
-  const parts = { fed: engNoDon.fed_total_tax - eng.fed_total_tax, ny: engNoDon.ny_tax - eng.ny_tax, nj: engNoDon.nj_total_tax - eng.nj_total_tax };
-  assert.strictEqual(parts.fed + parts.ny + parts.nj, s, `${label}: breakdown does not add up to donation_savings`);
+  const parts = { fed: engNoDon.fed_total_tax - eng.fed_total_tax, ny: engNoDon.ny_tax - eng.ny_tax, nyc: engNoDon.nyc_tax - eng.nyc_tax,
+    yonkers: engNoDon.yonkers_tax - eng.yonkers_tax, nj: engNoDon.nj_total_tax - eng.nj_total_tax };
+  assert.strictEqual(parts.fed + parts.ny + parts.nyc + parts.yonkers + parts.nj, s, `${label}: breakdown does not add up to donation_savings`);
   if (refNoDon) {
     const refParts = { fed: refNoDon.fed_total_tax, ny: refNoDon.ny_tax, nj: refNoDon.nj_total_tax };
     for (const [k, rk] of [['fed', 'fed_total_tax'], ['ny', 'ny_tax'], ['nj', 'nj_total_tax']]) {
       if (refParts[k] !== engNoDon[rk]) disagreements.push(`${label} (donations 0): ${rk} engine ${engNoDon[rk]} reference ${refParts[k]}`);
     }
   }
-  const showNy = input.spouses.some(sp => sp.workState === 'NY');
+  // One row per income tax the household has: New York for a New York home or job, the city and Yonkers where they apply.
+  const home = input.home || 'NJ', works = st => input.spouses.some(sp => sp.workState === st);
+  const has = { fed: true, ny: home !== 'NJ' || works('NY'), nyc: home === 'NYC', yonkers: home === 'Yonkers' || input.spouses.some(sp => sp.workInYonkers === true),
+    nj: home === 'NJ' || works('NJ') };
   if (Object.values(parts).some(p => Math.round(p) !== 0)) {
-    for (const k of ['fed', 'ny', 'nj']) {
-      if (k === 'ny' && !showNy) { assert.ok(!('ny' in dom.donation)); assert.strictEqual(parts.ny, 0); continue; }
+    for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) {
+      if (!has[k]) { assert.ok(!(k in dom.donation)); assert.strictEqual(parts[k], 0); continue; }
       assert.strictEqual(dom.donation[k], changeText(parts[k]), `${label}: donation effect ${k}`);
     }
     assert.strictEqual(dom.donation.total, changeText(s), `${label}: donation total`);
@@ -776,6 +862,117 @@ function checkHsa(dom, input, eng, label) {
             }
           } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         }
+        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+      });
+    }
+    console.log(`New York homes (${HOME_SCENARIOS.length} households)`);
+    for (const sc of HOME_SCENARIOS) {
+      await test(sc.name, async () => {
+        const before = page.problems.length;
+        await page.load();
+        // The home is saved per year: pick the year first.
+        await page.chooseYear(sc.year);
+        await page.click('#home-' + sc.home);
+        await page.fill(sc);
+        if (sc.home !== 'NJ') {
+          const a45 = (sc.deps || []).filter(d => Number(d.age) === 4 || Number(d.age) === 5).length;
+          if (a45) await page.type('dep-4-5', String(a45));
+        }
+        for (const i of sc.yonkers || []) await page.tick('s' + i + '-yonkers');
+        if (sc.status !== 'joint') await page.click('#fs-' + sc.status);
+        for (const [id, v] of Object.entries(Object.assign({}, sc.x || {}, sc.sep || {}))) await page.type(id, v);
+        await page.blur();
+        let split = '';
+        for (let i = 0; i < 100 && (split = await page.evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await page.settle();
+        assert.strictEqual(split, 'done', 'automatic split finished');
+        await page.openAll();
+        const sent = await page.pageInput(), intended = intendedHomeInput(sc);
+        const sentWithoutAuto = JSON.parse(JSON.stringify(sent));
+        sentWithoutAuto.dependents.forEach(d => { delete d.claimedBy; });
+        assert.deepStrictEqual(sentWithoutAuto, intended, 'typed values did not reach the engine as intended: page ' + JSON.stringify(sentWithoutAuto) + ' intended ' + JSON.stringify(intended));
+        const res = Engine.computeTaxes(sent), eng = res.values, separate = sc.status === 'separate';
+        if (separate) {
+          const c = cheapestSplit(intended);
+          assert.ok(sent.dependents.every(d => d.claimedBy === 0 || d.claimedBy === 1), 'every dependent has a claimant');
+          assert.strictEqual(eng.total_tax, c.best, `automatic split: page total ${eng.total_tax}, cheapest of ${c.tried} splits ${c.best}`);
+        } else {
+          // The ages the page sends stand in for the true ages without changing any number.
+          const t = Object.assign(JSON.parse(JSON.stringify(intended)), {});
+          const trueAges = (sc.deps || []).map(d => Number(d.age)).sort((a, b) => (a < 4 ? 0 : a <= 5 ? 1 : 2) - (b < 4 ? 0 : b <= 5 ? 1 : 2));
+          if (sc.home !== 'NJ') t.dependents.forEach((d, k) => { d.age = trueAges[k]; });
+          assert.deepStrictEqual(Engine.computeTaxes(t).values, eng, 'representative ages give the same results as the true ages');
+        }
+        const ref = runReference([sent])[0].values;
+        const dom = await page.read();
+        const r = JSON.parse(await page.evalJs(READ_RETURNS));
+        const nyHome = sc.home !== 'NJ', works = st => sent.spouses.some(x => x.workState === st), ykJob = sent.spouses.some(x => x.workInYonkers === true);
+        const njReturn = !nyHome || works('NJ'), nyc = sc.home === 'NYC', yk = sc.home === 'Yonkers' || ykJob;
+        // Every number on screen once, visible, equal to the engine and to the reference.
+        for (const [key, text] of Object.entries(dom.keys)) {
+          assert.strictEqual(dom.counts[key], 1, `${key} shown ${dom.counts[key]} times`);
+          assert.ok(!dom.hidden.includes(key), `${key} is in the DOM but not visible`);
+          assert.strictEqual(text, expectedText(key, eng[key], eng, separate), `${key} page "${text}" vs engine ${eng[key]}`);
+          if (key in ref) assert.ok(sameValue(key, eng[key], ref[key]), `${key}: engine ${eng[key]}, reference ${ref[key]}`);
+        }
+        const want = ALL_KEYS.filter(k => /^fed_|^payroll_total$|^total_tax$|^take_home$|^gross_income$|^effective_rate$|^donation_savings$/.test(k))
+          .concat(nyc ? NYC_KEYS : [], yk ? YONKERS_KEYS : [], !nyHome ? ALL_KEYS.filter(k => !(separate && k === 'ny_income_pct')) : NY_RESIDENT_KEYS,
+            nyHome && njReturn ? NJ_NONRESIDENT_KEYS.filter(k => !(separate && k === 'nj_nr_income_pct')) : [], nyHome && !njReturn ? ['nj_total_tax'] : [],
+            yk && sc.home !== 'Yonkers' ? ['yonkers_wages_a', 'yonkers_wages_b'] : []);
+        for (const k of want) assert.ok(k in dom.keys, `${k} shown`);
+        const never = (nyHome ? NJ_RESIDENT_ONLY : []).concat(nyc ? [] : NYC_KEYS, yk ? [] : YONKERS_KEYS, nyHome && !njReturn ? NJ_NONRESIDENT_KEYS.filter(k => k !== 'nj_total_tax') : []);
+        for (const k of never) assert.ok(!(k in dom.counts), `${k} not shown at this home`);
+        for (const [k, t] of dom.copies) assert.strictEqual(t, dom.keys[k], `copy of ${k}`);
+        assert.strictEqual(dom.sum, money(eng.total_tax), 'total row');
+        assert.deepStrictEqual(dom.outside, [], 'values outside the band and result areas');
+        // The rows and their lines add up.
+        assert.strictEqual(eng.fed_total_tax + eng.payroll_total + eng.ny_tax + eng.nyc_tax + eng.yonkers_tax + eng.nj_total_tax, eng.total_tax, 'rows add up');
+        assert.deepStrictEqual(dom.taxRows, ['row-fed', 'row-payroll', 'row-ny'].concat(nyc ? ['row-nyc'] : [], yk ? ['row-yonkers'] : [], ['row-nj']), 'one row per tax');
+        const sumOf = o => Object.values(o).reduce((t, x) => t + (x.endsWith('%') ? 0 : dollars(x)), 0);
+        for (const [row, key] of [['fed', 'fed_total_tax'], ['payroll', 'payroll_total'], ['ny', 'ny_tax'], ['nyc', 'nyc_tax'], ['yonkers', 'yonkers_tax']]) {
+          if ((row === 'nyc' && !nyc) || (row === 'yonkers' && !yk) || (row === 'ny' && !nyHome)) continue;
+          assert.strictEqual(sumOf(dom.lines[row]), eng[key], `${row} lines add up: ${JSON.stringify(dom.lines[row])}`);
+        }
+        if (nyHome) {
+          assert.strictEqual(dom.nyMethod.startsWith(njReturn ? 'New York taxes all your income, then gives a credit for New Jersey tax' : 'New York taxes all your income.'), true, dom.nyMethod);
+          if (njReturn && !separate) assert.strictEqual(dom.lines.nj.nj_nr_income_pct, expectedText('nj_nr_income_pct', eng.nj_nr_income_pct));
+          assert.ok(/New York has not published 2026 tax forms yet/.test(dom.lawNote) === (sc.year === 2026), 'state note: ' + dom.lawNote);
+        } else assert.ok(/New Jersey taxes all your income/.test(dom.njMethod), dom.njMethod);
+        if (sc.year === 2026 && nyc) assert.ok(/New York City (and Yonkers )?ha(s|ve) not published 2026 tax forms yet/.test(dom.lawNote), dom.lawNote);
+        if (sc.year === 2026 && yk) assert.ok(/Yonkers has not published|and Yonkers have not published/.test(dom.lawNote), dom.lawNote);
+        assert.ok(!/provisional/i.test(dom.text), 'plain words');
+        // One balance row per tax, with the city and Yonkers withholding counted.
+        assert.deepStrictEqual(dom.balanceRows, ['fed'].concat(nyHome || works('NY') ? ['ny'] : [], nyc ? ['nyc'] : [], yk ? ['yonkers'] : [], njReturn ? ['nj'] : []), 'balance rows');
+        if (nyc) assert.strictEqual(eng.nyc_withheld, separate ? res.returns[0].values.nyc_withheld + res.returns[1].values.nyc_withheld : intended.spouses[0].withheld.nyc, 'city withholding counted');
+        if (separate) {
+          for (const i of [0, 1]) for (const k of ['fed_total_tax', 'ny_tax', 'nyc_tax', 'yonkers_tax', 'nj_total_tax', 'payroll_total', 'total_tax', 'fed_balance', 'ny_balance', 'nyc_balance', 'yonkers_balance', 'nj_balance']) {
+            const s0 = sent.spouses[i];
+            const none = (/^nj_/.test(k) && nyHome && s0.workState !== 'NJ') || (/^yonkers_/.test(k) && sc.home !== 'Yonkers' && s0.workInYonkers !== true) || (/^nyc_/.test(k) && !nyc);
+            if (none) { assert.ok(!((i + ':' + k) in r.cells), `return ${i} ${k}: no such return`); continue; }
+            const v = res.returns[i].values[k];
+            assert.deepStrictEqual(r.cells[i + ':' + k], [expectedText(k, v, res.returns[i].values, true)], `return ${i} ${k}: page ${JSON.stringify(r.cells[i + ':' + k])}, engine ${v}`);
+          }
+          for (const [k, t] of r.copies) assert.strictEqual(t, r.cells[k][0], 'per-return copy ' + k);
+          const joint = Engine.computeTaxes(intendedHomeJointInput(sc)).values.total_tax;
+          assert.strictEqual(r.joint, money(joint), 'filing jointly instead: total');
+          assert.strictEqual(Number(r.jointDiff), Math.round(joint) - Math.round(eng.total_tax), 'filing jointly instead: difference');
+          assert.ok(/^You claim .*\. Your spouse claims .*\./.test(r.note), r.note);
+          assert.ok(!/under 6/.test(r.note), 'under 4 and 4 or 5 at a New York home: ' + r.note);
+        }
+        await checkEngineWarnings(page, dom, res.warnings);
+        const noDon = Engine.computeTaxes(withoutDonations(sent));
+        if (sent.donations > 0) checkDonations(dom, sent, eng, noDon.values, runReference([withoutDonations(sent)])[0].values, sc.name);
+        // Every tab fits at 1280 and at 390 wide.
+        try {
+          for (const [W, H, mobile] of [[1280, 900, false], [390, 844, true]]) {
+            await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile });
+            for (const t of TAB_ORDER) {
+              await page.click('#tab-' + t);
+              const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
+                bad: [...document.querySelectorAll('body *')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > innerWidth + 0.5; }).slice(0, 5).map(e => e.id || e.tagName) })`));
+              assert.ok(m.W === W && m.sw <= W && !m.bad.length, `${W}px tab ${t}: ${JSON.stringify(m)}`);
+            }
+          }
+        } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
       });
     }

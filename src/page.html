@@ -2173,8 +2173,8 @@
     list.forEach(function (w) { var m = w.match(NYC_PROVISIONAL), n = w.match(YONKERS_PROVISIONAL); if (m) nyc = m[1]; if (n) yk = n[1]; });
     if (!nyc && !yk) return '';
     var who = nyc && yk ? 'New York City and Yonkers have' : nyc ? 'New York City has' : 'Yonkers has';
-    return who + ' not published ' + (nyc || yk) + ' tax forms yet, so the ' + (nyc || yk) + ' ' + (nyc && yk ? 'city and Yonkers taxes' : nyc ? 'city tax' : 'Yonkers tax') +
-      ' here follow the current law and may change a little.';
+    return who + ' not published ' + (nyc || yk) + ' tax forms yet, so the ' + (nyc || yk) + ' ' + (nyc && yk ? 'city and Yonkers taxes here follow' : nyc ? 'city tax here follows' : 'Yonkers tax here follows') +
+      ' the current law and may change a little.';
   }
 
   // who: [your part, your spouse's part] of a per-person line. One payer gets a tag; two get their shares under the label.
