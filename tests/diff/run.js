@@ -19,7 +19,7 @@ const REF_RUNNER = path.join(DIR, 'ref_runner.py');
 // ---------------------------------------------------------------- key order (computation order)
 const ORDER = [
   // payroll HSA counted after the legal-limit and salary clamps, health FSA after the salary clamp only
-  // (AMENDMENT 8 item 8, AMENDMENT 11 item 5, AMENDMENT 12 item 3), then federal wages and income
+  // (spec: Outputs), then federal wages and income
   // (fed_eitc depends only on these, both sides compute it first)
   'hsa_a', 'hsa_b', 'hsa_total', 'health_fsa_a', 'health_fsa_b', 'health_fsa_total', 'fed_wages_a', 'fed_wages_b', 'fed_wages', 'nj_wages_a', 'nj_wages_b', 'ny_source_wages_a', 'ny_source_wages_b',
   'investment_income', 'gross_income', 'fed_agi', 'fed_eitc',
@@ -242,13 +242,13 @@ function main() {
   {
     const pre = scen.filter(s => !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const hs = scen.filter(s => isHsaSet(s.set)), hsAgree = hs.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
-    L.push(`Scenarios from before AMENDMENT 8 (no HSA input): ${preAgree} of ${pre.length} agree. Payroll HSA scenarios: ${hsAgree} of ${hs.length} agree (per year below).`);
+    L.push(`Scenarios from before payroll HSA was added (no HSA input): ${preAgree} of ${pre.length} agree. Payroll HSA scenarios: ${hsAgree} of ${hs.length} agree (per year below).`);
     console.log(`pre-HSA scenarios agree ${preAgree}/${pre.length}; HSA scenarios agree ${hsAgree}/${hs.length}`);
     const prior = scen.filter(s => !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const low = scen.filter(s => isNjLowSet(s.set)), lowAgree = low.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const n10 = scen.filter(s => isNy10Set(s.set) && !isHfsaSet(s.set)), n10Agree = n10.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
-    L.push(`Scenarios from before AMENDMENT 9 (inputs byte-identical to the previous run): ${priorAgree} of ${prior.length} agree. NJ no-tax threshold scenarios (AMENDMENT 9): ${lowAgree} of ${low.length}. NY gift floor option-false scenarios (AMENDMENT 10): ${n10Agree} of ${n10.length}.`);
-    console.log(`pre-A9 agree ${priorAgree}/${prior.length}; NJ-low ${lowAgree}/${low.length}; NY10 ${n10Agree}/${n10.length}`);
+    L.push(`Scenarios from before the NJ no-tax threshold was added (inputs byte-identical to the previous run): ${priorAgree} of ${prior.length} agree. NJ no-tax threshold scenarios: ${lowAgree} of ${low.length}. NY gift floor option-false scenarios: ${n10Agree} of ${n10.length}.`);
+    console.log(`pre-NJ-low agree ${priorAgree}/${prior.length}; NJ-low ${lowAgree}/${low.length}; NY10 ${n10Agree}/${n10.length}`);
   }
   L.push(`Mismatching scenarios: ${mism.length}. Root-cause groups: ${groupList.length}. Crashes / NaN / non-integer / missing keys: ${failures.length}.`, '');
   // Per tax year
@@ -352,7 +352,7 @@ function main() {
         o.n++; if (eng[i].values.fed_eitc === we) o.e++; if (ref[i].values.fed_eitc === wr) o.r++;
       });
       L.push(`Per year (EIC scenarios / engine matches oracle / reference matches oracle): ${Object.keys(py).sort().map(y => `${y} ${py[y].n}/${py[y].e}/${py[y].r}`).join('; ')}.`); }
-    L.push(`Scenarios with any EIC on either side or in the oracle: ${n}. Engine matches the oracle in ${eOk}, reference in ${rOk}; both wrong in ${bothBad} (these are invisible to the diff when both sides agree). Oracle: research 09 EIC Table rows (tests/oracle-data), Worksheet A, qualifying child under 19 or student under 24, both spouses 25-64 (AMENDMENT 3 item 2).`);
+    L.push(`Scenarios with any EIC on either side or in the oracle: ${n}. Engine matches the oracle in ${eOk}, reference in ${rOk}; both wrong in ${bothBad} (these are invisible to the diff when both sides agree). Oracle: research 09 EIC Table rows (tests/oracle-data), Worksheet A, qualifying child under 19 or student under 24, both spouses 25-64 (spec: Scope and what is not covered).`);
     const sm = xs => xs.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
     if (exE.length) { const x = sm(exE); L.push(`- Engine smallest miss #${x.s.id}: \`${compact(x.s.input)}\` engine ${x.got}, oracle ${x.want}.`); }
     if (exR.length) { const x = sm(exR); L.push(`- Reference smallest miss #${x.s.id}: \`${compact(x.s.input)}\` reference ${x.got}, oracle ${x.want}.`); }
@@ -379,7 +379,7 @@ function main() {
   console.log(INV.summary.join('\n'));
 }
 
-// ---------------------------------------------------------------- payroll HSA scenarios (AMENDMENT 8)
+// ---------------------------------------------------------------- payroll HSA scenarios
 const isHsaSet = set => set.startsWith('hsa-');
 function hsaSection(scen, eng, ref, mism) {
   const L = [];
@@ -400,7 +400,7 @@ function hsaSection(scen, eng, ref, mism) {
   });
   const n = Object.values(Y).reduce((a, o) => a + o.n, 0);
   const ag = Object.values(Y).reduce((a, o) => a + o.agree, 0);
-  L.push('## Payroll HSA scenarios (SPEC AMENDMENT 8, research 12)', '');
+  L.push('## Payroll HSA scenarios (spec: Validation and clamps, Wage definitions; research 12)', '');
   L.push(`Sets hsa-boundary (limit pins at L-1 / L / L+1 per coverage and catch-up, family split across spouses, threshold pins where the HSA moves wages, pre-tax over salary, non-working spouse with hsa; every two-earner pin also spouse-swapped), hsa-grid and hsa-fuzz, generated after the earlier scenarios with their own seed. Full agreement: ${ag} of ${n}.`, '');
   L.push('| Year | HSA scenarios | Full agreement | Tax totals agree | hsa_a/hsa_b/hsa_total agree | Engine or reference threw | Per set (agree/total) | Keys that differ | Root-cause groups |');
   L.push('|---|---|---|---|---|---|---|---|---|');
@@ -427,7 +427,7 @@ function hsaSection(scen, eng, ref, mism) {
   return L;
 }
 
-// ---------------------------------------------------------------- NJ no-tax threshold (AMENDMENT 9, research 13)
+// ---------------------------------------------------------------- NJ no-tax threshold (research 13)
 const isNjLowSet = set => set.startsWith('nj-low-');
 const isNy10Set = set => set.startsWith('ny10-');
 function njLowSection(scen, eng, ref, mism) {
@@ -457,7 +457,7 @@ function njLowSection(scen, eng, ref, mism) {
     else { m.diffs.forEach(k => { o.keys[k] = (o.keys[k] || 0) + 1; }); o.roots[m.root] = (o.roots[m.root] || 0) + 1; }
     if (TOT.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.tot++;
   });
-  // Amendment 9 invariants on both sides over every scenario with line 29 <= 20,000 (earlier sets included)
+  // No-tax threshold invariants (spec: New Jersey resident rules) on both sides over every scenario with line 29 <= 20,000 (earlier sets included)
   const inv = { n: 0, earlier: 0, eBad: [], rBad: [] };
   const a9ok = v => v.nj_tax_before_credits === 0 && v.nj_coj_credit === 0 && v.nj_property_deduction === 0 &&
     v.nj_uses_property_deduction === false && v.nj_property_credit === 0 &&
@@ -470,7 +470,7 @@ function njLowSection(scen, eng, ref, mism) {
     if (!a9ok(ref[i].values)) inv.rBad.push(s.id);
   });
   const n = Object.values(Y).reduce((a, o) => a + o.n, 0), ag = Object.values(Y).reduce((a, o) => a + o.agree, 0);
-  L.push('## NJ no-tax threshold scenarios (SPEC AMENDMENT 9, research 13)', '');
+  L.push('## NJ no-tax threshold scenarios (spec: New Jersey resident rules, research 13)', '');
   L.push(`Sets nj-low-pin (NJ-1040 line 29 = 19,999 / 20,000 / 20,001 through 12 input mixes: wages only, wages + interest, two NJ earners, NY + NJ workers, NY worker only, 401(k), health premiums, HSA, dependent care FSA, interest above the EIC limit, a mixed NY/NJ household with investments, two earners with 401(k); 6 dependent sets of 0 to 4 children aged 0 to 20; property tax 0 or 4,500; NJ withholding entered or blank; two-earner pins also spouse-swapped: ${swaps}), nj-low-grid (line 29 = 0 to 45,000 every $75) and nj-low-fuzz (odd cents, line 29 about 0 to 45,000), generated after the earlier scenarios with their own seed. Full agreement: ${ag} of ${n}.`);
   L.push(`Pins landing exactly on the line 29 target on both sides (pin and grid sets, checked against each side's nj_gross_income): ${landed} of ${pins}.${landMiss.length ? ' Misses: ' + landMiss.slice(0, 10).join('; ') : ''}`, '');
   L.push('| Year | Scenarios | Full agreement | Tax totals agree | Line 29 < / = / > 20,000 (reference) | Engine or reference threw | Per set (agree/total) | Keys that differ | Root-cause groups |');
@@ -479,12 +479,12 @@ function njLowSection(scen, eng, ref, mism) {
     const o = Y[y];
     L.push(`| ${y} | ${o.n} | ${o.agree} (${(100 * o.agree / o.n).toFixed(2)}%) | ${o.tot} | ${o.below} / ${o.at} / ${o.above} | ${o.fail} | ${Object.keys(o.sets).map(k => `${k} ${o.setAgree[k] || 0}/${o.sets[k]}`).join(', ')} | ${Object.entries(o.keys).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} | ${Object.entries(o.roots).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} |`);
   });
-  L.push('', `Amendment 9 invariants (line 29 <= 20,000: line 43 = 0, COJ credit 0, no property deduction or credit, line 42 = max(0, line 29 - exemptions), NJ total = -(NJ EITC + NJ CTC + NJ care credit)) over all ${inv.n} such scenarios (${inv.earlier} from the earlier sets): engine fails ${inv.eBad.length}${inv.eBad.length ? ' (first #' + inv.eBad.slice(0, 5).join(', #') + ')' : ''}, reference fails ${inv.rBad.length}${inv.rBad.length ? ' (first #' + inv.rBad.slice(0, 5).join(', #') + ')' : ''}.`, '');
-  console.log('NJ-low per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n}`).join(', ') + `; pins landed ${landed}/${pins}; A9 invariant fails engine ${inv.eBad.length} reference ${inv.rBad.length} of ${inv.n}`);
+  L.push('', `No-tax threshold invariants (line 29 <= 20,000: line 43 = 0, COJ credit 0, no property deduction or credit, line 42 = max(0, line 29 - exemptions), NJ total = -(NJ EITC + NJ CTC + NJ care credit)) over all ${inv.n} such scenarios (${inv.earlier} from the earlier sets): engine fails ${inv.eBad.length}${inv.eBad.length ? ' (first #' + inv.eBad.slice(0, 5).join(', #') + ')' : ''}, reference fails ${inv.rBad.length}${inv.rBad.length ? ' (first #' + inv.rBad.slice(0, 5).join(', #') + ')' : ''}.`, '');
+  console.log('NJ-low per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n}`).join(', ') + `; pins landed ${landed}/${pins}; NJ no-tax invariant fails engine ${inv.eBad.length} reference ${inv.rBad.length} of ${inv.n}`);
   return L;
 }
 
-// ---------------------------------------------------------------- NY 2026 gift floor option false (AMENDMENT 10, research 05)
+// ---------------------------------------------------------------- NY 2026 gift floor option false (research 05)
 function ny10Section(scen, eng, ref, mism) {
   const L = [];
   const byId = {}; mism.forEach(m => { byId[m.id] = m; });
@@ -520,7 +520,7 @@ function ny10Section(scen, eng, ref, mism) {
     if (!rr[j].error && !ref[r.i].error && same(rr[j].values, ref[r.i].values)) o.r++; else o.rBad.push(scen[r.i].id);
   });
   const n = Object.values(Y).reduce((a, o) => a + o.n, 0), ag = Object.values(Y).reduce((a, o) => a + o.agree, 0);
-  L.push('## NY 2026 gift floor option false (SPEC AMENDMENT 10, research 05)', '');
+  L.push('## NY 2026 gift floor option false (spec: New York nonresident rules, Options; research 05)', '');
   L.push(`Sets ny10-pin (2026: NY AGI at 100,000 / 200,000 / 475,000 / 525,000 / 1,000,000 / 10,000,000 -1 / at / +1 with gifts 0, 0.5%, 10%, 60%, 65% of income, itemizer or not; NY AGI above 1,000,000 with gifts 0 to 120% of income) and ny10-fuzz, own seed, options.ny2026CharityUsesFederalFloor false, every 4th 2026 scenario with the option missing. Full agreement: ${ag} of ${n}.`, '');
   L.push('| Year | Scenarios | Full agreement | Option missing | NY itemizers (reference) | Gifts > 60% of AGI | NY AGI > 1,000,000 | Threw | Keys that differ | Root-cause groups |');
   L.push('|---|---|---|---|---|---|---|---|---|---|');
@@ -536,7 +536,7 @@ function ny10Section(scen, eng, ref, mism) {
   return L;
 }
 
-// ---------------------------------------------------------------- health FSA through payroll (AMENDMENT 11)
+// ---------------------------------------------------------------- health FSA through payroll
 const isHfsaSet = set => set.startsWith('hfsa-');
 const HFSA_KEYS = ['health_fsa_a', 'health_fsa_b', 'health_fsa_total'];
 const hasHealthFsa = inp => (inp.spouses || []).some(sp => sp.healthFsa != null && Number(sp.healthFsa) !== 0);
@@ -563,8 +563,8 @@ function hfsaSection(scen, eng, ref, mism) {
     if (HFSA_KEYS.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.fsaKeys++;
   });
   const fmt = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
-  L.push('## Health FSA through payroll (SPEC AMENDMENT 11)', '');
-  L.push(`Sets hfsa-boundary (per-spouse limit 3,200 / 3,300 / 3,400 at L-1 / L / L+1 / far above for A, B and both; with payroll HSA, health premiums, dependent care FSA, 401(k); pre-tax over salary; non-working and salary-0 spouses; NJ line 29 at 19,999 / 20,000 / 20,001; EIC, ACTC, tax table, Social Security base, Additional Medicare, NIIT and CTC pins on wages after the FSA; incomes 260,000 to 2,500,000; two-earner pins also spouse-swapped), hfsa-grid, hfsa-fuzz (fuzz households plus health FSA, 30% also payroll HSA) and hfsa-njlow-fuzz (NJ-low fuzz plus health FSA), own seed, appended last.`, '');
+  L.push('## Health FSA through payroll (spec: Wage definitions, Validation and clamps)', '');
+  L.push(`Sets hfsa-boundary (per-spouse limit 3,300 / 3,400 at L-1 / L / L+1 / far above for A, B and both; with payroll HSA, health premiums, dependent care FSA, 401(k); pre-tax over salary; non-working and salary-0 spouses; NJ line 29 at 19,999 / 20,000 / 20,001; EIC, ACTC, tax table, Social Security base, Additional Medicare, NIIT and CTC pins on wages after the FSA; incomes 260,000 to 2,500,000; two-earner pins also spouse-swapped), hfsa-grid, hfsa-fuzz (fuzz households plus health FSA, 30% also payroll HSA) and hfsa-njlow-fuzz (NJ-low fuzz plus health FSA), own seed, appended last.`, '');
   L.push(`Scenarios with a health FSA input: ${G.with.agree} of ${G.with.n} agree on every key (threw ${G.with.fail}). Keys that differ: ${fmt(G.with.keys)}. Root-cause groups: ${fmt(G.with.roots)}.`);
   L.push(`All other scenarios: ${G.other.agree} of ${G.other.n} agree on every key (threw ${G.other.fail}); ${G.other.agreeExNew} agree on every key other than the three new health_fsa_* keys. Keys that differ: ${fmt(G.other.keys)}.`, '');
   L.push('| Year | Health FSA set scenarios | Full agreement | Tax totals agree | health_fsa_a/b/total agree | Per set (agree/total) | Keys that differ | Root-cause groups |');

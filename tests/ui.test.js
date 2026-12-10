@@ -561,8 +561,8 @@ test('renderResults copes with empty or missing results', () => {
   assert.doesNotThrow(() => p.ui.renderResults({ values: {}, warnings: 'not an array' }, input));
 });
 
-console.log('Amendment 1');
-test('HSA (Amendment 8 replaces the removal): one field per person, age box, coverage choice; employer money listed as not covered', () => {
+console.log('HSA field, withholding, income by state');
+test('HSA: one field per person, age box, coverage choice; employer money listed as not covered', () => {
   for (const s of ['<label for="\' + id + \'">HSA from your paycheck</label>', "Your own contributions for the year, not your employer\\'s",
     'Age 55 or older', "'Health plan coverage'", "'Family plan'", "'Self-only plans'"]) assert.ok(template.includes(s), 'template: ' + s);
   const p = loadPage();
@@ -746,7 +746,7 @@ test('donations box matches the engine for five households (real engine)', () =>
     boxes[name] = unescape(p.el('donations-impact').innerHTML.replace(/<[^>]*>/g, ''));
     runs[name] = { run, E: p.ctx.TaxEngine };
   }
-  // The 0.5% floor is federal only (SPEC Amendment 10): New York still deducts the first $2,500, so that band saves a little, never "nothing".
+  // The 0.5% floor is federal only (spec "New York nonresident rules", IT-196): New York still deducts the first $2,500, so that band saves a little, never "nothing".
   const nyHome = boxes['high income itemizer, property tax and mortgage'];
   assert.ok(/Up to \$2,500, each \$100 saves about \$\d\./.test(nyHome), nyHome);
   assert.ok(!/only donations above/.test(nyHome), nyHome);
@@ -857,7 +857,7 @@ test('band edges: 2026 itemizer whose 0.5% floor is not on a slider step says th
   assert.ok(/^The first \$1,26\d saves nothing, because when you itemize on your federal return in 2026, only donations above \$1,26\d \(0\.5% of your income\) count\.$/.test(lines[0]), lines[0]);
   assert.ok(/^Above \$1,26\d, each \$100 saves about \$2\d\.$/.test(lines[1]), lines[1]);
   assert.ok(!lines.some(l => /saves about \$1\./.test(l)), lines.join(' | '));
-  // With a New York job, New York deducts the gifts below the federal floor (SPEC Amendment 10), so that band saves a little.
+  // With a New York job, New York deducts the gifts below the federal floor (spec "New York nonresident rules", IT-196), so that band saves a little.
   const ny = edgeCheck(Object.assign({}, fields, { 's0-work': 'NY' }), v => v.fed_itemizes && v.fed_charity_deduction > 0);
   assert.ok(/^Up to \$1,26\d, each \$100 saves about \$[2-9]\.$/.test(ny[0]), ny[0]);
   assert.ok(/^Above \$1,26\d, each \$100 saves about \$2\d\.$/.test(ny[1]), ny[1]);
@@ -959,7 +959,7 @@ test('engine warnings are rewritten in plain words', () => {
 });
 
 
-console.log('HSA (Amendment 8)');
+console.log('HSA');
 const textOf = h => unescape(h.replace(/<[^>]*>/g, ''));
 test('HSA inputs feed the engine input per spouse; age box per spouse; coverage is household-wide', () => {
   const p = loadPage();
@@ -1135,7 +1135,7 @@ test('HSA fields persist per year; copy and Clear include them; old version 3 da
   assert.ok(JSON.parse(r.ctx.localStorage.getItem('nj-ny-tax-calculator')), 'not discarded');
 });
 
-console.log('Health FSA (Amendment 11) and the Dependent care FSA label');
+console.log('Health FSA and the Dependent care FSA label');
 test('Health FSA: one field per person right after health premiums; Dependent care FSA renamed in place', () => {
   assert.ok(template.includes("moneyField(p + 'health', 'Health insurance premiums', 'Your share, before tax') +\n          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside from pay before tax, calendar-year total') + hsaField(p)"),
     'Health FSA sits between health premiums and the HSA');

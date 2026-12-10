@@ -320,12 +320,12 @@ for y in (2025, 2026):
 check("08-T10 2025", ref.salt_limit(2025, D(45000), D(550000)), 25000)
 check("08-T10 2026", ref.salt_limit(2026, D(45000), D(550000)), 26900)
 
-# ---------------- AMENDMENT 1 contract checks ----------------
+# ---------------- contract checks (spec: Withholding and balances, Outputs) ----------------
 v = hh(2025, ("NY", 200000), ("NJ", 150000), withheld=({"ny": 5000}, {}))
-check("AMD1 one NY field given -> others 0", v["ny_withheld"], 5000)
-check("AMD1 NJ both blank -> assumed", v["nj_balance"], 0)
-check("AMD1 nj_income_taxed_by_ny", v["nj_income_taxed_by_ny"], 200000)
-check("AMD1 ny_source_wages_b", v["ny_source_wages_b"], 0)
+check("withholding/outputs one NY field given -> others 0", v["ny_withheld"], 5000)
+check("withholding/outputs NJ both blank -> assumed", v["nj_balance"], 0)
+check("withholding/outputs nj_income_taxed_by_ny", v["nj_income_taxed_by_ny"], 200000)
+check("withholding/outputs ny_source_wages_b", v["ny_source_wages_b"], 0)
 
 # ---------------- 09 EIC table lookups (MFJ) ----------------
 for y, k, amt, want in ((2025, 0, 10000, 649), (2025, 1, 12740, 4328), (2025, 2, 30480, 7152),
@@ -446,15 +446,15 @@ p3 = ref.form2441_part3(2026, D(7500), D(12000), D(80000), D(60000), 2)
 for ln, want in ((20, 7500), (21, 7500), (25, 7500), (26, 0), (27, 6000), (28, 7500), (29, -1500), (31, 0)):
     check("09 2441-III case3 2026 line%d" % ln, p3[ln], want)
 # case 2 through the engine: 2,000 of taxable benefits on line 1e, no FICA on it
-# AMENDMENT 4 item 5 changes the engine expectation: the 2,000 of FSA above the 3,000 of childcare is
+# The forfeit rule (spec: Validation and clamps check 11) changes the engine expectation: the 2,000 of FSA above the 3,000 of childcare is
 # forfeited (line 14), so line 26 is 0 (was 137,000 / 77,000 with the 2,000 taxed on line 1e).
 v = hh(2025, ("NJ", 80000), ("NJ", 60000), deps=(5,), childcare=3000, dcfsa={"amount": 5000, "spouse": 0})
-check("09 2441-III case2 engine fed_wages (AMD4: 2,000 forfeited, box 1 only)", v["fed_wages"], 135000)
-check("09 2441-III case2 engine fed_wages_a (AMD4 forfeit)", v["fed_wages_a"], 75000)
+check("09 2441-III case2 engine fed_wages (forfeit: 2,000 forfeited, box 1 only)", v["fed_wages"], 135000)
+check("09 2441-III case2 engine fed_wages_a (forfeit)", v["fed_wages_a"], 75000)
 check("09 2441-III case2 engine fed_wages sum", v["fed_wages_a"] + v["fed_wages_b"], v["fed_wages"])
 check("09 2441-III case2 engine SS wages exclude FSA", v["ss_a"], int(ref.rhu(D(75000) * D("0.062"))))
 check("09 2441-III case2 engine fed credit", v["fed_care_credit"], 0)
-# FSA above the limit is clamped with a warning (AMENDMENT 3 item 3)
+# FSA above the limit is clamped with a warning (spec: Validation and clamps check 2)
 inp = {"year": 2026, "spouses": [{"workState": "NJ", "salary": 80000}, {"workState": "NJ", "salary": 60000}],
        "dcfsa": {"amount": 8000, "spouse": 0}, "dependents": [{"age": 4}, {"age": 6}], "childcare": 12000}
 res = ref.compute(inp)
@@ -541,55 +541,55 @@ check("09 NJ FLI on gross 40,000", v["nj_fli_a"], int(ref.rhu(D(40000) * D("0.00
 check("09 NY PFL on gross 50,000", v["ny_pfl_b"], int(ref.rhu(D(50000) * D("0.00432"))))
 check("09 NY DBL weekly cap", v["ny_sdi_b"], 31)
 
-# ---------------- AMENDMENT 4 ----------------
+# ---------------- rounding, forfeit, clamp order (spec: General rounding rules, Federal rules, Validation and clamps) ----------------
 def run(inp):
     return ref.compute(inp)
 
 
 # item 1: totals rounded once
 v = hh(2025, ("NJ", 50000), interest=D("0.4"), ordDividends=D("0.4"), stGains=D("100.4"), ltGains=D("100.4"))
-check("AMD4-1 investment_income = round(raw sum 201.6)", v["investment_income"], 202)
-check("AMD4-1 gross_income = round(raw sum)", v["gross_income"], 50202)
-check("AMD4-1 NJ line 19 = round(st + lt) (line29 = 50,000 + 0 + 0 + 201)", v["nj_gross_income"], 50201)
+check("rounding investment_income = round(raw sum 201.6)", v["investment_income"], 202)
+check("rounding gross_income = round(raw sum)", v["gross_income"], 50202)
+check("rounding NJ line 19 = round(st + lt) (line29 = 50,000 + 0 + 0 + 201)", v["nj_gross_income"], 50201)
 w = ({"fed": D("1000.4"), "nj": D("3000.3")}, {"fed": D("1000.4"), "nj": D("3000.3")})
 v = hh(2025, ("NJ", 100000), propertyTax=20000, mortgageInterest=20000, withheld=w)
-check("AMD4-1 fed_withheld = round(2,000.80)", v["fed_withheld"], 2001)
-check("AMD4-1 fed_balance uses reported withholding",
+check("rounding fed_withheld = round(2,000.80)", v["fed_withheld"], 2001)
+check("rounding fed_balance uses reported withholding",
       v["fed_balance"], v["fed_total_tax"] - 2001 - v["fed_addl_medicare_withheld"])
-check("AMD4-1 nj_withheld = round(6,000.60)", v["nj_withheld"], 6001)
-check("AMD4-1 nj_balance = tax - reported withheld", v["nj_balance"], v["nj_total_tax"] - 6001)
+check("rounding nj_withheld = round(6,000.60)", v["nj_withheld"], 6001)
+check("rounding nj_balance = tax - reported withheld", v["nj_balance"], v["nj_total_tax"] - 6001)
 # Sch A 5a = round(6,000.60 + NJ contributions 165.62 + 18.40 + 230 + 330 = 6,744.62) = 6,745; + 20,000
-check("AMD4-1 Sch A 5a rounds the total once", v["fed_salt_deduction"], 26745)
-# AMENDMENT 5 items 1-2 (replace AMENDMENT 4 item 2): form lines round the raw sum; per-spouse keys are
+check("rounding Sch A 5a rounds the total once", v["fed_salt_deduction"], 26745)
+# spec: General rounding rules and Outputs: form lines round the raw sum; per-spouse keys are
 # each round(own raw) and may differ from the line total by $1.
 v = hh(2025, ("NJ", D("50000.4")), ("NJ", D("50000.4")))
-check("AMD5-1 fed_wages = round(100,000.80)", v["fed_wages"], 100001)
-check("AMD5-2 fed_wages_a = round(A raw)", v["fed_wages_a"], 50000)
-check("AMD5-2 fed_wages_b = round(B raw), not total - A", v["fed_wages_b"], 50000)
-check("AMD5-1 NJ line 15 rounded once (line29)", v["nj_gross_income"], 100001)
-check("AMD5-2 nj_wages_a = round(A raw)", v["nj_wages_a"], 50000)
-check("AMD5-2 nj_wages_b = round(B raw)", v["nj_wages_b"], 50000)
+check("rounding fed_wages = round(100,000.80)", v["fed_wages"], 100001)
+check("display keys fed_wages_a = round(A raw)", v["fed_wages_a"], 50000)
+check("display keys fed_wages_b = round(B raw), not total - A", v["fed_wages_b"], 50000)
+check("rounding NJ line 15 rounded once (line29)", v["nj_gross_income"], 100001)
+check("display keys nj_wages_a = round(A raw)", v["nj_wages_a"], 50000)
+check("display keys nj_wages_b = round(B raw)", v["nj_wages_b"], 50000)
 v = hh(2025, ("NY", D("50000.4")), ("NY", D("50000.4")))
-check("AMD5-1 IT-203 NY column = round(raw NY wages 100,000.80)", v["ny_source_income"], 100001)
-check("AMD5-2 ny_source_wages_a/b each round(own raw)", (v["ny_source_wages_a"], v["ny_source_wages_b"]) == (50000, 50000), True)
-check("AMD5-1 NJ-COJ line 1 = min(NY column, round(raw NJ wages of NY workers))", v["nj_income_taxed_by_ny"], 100001)
-check("AMD5-1 NY column never exceeds federal wages", v["ny_source_income"] <= v["fed_wages"], True)
+check("rounding IT-203 NY column = round(raw NY wages 100,000.80)", v["ny_source_income"], 100001)
+check("display keys ny_source_wages_a/b each round(own raw)", (v["ny_source_wages_a"], v["ny_source_wages_b"]) == (50000, 50000), True)
+check("rounding NJ-COJ line 1 = min(NY column, round(raw NJ wages of NY workers))", v["nj_income_taxed_by_ny"], 100001)
+check("rounding NY column never exceeds federal wages", v["ny_source_income"] <= v["fed_wages"], True)
 # NY worker plus NJ worker: NY column counts only the NY spouse, rounded from raw
 v = hh(2025, ("NY", D("60000.5")), ("NJ", D("40000.5")))
-check("AMD5-1 NY column = round(60,000.50)", v["ny_source_income"], 60001)
-check("AMD5-1 fed_wages = round(100,001.00)", v["fed_wages"], 100001)
-check("AMD5-2 display fed_wages_b = round(40,000.50)", v["fed_wages_b"], 40001)
-check("AMD5-1 NJ-COJ line 1 = 60,001", v["nj_income_taxed_by_ny"], 60001)
+check("rounding NY column = round(60,000.50)", v["ny_source_income"], 60001)
+check("rounding fed_wages = round(100,001.00)", v["fed_wages"], 100001)
+check("display keys display fed_wages_b = round(40,000.50)", v["fed_wages_b"], 40001)
+check("rounding NJ-COJ line 1 = 60,001", v["nj_income_taxed_by_ny"], 60001)
 # Health premiums are NJ wages but not NY (box 1) wages, so the NY column is the smaller side of the min
 inp = {"year": 2025, "spouses": [{"workState": "NY", "salary": D("70000.30"), "healthPremiums": D("2000.10")},
                                  {"workState": "NY", "salary": D("30000.30"), "healthPremiums": D("1000.10")}]}
 v = ref.compute(inp)["values"]
-check("AMD5-1 NY column = round(97,000.40)", v["ny_source_income"], 97000)
-check("AMD5-1 NJ-COJ line 1 = min(97,000, round(100,000.60))", v["nj_income_taxed_by_ny"], 97000)
-check("AMD5-1 NJ line 15 = round(100,000.60)", v["nj_gross_income"], 100001)
+check("rounding NY column = round(97,000.40)", v["ny_source_income"], 97000)
+check("rounding NJ-COJ line 1 = min(97,000, round(100,000.60))", v["nj_income_taxed_by_ny"], 97000)
+check("rounding NJ line 15 = round(100,000.60)", v["nj_gross_income"], 100001)
 
 
-# AMENDMENT 5 item 3: swapping spouses (and dcfsa.spouse) leaves every household-level value identical
+# spec: Invariants: swapping spouses (and dcfsa.spouse) leaves every household-level value identical
 def _swap(inp):
     out = dict(inp)
     out["spouses"] = [inp["spouses"][1], inp["spouses"][0]]
@@ -642,28 +642,28 @@ for _n in range(N_SWAP):
             _y = _v2[_k]
         if _x != _y:
             _swap_bad.append("#%d %s: %s vs %s" % (_n, _k, _x, _y))
-check("AMD5-3 spouse swap: %d seeded households, all values identical (first: %s)"
+check("invariant spouse swap: %d seeded households, all values identical (first: %s)"
       % (N_SWAP, _swap_bad[:1]), len(_swap_bad), 0)
 
 # items 3 and 9: assumed withholding floored at 0 (EIC household with negative tax)
 v = hh(2025, ("NJ", 40000), deps=(5, 8), interest=1000)
-check("AMD4-9 fed_total_tax negative here", v["fed_total_tax"] < 0, True)
-check("AMD4-9 assumed fed_withheld floored at 0", v["fed_withheld"], 0)
-check("AMD4-9 fed_balance = refund", v["fed_balance"], v["fed_total_tax"] - v["fed_addl_medicare_withheld"])
-check("AMD4-9 nj_total_tax negative here", v["nj_total_tax"] < 0, True)
-check("AMD4-9 assumed nj_withheld floored at 0", v["nj_withheld"], 0)
-check("AMD4-9 nj_balance = refund", v["nj_balance"], v["nj_total_tax"])
+check("withholding fed_total_tax negative here", v["fed_total_tax"] < 0, True)
+check("withholding assumed fed_withheld floored at 0", v["fed_withheld"], 0)
+check("withholding fed_balance = refund", v["fed_balance"], v["fed_total_tax"] - v["fed_addl_medicare_withheld"])
+check("withholding nj_total_tax negative here", v["nj_total_tax"] < 0, True)
+check("withholding assumed nj_withheld floored at 0", v["nj_withheld"], 0)
+check("withholding nj_balance = refund", v["nj_balance"], v["nj_total_tax"])
 
 # item 3: QDCGT keeps cents on lines 22/23/24; line 22 TCW 33,828.44 + line 18 0.15 = 33,828.59 -> 33,829
 qw = ref.qdcgt(2025, D(200003), D(1), D(0))
-check("AMD4-3 QDCGT line22 keeps cents", qw[22], D("33828.44"))
-check("AMD4-3 QDCGT line24 keeps cents", qw[24], D("33828.66"))
-check("AMD4-3 QDCGT line25 rounded once", qw[25], 33829)
+check("fed QDCGT line22 keeps cents", qw[22], D("33828.44"))
+check("fed QDCGT line24 keeps cents", qw[24], D("33828.66"))
+check("fed QDCGT line25 rounded once", qw[25], 33829)
 qw = ref.qdcgt(2025, D(60000), D(1), D(0))
-check("AMD4-3 QDCGT Table line22 is whole dollars", qw[22], ref.fed_tax(2025, 59999))
+check("fed QDCGT Table line22 is whole dollars", qw[22], ref.fed_tax(2025, 59999))
 
 # item 4: gift line whole dollars first, floor keeps cents: round(1,000 - 500.505) = 499 (not 500)
-check("AMD4-4 2026 charity floor",
+check("fed 2026 charity floor",
       ref.schedule_a(2026, D(100101), D(0), D(0), D("1000.4"))["charity"], 499)
 
 # item 5: FSA forfeiture
@@ -671,76 +671,76 @@ inp = {"year": 2025, "spouses": [{"workState": "NJ", "salary": 80000}, {"workSta
        "dcfsa": {"amount": 5000, "spouse": 0}, "dependents": [{"age": 5}], "childcare": 3000}
 res = run(inp)
 FW = "Dependent care FSA above your childcare costs is treated as forfeited"
-check("AMD4-5 forfeit warning", FW in res["warnings"], True)
-check("AMD4-5 line 14 = 2,000", res["detail"]["form2441_part3"][14], 2000)
-check("AMD4-5 line 26 = 0", res["detail"]["line1e"], 0)
-check("AMD4-5 FSA still out of SS wages", res["values"]["ss_a"], int(ref.rhu(D(75000) * D("0.062"))))
+check("DCFSA forfeit forfeit warning", FW in res["warnings"], True)
+check("DCFSA forfeit line 14 = 2,000", res["detail"]["form2441_part3"][14], 2000)
+check("DCFSA forfeit line 26 = 0", res["detail"]["line1e"], 0)
+check("DCFSA forfeit FSA still out of SS wages", res["values"]["ss_a"], int(ref.rhu(D(75000) * D("0.062"))))
 inp["dependents"] = [{"age": 14}]
 res = run(inp)
-check("AMD4-5 no child under 13: whole FSA forfeited", res["detail"]["form2441_part3"][14], 5000)
-check("AMD4-5 no child under 13: warning", FW in res["warnings"], True)
-check("AMD4-5 no child under 13: fed_wages = box 1", res["values"]["fed_wages"], 135000)
+check("DCFSA forfeit no child under 13: whole FSA forfeited", res["detail"]["form2441_part3"][14], 5000)
+check("DCFSA forfeit no child under 13: warning", FW in res["warnings"], True)
+check("DCFSA forfeit no child under 13: fed_wages = box 1", res["values"]["fed_wages"], 135000)
 inp["dependents"], inp["childcare"] = [{"age": 5}], 12000
-check("AMD4-5 no forfeit, no warning", FW in run(inp)["warnings"], False)
+check("DCFSA forfeit no forfeit, no warning", FW in run(inp)["warnings"], False)
 
 # items 5-6: line 26 from the earned-income limit belongs to the FSA spouse and is NY source if NY worker
 res = run({"year": 2025, "spouses": [{"workState": "NY", "salary": 80000}, {"workState": "NJ", "salary": 3000}],
            "dcfsa": {"amount": 5000, "spouse": 0}, "dependents": [{"age": 5}], "childcare": 12000})
 vv = res["values"]
-check("AMD4-5 earned-income limit line 26 = 2,000", res["detail"]["line1e"], 2000)
-check("AMD4-6 fed_wages_a includes line 26", vv["fed_wages_a"], 77000)
-check("AMD4-6 fed_wages_b", vv["fed_wages_b"], 3000)
-check("AMD4-6 ny_source_wages_a includes line 26", vv["ny_source_wages_a"], 77000)
-check("AMD4-6 ny_source_income includes line 26", vv["ny_source_income"], 77000)
-check("AMD4-6 nj_income_taxed_by_ny includes line 26", vv["nj_income_taxed_by_ny"], 77000)
-check("AMD4-6 NJ wages A unchanged (FSA is NJ wages)", vv["nj_wages_a"], 80000)
+check("DCFSA forfeit earned-income limit line 26 = 2,000", res["detail"]["line1e"], 2000)
+check("line 26 fed_wages_a includes line 26", vv["fed_wages_a"], 77000)
+check("line 26 fed_wages_b", vv["fed_wages_b"], 3000)
+check("line 26 ny_source_wages_a includes line 26", vv["ny_source_wages_a"], 77000)
+check("line 26 ny_source_income includes line 26", vv["ny_source_income"], 77000)
+check("line 26 nj_income_taxed_by_ny includes line 26", vv["nj_income_taxed_by_ny"], 77000)
+check("line 26 NJ wages A unchanged (FSA is NJ wages)", vv["nj_wages_a"], 80000)
 
 # item 7: IT-216 earned income includes line 1e (A box 1 1,000 + 1e 4,000 = 5,000 -> WS1 line 14 = 3,000 - 5,000)
 res = run({"year": 2025, "spouses": [{"workState": "NY", "salary": 6000}, {"workState": "NJ", "salary": 80000}],
            "dcfsa": {"amount": 5000, "spouse": 0}, "dependents": [{"age": 5}], "childcare": 12000})
-check("AMD4-7 Form 2441 uses box 1 without 1e (line 26 = 4,000)", res["detail"]["line1e"], 4000)
-check("AMD4-7 IT-216 WS1 earned income includes 1e", res["detail"]["it216"]["ws1_14"], -2000)
+check("earned income Form 2441 uses box 1 without 1e (line 26 = 4,000)", res["detail"]["line1e"], 4000)
+check("earned income IT-216 WS1 earned income includes 1e", res["detail"]["it216"]["ws1_14"], -2000)
 
 # item 8: clamp order health -> FSA -> 401(k)
 res = run({"year": 2025, "spouses": [{"workState": "NJ", "salary": 10000, "k401": 5000, "healthPremiums": 6000},
                                      {"workState": "none"}], "dcfsa": {"amount": 3000, "spouse": 0},
            "dependents": [{"age": 5}], "childcare": 10000})
-check("AMD4-8 health cut first: SS wages 5,000", res["values"]["ss_a"], 310)
-check("AMD4-8 box 1 = 0, so all 3,000 FSA is line 26", res["values"]["fed_wages_a"], 3000)
-check("AMD4-8 warning", any("exceed salary" in x for x in res["warnings"]), True)
+check("salary clamp health cut first: SS wages 5,000", res["values"]["ss_a"], 310)
+check("salary clamp box 1 = 0, so all 3,000 FSA is line 26", res["values"]["fed_wages_a"], 3000)
+check("salary clamp warning", any("exceed salary" in x for x in res["warnings"]), True)
 res = run({"year": 2025, "spouses": [{"workState": "NJ", "salary": 10000, "k401": 8000, "healthPremiums": 1000},
                                      {"workState": "none"}], "dcfsa": {"amount": 4000, "spouse": 0},
            "dependents": [{"age": 5}], "childcare": 10000})
-check("AMD4-8 then FSA: SS wages 8,000", res["values"]["ss_a"], 496)
-check("AMD4-8 then FSA: take_home = gross - tax - (0 + 2,000 + 8,000)",
+check("salary clamp then FSA: SS wages 8,000", res["values"]["ss_a"], 496)
+check("salary clamp then FSA: take_home = gross - tax - (0 + 2,000 + 8,000)",
       res["values"]["take_home"], 10000 - res["values"]["total_tax"] - 10000)
 
-# ---------------- AMENDMENT 6 ----------------
+# ---------------- source audit findings (spec: New Jersey resident rules, Federal rules) ----------------
 # item 1: every filing-status-2 row of the official NJ-1040 Tax Table (parsed from the 2025 and 2026
 # instruction PDFs into nj_table_<year>.json), checked at both row ends; 0 mismatches required.
 import json  # noqa: E402
 _here = os.path.dirname(os.path.abspath(__file__))
 for y in (2025, 2026):
     rows = json.load(open(os.path.join(_here, "nj_table_%d.json" % y)))["rows"]
-    check("AMD6-1 %s NJ table has 2,000 contiguous $50 rows" % y,
+    check("NJ table %s NJ table has 2,000 contiguous $50 rows" % y,
           [r[:2] for r in rows] == [[lo, lo + 50] for lo in range(0, 100000, 50)], True)
     bad = [(lo, int(ref.nj_tax(lo)), int(ref.nj_tax(D(hi) - D("0.01"))), tax) for lo, hi, tax in rows
            if not (ref.nj_tax(lo) == tax and ref.nj_tax(D(hi) - D("0.01")) == tax)]
-    check("AMD6-1 %s NJ table mismatches (first: %s)" % (y, bad[:3]), len(bad), 0)
-    check("AMD6-1 %s official row 70,100-70,150 = 1,299" % y, dict((r[0], r[2]) for r in rows)[70100], 1299)
-check("AMD6-1 nj_tax 70,100 = 1,299 (cumulative, not 1,154.50)", ref.nj_tax(70100), 1299)
-check("AMD6-1 nj_tax 79,950 = 1,644", ref.nj_tax(79950), 1644)
-check("AMD6-1 rate schedule unchanged at 100,000", ref.nj_tax(100000), ref.rhu(D(100000) * D("0.05525") - D(2775)))
+    check("NJ table %s NJ table mismatches (first: %s)" % (y, bad[:3]), len(bad), 0)
+    check("NJ table %s official row 70,100-70,150 = 1,299" % y, dict((r[0], r[2]) for r in rows)[70100], 1299)
+check("NJ table nj_tax 70,100 = 1,299 (cumulative, not 1,154.50)", ref.nj_tax(70100), 1299)
+check("NJ table nj_tax 79,950 = 1,644", ref.nj_tax(79950), 1644)
+check("NJ table rate schedule unchanged at 100,000", ref.nj_tax(100000), ref.rhu(D(100000) * D("0.05525") - D(2775)))
 
 # item 2: NJ EITC = 40% of the federal EIC, no flat no-child amount (phase-in: EIC 384 -> 153.60 -> 154)
 for y in (2025, 2026):
     v = hh(y, ("NJ", 5000))
-    check("AMD6-2 %s no-child phase-in fed EIC" % y, v["fed_eitc"], 384)
-    check("AMD6-2 %s no-child NJ EITC = 40%% (not flat 260/266)" % y, v["nj_eitc"], 154)
+    check("NJ EITC %s no-child phase-in fed EIC" % y, v["fed_eitc"], 384)
+    check("NJ EITC %s no-child NJ EITC = 40%% (not flat 260/266)" % y, v["nj_eitc"], 154)
     v = hh(y, ("NJ", 20000))
-    check("AMD6-2 %s no-child phase-out NJ EITC = round(0.4 x fed)" % y, v["nj_eitc"],
+    check("NJ EITC %s no-child phase-out NJ EITC = round(0.4 x fed)" % y, v["nj_eitc"],
           ref.rhu(D(v["fed_eitc"]) * D("0.4")))
-check("AMD6-2 flat amount removed from parameters",
+check("NJ EITC flat amount removed from parameters",
       any("nj_eitc_no_child" in ref.PARAMS[y] for y in (2025, 2026)), False)
 
 # item 3: Form 2441 Part II lines 4/5 include line 26 (A: box 1 1,000 + line 26 4,000 = 5,000, so
@@ -748,37 +748,37 @@ check("AMD6-2 flat amount removed from parameters",
 for y, rate_credit in ((2025, 400), (2026, 700)):
     res = run({"year": y, "spouses": [{"workState": "NY", "salary": 6000}, {"workState": "NJ", "salary": 80000}],
                "dcfsa": {"amount": 5000, "spouse": 0}, "dependents": [{"age": 5}], "childcare": 12000})
-    check("AMD6-3 %s Part III still on box 1 (line 26 = 4,000)" % y, res["detail"]["line1e"], 4000)
-    check("AMD6-3 %s Part II line 3 = 2,000" % y, res["detail"]["form2441_line3"], 2000)
-    check("AMD6-3 %s care credit on line 6 = 2,000 (box 1 only would give half)" % y,
+    check("Form 2441 %s Part III still on box 1 (line 26 = 4,000)" % y, res["detail"]["line1e"], 4000)
+    check("Form 2441 %s Part II line 3 = 2,000" % y, res["detail"]["form2441_line3"], 2000)
+    check("Form 2441 %s care credit on line 6 = 2,000 (box 1 only would give half)" % y,
           res["values"]["fed_care_credit"], rate_credit)
 c = ref.form2441_credit(2025, D(85000), 1, D(12000), D(1000), D(80000), D(5000), D(0), (D(5000), D(80000)))
-check("AMD6-3 form2441_credit uses part2_earned for line 6", c[0], 400)
+check("Form 2441 form2441_credit uses part2_earned for line 6", c[0], 400)
 c = ref.form2441_credit(2025, D(85000), 1, D(12000), D(1000), D(80000), D(5000), D(0))
-check("AMD6-3 form2441_credit default (no part2_earned) = box 1", c[0], 200)
+check("Form 2441 form2441_credit default (no part2_earned) = box 1", c[0], 200)
 
 # item 4: Schedule 8812 line 21 = box 4 + box 6 (incl. Additional Medicare withheld) + Form 8959 line 7
 # - Additional Medicare withheld (I8812 Additional Medicare Tax and RRTA Tax Worksheet lines 1-6)
 pay = [{"ss": D("10918.20"), "med": D("3625.00"), "addl_wh": D("450.00")},
        {"ss": D("4960.00"), "med": D("1160.00"), "addl_wh": D("0")}]
-check("AMD6-4 line 21 = round(21,113.20) + 720 - 450", ref.sch8812_line21(pay, D(720), D(450)), 21383)
-check("AMD6-4 line 21 without Additional Medicare = boxes 4 + 6",
+check("8812 line 21 = round(21,113.20) + 720 - 450", ref.sch8812_line21(pay, D(720), D(450)), 21383)
+check("8812 line 21 without Additional Medicare = boxes 4 + 6",
       ref.sch8812_line21([{"ss": D("1240"), "med": D("290"), "addl_wh": D("0")}], D(0), D(0)), 1530)
 # Part II-B path through the engine (3 children, line 20 < line 17): line 21 = 1,240 + 290, EIC subtracted
 v = hh(2025, ("NJ", 20000), deps=(2, 4, 6))
-check("AMD6-4 Part II-B ACTC = min(17, max(20, 1,530 - EIC))", v["fed_actc"],
+check("8812 Part II-B ACTC = min(17, max(20, 1,530 - EIC))", v["fed_actc"],
       min(5100, max(int(ref.rhu(D(17500) * D("0.15"))), max(0, 1530 - v["fed_eitc"]))))
 
-# ---------------- AMENDMENT 7: Schedule 8812 line 21 rounds the cent total once ----------------
+# ---------------- spec: Federal rules: Schedule 8812 line 21 rounds the cent total once ----------------
 # Each spouse 2,003.15: box 4 124.20 + box 6 29.05 = 153.25; per-spouse dollar rounding gives 153 + 153 = 306,
 # one rounding of 306.50 gives 307. Interest 13,000 removes the EIC, so line 25 (307) beats line 20 (226).
 for y in (2025, 2026):
     v = ref.compute({"year": y, "spouses": [{"workState": "NJ", "salary": "2003.15"},
                                             {"workState": "NY", "salary": "2003.15"}],
                      "dependents": [{"age": 2}, {"age": 4}, {"age": 6}], "interest": 13000})["values"]
-    check("AMD7 %s no EIC (investment income over the limit)" % y, v["fed_eitc"], 0)
-    check("AMD7 %s ACTC = line 21 = round(306.50) = 307, not 306" % y, v["fed_actc"], 307)
-check("AMD7 box 6 rounded to the cent as one amount (Medicare + Additional Medicare withheld)",
+    check("8812 line 21 %s no EIC (investment income over the limit)" % y, v["fed_eitc"], 0)
+    check("8812 line 21 %s ACTC = line 21 = round(306.50) = 307, not 306" % y, v["fed_actc"], 307)
+check("8812 line 21 box 6 rounded to the cent as one amount (Medicare + Additional Medicare withheld)",
       ref.sch8812_line21([{"ss": D("0"), "med": D("0"), "addl_wh": D("0"), "box6": D("3700.50")}], D(0), D(0)),
       3701)
 
@@ -834,9 +834,9 @@ for sal in (176100, 250000):
     check("SS 2025 at salary %d = 10,918" % sal, hh(2025, ("NJ", sal))["ss_a"], 10918)
 check("SS 2025 just below base", hh(2025, ("NJ", 176099))["ss_a"], int(ref.rhu(D(176099) * D("0.062"))))
 
-# ---------------- AMENDMENT 8 / research 12: payroll HSA ----------------
+# ---------------- spec: Validation and clamps, Wage definitions / research 12: payroll HSA ----------------
 # Expected values below are hand arithmetic from research 12 (Table A limits, Table B payroll column, worked
-# cases TC1-TC12) and Amendment 8 items 2-8; none is read back from ref.py.
+# cases TC1-TC12) and the spec's HSA rules (Inputs, Validation and clamps, Wage definitions, Outputs); none is read back from ref.py.
 def hsa_run(year, spouses, cov=None, **kw):
     sps = []
     for s in spouses:
@@ -948,41 +948,41 @@ for y in (2025, 2026):
     r = run(hsa_run(y, [("NJ", 120000, HSA_FAMILY[y] + 1), ("none", 0)]))
     check("12 %d missing hsaCoverage = family" % y, hsa_cents(r)[0], HSA_FAMILY[y])
 
-# Family proportional clamp (AMENDMENT 8 item 4), cent rounding half-up
+# Family proportional clamp (spec: Validation and clamps), cent rounding half-up
 r = run(hsa_run(2025, [("NJ", 100000, 1), ("NJ", 100000, 9999)]))
-# AMENDMENT 8 item 9: tot 10,000 > 8,550; smaller A 1 x 0.855 = 0.855 -> 0.86, larger B = 8,550 - 0.86 = 8,549.14
+# spec: Validation and clamps: tot 10,000 > 8,550; smaller A 1 x 0.855 = 0.855 -> 0.86, larger B = 8,550 - 0.86 = 8,549.14
 # (item 4 alone would give 8,549.145 -> 8,549.15 and a total of 8,550.01)
-check("12 AMD8-9 family split A 0.86, B 8,550 - 0.86 = 8,549.14", hsa_cents(r), [D("0.86"), D("8549.14")])
+check("12 HSA limit family split A 0.86, B 8,550 - 0.86 = 8,549.14", hsa_cents(r), [D("0.86"), D("8549.14")])
 check("12 family split display hsa_a = round(0.86)", r["values"]["hsa_a"], 1)
-check("12 AMD8-9 family split hsa_total = 8,550.00", r["values"]["hsa_total"], 8550)
+check("12 HSA limit family split hsa_total = 8,550.00", r["values"]["hsa_total"], 8550)
 check("12 family split box 1 = 200,000 - 8,550.00", r["values"]["fed_wages"], 191450)
-# AMENDMENT 8 item 9 example (2025): b 4,300 and 6,644: smaller 4,300 x 8,550 / 10,944 = 3,359.375 -> 3,359.38,
-# larger 8,550 - 3,359.38 = 5,190.62 (item 4 alone: 5,190.625 -> 5,190.63, total 8,550.01); both orders
+# spec: Validation and clamps example (2025): b 4,300 and 6,644: smaller 4,300 x 8,550 / 10,944 = 3,359.375 -> 3,359.38,
+# larger 8,550 - 3,359.38 = 5,190.62 (rounding both shares would give 5,190.625 -> 5,190.63, total 8,550.01); both orders
 for _ab in ((4300, 6644), (6644, 4300)):
     r = run(hsa_run(2025, [("NJ", 100000, _ab[0]), ("NY", 100000, _ab[1])]))
     _w = [D("3359.38"), D("5190.62")] if _ab[0] == 4300 else [D("5190.62"), D("3359.38")]
-    check("12 AMD8-9 example %d / %d -> %s" % (_ab[0], _ab[1], _w), hsa_cents(r), _w)
-    check("12 AMD8-9 example total 8,550.00 (not 8,550.01)", sum(hsa_cents(r)), D("8550.00"))
-    check("12 AMD8-9 family: one warning per household",
+    check("12 HSA limit example %d / %d -> %s" % (_ab[0], _ab[1], _w), hsa_cents(r), _w)
+    check("12 HSA limit example total 8,550.00 (not 8,550.01)", sum(hsa_cents(r)), D("8550.00"))
+    check("12 HSA limit family: one warning per household",
           sum(1 for w in r["warnings"] if HSA_LIMIT_WARN in w), 1)
 # equal basic contributions -> familyLimit / 2 each
 r = run(hsa_run(2026, [("NJ", 100000, D("5000.01")), ("NY", 100000, D("5000.01"))]))
-check("12 AMD8-9 equal b -> 4,375 each", hsa_cents(r), [D(4375), D(4375)])
+check("12 HSA limit equal b -> 4,375 each", hsa_cents(r), [D(4375), D(4375)])
 # "self": one warning per reduced spouse
 r = run(hsa_run(2025, [("NJ", 100000, 5000), ("NY", 100000, 5000)], "self"))
-check("12 AMD8-9 self: two reduced spouses -> two warnings", sum(1 for w in r["warnings"] if HSA_LIMIT_WARN in w), 2)
+check("12 HSA limit self: two reduced spouses -> two warnings", sum(1 for w in r["warnings"] if HSA_LIMIT_WARN in w), 2)
 r = run(hsa_run(2025, [("NJ", 100000, 5000), ("NY", 100000, 100)], "self"))
-check("12 AMD8-9 self: one reduced spouse -> one warning", sum(1 for w in r["warnings"] if HSA_LIMIT_WARN in w), 1)
+check("12 HSA limit self: one reduced spouse -> one warning", sum(1 for w in r["warnings"] if HSA_LIMIT_WARN in w), 1)
 # hsaCoverage other than "self" is family; age55 only when exactly true
 r = run(hsa_run(2025, [("NJ", 100000, 8551), ("none", 0)], "Self"))
-check("12 AMD8-9 hsaCoverage 'Self' -> family (8,550)", hsa_cents(r)[0], 8550)
+check("12 HSA limit hsaCoverage 'Self' -> family (8,550)", hsa_cents(r)[0], 8550)
 r = run(hsa_run(2025, [("NJ", 100000, 5000), ("none", 0)], "bogus"))
-check("12 AMD8-9 hsaCoverage 'bogus' -> family (5,000 kept)", hsa_cents(r)[0], 5000)
+check("12 HSA limit hsaCoverage 'bogus' -> family (5,000 kept)", hsa_cents(r)[0], 5000)
 for _t in ("true", 1, "yes"):
     r = run(hsa_run(2025, [("NJ", 100000, 9550, _t), ("none", 0)]))
-    check("12 AMD8-9 age55 %r is not true: 9,550 -> 8,550" % (_t,), hsa_cents(r)[0], 8550)
+    check("12 HSA limit age55 %r is not true: 9,550 -> 8,550" % (_t,), hsa_cents(r)[0], 8550)
 r = run(hsa_run(2025, [("NJ", 100000, 9550, True), ("none", 0)]))
-check("12 AMD8-9 age55 true: 9,550 kept", hsa_cents(r)[0], 9550)
+check("12 HSA limit age55 true: 9,550 kept", hsa_cents(r)[0], 9550)
 r = run(hsa_run(2025, [("NJ", 100000, 3000), ("NJ", 100000, 7001)]))
 # tot 10,001: smaller A 3,000 x 8,550 / 10,001 = 2,564.7435... -> 2,564.74; B = 8,550 - 2,564.74 = 5,985.26
 check("12 family split 3,000 / 7,001", hsa_cents(r), [D("2564.74"), D("5985.26")])
@@ -1009,7 +1009,7 @@ check("12 none with salary: salary and HSA both ignored", (r["values"]["hsa_tota
 r = run(hsa_run(2025, [("NJ", 50000, -10), ("none", 0)]))
 check("12 negative HSA -> 0", r["values"]["hsa_a"], 0)
 
-# Salary clamp order (AMENDMENT 8 item 5) and legal clamp first (item 4)
+# Salary clamp order and legal clamp first (spec: Validation and clamps)
 r = run(hsa_run(2025, [("NJ", 3000, 4000), ("none", 0)], "self"))
 check("12 salary clamp: HSA 4,000 over salary 3,000 -> 3,000", hsa_cents(r)[0], 3000)
 check("12 salary clamp: box 1 0, SS 0", (r["values"]["fed_wages"], r["values"]["ss_a"]), (0, 0))
@@ -1044,7 +1044,7 @@ for y in (2025, 2026):
             check("12 EIC %d %d kids: EIC at box 1 %d = table %d" % (y, n, T, _eic_oracle(y, n, T)),
                   v["fed_eitc"], _eic_oracle(y, n, T))
 
-# NJ wages and NJ / NY payroll contributions are identical with and without HSA (AMENDMENT 8 item 6)
+# NJ wages and NJ / NY payroll contributions are identical with and without HSA (spec: Wage definitions)
 NJ_SAME = ["nj_wages_a", "nj_wages_b", "nj_gross_income", "nj_exemptions", "nj_ui_a", "nj_ui_b", "nj_tdi_a",
            "nj_tdi_b", "nj_fli_a", "nj_fli_b", "ny_sdi_a", "ny_sdi_b", "ny_pfl_a", "ny_pfl_b"]
 for y in (2025, 2026):
@@ -1062,7 +1062,7 @@ for y in (2025, 2026):
             check("12 HSA lowers federal wages %d %s/%s %d/%d" % (y, wsA, wsB, salA, sb),
                   v0["fed_wages"] - v1["fed_wages"], 4000 + (3500 if wsB != "none" else 0))
 
-# Explicit hsa 0 / age55 false / hsaCoverage = missing fields (AMENDMENT 8 item 8: byte-identical)
+# Explicit hsa 0 / age55 false / hsaCoverage = missing fields (spec: Invariants: same results)
 for y in (2025, 2026):
     a = ref.compute({"year": y, "spouses": [{"workState": "NY", "salary": 123456.78}, {"workState": "NJ", "salary": 54321}],
                      "dependents": [{"age": 4}], "childcare": 6000, "interest": 300})["values"]
@@ -1073,7 +1073,7 @@ for y in (2025, 2026):
     check("12 %d hsa 0 explicit == missing" % y, a == b, True)
     check("12 %d hsa keys 0 when no HSA" % y, (a["hsa_a"], a["hsa_b"], a["hsa_total"]), (0, 0, 0))
 
-# hsa_total = round(raw sum); per-spouse keys each round(own raw) (AMENDMENT 8 item 8)
+# hsa_total = round(raw sum); per-spouse keys each round(own raw) (spec: Outputs)
 v = run(hsa_run(2025, [("NJ", 50000, D("100.5")), ("NJ", 50000, D("100.5"))]))["values"]
 check("12 hsa_a/hsa_b = round(100.50) each, total = round(201.00)", (v["hsa_a"], v["hsa_b"], v["hsa_total"]), (101, 101, 201))
 v = run(hsa_run(2025, [("NJ", 50000, D("100.4")), ("NJ", 50000, D("100.4"))]))["values"]
@@ -1088,7 +1088,7 @@ for _age, _want in ((5, 4500), (12, 4500), (16, 4500), (21, 4500), (22, 3500)):
     check("04 NJ college exemption student age %d: 2,000 + 1,500%s" % (_age, " + 1,000" if _want == 4500 else ""),
           v["nj_exemptions"], _want)
 
-# Spouse swap symmetry with hsa, age55 and hsaCoverage (AMENDMENT 8 item 7), own seed
+# Spouse swap symmetry with hsa, age55 and hsaCoverage (spec: Invariants), own seed
 _rng = random.Random(20261212)
 _swap_bad = []
 N_HSA_SWAP = 300
@@ -1105,10 +1105,10 @@ for _n in range(N_HSA_SWAP):
         _y = _v2[_k[:-2] + "_b"] if _k.endswith("_a") else _v2[_k[:-2] + "_a"] if _k.endswith("_b") else _v2[_k]
         if _x != _y:
             _swap_bad.append("#%d %s: %s vs %s" % (_n, _k, _x, _y))
-check("12 AMD8-7 spouse swap with HSA: %d seeded households identical (first: %s)" % (N_HSA_SWAP, _swap_bad[:1]),
+check("12 HSA spouse swap with HSA: %d seeded households identical (first: %s)" % (N_HSA_SWAP, _swap_bad[:1]),
       len(_swap_bad), 0)
 
-# ---------------- AMENDMENT 9: no NJ tax when line 29 <= 20,000 (MFJ), research 13 ----------------
+# ---------------- spec: New Jersey resident rules: no NJ tax when line 29 <= 20,000 (MFJ), research 13 ----------------
 import copy  # noqa: E402
 # Expected values come from the official Tax Table JSON (filing status 2), not from ref.nj_tax. Research 13: the
 # MFJ rows are identical in 2025 and 2026, and the threshold is 20,000 in both years.
@@ -1123,11 +1123,11 @@ def _a9_table(y, x):
 
 for y in (2025, 2026):
     for row, want in ((10000, 140), (8000, 112), (14000, 196), (17950, 252), (18000, 252)):
-        check("AMD9 %d official MFJ table row %d = %d (research 13)" % (y, row, want), _NJT[y][row], want)
+        check("NJ no-tax %d official MFJ table row %d = %d (research 13)" % (y, row, want), _NJT[y][row], want)
 
 
 def _a9_expect(name, y, v, prop=0, has_ny=False, nj_withheld=None):
-    """Amendment 9 items 1-5 on one household's values."""
+    """NJ no-tax threshold rules (spec: New Jersey resident rules) on one household's values."""
     l29, ex = v["nj_gross_income"], v["nj_exemptions"]
     l39 = max(0, l29 - ex)
     if l29 <= 20000:
@@ -1164,49 +1164,49 @@ for y in (2025, 2026):
     for case, l29, l42, old in ((1, 12000, 10000, 140), (2, 19999, 17999, 252), (3, 20000, 18000, 252), (4, 20001, 18001, 252)):
         NJ_YOUNG[0] = 0
         v = hh(y, ("NJ", l29), withheld=({"nj": W}, {}))
-        check("AMD9 r13 #%d %d line29" % (case, y), v["nj_gross_income"], l29)
-        check("AMD9 r13 #%d %d line42" % (case, y), v["nj_taxable_income"], l42)
-        check("AMD9 r13 #%d %d old Tax Table amount %d" % (case, y, old), _a9_table(y, l42), old)
-        check("AMD9 r13 #%d %d line43" % (case, y), v["nj_tax_before_credits"], 0 if l29 <= 20000 else old)
+        check("NJ no-tax r13 #%d %d line29" % (case, y), v["nj_gross_income"], l29)
+        check("NJ no-tax r13 #%d %d line42" % (case, y), v["nj_taxable_income"], l42)
+        check("NJ no-tax r13 #%d %d old Tax Table amount %d" % (case, y, old), _a9_table(y, l42), old)
+        check("NJ no-tax r13 #%d %d line43" % (case, y), v["nj_tax_before_credits"], 0 if l29 <= 20000 else old)
         if l29 <= 20000:   # refund = W plus refundable credits (NJEITC; no children)
-            check("AMD9 r13 #%d %d refund = W + NJEITC" % (case, y), v["nj_balance"], -(W + v["nj_eitc"]))
-        _a9_expect("AMD9 r13 #%d %d" % (case, y), y, v, nj_withheld=W)
+            check("NJ no-tax r13 #%d %d refund = W + NJEITC" % (case, y), v["nj_balance"], -(W + v["nj_eitc"]))
+        _a9_expect("NJ no-tax r13 #%d %d" % (case, y), y, v, nj_withheld=W)
     # 5: 19,000, two children age 5 or under; exemptions 5,000; line 42 14,000; refund W + 0.4E + 2 x CTC
     NJ_YOUNG[0] = 2
     v = hh(y, ("NJ", 19000), deps=(2, 5), withheld=({"nj": W}, {}))
-    check("AMD9 r13 #5 %d exemptions" % y, v["nj_exemptions"], 5000)
-    check("AMD9 r13 #5 %d line42" % y, v["nj_taxable_income"], 14000)
-    check("AMD9 r13 #5 %d table would be 196" % y, _a9_table(y, 14000), 196)
-    check("AMD9 r13 #5 %d line43" % y, v["nj_tax_before_credits"], 0)
-    check("AMD9 r13 #5 %d fed EIC > 0" % y, v["fed_eitc"] > 0, True)
-    check("AMD9 r13 #5 %d refund = W + 0.4E + 2 x CTC" % y, v["nj_balance"],
+    check("NJ no-tax r13 #5 %d exemptions" % y, v["nj_exemptions"], 5000)
+    check("NJ no-tax r13 #5 %d line42" % y, v["nj_taxable_income"], 14000)
+    check("NJ no-tax r13 #5 %d table would be 196" % y, _a9_table(y, 14000), 196)
+    check("NJ no-tax r13 #5 %d line43" % y, v["nj_tax_before_credits"], 0)
+    check("NJ no-tax r13 #5 %d fed EIC > 0" % y, v["fed_eitc"] > 0, True)
+    check("NJ no-tax r13 #5 %d refund = W + 0.4E + 2 x CTC" % y, v["nj_balance"],
           -(W + ref.rhu(D(v["fed_eitc"]) * D("0.4")) + 2 * _A9_CTC[y]))
-    _a9_expect("AMD9 r13 #5 %d" % y, y, v, nj_withheld=W)
+    _a9_expect("NJ no-tax r13 #5 %d" % y, y, v, nj_withheld=W)
     # 6: 20,001, same family: Tax Table amount for 15,001
     v = hh(y, ("NJ", 20001), deps=(2, 5), withheld=({"nj": W}, {}))
-    check("AMD9 r13 #6 %d line42" % y, v["nj_taxable_income"], 15001)
-    check("AMD9 r13 #6 %d line43 = table row 15,000-15,050" % y, v["nj_tax_before_credits"], _a9_table(y, 15001))
+    check("NJ no-tax r13 #6 %d line42" % y, v["nj_taxable_income"], 15001)
+    check("NJ no-tax r13 #6 %d line43 = table row 15,000-15,050" % y, v["nj_tax_before_credits"], _a9_table(y, 15001))
     # 7: 18,000 with the NY worker; NY tax > 0 needs the EIC gone (interest above every year's EIC investment
     # limit), so the NY spouse earns 5,500 and interest is 12,500 (research uses 10,000 NY wages; the rule is the same)
     NJ_YOUNG[0] = 0
     for nyw, intr in ((5500, 12500), (7500, 12500)):
         v = hh(y, ("NY", nyw), ("NJ", 0), interest=intr, withheld=({"nj": 200}, {"nj": 100}))
-        nm = "AMD9 r13 #7 %d NY %d + interest %d" % (y, nyw, intr)
+        nm = "NJ no-tax r13 #7 %d NY %d + interest %d" % (y, nyw, intr)
         check(nm + " line29", v["nj_gross_income"], nyw + intr)
         check(nm + " NY tax > 0", v["ny_tax"] > 0, True)
         check(nm + " line43 = 0", v["nj_tax_before_credits"], 0)
         check(nm + " line44 = 0", v["nj_coj_credit"], 0)
         check(nm + " refund = W", v["nj_balance"], -300)
         _a9_expect(nm, y, v, has_ny=True, nj_withheld=300)
-    # 8: needs a spouse 65+ (senior Property Tax Credit); the contract has no age input and AMENDMENT 9 item 4 says
-    # both spouses are under 65, so only the under-65 counterpart (case 9) is representable.
+    # 8: needs a spouse 65+ (senior Property Tax Credit); the contract has no age input and spec: Scope and what is not covered
+    # assumes both spouses are 25 to 64, so only the under-65 counterpart (case 9) is representable.
     # 9: 12,000, both under 65, property tax paid: no deduction, no credit
     v = hh(y, ("NJ", 12000), propertyTax=3000, withheld=({"nj": W}, {}))
-    check("AMD9 r13 #9 %d line41" % y, v["nj_property_deduction"], 0)
-    check("AMD9 r13 #9 %d line56" % y, v["nj_property_credit"], 0)
-    check("AMD9 r13 #9 %d line43" % y, v["nj_tax_before_credits"], 0)
-    check("AMD9 r13 #9 %d refund = W + NJEITC (no 50)" % y, v["nj_balance"], -(W + v["nj_eitc"]))
-    _a9_expect("AMD9 r13 #9 %d" % y, y, v, prop=3000, nj_withheld=W)
+    check("NJ no-tax r13 #9 %d line41" % y, v["nj_property_deduction"], 0)
+    check("NJ no-tax r13 #9 %d line56" % y, v["nj_property_credit"], 0)
+    check("NJ no-tax r13 #9 %d line43" % y, v["nj_tax_before_credits"], 0)
+    check("NJ no-tax r13 #9 %d refund = W + NJEITC (no 50)" % y, v["nj_balance"], -(W + v["nj_eitc"]))
+    _a9_expect("NJ no-tax r13 #9 %d" % y, y, v, prop=3000, nj_withheld=W)
 
 
 # Pins at line 29 = 19,999 / 20,000 / 20,001 per year: input mixes, children, NY spouse, property tax
@@ -1231,21 +1231,21 @@ for y in (2025, 2026):
                            "propertyTax": prop}
                     inp.update(extra)
                     v = ref.compute(inp)["values"]
-                    nm = "AMD9 pin %d line29 %d %s deps %s prop %d" % (y, T, lbl, deps, prop)
+                    nm = "NJ no-tax pin %d line29 %d %s deps %s prop %d" % (y, T, lbl, deps, prop)
                     check(nm + " lands", v["nj_gross_income"], T)
                     NJ_YOUNG[0] = sum(1 for a in deps if a <= 5)
                     _a9_expect(nm, y, v, prop=prop, has_ny="NY" in lbl, nj_withheld=300)
     # item 5: federal state-tax deduction uses the corrected NJ tax (withholding blank -> assumed = max(0, NJ total))
     v = hh(y, ("NJ", 20000))
     contrib = v["nj_ui_a"] + v["nj_tdi_a"] + v["nj_fli_a"]
-    check("AMD9 item 5 %d at 20,000: SALT = payroll contributions only (no NJ tax)" % y,
+    check("NJ no-tax downstream %d at 20,000: SALT = payroll contributions only (no NJ tax)" % y,
           abs(v["fed_salt_deduction"] - contrib) <= 1, True)
     v = hh(y, ("NJ", 20001))
     contrib = v["nj_ui_a"] + v["nj_tdi_a"] + v["nj_fli_a"]
-    check("AMD9 item 5 %d at 20,001: SALT includes NJ tax" % y,
+    check("NJ no-tax downstream %d at 20,001: SALT includes NJ tax" % y,
           abs(v["fed_salt_deduction"] - contrib - max(0, v["nj_total_tax"])) <= 1, True)
 
-# ---------------- AMENDMENT 10: ny2026CharityUsesFederalFloor defaults to false (research 05, NY section) ----------------
+# ---------------- spec: Options: ny2026CharityUsesFederalFloor defaults to false (research 05, NY section) ----------------
 def _a10(y, sal, don, opt, **kw):
     inp = {"year": y, "spouses": [{"workState": "NY", "salary": sal}, {"workState": "none"}], "donations": don}
     inp.update(kw)
@@ -1256,7 +1256,7 @@ def _a10(y, sal, don, opt, **kw):
 
 for sal, don, prop, mort in ((150000, 10000, 12000, 15000), (180000, 25000, 9000, 20000), (60000, 6000, 8000, 9000)):
     vf, vt, vm = (_a10(2026, sal, don, o, propertyTax=prop, mortgageInterest=mort) for o in (False, True, None))
-    nm = "AMD10 2026 NY itemizer AGI %d gifts %d" % (sal, don)
+    nm = "NY gifts 2026 NY itemizer AGI %d gifts %d" % (sal, don)
     check(nm + " itemizes on NY both ways", vf["ny_itemizes"] and vt["ny_itemizes"], True)
     # NYAGI under 200,000 (no IT-196 line 46 reduction, no Pease): IT-196 line 19 differs by exactly 0.5% of federal AGI
     check(nm + " false - true = 0.5% x AGI", vf["ny_deduction"] - vt["ny_deduction"], int(ref.rhu(D(sal) * D("0.005"))))
@@ -1268,23 +1268,23 @@ for sal, don, prop, mort in ((150000, 10000, 12000, 15000), (180000, 25000, 9000
 # NYAGI over 1,000,000: IT-196 line 47 = 50% of line 19 (charity only); false: full gift, true: gift - 0.5% AGI
 for sal, don in ((2000000, 100000), (1500000, 60000)):
     vf, vt = _a10(2026, sal, don, False), _a10(2026, sal, don, True)
-    check("AMD10 2026 NYAGI %d false: 50%% of full gift %d" % (sal, don), vf["ny_deduction"], don // 2)
-    check("AMD10 2026 NYAGI %d true: 50%% of gift - 0.5%% AGI" % sal, vt["ny_deduction"],
+    check("NY gifts 2026 NYAGI %d false: 50%% of full gift %d" % (sal, don), vf["ny_deduction"], don // 2)
+    check("NY gifts 2026 NYAGI %d true: 50%% of gift - 0.5%% AGI" % sal, vt["ny_deduction"],
           int(ref.rhu((D(don) - D(sal) * D("0.005")) * D("0.5"))))
 # gift below the floor: true gives NY no gift (std deduction wins); false keeps it
 vf, vt = _a10(2026, 2000000, 9000, False), _a10(2026, 2000000, 9000, True)
-check("AMD10 2026 gift 9,000 below 10,000 floor: true -> NY standard", vt["ny_deduction"], 16050)
-check("AMD10 2026 gift 9,000 below floor: false -> NY std vs 4,500 still std", vf["ny_deduction"], 16050)
+check("NY gifts 2026 gift 9,000 below 10,000 floor: true -> NY standard", vt["ny_deduction"], 16050)
+check("NY gifts 2026 gift 9,000 below floor: false -> NY std vs 4,500 still std", vf["ny_deduction"], 16050)
 vf, vt = _a10(2026, 2000000, 40000, False), _a10(2026, 2000000, 40000, True)
-check("AMD10 2026 gift 40,000: false 20,000, true 15,000 < NY standard 16,050", (vf["ny_deduction"], vt["ny_deduction"]), (20000, 16050))
+check("NY gifts 2026 gift 40,000: false 20,000, true 15,000 < NY standard 16,050", (vf["ny_deduction"], vt["ny_deduction"]), (20000, 16050))
 # 2025: the option has no effect
 for y in (2025,):
     for sal, don, prop, mort in ((150000, 10000, 12000, 15000), (2000000, 100000, 0, 0), (90000, 0, 5000, 5000)):
         vf, vt, vm = (_a10(y, sal, don, o, propertyTax=prop, mortgageInterest=mort) for o in (False, True, None))
-        check("AMD10 %d option false == true (AGI %d gifts %d)" % (y, sal, don), vf == vt, True)
-        check("AMD10 %d option missing == true (AGI %d gifts %d)" % (y, sal, don), vm == vt, True)
+        check("NY gifts %d option false == true (AGI %d gifts %d)" % (y, sal, don), vf == vt, True)
+        check("NY gifts %d option missing == true (AGI %d gifts %d)" % (y, sal, don), vm == vt, True)
 
-# ---------------- AMENDMENT 11: health FSA through payroll ----------------
+# ---------------- health FSA through payroll (spec: Wage definitions, Validation and clamps) ----------------
 # Limits verified against the IRS text: Rev. Proc. 2024-40 sec. 3.16 ($3,300),
 # 2025-32 sec. 4.15 ($3,400), "the dollar limitation under section 125(i) on voluntary employee salary reductions
 # for contributions to health flexible spending arrangements". Expected values are hand arithmetic, not ref output.
@@ -1295,7 +1295,7 @@ HFSA_KEYS = ("health_fsa_a", "health_fsa_b", "health_fsa_total")
 
 
 def hfsa_warn(tag, y):
-    # AMENDMENT 12 item 2: the limit is per plan year, so an amount above it is used as entered
+    # spec: Validation and clamps check 6: the limit is per plan year, so an amount above it is used as entered
     return "%s health FSA above the %d plan-year limit of $%d; used as entered." % (tag, y, HFSA[y])
 
 
@@ -1327,15 +1327,15 @@ def med(x):
 
 for y in (2025, 2026):
     L = HFSA[y]
-    check("AMD11 %d PARAMS health_fsa_limit" % y, ref.PARAMS[y]["health_fsa_limit"], L)
+    check("health FSA %d PARAMS health_fsa_limit" % y, ref.PARAMS[y]["health_fsa_limit"], L)
     # under / at / $1 above / 3,875.50 above / about twice the limit, NJ worker and NY worker (spouse A), B none.
-    # AMENDMENT 12: above the limit the amount is used as entered (no legal clamp), with the plan-year warning.
+    # spec: Validation and clamps check 6: above the limit the amount is used as entered (no legal clamp), with the plan-year warning.
     for ws in ("NJ", "NY"):
         for amt in (D(L - 1), D(L), D(L + 1), D("3875.50"), D(2 * L) + D("0.40")):
             above = amt > L
             want = amt
             r = run(hf(y, [(ws, 100000, amt), ("none", 0)]))
-            v, nm = r["values"], "AMD12 %d %s worker healthFsa %s" % (y, ws, amt)
+            v, nm = r["values"], "health FSA plan-year %d %s worker healthFsa %s" % (y, ws, amt)
             check(nm + " counted as entered", (v["health_fsa_a"], v["health_fsa_b"], v["health_fsa_total"]),
                   (rint(want), 0, rint(want)))
             check(nm + " warning iff above limit", hfsa_warn("Spouse A", y) in r["warnings"], above)
@@ -1358,122 +1358,122 @@ for y in (2025, 2026):
             else:
                 check(nm + " no NY amounts", (v["ny_tax"], v["ny_source_income"]), (0, 0))
     # far above the limit, both spouses: per-spouse limit (not a household limit), one warning per spouse,
-    # amounts used as entered (AMENDMENT 12): 9,999.99 + (L + 500)
+    # amounts used as entered (plan-year limit): 9,999.99 + (L + 500)
     r = run(hf(y, [("NY", 120000, D("9999.99")), ("NJ", 80000, L + 500)]))
     v = r["values"]
-    check("AMD12 %d both spouses over: used as entered" % y, (v["health_fsa_a"], v["health_fsa_b"], v["health_fsa_total"]),
+    check("health FSA plan-year %d both spouses over: used as entered" % y, (v["health_fsa_a"], v["health_fsa_b"], v["health_fsa_total"]),
           (10000, L + 500, rint(D("9999.99") + L + 500)))
-    check("AMD12 %d both spouses over: warning A" % y, hfsa_warn("Spouse A", y) in r["warnings"], True)
-    check("AMD12 %d both spouses over: warning B" % y, hfsa_warn("Spouse B", y) in r["warnings"], True)
-    check("AMD12 %d both spouses over: fed_wages" % y, v["fed_wages"], rint(200000 - D("9999.99") - L - 500))
-    check("AMD12 %d both spouses over: NY source wages A" % y, v["ny_source_wages_a"], rint(120000 - D("9999.99")))
-    check("AMD11 %d both spouses over: NJ line 29 unchanged" % y, v["nj_gross_income"], 200000)
+    check("health FSA plan-year %d both spouses over: warning A" % y, hfsa_warn("Spouse A", y) in r["warnings"], True)
+    check("health FSA plan-year %d both spouses over: warning B" % y, hfsa_warn("Spouse B", y) in r["warnings"], True)
+    check("health FSA plan-year %d both spouses over: fed_wages" % y, v["fed_wages"], rint(200000 - D("9999.99") - L - 500))
+    check("health FSA plan-year %d both spouses over: NY source wages A" % y, v["ny_source_wages_a"], rint(120000 - D("9999.99")))
+    check("health FSA %d both spouses over: NJ line 29 unchanged" % y, v["nj_gross_income"], 200000)
     # New Jersey and New York workers each at about twice the limit (2L + 0.40)
     _2l = D(2 * L) + D("0.40")
     r = run(hf(y, [("NY", 110000, _2l), ("NJ", 70000, _2l)]))
     v = r["values"]
-    check("AMD12 %d NY + NJ workers at 2x limit: counted" % y, (v["health_fsa_a"], v["health_fsa_b"], v["health_fsa_total"]),
+    check("health FSA plan-year %d NY + NJ workers at 2x limit: counted" % y, (v["health_fsa_a"], v["health_fsa_b"], v["health_fsa_total"]),
           (2 * L, 2 * L, rint(2 * _2l)))
-    check("AMD12 %d NY + NJ workers at 2x limit: one warning each" % y,
+    check("health FSA plan-year %d NY + NJ workers at 2x limit: one warning each" % y,
           (r["warnings"].count(hfsa_warn("Spouse A", y)), r["warnings"].count(hfsa_warn("Spouse B", y))), (1, 1))
-    check("AMD12 %d NY + NJ workers at 2x limit: box 1 A/B" % y, (v["fed_wages_a"], v["fed_wages_b"]),
+    check("health FSA plan-year %d NY + NJ workers at 2x limit: box 1 A/B" % y, (v["fed_wages_a"], v["fed_wages_b"]),
           (rint(110000 - _2l), rint(70000 - _2l)))
-    check("AMD12 %d NY + NJ workers at 2x limit: SS A/B" % y, (v["ss_a"], v["ss_b"]), (ss(110000 - _2l), ss(70000 - _2l)))
-    check("AMD12 %d NY + NJ workers at 2x limit: NJ wages not reduced" % y, (v["nj_wages_a"], v["nj_wages_b"]), (110000, 70000))
-    check("AMD12 %d NY + NJ workers at 2x limit: NY source wages A" % y, v["ny_source_wages_a"], rint(110000 - _2l))
+    check("health FSA plan-year %d NY + NJ workers at 2x limit: SS A/B" % y, (v["ss_a"], v["ss_b"]), (ss(110000 - _2l), ss(70000 - _2l)))
+    check("health FSA plan-year %d NY + NJ workers at 2x limit: NJ wages not reduced" % y, (v["nj_wages_a"], v["nj_wages_b"]), (110000, 70000))
+    check("health FSA plan-year %d NY + NJ workers at 2x limit: NY source wages A" % y, v["ny_source_wages_a"], rint(110000 - _2l))
     # both spouses at the limit together: kept (no household cap)
     r = run(hf(y, [("NJ", 90000, L), ("NJ", 60000, L)]))
-    check("AMD11 %d both at limit kept" % y, r["values"]["health_fsa_total"], 2 * L)
-    check("AMD11 %d both at limit: no warning" % y, any("health FSA above" in w for w in r["warnings"]), False)
+    check("health FSA %d both at limit kept" % y, r["values"]["health_fsa_total"], 2 * L)
+    check("health FSA %d both at limit: no warning" % y, any("health FSA above" in w for w in r["warnings"]), False)
     # with payroll HSA: numbers unchanged, exactly one "both entered" warning
     r = run(hf(y, [("NJ", 100000, 1000, {"hsa": 2000}), ("NY", 80000, 500)], hsaCoverage="family"))
     v = r["values"]
-    check("AMD11 %d with HSA: box 1 = 180,000 - 1,500 - 2,000" % y, v["fed_wages"], 176500)
-    check("AMD11 %d with HSA: SS A on 97,000" % y, v["ss_a"], ss(97000))
-    check("AMD11 %d with HSA: NJ wages keep both" % y, (v["nj_wages_a"], v["nj_wages_b"]), (100000, 80000))
-    check("AMD11 %d with HSA: keys" % y, (v["hsa_total"], v["health_fsa_total"]), (2000, 1500))
-    check("AMD11 %d with HSA: one both-entered warning" % y, r["warnings"].count(HFSA_BOTH), 1)
+    check("health FSA %d with HSA: box 1 = 180,000 - 1,500 - 2,000" % y, v["fed_wages"], 176500)
+    check("health FSA %d with HSA: SS A on 97,000" % y, v["ss_a"], ss(97000))
+    check("health FSA %d with HSA: NJ wages keep both" % y, (v["nj_wages_a"], v["nj_wages_b"]), (100000, 80000))
+    check("health FSA %d with HSA: keys" % y, (v["hsa_total"], v["health_fsa_total"]), (2000, 1500))
+    check("health FSA %d with HSA: one both-entered warning" % y, r["warnings"].count(HFSA_BOTH), 1)
     r = run(hf(y, [("NJ", 100000, 1000, {"hsa": 2000}), ("NY", 80000, 500, {"hsa": 1000})]))
-    check("AMD11 %d both spouses HSA + FSA: still one warning" % y, r["warnings"].count(HFSA_BOTH), 1)
-    check("AMD11 %d FSA only: no both-entered warning" % y, HFSA_BOTH in run(hf(y, [("NJ", 100000, 1000), ("none", 0)]))["warnings"], False)
-    check("AMD11 %d HSA only: no both-entered warning" % y,
+    check("health FSA %d both spouses HSA + FSA: still one warning" % y, r["warnings"].count(HFSA_BOTH), 1)
+    check("health FSA %d FSA only: no both-entered warning" % y, HFSA_BOTH in run(hf(y, [("NJ", 100000, 1000), ("none", 0)]))["warnings"], False)
+    check("health FSA %d HSA only: no both-entered warning" % y,
           HFSA_BOTH in run(hf(y, [("NJ", 100000, 0, {"hsa": 1000}), ("none", 0)]))["warnings"], False)
     # counted amounts decide: HSA on a non-working spouse is forced to 0, FSA on a non-working spouse clamps to 0
     r = run(hf(y, [("NJ", 100000, 1000), ("none", 0, None, {"hsa": 3000})]))
-    check("AMD11 %d FSA + HSA forced to 0: no both-entered warning" % y, HFSA_BOTH in r["warnings"], False)
+    check("health FSA %d FSA + HSA forced to 0: no both-entered warning" % y, HFSA_BOTH in r["warnings"], False)
     r = run(hf(y, [("NJ", 100000, 0, {"hsa": 3000}), ("none", 0, 1000)]))
-    check("AMD11 %d HSA + FSA clamped to 0 on non-working spouse: no both-entered warning" % y, HFSA_BOTH in r["warnings"], False)
+    check("health FSA %d HSA + FSA clamped to 0 on non-working spouse: no both-entered warning" % y, HFSA_BOTH in r["warnings"], False)
     # salary clamp order: HSA, health premiums, health FSA, dependent care FSA, 401(k)
     # salary 10,000; HSA 2,000, health 6,000, FSA 3,000, DCFSA 3,000, 401(k) 2,000 -> excess 6,000: HSA 0, health 2,000
     r = run(hf(y, [("NJ", 10000, 3000, {"hsa": 2000, "healthPremiums": 6000, "k401": 2000}), ("none", 0)],
                dcfsa={"amount": 3000, "spouse": 0}, hsaCoverage="self"))
     v = r["values"]
-    check("AMD11 %d clamp: HSA cut first, FSA kept" % y, (v["hsa_a"], v["health_fsa_a"]), (0, 3000))
-    check("AMD11 %d clamp: SS wages 10,000 - 2,000 - 3,000 - 3,000" % y, v["ss_a"], ss(2000))
-    check("AMD11 %d clamp: NJ wages 10,000 - 2,000" % y, v["nj_wages_a"], 8000)
-    check("AMD11 %d clamp warning names health FSA after health premiums" % y,
+    check("health FSA %d clamp: HSA cut first, FSA kept" % y, (v["hsa_a"], v["health_fsa_a"]), (0, 3000))
+    check("health FSA %d clamp: SS wages 10,000 - 2,000 - 3,000 - 3,000" % y, v["ss_a"], ss(2000))
+    check("health FSA %d clamp: NJ wages 10,000 - 2,000" % y, v["nj_wages_a"], 8000)
+    check("health FSA %d clamp warning names health FSA after health premiums" % y,
           any("reduced (HSA, then health premiums, then health FSA, then dependent care FSA, then 401(k))" in w
               for w in r["warnings"]), True)
     # salary 5,000; health 1,000, FSA 3,000, DCFSA 2,000, 401(k) 1,000 -> excess 2,000: health 0, FSA 2,000
     r = run(hf(y, [("NY", 5000, 3000, {"healthPremiums": 1000, "k401": 1000}), ("NJ", 50000)],
                dcfsa={"amount": 2000, "spouse": 0}, dependents=[{"age": 4}], childcare=5000))
     v = r["values"]
-    check("AMD11 %d clamp: health then FSA (FSA 2,000)" % y, v["health_fsa_a"], 2000)
-    check("AMD11 %d clamp: SS wages 5,000 - 2,000 - 2,000" % y, v["ss_a"], ss(1000))
-    # box 1 = 5,000 - 1,000 - 0 - 2,000 - 2,000 = 0, so the earned-income limit makes the 2,000 DCFSA line 26 (AMD4-6)
-    check("AMD11 %d clamp: box 1 0 + line 26 2,000 (DCFSA and 401(k) kept)" % y, (v["fed_wages_a"], r["detail"]["line1e"]), (2000, 2000))
-    check("AMD11 %d clamp: take_home = gross - tax - all of salary A" % y, v["take_home"], 55000 - v["total_tax"] - 5000)
-    # AMENDMENT 12: no legal clamp, the salary clamp still applies: FSA L + 1,000 on salary 3,000 -> 3,000;
+    check("health FSA %d clamp: health then FSA (FSA 2,000)" % y, v["health_fsa_a"], 2000)
+    check("health FSA %d clamp: SS wages 5,000 - 2,000 - 2,000" % y, v["ss_a"], ss(1000))
+    # box 1 = 5,000 - 1,000 - 0 - 2,000 - 2,000 = 0, so the earned-income limit makes the 2,000 DCFSA line 26 (spec: Wage definitions)
+    check("health FSA %d clamp: box 1 0 + line 26 2,000 (DCFSA and 401(k) kept)" % y, (v["fed_wages_a"], r["detail"]["line1e"]), (2000, 2000))
+    check("health FSA %d clamp: take_home = gross - tax - all of salary A" % y, v["take_home"], 55000 - v["total_tax"] - 5000)
+    # Plan-year limit: no legal clamp, the salary clamp still applies: FSA L + 1,000 on salary 3,000 -> 3,000;
     # plan-year warning still given
     r = run(hf(y, [("NJ", 3000, L + 1000), ("NJ", 60000)]))
-    check("AMD12 %d above limit, salary clamp -> 3,000" % y, r["values"]["health_fsa_a"], 3000)
-    check("AMD12 %d plan-year warning" % y, hfsa_warn("Spouse A", y) in r["warnings"], True)
-    check("AMD11 %d salary clamp warning" % y, any("exceed salary" in w for w in r["warnings"]), True)
+    check("health FSA plan-year %d above limit, salary clamp -> 3,000" % y, r["values"]["health_fsa_a"], 3000)
+    check("health FSA plan-year %d plan-year warning" % y, hfsa_warn("Spouse A", y) in r["warnings"], True)
+    check("health FSA %d salary clamp warning" % y, any("exceed salary" in w for w in r["warnings"]), True)
     # above the limit, salary 2L - 500, health premiums 300, FSA 2L: excess 800 -> health 0, FSA cut 500 to 2L - 500
     r = run(hf(y, [("NY", 2 * L - 500, 2 * L, {"healthPremiums": 300}), ("NJ", 60000)]))
-    check("AMD12 %d above limit, partial salary clamp -> 2L - 500" % y, r["values"]["health_fsa_a"], 2 * L - 500)
-    check("AMD12 %d above limit, partial salary clamp: box 1 A 0" % y, r["values"]["fed_wages_a"], 0)
+    check("health FSA plan-year %d above limit, partial salary clamp -> 2L - 500" % y, r["values"]["health_fsa_a"], 2 * L - 500)
+    check("health FSA plan-year %d above limit, partial salary clamp: box 1 A 0" % y, r["values"]["fed_wages_a"], 0)
     # missing field == 0 (byte-identical), keys 0
     a = run(hf(y, [("NY", D("123456.78"), None, {"healthPremiums": 2000}), ("NJ", 54321)], dependents=[{"age": 4}],
                childcare=6000, interest=300))
     b = run(hf(y, [("NY", D("123456.78"), 0, {"healthPremiums": 2000}), ("NJ", 54321, 0)], dependents=[{"age": 4}],
                childcare=6000, interest=300))
-    check("AMD11 %d healthFsa missing == 0: values" % y, a["values"] == b["values"], True)
-    check("AMD11 %d healthFsa missing == 0: warnings" % y, a["warnings"] == b["warnings"], True)
-    check("AMD11 %d keys 0 when no health FSA" % y, tuple(a["values"][k] for k in HFSA_KEYS), (0, 0, 0))
+    check("health FSA %d healthFsa missing == 0: values" % y, a["values"] == b["values"], True)
+    check("health FSA %d healthFsa missing == 0: warnings" % y, a["warnings"] == b["warnings"], True)
+    check("health FSA %d keys 0 when no health FSA" % y, tuple(a["values"][k] for k in HFSA_KEYS), (0, 0, 0))
     # negative -> 0 with the usual warning
     r = run(hf(y, [("NJ", 50000, -25), ("none", 0)]))
-    check("AMD11 %d negative healthFsa -> 0" % y, r["values"]["health_fsa_a"], 0)
-    check("AMD11 %d negative healthFsa warning" % y, "spouse A healthFsa was negative; set to 0" in r["warnings"], True)
+    check("health FSA %d negative healthFsa -> 0" % y, r["values"]["health_fsa_a"], 0)
+    check("health FSA %d negative healthFsa warning" % y, "spouse A healthFsa was negative; set to 0" in r["warnings"], True)
     # non-working spouse: exactly as health premiums (salary 0 -> salary clamp cuts it to 0, with its warning)
     for amt in (1000, L + 1):
         rf = run(hf(y, [("NJ", 80000), ("none", 0, amt)]))
         rp = run(hf(y, [("NJ", 80000), ("none", 0, None, {"healthPremiums": amt})]))
         vf, vp = rf["values"], rp["values"]
-        check("AMD11 %d non-working spouse FSA %d counted 0" % (y, amt), vf["health_fsa_b"], 0)
-        check("AMD11 %d non-working spouse FSA %d: same values as health premiums %d" % (y, amt, amt),
+        check("health FSA %d non-working spouse FSA %d counted 0" % (y, amt), vf["health_fsa_b"], 0)
+        check("health FSA %d non-working spouse FSA %d: same values as health premiums %d" % (y, amt, amt),
               [k for k in vf if vf[k] != vp[k]], [])
-        check("AMD11 %d non-working spouse FSA %d: salary clamp warning" % (y, amt),
+        check("health FSA %d non-working spouse FSA %d: salary clamp warning" % (y, amt),
               "spouse B pre-tax amounts exceed salary; reduced (HSA, then health premiums, then health FSA, then "
               "dependent care FSA, then 401(k))" in rf["warnings"], True)
     # NJ $20,000 no-tax threshold: line 29 ignores the FSA
     for sal, taxed in ((20000, False), (20001, True)):
         v = run(hf(y, [("NJ", sal, 2000), ("none", 0)]))["values"]
-        check("AMD11 %d NJ line 29 %d with FSA 2,000" % (y, sal), v["nj_gross_income"], sal)
-        check("AMD11 %d NJ tax at line 29 %d with FSA" % (y, sal), v["nj_tax_before_credits"] > 0, taxed)
-        check("AMD11 %d box 1 %d - 2,000" % (y, sal), v["fed_wages"], sal - 2000)
+        check("health FSA %d NJ line 29 %d with FSA 2,000" % (y, sal), v["nj_gross_income"], sal)
+        check("health FSA %d NJ tax at line 29 %d with FSA" % (y, sal), v["nj_tax_before_credits"] > 0, taxed)
+        check("health FSA %d box 1 %d - 2,000" % (y, sal), v["fed_wages"], sal - 2000)
     # high income: SS wage base and Additional Medicare move with the FSA
     v = run(hf(y, [("NY", 300000, L), ("none", 0)]))["values"]
-    check("AMD11 %d Additional Medicare withheld on 300,000 - FSA" % y, v["fed_addl_medicare_withheld"],
+    check("health FSA %d Additional Medicare withheld on 300,000 - FSA" % y, v["fed_addl_medicare_withheld"],
           int(ref.rhu((D(300000 - L) - 200000) * D("0.009"))))
-    check("AMD11 %d Medicare on 300,000 - FSA" % y, v["medicare_a"], med(300000 - L))
+    check("health FSA %d Medicare on 300,000 - FSA" % y, v["medicare_a"], med(300000 - L))
 
 # cents: per-spouse keys round own raw, total rounds the raw sum; take_home rounds once
 v = run(hf(2025, [("NJ", 50000, D("100.4")), ("NJ", 50000, D("100.4"))]))["values"]
-check("AMD11 health_fsa_a/b = 100 each, total round(200.80) = 201", tuple(v[k] for k in HFSA_KEYS), (100, 100, 201))
-check("AMD11 take_home subtracts the raw FSA (round once)", v["take_home"], int(ref.rhu(D(100000) - v["total_tax"] - D("200.8"))))
+check("health FSA health_fsa_a/b = 100 each, total round(200.80) = 201", tuple(v[k] for k in HFSA_KEYS), (100, 100, 201))
+check("health FSA take_home subtracts the raw FSA (round once)", v["take_home"], int(ref.rhu(D(100000) - v["total_tax"] - D("200.8"))))
 v = run(hf(2025, [("NJ", D("50000.5"), D("100.5")), ("NJ", 50000)]))["values"]
-check("AMD11 box 1 rounds raw (49,900.00)", v["fed_wages"], 99900)
+check("health FSA box 1 rounds raw (49,900.00)", v["fed_wages"], 99900)
 
 # health FSA x and health premiums x are the same tax item: moving an amount between them changes only the
 # health_fsa_* keys (and the order is adjacent in the salary clamp, so this holds even when it clamps)
@@ -1496,10 +1496,10 @@ for _n in range(N_HFSA_EQ):
     _d = [k for k in _v1 if k not in HFSA_KEYS and _v1[k] != _v2[k]]
     if _d:
         _eq_bad.append("#%d %s" % (_n, _d))
-check("AMD11 item 3: health FSA taxed exactly like health premiums, %d seeded households (first: %s)"
+check("health FSA health FSA taxed exactly like health premiums, %d seeded households (first: %s)"
       % (N_HFSA_EQ, _eq_bad[:1]), len(_eq_bad), 0)
 
-# AMENDMENT 11 item 7: spouse swap symmetry with healthFsa (and HSA), own seed
+# spec: Invariants: spouse swap symmetry with healthFsa (and HSA), own seed
 _rng = random.Random(20261312)
 _swap_bad = []
 N_HFSA_SWAP = 300
@@ -1518,7 +1518,7 @@ for _n in range(N_HFSA_SWAP):
         _y = _v2[_k[:-2] + "_b"] if _k.endswith("_a") else _v2[_k[:-2] + "_a"] if _k.endswith("_b") else _v2[_k]
         if _x != _y:
             _swap_bad.append("#%d %s: %s vs %s" % (_n, _k, _x, _y))
-check("AMD11-7 spouse swap with health FSA: %d seeded households identical (first: %s)" % (N_HFSA_SWAP, _swap_bad[:1]),
+check("health FSA spouse swap with health FSA: %d seeded households identical (first: %s)" % (N_HFSA_SWAP, _swap_bad[:1]),
       len(_swap_bad), 0)
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))

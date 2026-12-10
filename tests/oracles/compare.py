@@ -150,7 +150,7 @@ def run_year(y):
             A("fed_salt_deduction", v["fed_salt_deduction"], "OTS", g(of, "A7"))
             A("fed_itemizes", v["fed_itemizes"], "OTS", g(of, "Itemizing"))
             if v["fed_itemizes"]: A("fed_itemized_total", v["fed_itemized_total"], "OTS", g(of, "A17"))
-        # W-2 box 1 / line 1z from the inputs (SPEC wage definitions incl. Amendment 8 HSA) + Form 2441 line 26
+        # W-2 box 1 / line 1z from the inputs (spec: Wage definitions, HSA included) + Form 2441 line 26
         hsa = [(s.get("hsa", 0) if s["workState"] != "none" and s["salary"] > 0 else 0) for s in inp["spouses"]]
         dcx = [inp["dcfsa"]["amount"] if inp["dcfsa"]["spouse"] == i else 0 for i in range(2)]
         box1 = [(s["salary"] - s["k401"] - s["healthPremiums"] - hsa[i] - dcx[i]) if s["workState"] != "none" else 0 for i, s in enumerate(inp["spouses"])]
@@ -168,7 +168,7 @@ def run_year(y):
         if g(t, "ptax_oasdi") is not None: A("ss_a+ss_b", v["ss_a"] + v["ss_b"], "TC", t["ptax_oasdi"] / 2, note="TC employee+employer / 2")
         # Schedule A line 5a formula (hand): NY + NJ liability (withholding blank) + state payroll contributions, rounded once
         contrib = sum(p["stateContribs"] for p in d["payroll"])
-        A("sched_a_line5a", d["stateIncomeTaxPaid"]["line5a"], "Hand formula (SPEC rule 5)", max(0, v["ny_tax"]) + max(0, v["nj_total_tax"]) + contrib)
+        A("sched_a_line5a", d["stateIncomeTaxPaid"]["line5a"], "Hand formula (spec: Federal rules, SALT)", max(0, v["ny_tax"]) + max(0, v["nj_total_tax"]) + contrib)
         # New York
         anyny = any(s["workState"] == "NY" for s in inp["spouses"])
         if anyny:

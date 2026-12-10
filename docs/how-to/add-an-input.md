@@ -1,6 +1,6 @@
 # Add an input
 
-Worked example: the payroll health FSA (`spouses[i].healthFsa`), added as rules amendment 11 and corrected by amendment 12 (`docs/decisions.md`, 2026-12-09 entries). Follow the same order for any new input.
+Worked example: the payroll health FSA (`spouses[i].healthFsa`), added to `docs/spec.md` and then corrected to a warning-only limit (`docs/decisions.md`, 2026-12-09 entries). Follow the same order for any new input.
 
 ## 1. Rules text first
 
@@ -9,7 +9,7 @@ Worked example: the payroll health FSA (`spouses[i].healthFsa`), added as rules 
   - Input `spouses[i].healthFsa`, missing = 0, negative becomes 0 with the usual warning.
   - Federal box 1 and Social Security / Medicare wages are reduced; New York source wages follow box 1; New Jersey wages are not reduced; state payroll bases unchanged.
   - Salary clamp order: HSA, health premiums, health FSA, dependent care FSA, 401(k).
-  - Limit `PARAMS[year].healthFsaLimit`: above it, warning only (amendment 12 replaced a clamp, because the limit is per plan year and a non-calendar plan year can legally exceed it in one calendar year).
+  - Limit `PARAMS[year].healthFsaLimit`: above it, warning only (it replaced a clamp, `docs/decisions.md` 2026-12-09, because the limit is per plan year and a non-calendar plan year can legally exceed it in one calendar year).
   - New outputs `health_fsa_a`, `health_fsa_b`, `health_fsa_total`; `take_home` subtracts them.
   - One household warning when a health FSA and an HSA are both entered.
   - Swapping the spouses leaves household values identical.

@@ -105,7 +105,7 @@
     v.take_home = v.gross_income - v.total_tax - n(a.k401) - n(a.healthPremiums) -
       n(b.k401) - n(b.healthPremiums) - n(dc.amount);
 
-    // Amendment 1: income tagged by state.
+    // spec "Outputs": income tagged by state.
     function njWages(s, i) { return Math.max(0, n(s.salary) - n(s.k401) - (dc.spouse === i ? n(dc.amount) : 0)); }
     v.fed_wages_a = wa; v.fed_wages_b = wb;
     v.ny_source_wages_a = a.workState === 'NY' ? wa : 0;

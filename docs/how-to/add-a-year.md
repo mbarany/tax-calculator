@@ -2,7 +2,7 @@
 
 A year is data: one `PARAMS` entry in each implementation, plus tests and docs. If a new year needs `if (year === ...)` anywhere, the design is wrong: add a `PARAMS` value or flag instead.
 
-Tax year 2024 was once added this way (research file, rules amendment, `PARAMS[2024]`, extracted tables, source audit) and later removed with the "remove a year" list below. Both directions touch the same places.
+Tax year 2024 was once added this way (research file, `docs/spec.md` and `docs/decisions.md` entries, `PARAMS[2024]`, extracted tables, source audit) and later removed with the "remove a year" list below. Both directions touch the same places.
 
 ## Add a year
 

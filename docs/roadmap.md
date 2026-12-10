@@ -28,7 +28,7 @@ Each gets research with quoted official sources before any rule text or code (se
 
 ## Known gap in today's scope: Yonkers earnings tax
 
-The Yonkers nonresident earnings tax applies to anyone who works in Yonkers, New Jersey residents included. Today's calculator has no Yonkers work location, so a New Jersey resident working in Yonkers gets no Yonkers tax. Research file 03 section 7 covers New York City and Yonkers for nonresidents.
+The Yonkers nonresident earnings tax applies to anyone who works in Yonkers, New Jersey residents included. Today's calculator has no Yonkers work location, so a New Jersey resident working in Yonkers gets no Yonkers tax. Research file 03 section 7 covers New York City and Yonkers for nonresidents; files 16 (section 7) and 19 (section B2) cover the Yonkers earnings tax in full.
 
 ## Code structure change
 
@@ -43,11 +43,37 @@ Today the calculation is one path: federal, New York nonresident, New Jersey res
 
 Both independent implementations (engine and Python reference) get the same restructure. Every existing generated household must give identical results afterwards; that is the safety net.
 
+## Research done
+
+All research is quoted official text with URLs, fetched 2026-12-10. Nothing below is in `docs/spec.md` or the code yet.
+
+| Planned piece | Research file |
+|---|---|
+| Federal by filing status | `docs/research/14-federal-filing-statuses.md` |
+| New Jersey resident by filing status | `docs/research/15-new-jersey-filing-statuses.md` |
+| New York nonresident by filing status | `docs/research/16-new-york-nonresident-filing-statuses.md` |
+| Married filing separately: whose income and deductions are whose | `docs/research/17-married-filing-separately-allocation.md` |
+| New York State resident return, New York credit for tax paid to New Jersey | `docs/research/18-new-york-resident.md` |
+| New York City resident tax, Yonkers surcharge and earnings tax | `docs/research/19-new-york-city-and-yonkers.md` |
+| New Jersey nonresident return | `docs/research/20-new-jersey-nonresident.md` |
+| Which outside tools can check each piece | `docs/research/21-outside-checkers-for-wider-coverage.md` |
+
 ## Checking
 
-- The outside tools already used (PolicyEngine-US, Tax-Calculator, OpenTaxSolver) cover New York resident returns, New York City tax and all filing statuses, so these parts can be checked better than today's New York nonresident part.
-- No outside tool checks the New Jersey nonresident return, the cross-state credits or Yonkers. Those rely on the two implementations plus blind hand-prepared returns.
+- Outside tools (research file 21): PolicyEngine-US 2.201.4 checks federal, New Jersey resident and New York resident tax by every status, New York City tax and credits, and partly Yonkers and state payroll, for 2025 and 2026. OpenTaxSolver checks 2025 only. Tax-Calculator checks federal only. The oracle venv's PolicyEngine-US 2.188.0 needs an upgrade for the city, Yonkers and payroll parts.
 - New York has no 2026 forms yet, so 2026 New York resident results start at the same lower confidence as today's 2026 New York results (`docs/verification.md`).
+
+No outside tool checks these pieces; they rely on the two implementations plus blind hand-prepared returns (research file 21, section 5):
+
+1. New York nonresident return for single, head of household and married filing separately.
+2. New Jersey nonresident return, every status, both years (only the official 2026 tax table rows and the income percentage rule can be checked mechanically).
+3. New York credit for tax paid to New Jersey, every status, both years.
+4. New Jersey credit for tax paid to New York in 2026, every status.
+5. Yonkers earnings tax for New Jersey residents, and for anyone with Yonkers wages of $30,000 or less or a days-based split.
+6. Yonkers resident surcharge when refundable credits exceed the state tax; every surcharge result rests on one tool.
+7. State payroll for people who work in the other state.
+8. Married filing separately splitting rules (whose income and deductions are whose, both itemize or neither).
+9. Everything New York for 2026 beyond PolicyEngine's parameter files.
 
 ## Phases
 
