@@ -29,8 +29,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      # GITHUB_SHA is the latest main commit on a workflow_run event, not the commit checked out above,
+      # so the footer stamp is set from the checkout itself.
       - name: Build
-        run: node build.js
+        run: BUILD_SHA="$(git rev-parse HEAD)" node build.js
       - name: Assemble site
         run: |
           mkdir -p _site

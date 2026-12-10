@@ -6,7 +6,7 @@ A single-page tax estimate for a married couple filing jointly who live in New J
 
 | Command | What it does | Time |
 |---|---|---|
-| `node build.js` | Inlines `src/engine.js` into `src/page.html`, writes `tax-calculator.html` | instant |
+| `node build.js` | Inlines `src/engine.js` into `src/page.html`, stamps the build date and commit in the footer, writes `tax-calculator.html` | instant |
 | `node tests/vectors.test.js` | Engine against fixed cases from the research and official tables | < 1 s |
 | `python3 tests/reference/test_ref.py` | Python reference against the same kind of cases | about 1 s |
 | `node tests/diff/run.js` | Engine vs Python reference on tens of thousands of seeded households; writes `tests/diff/report.md` | slow |
@@ -21,7 +21,7 @@ Outside-tool checks (`tests/oracles/run_all.sh`, about 20 minutes, needs a Pytho
 - `src/engine.js`: pure function `computeTaxes(input) -> { values, warnings, detail }`. No DOM, no dependencies. Exposed as `module.exports` and `globalThis.TaxEngine` (with `PARAMS` and `_internal` helpers for tests).
 - `PARAMS[year]`: every year-specific number, grouped `fed`, `payroll`, `ny`, `nj`, `limits`, `hsa`, `healthFsaLimit`. Each value has a comment citing a research file and source id.
 - `prepare(input, warn)` cleans and clamps input (negatives to 0, limits, the pre-tax salary clamp); `computeCore` does the math; `computeTaxes` adds `donation_savings` by rerunning without donations.
-- `build.js`: replaces the one `/*__ENGINE__*/` marker in `src/page.html` with the engine wrapped in a function. `ENGINE=stub` uses `src/engine.stub.js` instead.
+- `build.js`: replaces the one `/*__ENGINE__*/` marker in `src/page.html` with the engine wrapped in a function. `ENGINE=stub` uses `src/engine.stub.js` instead. Also replaces the one `<!--__BUILD__-->` marker with the build date and commit link (`BUILD_DATE`, `BUILD_SHA` override; checked as a date and as hex).
 - `src/page.html`: the form and results. `gatherInput()` maps fields to engine keys; `SUPPORTED_YEARS` lists the years; state is saved per year in `localStorage` (key `nj-ny-tax-calculator`, `STORAGE_VERSION` 3). Engine warnings are rewritten to plain words (`WARNING_REWRITES`) and linked to fields (`WARNING_KINDS`).
 - `tests/reference/ref.py`: a second, independent implementation of the same rules in Python (Decimal arithmetic).
 

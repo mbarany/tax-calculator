@@ -9,10 +9,15 @@ const os = require('os');
 const path = require('path');
 const assert = require('assert');
 const { spawn, spawnSync } = require('child_process');
-const { build } = require('../build.js');
+const { build, stampHtml, COMMIT_URL_BASE } = require('../build.js');
 const Engine = require('../src/engine.js');
 
 const ROOT = path.join(__dirname, '..');
+// A fixed build stamp so the built page is the same on every machine and every day.
+const FIXED_BUILD_DATE = '2026-12-10';
+const FIXED_BUILD_SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+process.env.BUILD_DATE = FIXED_BUILD_DATE;
+process.env.BUILD_SHA = FIXED_BUILD_SHA;
 const built = build();
 const PAGE_URL = 'file://' + built.out;
 const html = fs.readFileSync(built.out, 'utf8');
@@ -48,6 +53,9 @@ const CREDIT_KEYS = new Set(['fed_ctc_nonrefundable', 'fed_care_credit', 'fed_ac
 const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance']);
 const STORAGE_KEY = 'nj-ny-tax-calculator';
 const SOURCE_URL = 'https://github.com/mbarany/tax-calculator';
+// The footer's build line links to the one commit the page was built from; no other commit URL shape is allowed.
+const COMMIT_URL = SOURCE_URL + '/commit/' + FIXED_BUILD_SHA;
+const COMMIT_URL_SHAPE = /^https:\/\/github\.com\/mbarany\/tax-calculator\/commit\/[0-9a-f]{7,64}$/;
 const INLINE_ICON = /<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml;base64,[A-Za-z0-9+\/=]+">/;
 const OPTIONS = { ny2026CharityUsesFederalFloor: false, niitStateTaxAllocation: 'prorate' };
 const NJ_NO_TAX_LINE = 'New Jersey charges no income tax when your New Jersey income is $20,000 or less.';
@@ -541,10 +549,14 @@ function checkHsa(dom, input, eng, label) {
 
 (async () => {
   console.log('Static checks');
-  await test('built file references no http:// or https:// resources; the only URL is the source link a person clicks', () => {
+  await test('built file references no http:// or https:// resources; the only URLs are the source link and the build commit link a person clicks', () => {
     const urls = html.match(/https?:\/\/[^\s"'<>)]*/gi) || [];
-    assert.deepStrictEqual(urls, [SOURCE_URL], 'URLs in the built page: ' + urls.join(', '));
+    assert.deepStrictEqual(urls, [SOURCE_URL, COMMIT_URL], 'URLs in the built page: ' + urls.join(', '));
     assert.ok(html.includes('<a href="' + SOURCE_URL + '" id="source-link">'), 'only as a plain link');
+    assert.strictEqual(COMMIT_URL_BASE + FIXED_BUILD_SHA, COMMIT_URL);
+    assert.ok(COMMIT_URL_SHAPE.test(COMMIT_URL), 'commit link shape');
+    assert.strictEqual(html.split(COMMIT_URL).length, 2, 'the commit URL appears once');
+    assert.ok(html.includes('<a href="' + COMMIT_URL + '" id="build-commit">a1b2c3d</a>'), 'commit URL only as a plain link');
     assert.strictEqual((html.match(/<link\b/gi) || []).length, 1, 'one link tag: the inline icon');
     assert.ok(INLINE_ICON.test(html), 'the icon is an inline data URI');
     assert.ok(!/<link\b|<img\b|<iframe\b|\ssrc\s*=|@import|url\(/i.test(html.replace(INLINE_ICON, '')), 'external resource tag');
@@ -1727,8 +1739,11 @@ function checkHsa(dom, input, eng, label) {
         await page.click('#tab-' + t);
         const f = JSON.parse(await page.evalJs(`JSON.stringify((() => { const f = document.getElementById('site-foot'), a = document.getElementById('source-link');
           return { visible: !!(f.offsetWidth && f.offsetHeight), text: f.textContent.replace(/\\s+/g, ' ').trim(), href: a.href, target: a.target }; })())`));
-        assert.deepStrictEqual(f, { visible: true, text: 'An estimate, not tax advice and not a filed return. Your numbers stay in this browser. Source and how it is checked · Covers 2025, 2026',
+        assert.deepStrictEqual(f, { visible: true, text: 'An estimate, not tax advice and not a filed return. Your numbers stay in this browser. Source and how it is checked · Covers 2025, 2026 Built 2026-12-10 from a1b2c3d',
           href: SOURCE_URL, target: '' }, t);
+        const c = JSON.parse(await page.evalJs(`JSON.stringify((() => { const a = document.getElementById('build-commit'), p = document.getElementById('build-info');
+          return { href: a.href, target: a.target, ping: a.getAttribute('ping'), text: a.textContent, line: p.textContent, links: p.querySelectorAll('a').length }; })())`));
+        assert.deepStrictEqual(c, { href: COMMIT_URL, target: '', ping: null, text: 'a1b2c3d', line: 'Built 2026-12-10 from a1b2c3d', links: 1 }, t);
       }
       assert.deepStrictEqual(JSON.parse(await page.evalJs(`JSON.stringify([document.documentElement.lang, document.title, !!document.querySelector('meta[name=viewport]'),
         document.querySelector('meta[name=description]').content.length > 40, document.querySelector('link[rel=icon]').href.startsWith('data:image/svg+xml;base64,')])`)),
@@ -1827,6 +1842,30 @@ function checkHsa(dom, input, eng, label) {
           assert.deepStrictEqual([m.rows, m.overflow <= 0, m.label, m.page <= 390], [1, true, true, true], t + ': ' + JSON.stringify(m));
         }
       } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+    });
+
+    await test('build line: each wording stays on one line inside the footer at 1280 and 390, no sideways scroll', async () => {
+      await page.load();
+      const original = await page.evalJs(`document.getElementById('build-info').innerHTML`);
+      const variants = [stampHtml({ date: FIXED_BUILD_DATE, sha: FIXED_BUILD_SHA, dirty: false }), stampHtml({ date: FIXED_BUILD_DATE, sha: FIXED_BUILD_SHA, dirty: true }),
+        stampHtml({ date: FIXED_BUILD_DATE, sha: null, dirty: false })];
+      assert.strictEqual(original, variants[0]);
+      try {
+        for (const [W, H, mobile] of [[1280, 900, false], [390, 844, true]]) {
+          await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile });
+          for (const v of variants) {
+            const m = JSON.parse(await page.evalJs(`JSON.stringify((() => { const p = document.getElementById('build-info'), f = document.getElementById('site-foot');
+              p.innerHTML = ${JSON.stringify(v)};
+              const r = p.getBoundingClientRect(), fr = f.getBoundingClientRect(), lh = parseFloat(getComputedStyle(p).lineHeight) || parseFloat(getComputedStyle(p).fontSize) * 1.5;
+              return { lines: Math.round(r.height / lh), inside: r.left >= fr.left - 0.5 && r.right <= fr.right + 0.5, noScroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                color: getComputedStyle(p).color === getComputedStyle(f.querySelector('p')).color }; })())`));
+            assert.deepStrictEqual(m, { lines: 1, inside: true, noScroll: true, color: true }, W + ' ' + JSON.stringify(m) + ' ' + v);
+          }
+        }
+      } finally {
+        await page.evalJs(`document.getElementById('build-info').innerHTML = ${JSON.stringify(original)}, true`);
+        await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      }
     });
 
     await test('corrupted or old saved data does not break the page', async () => {

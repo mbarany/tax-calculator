@@ -74,7 +74,8 @@ Rules for PARAMS:
 1. Reads `src/page.html` and checks it holds exactly one `/*__ENGINE__*/` marker.
 2. Reads `src/engine.js` (or `src/engine.stub.js` when `ENGINE=stub` is set or the engine file is missing). Escapes any `</script`.
 3. Wraps the engine in a function with a fake `module` object and sets `globalThis.TaxEngine` from its exports.
-4. Writes `tax-calculator.html`. Also exported as `build()` for the tests, which build before they run.
+4. Replaces the one `<!--__BUILD__-->` marker in the footer with "Built YYYY-MM-DD from <short commit>" (UTC date; commit from `BUILD_SHA`, then `GITHUB_SHA`, then `git rev-parse HEAD`, linked to the commit on GitHub; ", with local changes" when tracked files differ; ", local build" with no commit). `BUILD_DATE` and `BUILD_SHA` fix it for tests; a value that is not plain hex or a real date stops the build.
+5. Writes `tax-calculator.html`. Also exported as `build()` for the tests, which build before they run.
 
 The output has no external references: inline CSS, inline JS, no fonts, images or requests.
 
