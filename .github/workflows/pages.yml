@@ -1,7 +1,10 @@
 name: Deploy to GitHub Pages
 
+# Publishes only after every CI check passed on main, so the tests run once, not twice.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -16,22 +19,18 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
       - name: Build
         run: node build.js
-      - name: Fast tests
-        run: |
-          node tests/vectors.test.js
-          python3 tests/reference/test_ref.py
-          node tests/ui.test.js
       - name: Assemble site
         run: |
           mkdir -p _site
@@ -44,6 +43,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
