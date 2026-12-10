@@ -127,6 +127,8 @@ function makeElement(id) {
   if (/^(s[01]-(salary|k401|health|healthfsa|hsa)|wh-(fed|ny|nj)|childcare|dcfsa-amount|interest|ord-div|qual-div|st-gains|lt-gains|donations|property-tax|mortgage)$/.test(id)) {
     el.classList.add('money-input');
   }
+  if (/^sp-wh-(fed|ny|nj)$/.test(id)) el.classList.add('money-input');
+  if (/^share-/.test(id)) el.classList.add('pct-input');
   if (/^dep-/.test(id)) el.classList.add('count-input');
   return el;
 }
@@ -2083,10 +2085,21 @@ test('menu lists Export, Import, then Clear; dialogs match the clear dialog', ()
   assert.ok(!/copy to clipboard|clipboard|share link/i.test(template), 'no clipboard or share-link export');
 });
 test('fixtures: every format-N-*.json in tests/export-fixtures imports to the expected entries and results', () => {
-  const files = fs.readdirSync(FIXTURE_DIR).filter(f => /^format-\d+-.+\.json$/.test(f) && !/-expected\.json$/.test(f));
+  const files = fs.readdirSync(FIXTURE_DIR).filter(f => /^format-\d+-.+\.json$/.test(f) && !/-expected(-[a-z-]+)?\.json$/.test(f));
   assert.ok(files.includes('format-1-full.json') && files.includes('format-1-minimal.json'), files.join(', '));
+  assert.ok(files.includes('format-1-separate.json') && files.includes('format-1-head-of-household.json'), files.join(', '));
+  // Expectations live in format-N-expected.json and in later format-N-expected-<topic>.json files; a fixture is recorded in exactly one.
+  const expectedFor = fmt => {
+    const all = {};
+    for (const f of fs.readdirSync(FIXTURE_DIR).filter(f => new RegExp('^format-' + fmt + '-expected(-[a-z-]+)?\\.json$').test(f))) {
+      for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).fixtures)) {
+        assert.ok(!(k in all), k + ' recorded twice'); all[k] = v;
+      }
+    }
+    return all;
+  };
   for (const name of files) {
-    const fmt = name.split('-')[1], expected = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, `format-${fmt}-expected.json`), 'utf8')).fixtures[name];
+    const fmt = name.split('-')[1], expected = expectedFor(fmt)[name];
     assert.ok(expected, 'expected results recorded for ' + name);
     const text = fs.readFileSync(path.join(FIXTURE_DIR, name), 'utf8');
     const p = loadPage(null, { storage: memoryStorage() });
@@ -2102,8 +2115,19 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
       for (const [k, v] of Object.entries(want.results)) assert.strictEqual(run.result.values[k], v, `${name} ${y}: ${k}`);
       assert.ok(Object.keys(want.results).length >= 12);
       assert.strictEqual(run.checks.filter(c => c.confirmed).length, want.confirmedNotes, `${name} ${y}: checked notes`);
+      if (want.returns) {
+        want.returns.forEach((r, i) => { for (const [k, v] of Object.entries(r)) assert.strictEqual(run.result.returns[i].values[k], v, `${name} ${y} return ${i}: ${k}`); });
+        assert.strictEqual(run.joint.values.total_tax, want.jointTotalTax, `${name} ${y}: filed jointly instead`);
+      }
     }
   }
+  // The filing status fixtures use every field added with the filing statuses.
+  const usedNew = new Set();
+  const walkUsed = (o, prefix) => { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walkUsed(v, p2); else usedNew.add(p2); } };
+  for (const f of ['format-1-separate.json', 'format-1-head-of-household.json']) for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) walkUsed(y, '');
+  const newNames = plain(loadPage().ui.FILE_FIELDS).map(f => f.path).slice(FILE_FIELD_NAMES_V1.length).filter(n => !/^claimedBy\.(age17to18|college22to23|other|age6to12)$/.test(n));
+  for (const n of newNames.concat(['filing'])) assert.ok(usedNew.has(n), 'filing status fixtures use ' + n);
+  assert.ok(usedNew.has('claimedBy.under6') && usedNew.has('claimedBy.college17to21'), 'claimants of several groups');
   const full = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-full.json'), 'utf8'));
   const used = new Set();
   for (const y of Object.values(full.years)) for (const [k, v] of Object.entries(y)) {
@@ -2151,10 +2175,10 @@ test('refused files: newer format, not JSON, not from this app, over 1 MB; nothi
 test('years: 2024 and other unsupported years are skipped and named; other filing or home refused for that year; the rest imports', () => {
   const p = loadPage(null, { storage: memoryStorage() });
   const plan = planOf(p, fileOf({ years: {
-    2024: { you: { salary: 70000 } }, 2025: { filing: 'single', you: { salary: 1 } }, 2026: { home: 'NY', you: { salary: 2 } }, 1999: {}, abc: {} } }));
+    2024: { you: { salary: 70000 } }, 2025: { filing: 'widowed', you: { salary: 1 } }, 2026: { home: 'NY', you: { salary: 2 } }, 1999: {}, abc: {} } }));
   assert.strictEqual(plan.error, 'There is nothing in this file to import.');
   assert.deepStrictEqual(plan.notes, ['1999 is not supported by this version and was skipped', '2024 is not supported by this version and was skipped',
-    '2025 was skipped: this calculator only handles married couples filing jointly', '2026 was skipped: this calculator only handles a home in New Jersey',
+    '2025 was skipped: this calculator does not handle that filing status', '2026 was skipped: this calculator only handles a home in New Jersey',
     'abc is not supported by this version and was skipped']);
   const mixed = planOf(p, fileOf({ years: { 2024: { you: { salary: 70000 } }, 2026: { filing: 'joint', home: 'NJ', you: { salary: 100000 } } } }));
   assert.deepStrictEqual(mixed.notes, ['2024 is not supported by this version and was skipped']);
@@ -2274,6 +2298,367 @@ test('prototype keys in a file are ignored and listed; nothing on Object.prototy
   assert.strictEqual(vm.runInContext('({}).polluted', p.ctx), undefined);
   assert.ok(!template.includes('eval('), 'no eval');
   assert.ok(!/innerHTML\s*=\s*[^;]*(plan|file|reader|text\))/.test(template.slice(template.indexOf('---------- export and import'))), 'no innerHTML with file content');
+});
+
+console.log('Filing statuses (fake DOM)');
+// The parts of the results a person reads, without the "not covered" note (which names spouses on purpose).
+const resultParts = p => ['band-numbers', 'checks-drop', 'res-income', 'res-family', 'res-expenses', 'res-paid', 'res-full', 'all-numbers']
+  .map(id => p.el(id).innerHTML).join('\n');
+// Keys a status shows: one person never shows the second person's keys (or the per-person HSA and FSA split, which equals the total);
+// filing separately has no household New York share (each return has its own).
+function statusKeys(status) {
+  if (status === 'single' || status === 'hoh') return ALL_KEYS.filter(k => !/_b$/.test(k) && k !== 'hsa_a' && k !== 'health_fsa_a');
+  if (status === 'separate') return ALL_KEYS.filter(k => k !== 'ny_income_pct');
+  return ALL_KEYS;
+}
+function returnCells(h) {
+  const out = {}, copies = [], re = /data-return="([01])" data-(rkey|rcopy)="([a-z0-9_]+)">([^<]*)</g;
+  let m;
+  while ((m = re.exec(h))) {
+    const id = m[1] + ':' + m[3];
+    if (m[2] === 'rkey') { assert.ok(!(id in out), 'per-return cell twice: ' + id); out[id] = unescape(m[4]); } else copies.push([id, unescape(m[4])]);
+  }
+  for (const [id, t] of copies) assert.strictEqual(t, out[id], 'copy of ' + id);
+  return out;
+}
+// Every number on the page equals the engine's, per return and for the household.
+function checkStatusDisplay(p, run) {
+  const h = run.html, v = run.result.values, status = run.input.filingStatus || 'joint', shown = displayed(h), keys = statusKeys(status);
+  for (const key of keys) {
+    const count = (h.match(new RegExp('data-key="' + key + '"', 'g')) || []).length;
+    assert.strictEqual(count, 1, `${status}: ${key} shown ${count} times`);
+    assert.strictEqual(shown[key], expectedText(key, v[key], v), `${status}: ${key}: shown "${shown[key]}", engine ${v[key]}`);
+  }
+  for (const key of ALL_KEYS.filter(k => !keys.includes(k))) assert.ok(!new RegExp('data-(key|same-as)="' + key + '"').test(h), `${status}: ${key} not shown`);
+  const copyRe = /data-same-as="([a-z0-9_]+)">([^<]*)</g;
+  let cm;
+  while ((cm = copyRe.exec(h))) assert.strictEqual(unescape(cm[2]), shown[cm[1]], `copy of ${cm[1]}`);
+  const cells = returnCells(h);
+  if (status === 'separate') {
+    const anyNy = run.input.spouses.some(s => s.workState === 'NY');
+    const rkeys = ['fed_total_tax', 'nj_total_tax', 'payroll_total', 'total_tax'].concat(anyNy ? ['ny_tax', 'ny_income_pct'] : []);
+    const hasWh = run.input.spouses.some(s => Object.values(s.withheld).some(x => x !== null));
+    if (hasWh) rkeys.push('fed_balance', 'nj_balance');
+    if (hasWh && anyNy) rkeys.push('ny_balance');
+    for (const i of [0, 1]) for (const k of rkeys) {
+      // A person not working in New York files no New York return: the page says so instead of a number.
+      if (/^ny_/.test(k) && run.input.spouses[i].workState !== 'NY') {
+        assert.ok(!((i + ':' + k) in cells), `return ${i} ${k}: no number without a New York return`);
+        assert.ok(h.includes('data-no-return="' + i + '">No New York return<') || k === 'ny_income_pct', `return ${i}: says no New York return`);
+        continue;
+      }
+      const want = k === 'ny_income_pct' ? (run.result.returns[i].values[k] === null ? 'n/a' : expectedText(k, run.result.returns[i].values[k])) : expectedText(k, run.result.returns[i].values[k]);
+      assert.strictEqual(cells[i + ':' + k], want, `return ${i} ${k}: shown "${cells[i + ':' + k]}", engine ${run.result.returns[i].values[k]}`);
+    }
+    // The two returns add up to the household on every shown amount.
+    for (const k of ['fed_total_tax', 'nj_total_tax', 'payroll_total', 'total_tax']) {
+      assert.strictEqual(run.result.returns[0].values[k] + run.result.returns[1].values[k], v[k], 'returns add up: ' + k);
+    }
+    assert.ok(p.el('res-income').innerHTML.includes('id="card-returns"'), 'returns card on the first results tab');
+    assert.ok(p.el('res-full').innerHTML.includes('id="returns-full"'), 'each return in the full breakdown');
+    const joint = run.joint.values.total_tax;
+    assert.ok(h.includes('data-joint="total">' + money(joint) + '<'), 'jointly comparison total');
+    assert.ok(h.includes('data-joint-diff="' + (Math.round(joint) - Math.round(v.total_tax)) + '"'), 'jointly comparison difference');
+    assert.ok(/An estimate of the other choice/.test(h));
+  } else {
+    assert.deepStrictEqual(cells, {}, 'no per-return cells');
+    assert.ok(!h.includes('id="card-returns"') && !h.includes('data-joint='));
+  }
+  if (status === 'single' || status === 'hoh') {
+    const text = resultParts(p);
+    assert.ok(!/spouse|both of you|either of you|neither of you/i.test(text.replace(/<[^>]+>/g, ' ')), status + ': results speak to one person: ' +
+      (text.replace(/<[^>]+>/g, ' ').match(/.{60}(spouse|both of you|either of you|neither of you).{20}/i) || [''])[0]);
+    assert.ok(!/data-owner=|data-shares=/.test(h), 'no per-person tags');
+  }
+  for (const w of run.result.warnings) {
+    const plain = p.ui.plainWarning(w), kind = p.ui.warningMeta(w).kind;
+    if (plain === null) continue;
+    assert.ok(new RegExp('data-kind="' + kind + '" data-source="page"').test(h) || unescape(h).includes(plain), `warning not shown: ${plain}`);
+  }
+  assert.strictEqual(p.el('band').getAttribute('data-status'), 'ok');
+}
+// Types a household into a fresh page, then picks the status.
+function statusPage(fields, status, year) {
+  const p = loadPage(null, { storage: memoryStorage() });
+  if (year) p.ui.switchYear(year);
+  for (const [id, v] of Object.entries(fields)) p.type(id, v);
+  if (status) p.type('filing-status', status);
+  return p;
+}
+const PCT_IDS_UI = ['share-invest', 'share-property', 'share-mortgage', 'share-donations'];
+const FS_HOUSE = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '148,000', 's1-salary': '71,500', 's0-k401': '12,000', 's1-health': '2,300',
+  's1-hsa': '2,100', 'interest': '1,650', 'donations': '3,300', 'property-tax': '12,600', 'mortgage': '15,100', 'dep-u6': '1', 'dep-6-12': '1',
+  'childcare': '6,800', 'wh-fed': '24,600', 'wh-ny': '7,900', 'wh-nj': '900' };
+
+test('filing status: joint sends exactly what it sent before; the radios write one saved field; every status reaches the engine', () => {
+  const p = statusPage(FS_HOUSE);
+  const before = p.input();
+  checkContractShape(before);
+  assert.ok(!('filingStatus' in before) && !('allocation' in before), 'joint sends no new keys');
+  assert.ok(before.dependents.every(d => !('claimedBy' in d)));
+  const radio = p.el('fs-hoh'); radio.name = 'filing-pick'; radio.value = 'hoh'; radio.checked = true;
+  p.el('inputs').dispatch('change', radio);
+  assert.strictEqual(p.el('filing-status').value, 'hoh');
+  assert.strictEqual(p.input().filingStatus, 'hoh');
+  assert.ok(p.el('fs-hoh').checked && !p.el('fs-joint').checked, 'radios follow the saved value');
+  for (const s of ['separate', 'single', 'joint']) { p.type('filing-status', s); assert.strictEqual(p.input().filingStatus, s === 'joint' ? undefined : s); }
+  assert.deepStrictEqual(p.input(), before, 'back to joint: identical input');
+  p.type('filing-status', 'nonsense');
+  assert.deepStrictEqual(p.input(), before, 'an unreadable status is joint');
+  assert.ok(template.includes('Married filing jointly') && template.includes('Married filing separately') && template.includes('Head of household'));
+  assert.ok(template.includes('you paid more than half the cost of your home, and a child or other relative you support lived with you for more than half the year'), 'head of household hint');
+});
+test('single and head of household: the second person is hidden, kept, restored, and never changes a result', () => {
+  for (const status of ['single', 'hoh']) {
+    const p = statusPage(FS_HOUSE, status);
+    const run = p.recalc(), input = p.input();
+    assert.deepStrictEqual(input.spouses[1], blankSpouse('none'), 'second person sent empty');
+    assert.strictEqual(input.dcfsa.spouse, 0);
+    assert.ok(['jobs-p1', 'paycheck-p1', 'dcfsa-spouse-field'].every(id => p.el(id).hidden), 'second person hidden');
+    assert.ok(PCT_IDS_UI.every(id => p.el(id + '-field').hidden) && p.el('sp-wh-block').hidden, 'separate-only inputs hidden');
+    assert.strictEqual(p.el('s1-salary').value, '71,500', 'entries kept');
+    // Different hidden entries, even unreadable ones: same input, same numbers, same page.
+    const q = statusPage(Object.assign({}, FS_HOUSE, { 's1-salary': 'lots', 's1-work': 'NY', 's1-hsa': '99,000', 's1-k401': '50', 's1-age55': 'true', 'dcfsa-spouse': '1' }), status);
+    const run2 = q.recalc();
+    assert.deepStrictEqual(plain(run2.input), plain(run.input), status + ': same input');
+    assert.deepStrictEqual(plain(run2.result.values), plain(run.result.values), status + ': same results');
+    assert.strictEqual(resultParts(q), resultParts(p), status + ': same page');
+    assert.ok(!run2.checks.some(c => /^s1-|dcfsa-spouse/.test(c.field || '')), 'no notes about hidden entries');
+    // The engine with the second person removed gives the same numbers.
+    const direct = p.engine.computeTaxes(Object.assign({}, plain(input), { spouses: [plain(input).spouses[0]] }));
+    assert.deepStrictEqual(plain(direct.values), plain(run.result.values), status + ': second person never counts');
+    checkStatusDisplay(p, run);
+    assert.ok(p.el('wh-hint').textContent.startsWith('Yearly totals from your last pay stubs'));
+    p.type('filing-status', 'joint');
+    assert.deepStrictEqual(p.input(), statusPage(FS_HOUSE).input(), status + ': switching back restores the second person');
+  }
+});
+test('filing separately: every split input reaches the engine under its own key; blank is half each', () => {
+  const p = statusPage(FS_HOUSE, 'separate');
+  let i = p.input();
+  assert.deepStrictEqual(i.allocation, { investmentShareA: 0.5, propertyTaxShareA: 0.5, mortgageShareA: 0.5, donationShareA: 0.5 });
+  assert.ok(PCT_IDS_UI.every(id => !p.el(id + '-field').hidden) && !p.el('sp-wh-block').hidden && !p.el('claim-dep-u6-row').hidden);
+  assert.ok(p.el('claim-dep-13-16-row').hidden, 'no claimant choice for an empty age group');
+  const typed = { 'share-invest': '30', 'share-property': '62.5%', 'share-mortgage': '0', 'share-donations': '100' };
+  for (const [id, v] of Object.entries(typed)) p.type(id, v);
+  i = p.input();
+  assert.deepStrictEqual(i.allocation, { investmentShareA: 0.3, propertyTaxShareA: 0.625, mortgageShareA: 0, donationShareA: 1 });
+  p.type('childcare-return', '1'); assert.strictEqual(p.input().allocation.childcareSpouse, 1);
+  p.type('childcare-return', '0'); assert.strictEqual(p.input().allocation.childcareSpouse, 0);
+  p.type('childcare-return', 'auto'); assert.ok(!('childcareSpouse' in p.input().allocation), 'automatic: left to the engine');
+  p.type('claim-dep-u6', '1'); p.type('claim-dep-6-12', '0');
+  assert.deepStrictEqual(p.input().dependents.map(d => d.claimedBy), [1, 0]);
+  for (const [k, v] of [['fed', '9,100'], ['ny', '2,000'], ['nj', '1,300']]) p.type('sp-wh-' + k, v);
+  i = p.input();
+  assert.deepStrictEqual(i.spouses[1].withheld, { fed: 9100, ny: null, nj: 1300 }, 'spouse works in New Jersey: their New York entry is not used');
+  assert.deepStrictEqual(i.spouses[0].withheld, { fed: 24600, ny: 7900, nj: 900 }, 'your own withholding');
+  assert.ok(p.el('sp-wh-ny-field').hidden && !p.el('wh-ny-field').hidden);
+  p.type('s1-work', 'NY');
+  assert.strictEqual(p.input().spouses[1].withheld.ny, 2000);
+  p.type('s0-work', 'NJ');
+  assert.strictEqual(p.input().spouses[0].withheld.ny, null, 'you work in New Jersey: your New York entry is not used');
+  // An unreadable share is a "Needs a fix" note and half each is used; a share over 100% reaches the engine, which caps it and says so.
+  p.type('share-invest', 'half');
+  let run = p.recalc();
+  assert.strictEqual(run.input.allocation.investmentShareA, 0.5);
+  assert.ok(run.checks.some(c => c.field === 'share-invest' && c.level === 'problem' && c.kind === 'bad-entry'));
+  p.type('share-invest', '140');
+  run = p.recalc();
+  assert.strictEqual(run.input.allocation.investmentShareA, 1.4);
+  const note = run.checks.find(c => c.kind === 'share-range');
+  assert.ok(note && note.field === 'share-invest' && note.text === 'Your share of the investment income must be from 0% to 100%, so 100% was used.', JSON.stringify(note));
+  // Joint and one-person statuses keep the split entries but never send them.
+  p.type('filing-status', 'joint');
+  const j = p.input();
+  assert.ok(!('allocation' in j) && j.dependents.every(d => !('claimedBy' in d)) && j.spouses[1].withheld.fed === null);
+  assert.strictEqual(p.el('share-property').value, '62.5%');
+});
+test('filing separately: "Automatic" is the lowest total tax over every split, computed straight from the engine; ties keep the engine default', () => {
+  const E = loadPage().engine;
+  const houses = [
+    [FS_HOUSE, 2026], [Object.assign({}, FS_HOUSE, { 'dep-13-16': '2', 'dep-college': '1' }), 2025],
+    [{ 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '58,000', 's1-salary': '57,000', 'dep-u6': '2', 'dep-6-12': '1', 'childcare': '9,500' }, 2026],
+    [{ 's0-work': 'NY', 's1-work': 'none', 's0-salary': '415,000', 'dep-17-18': '1', 'dep-adult': '1', 'lt-gains': '38,000' }, 2025],
+    [{ 's0-work': 'NJ', 's1-work': 'NY', 's0-salary': '31,000', 's1-salary': '226,000', 'dep-u6': '1', 'dep-6-12': '1', 'dep-13-16': '1',
+      'dcfsa-amount': '5,000', 'dcfsa-spouse': '1', 'childcare': '11,000' }, 2026]
+  ];
+  for (const [f, year] of houses) {
+    const p = statusPage(f, 'separate', year), run = p.recalc();
+    const base = plain(run.input); base.dependents.forEach(d => delete d.claimedBy);
+    const n = base.dependents.length, def = E.computeTaxes(base).values.total_tax;
+    let best = Infinity;
+    for (let mask = 0; mask < (1 << n); mask++) {
+      const c = JSON.parse(JSON.stringify(base));
+      c.dependents.forEach((d, k) => { d.claimedBy = (mask >> k) & 1; });
+      best = Math.min(best, E.computeTaxes(c).values.total_tax);
+    }
+    assert.strictEqual(run.result.values.total_tax, best, `${year} ${JSON.stringify(f)}: page ${run.result.values.total_tax}, best ${best}`);
+    if (best === def) assert.ok(run.split.found.usedDefault, 'a tie keeps the engine default');
+    assert.ok(run.split.found.tried <= (1 << n), 'at most 2^n splits');
+    assert.ok(run.input.dependents.every(d => d.claimedBy === 0 || d.claimedBy === 1), 'the split used is sent');
+    const said = p.el('split-note').textContent;
+    assert.ok(/^You claim .*\. Your spouse claims .*\./.test(said), said);
+    assert.ok(p.el('res-income').innerHTML.includes(said.replace(/'/g, '&#39;')) || unescape(p.el('res-income').innerHTML).includes(said), 'split shown with the results');
+    checkStatusDisplay(p, run);
+  }
+  // Above six children set to Automatic: only all to you, all to your spouse and the engine default are tried, and the page says so.
+  const big = statusPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '160,000', 's1-salary': '90,000', 'dep-u6': '3', 'dep-6-12': '4' }, 'separate');
+  const r = big.recalc();
+  assert.ok(r.split.found.fallback && r.split.found.tried === 2 && r.split.found.runs === 3, JSON.stringify(r.split.found));
+  const base = plain(r.input); base.dependents.forEach(d => delete d.claimedBy);
+  const three = [E.computeTaxes(base)].concat([0, 1].map(w => { const c = JSON.parse(JSON.stringify(base)); c.dependents.forEach(d => { d.claimedBy = w; }); return E.computeTaxes(c); }));
+  assert.strictEqual(r.result.values.total_tax, Math.min(...three.map(x => x.values.total_tax)));
+  assert.ok(/With more than 6 children set to Automatic, the calculator tries only three splits/.test(big.el('split-note').textContent));
+  // A manual choice for one group: only the automatic groups are searched.
+  const m = statusPage(Object.assign({}, FS_HOUSE, { 'claim-dep-u6': '1' }), 'separate');
+  const mr = m.recalc();
+  assert.strictEqual(mr.input.dependents[0].claimedBy, 1);
+  assert.strictEqual(mr.split.found.tried, 2);
+});
+test('per return and per household: 14 typed households, every status, both years, low to very high income', () => {
+  const rows = [
+    ['separate', 2026, FS_HOUSE],
+    ['separate', 2025, { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '24,500', 's1-salary': '19,000', 'dep-u6': '1' }],
+    ['separate', 2026, { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '640,000', 's1-salary': '388,000', 'ord-div': '22,000', 'qual-div': '18,000',
+      'lt-gains': '75,000', 'property-tax': '31,000', 'mortgage': '41,000', 'donations': '60,000', 'share-invest': '70', 'share-donations': '20',
+      'wh-fed': '170,000', 'wh-ny': '44,000', 'sp-wh-fed': '98,000', 'sp-wh-ny': '27,000' }],
+    ['separate', 2025, { 's0-work': 'none', 's1-work': 'NY', 's1-salary': '133,000', 'interest': '4,000', 'dep-6-12': '2', 'dep-college': '1' }],
+    ['single', 2026, { 's0-work': 'NY', 's0-salary': '52,000', 'wh-fed': '4,100', 'wh-ny': '1,900' }],
+    ['single', 2025, { 's0-work': 'NJ', 's0-salary': '18,500' }],
+    ['single', 2026, { 's0-work': 'NY', 's0-salary': '905,000', 'lt-gains': '120,000', 'donations': '45,000', 'property-tax': '24,000', 's0-hsa': '4,500' }],
+    ['single', 2025, { 's0-work': 'NJ', 's0-salary': '121,000', 's0-healthfsa': '3,100', 's0-hsa': '2,000', 'dep-adult': '1' }],
+    ['hoh', 2026, { 's0-work': 'NJ', 's0-salary': '37,000', 'dep-u6': '1', 'dep-6-12': '1', 'childcare': '5,200' }],
+    ['hoh', 2025, { 's0-work': 'NY', 's0-salary': '98,000', 'dep-13-16': '1', 'wh-fed': '9,800', 'wh-ny': '4,100', 'wh-nj': '300' }],
+    ['hoh', 2026, { 's0-work': 'NY', 's0-salary': '455,000', 'dep-college': '1', 'mortgage': '28,000', 'property-tax': '19,000' }],
+    ['hoh', 2025, { 's0-work': 'NJ', 's0-salary': '66,000' }],
+    ['joint', 2026, FS_HOUSE],
+    ['joint', 2025, { 's0-work': 'NJ', 's1-work': 'NY', 's0-salary': '84,000', 's1-salary': '112,000', 'dep-u6': '1' }]
+  ];
+  for (const [status, year, f] of rows) {
+    const p = statusPage(f, status, year), run = p.recalc();
+    assert.strictEqual(run.input.year, year);
+    if (status === 'joint') { checkDisplay(p, run); continue; }
+    checkStatusDisplay(p, run);
+  }
+});
+test('filing jointly instead: the engine run with the same entries filed jointly and the withholding added together', () => {
+  const sepFields = Object.assign({}, FS_HOUSE, { 'wh-fed': '15,000', 'sp-wh-fed': '9,600', 'wh-ny': '7,900', 'wh-nj': '500', 'sp-wh-nj': '400',
+    'share-invest': '80', 'claim-dep-u6': '1' });
+  const p = statusPage(sepFields, 'separate'), run = p.recalc();
+  const joint = statusPage(FS_HOUSE).input();
+  assert.deepStrictEqual(plain(p.ui.jointVersion(run.input)), joint, 'same entries as typing the household filed jointly');
+  assert.deepStrictEqual(plain(run.joint.values), plain(p.engine.computeTaxes(joint).values));
+  assert.ok(/Filing jointly instead: total tax of /.test(p.el('res-income').innerHTML));
+  checkStatusDisplay(p, run);
+});
+test('new engine warnings: plain words, no raw names, linked to a field, and the "I checked this" box works for them', () => {
+  const p = statusPage(FS_HOUSE, 'separate');
+  const raw = [
+    'Unknown filing status "x"; married filing jointly used.',
+    'Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway.',
+    'allocation.propertyTaxShareA must be between 0 and 1; set to 0.',
+    'Dependent 2 has no valid claimant; claimed by Spouse 2.',
+    'Filing separately while living together: no earned income credit, no child and dependent care credit, and no New Jersey child tax credit.',
+    'Dependent care FSA above $3,750 is taxable when filing separately; the excess is added to Spouse 2\'s wages.',
+    'Spouse 2 claims no child under 13, so the dependent care FSA is taxable on Spouse 2\'s separate return.',
+    'Spouse 1 owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $125,000).',
+    'Spouse 2 donations above 60% of federal AGI; clamped to $21000 (carryovers not modelled).',
+    'Spouse 1 HSA above the 2026 family limit of $8750; reduced to $8750. The excess is not counted.',
+    'Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA contributions; only a limited-purpose FSA allows both.'
+  ];
+  for (const w of raw) {
+    const text = p.ui.plainWarning(w), meta = p.ui.warningMeta(w);
+    assert.ok(text && text !== w, 'rewritten: ' + w);
+    assert.ok(!/Spouse \d|allocation\.|\bAGI\b|Additional Medicare|not modelled|Form \d|qualifying person|excess/.test(text), 'plain: ' + text);
+    assert.ok(!/—/.test(text), 'no em dash');
+    assert.notStrictEqual(meta.kind, 'engine', 'has a kind: ' + w);
+    if (!/^Health FSA and HSA/.test(w)) assert.ok(meta.field && (template.includes('\'' + meta.field + '\'') || /^claim-dep-|^s[01]-(salary|hsa)$/.test(meta.field)), 'linked: ' + w + ' -> ' + meta.field);
+  }
+  assert.strictEqual(p.ui.warningMeta(raw[3]).field, 'claim-dep-6-12', 'dependent 2 is in the 6 to 12 group');
+  assert.strictEqual(p.ui.warningMeta(raw[2]).field, 'share-property');
+  assert.ok(/^Your HSA is above the yearly limit of \$8,750, so only the limit is counted/.test(p.ui.plainWarning(raw[9])), p.ui.plainWarning(raw[9]));
+  // Real engine warnings in a separate household, shown and confirmable.
+  const q = statusPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '186,000', 's1-salary': '54,000', 'dep-u6': '1', 'childcare': '7,000',
+    'dcfsa-amount': '5,000', 'dcfsa-spouse': '1', 'claim-dep-u6': '0' }, 'separate');
+  let run = q.recalc();
+  const kinds = run.checks.map(c => c.kind);
+  for (const k of ['separate-credits', 'addl-medicare-separate', 'fsa-no-claimed-child']) assert.ok(kinds.includes(k), k + ' in ' + kinds.join(', '));
+  checkStatusDisplay(q, run);
+  const c = run.checks.find(x => x.kind === 'separate-credits');
+  assert.strictEqual(c.field, 'filing-status');
+  q.ui.setConfirmed(c.key, true);
+  run = q.recalc();
+  assert.ok(run.checks.find(x => x.kind === 'separate-credits').confirmed, 'confirmed');
+  assert.ok(/data-kind="separate-credits"[^>]*>[^]*?confirm-box[^>]*checked/.test(q.el('checks-drop').innerHTML), 'box ticked');
+  // Head of household with no dependents.
+  const h = statusPage({ 's0-work': 'NJ', 's0-salary': '70,000' }, 'hoh');
+  run = h.recalc();
+  assert.ok(run.checks.some(x => x.kind === 'hoh-no-dependent' && x.field === 'filing-status'));
+  checkStatusDisplay(h, run);
+});
+test('saved per year; saved data from before the filing statuses loads as joint with identical results', () => {
+  const storage = memoryStorage();
+  const p = loadPage(null, { storage });
+  p.ui.switchYear(2025); for (const [id, v] of Object.entries(FS_HOUSE)) p.type(id, v); p.type('filing-status', 'single');
+  p.ui.switchYear(2026); for (const [id, v] of Object.entries(FS_HOUSE)) p.type(id, v); p.type('filing-status', 'separate'); p.type('share-invest', '40');
+  const q = loadPage(null, { storage });
+  assert.strictEqual(q.input().filingStatus, 'separate');
+  assert.strictEqual(q.input().allocation.investmentShareA, 0.4);
+  q.ui.switchYear(2025);
+  assert.strictEqual(q.input().filingStatus, 'single');
+  // A version 3 save written before this change has no filing-status field at all.
+  const old = { version: 3, year: 2026, tab: 'income', open: {}, results: {}, years: { 2026: Object.assign({}, FS_HOUSE, { 's1-age55': '', 's0-age55': '' }) } };
+  delete old.years[2026]['filing-status'];
+  const r = loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify(old) }) });
+  const fresh = statusPage(FS_HOUSE);
+  assert.deepStrictEqual(r.input(), fresh.input(), 'old save: joint input');
+  assert.deepStrictEqual(plain(r.recalc().result.values), plain(fresh.recalc().result.values), 'old save: identical results');
+});
+test('export and import: every new field round-trips; the comparison names them in plain words; old files are untouched', () => {
+  const p = loadPage(null, { storage: memoryStorage() });
+  const sepFields = Object.assign({}, FS_HOUSE, { 'share-invest': '33.3', 'share-property': '70', 'share-mortgage': '0', 'share-donations': '100',
+    'childcare-return': '1', 'claim-dep-u6': '0', 'claim-dep-6-12': '1', 'sp-wh-fed': '8,800', 'sp-wh-ny': '0', 'sp-wh-nj': '1,250', 's1-work': 'NY' });
+  for (const [id, v] of Object.entries(sepFields)) p.type(id, v);
+  p.type('filing-status', 'separate');
+  const runBefore = p.recalc();
+  const file = JSON.parse(p.ui.exportText('all', '2026-12-10'));
+  const y = file.years['2026'];
+  assert.deepStrictEqual(Object.keys(y).slice(0, 2), ['filing', 'home']);
+  assert.strictEqual(y.filing, 'separate');
+  assert.deepStrictEqual(y.allocation, { investmentShareA: 0.333, propertyTaxShareA: 0.7, mortgageShareA: 0, donationShareA: 1, childcareSpouse: 'spouse' });
+  assert.deepStrictEqual(y.claimedBy, { under6: 'you', age6to12: 'spouse' });
+  assert.deepStrictEqual(y.spouse.withheld, { fed: 8800, ny: 0, nj: 1250 });
+  const fieldsBefore = p.ui.exportData('all', 'x');
+  const q = loadPage(null, { storage: memoryStorage() });
+  const plan = planOf(q, JSON.stringify(file));
+  assert.deepStrictEqual(plan.notes, []);
+  q.ui.applyImport(plan, {});
+  assert.deepStrictEqual(plain(q.ui.exportData('all', 'x')), plain(fieldsBefore), 'same file again');
+  const runAfter = q.recalc();
+  assert.deepStrictEqual(plain(runAfter.input), plain(runBefore.input), 'same engine input');
+  assert.deepStrictEqual(plain(runAfter.result.values), plain(runBefore.result.values), 'same results');
+  for (const id of Object.keys(sepFields)) {
+    const want = /^share-/.test(id) ? sepFields[id] : p.el(id).value;
+    assert.strictEqual(q.el(id).value, want, id);
+  }
+  // Conflict table: plain labels for the status and the new fields.
+  const r = loadPage(null, { storage: memoryStorage() });
+  for (const [id, v] of Object.entries(FS_HOUSE)) r.type(id, v);
+  const diff = planOf(r, JSON.stringify(file)).years[0];
+  const labels = diff.rows.map(x => [x.label, x.now, x.file]);
+  for (const want of [['Filing status', 'Married filing jointly', 'Married filing separately'], ['Your share of the investment income', 'empty (half each)', '33.3%'],
+    ['Which return the childcare costs go on', 'Automatic', 'Your spouse\'s'], ['Who claims: kids under 6', 'Automatic: the cheapest', 'You'],
+    ['Federal income tax already taken out, your spouse', 'empty', '$8,800']]) {
+    assert.ok(labels.some(l => JSON.stringify(l) === JSON.stringify(want)), JSON.stringify(want) + ' in ' + JSON.stringify(labels));
+  }
+  assert.ok(labels.every(l => !/allocation|claimedBy|\./.test(l[0])), 'no file names as labels');
+  // Unreadable new values are skipped and listed; an unknown status refuses that year only.
+  const bad = planOf(loadPage(null, { storage: memoryStorage() }), fileOf({ years: {
+    2025: { filing: 'qualifying-widow', you: { salary: 1 } },
+    2026: { filing: 'hoh', you: { salary: 50000 }, allocation: { investmentShareA: 'most', childcareSpouse: 'both' }, claimedBy: { under6: 2 }, spouse: { withheld: 7 } } } }));
+  assert.deepStrictEqual(bad.notes, ['2025 was skipped: this calculator does not handle that filing status',
+    '4 values could not be read and were skipped: 2026 allocation.investmentShareA, 2026 allocation.childcareSpouse, 2026 claimedBy.under6, 2026 spouse.withheld']);
+  assert.strictEqual(bad.years[0].fields['filing-status'], 'hoh');
 });
 
 console.log('Public page');
@@ -2526,6 +2911,47 @@ async function bandCheck(scheme) {
   } finally { clearTimeout(timer); s.close(); }
 }
 
+// Each filing status at desktop and phone width: stress-filled, every tab, nothing past the right edge; the second person is
+// hidden for one-person statuses; filing separately waits for the child split, then shows both returns.
+const STATUS_EXTRA = { 'share-invest': '35', 'share-property': '60', 'share-mortgage': '40', 'share-donations': '100', 'sp-wh-fed': '980,000',
+  'sp-wh-nj': '120,000', 'claim-dep-adult': '1', 'childcare-return': '1' };
+async function statusLayoutCheck(W) {
+  const s = cdpSession(CHROME);
+  const timer = setTimeout(() => s.close(), 90000);
+  const out = [];
+  try {
+    const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (m, p) => s.send(m, p, sessionId);
+    const evalJs = async expr => (await call('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+    await call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 600 });
+    await call('Page.enable');
+    await call('Page.navigate', { url: 'file://' + built.out });
+    for (let i = 0; i < 100 && (await evalJs("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) {
+      await new Promise(r => setTimeout(r, 50));
+    }
+    for (const status of ['joint', 'separate', 'single', 'hoh']) {
+      assert.strictEqual(await evalJs(STRESS_FILL), 'ok');
+      await evalJs(`(() => { const f = ${JSON.stringify(STATUS_EXTRA)}; for (const [k, v] of Object.entries(f)) document.getElementById(k).value = v;
+        const r = document.getElementById('fs-${status}'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelectorAll('details').forEach(d => { d.open = true; }); return 1; })()`);
+      let split = '';
+      for (let i = 0; i < 100 && (split = await evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await new Promise(r => setTimeout(r, 50));
+      const row = { status, W, split, tabs: {} };
+      for (const t of ['income', 'family', 'expenses', 'paid', 'full']) {
+        await evalJs(`document.getElementById('tab-${t}').click(), true`);
+        row.tabs[t] = JSON.parse(await evalJs(LAYOUT_PROBE));
+      }
+      row.seen = JSON.parse(await evalJs(`JSON.stringify((() => { const vis = id => { const e = document.getElementById(id); return !!(e && e.getClientRects().length); };
+        document.getElementById('tab-income').click();
+        return { spouseJob: vis('jobs-p1'), shares: vis('share-invest'), returns: !!document.getElementById('card-returns'),
+          returnsFit: (() => { const t = document.getElementById('returns-summary'); return !t || t.getBoundingClientRect().right <= window.innerWidth + 0.5; })() }; })())`));
+      out.push(row);
+    }
+    return out;
+  } finally { clearTimeout(timer); s.close(); }
+}
+
 async function asyncTest(name, fn) {
   try { await fn(); passed++; console.log(`  ok   ${name}`); }
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${String(e && e.stack || e).split('\n').slice(0, 4).join('\n       ')}`); }
@@ -2545,6 +2971,26 @@ async function asyncTest(name, fn) {
         }
         const expectBg = scheme === 'light' ? 'rgb(247, 247, 245)' : 'rgb(22, 23, 24)';
         assert.strictEqual(r.full.bg, expectBg, `${scheme} color scheme not applied`);
+      });
+      if (scheme === 'light') await asyncTest('filing statuses at 1280 and 390: every tab fits, the second person is hidden for one person, both returns shown when separate', async () => {
+        for (const W of [1280, 390]) {
+          const rows = await statusLayoutCheck(W);
+          assert.strictEqual(rows.length, 4);
+          for (const r of rows) {
+            const label = `${r.status} at ${W}px`;
+            assert.strictEqual(r.split, 'done', label + ': split search finished');
+            for (const [t, m] of Object.entries(r.tabs)) {
+              assert.strictEqual(m.W, W, label + ': viewport');
+              assert.ok(m.scrollWidth <= W, `${label}, tab ${t}: page is ${m.scrollWidth}px wide; overflowing: ${m.bad.join(', ')}`);
+              assert.deepStrictEqual(m.bad, [], `${label}, tab ${t}: elements past the right edge`);
+            }
+            const one = r.status === 'single' || r.status === 'hoh';
+            assert.strictEqual(r.seen.spouseJob, !one, label + ': second person shown only for a couple');
+            assert.strictEqual(r.seen.shares, r.status === 'separate', label + ': split inputs only when separate');
+            assert.strictEqual(r.seen.returns, r.status === 'separate', label + ': two returns only when separate');
+            assert.ok(r.seen.returnsFit, label + ': returns table fits');
+          }
+        }
       });
       await asyncTest(`header band (${scheme} mode): nothing spills out of it at 1280, 1024, 768 and 390px; at most 96px tall at 1280px`, async () => {
         const rows = await bandCheck(scheme);

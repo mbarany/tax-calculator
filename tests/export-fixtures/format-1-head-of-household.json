@@ -1,0 +1,27 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-10",
+  "years": {
+    "2025": {
+      "filing": "hoh",
+      "home": "NJ",
+      "you": { "work": "NY", "salary": 118000, "k401": 9000, "hsa": 3100 },
+      "spouse": { "work": "NY", "salary": 77000, "hsa": 2000 },
+      "dependents": { "age6to12": 1 },
+      "childcare": 4800,
+      "propertyTax": 9600,
+      "withheld": { "fed": 15200, "ny": 5600, "nj": 400 }
+    },
+    "2026": {
+      "filing": "hoh",
+      "home": "NJ",
+      "you": { "work": "NJ", "salary": 64500, "healthPremiums": 1900 },
+      "dependents": { "under6": 1, "age6to12": 1 },
+      "childcare": 8300,
+      "dcfsa": { "amount": 2500 },
+      "donations": 700,
+      "withheld": { "fed": 4300, "nj": 1250 }
+    }
+  }
+}

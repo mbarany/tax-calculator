@@ -1,0 +1,397 @@
+{
+  "about": "What importing each filing status fixture must produce: the input sent to the engine, the engine results (household, and each return when filing separately), the jointly-filed comparison total and how many notes show as checked. Only add to this file.",
+  "fixtures": {
+    "format-1-separate.json": {
+      "2025": {
+        "input": {
+          "year": 2025,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 142000,
+              "k401": 18000,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 21500,
+                "ny": 7400,
+                "nj": 600
+              }
+            },
+            {
+              "workState": "NJ",
+              "salary": 61500,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 6100,
+                "ny": null,
+                "nj": 1450
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [
+            {
+              "age": 3,
+              "student": false,
+              "claimedBy": 1
+            },
+            {
+              "age": 9,
+              "student": false,
+              "claimedBy": 1
+            }
+          ],
+          "childcare": 7200,
+          "interest": 1800,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 2400,
+          "propertyTax": 11800,
+          "mortgageInterest": 13300,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "separate",
+          "allocation": {
+            "investmentShareA": 0.5,
+            "propertyTaxShareA": 0.5,
+            "mortgageShareA": 0.5,
+            "donationShareA": 0.5
+          }
+        },
+        "results": {
+          "total_tax": 42901,
+          "fed_total_tax": 18638,
+          "ny_tax": 6354,
+          "nj_total_tax": 1427,
+          "payroll_total": 16482,
+          "fed_balance": -8962,
+          "ny_balance": -1046,
+          "nj_balance": -623,
+          "take_home": 144399,
+          "gross_income": 205300,
+          "fed_taxable_income": 149436,
+          "nj_taxable_income": 176400,
+          "effective_rate": 0.209,
+          "donation_savings": 482
+        },
+        "returns": [
+          {
+            "fed_total_tax": 17675,
+            "ny_tax": 6354,
+            "nj_total_tax": 17,
+            "payroll_total": 11249,
+            "total_tax": 35295,
+            "fed_balance": -3825,
+            "ny_balance": -1046,
+            "nj_balance": -583
+          },
+          {
+            "fed_total_tax": 963,
+            "ny_tax": 0,
+            "nj_total_tax": 1410,
+            "payroll_total": 5233,
+            "total_tax": 7606,
+            "fed_balance": -5137,
+            "ny_balance": 0,
+            "nj_balance": -40
+          }
+        ],
+        "jointTotalTax": 41477,
+        "confirmedNotes": 0
+      },
+      "2026": {
+        "input": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NJ",
+              "salary": 96000,
+              "k401": 0,
+              "healthPremiums": 2600,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 12900,
+                "ny": null,
+                "nj": 3100
+              }
+            },
+            {
+              "workState": "NY",
+              "salary": 188000,
+              "k401": 23500,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 34800,
+                "ny": 10900,
+                "nj": 1700
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 3000,
+            "spouse": 1
+          },
+          "dependents": [
+            {
+              "age": 3,
+              "student": false,
+              "claimedBy": 0
+            },
+            {
+              "age": 14,
+              "student": false,
+              "claimedBy": 1
+            },
+            {
+              "age": 20,
+              "student": true,
+              "claimedBy": 0
+            }
+          ],
+          "childcare": 6400,
+          "interest": 2600,
+          "ordDividends": 4100,
+          "qualDividends": 3300,
+          "stGains": 0,
+          "ltGains": 9700,
+          "donations": 5200,
+          "propertyTax": 13700,
+          "mortgageInterest": 17600,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "separate",
+          "allocation": {
+            "investmentShareA": 0.25,
+            "propertyTaxShareA": 0.6,
+            "mortgageShareA": 0.4,
+            "donationShareA": 0.75,
+            "childcareSpouse": 0
+          }
+        },
+        "results": {
+          "total_tax": 69489,
+          "fed_total_tax": 34159,
+          "ny_tax": 8936,
+          "nj_total_tax": 4091,
+          "payroll_total": 22303,
+          "fed_balance": -13541,
+          "ny_balance": -1964,
+          "nj_balance": -709,
+          "take_home": 201811,
+          "gross_income": 300400,
+          "fed_taxable_income": 222434,
+          "nj_taxable_income": 255700,
+          "effective_rate": 0.2313,
+          "donation_savings": 902
+        },
+        "returns": [
+          {
+            "fed_total_tax": 8313,
+            "ny_tax": 0,
+            "nj_total_tax": 3497,
+            "payroll_total": 7738,
+            "total_tax": 19548,
+            "fed_balance": -4587,
+            "ny_balance": 0,
+            "nj_balance": 397
+          },
+          {
+            "fed_total_tax": 25846,
+            "ny_tax": 8936,
+            "nj_total_tax": 594,
+            "payroll_total": 14565,
+            "total_tax": 49941,
+            "fed_balance": -8954,
+            "ny_balance": -1964,
+            "nj_balance": -1106
+          }
+        ],
+        "jointTotalTax": 68596,
+        "confirmedNotes": 0
+      }
+    },
+    "format-1-head-of-household.json": {
+      "2025": {
+        "input": {
+          "year": 2025,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 118000,
+              "k401": 9000,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 3100,
+              "age55": false,
+              "withheld": {
+                "fed": 15200,
+                "ny": 5600,
+                "nj": 400
+              }
+            },
+            {
+              "workState": "none",
+              "salary": 0,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [
+            {
+              "age": 9,
+              "student": false
+            }
+          ],
+          "childcare": 4800,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 9600,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "hoh"
+        },
+        "results": {
+          "total_tax": 22115,
+          "fed_total_tax": 8476,
+          "ny_tax": 4545,
+          "nj_total_tax": -82,
+          "payroll_total": 9176,
+          "fed_balance": -6724,
+          "ny_balance": -1055,
+          "nj_balance": -482,
+          "take_home": 83785,
+          "gross_income": 118000,
+          "fed_taxable_income": 82275,
+          "nj_taxable_income": 106500,
+          "effective_rate": 0.1874,
+          "donation_savings": 0
+        },
+        "confirmedNotes": 0
+      },
+      "2026": {
+        "input": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NJ",
+              "salary": 64500,
+              "k401": 0,
+              "healthPremiums": 1900,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 4300,
+                "ny": null,
+                "nj": 1250
+              }
+            },
+            {
+              "workState": "none",
+              "salary": 0,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 2500,
+            "spouse": 0
+          },
+          "dependents": [
+            {
+              "age": 3,
+              "student": false
+            },
+            {
+              "age": 9,
+              "student": false
+            }
+          ],
+          "childcare": 8300,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 700,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "hoh"
+        },
+        "results": {
+          "total_tax": 3757,
+          "fed_total_tax": -1746,
+          "ny_tax": 0,
+          "nj_total_tax": 445,
+          "payroll_total": 5058,
+          "fed_balance": -6046,
+          "ny_balance": 0,
+          "nj_balance": -805,
+          "take_home": 56343,
+          "gross_income": 64500,
+          "fed_taxable_income": 35250,
+          "nj_taxable_income": 60500,
+          "effective_rate": 0.0582,
+          "donation_savings": 84
+        },
+        "confirmedNotes": 0
+      }
+    }
+  }
+}

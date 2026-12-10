@@ -10,7 +10,7 @@ The calculator's menu has **Export** and **Import**. Export writes a JSON file w
 4. Field names are the calculation's own input names, grouped as `you`, `spouse` and household. They are never the page's element ids, so a redesign of the page never breaks an old file.
 5. When a format change is ever needed, the page gets an upgrade step `upgrade[n]: format n -> n+1` (`FILE_UPGRADES` in `src/page.html`). Import runs every step from the file's format up to the current one. Format 1 has no steps.
 6. A file whose `format` is higher than the page knows is refused: "This file was made by a newer version of the calculator. Open the newest version of the calculator to import it."
-7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with `format-N-expected.json`. Fixtures are only ever added, never edited or deleted.
+7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`). Fixtures and expectation files are only ever added, never edited or deleted.
 
 ## Top level
 
@@ -31,10 +31,12 @@ Default means the value used when the field is missing. Money is a JSON number i
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
-| `filing` | string | Filing status. Only `"joint"` (married filing jointly) today. Any other value: that year is refused. | `"joint"` |
+| `filing` | string | Filing status: `"joint"` (married filing jointly), `"separate"` (married filing separately), `"single"` or `"hoh"` (head of household). Any other value: that year is refused with "this calculator does not handle that filing status". | `"joint"` |
 | `home` | string | State of the home. Only `"NJ"` today. Any other value: that year is refused. | `"NJ"` |
 
-Both are always written, so a later version can add other values without changing the format.
+Both are always written, so a later version can add other values without changing the format. The values `"separate"`, `"single"` and `"hoh"` were added this way, still format 1: a file from before them only ever holds `"joint"` and imports exactly as before.
+
+With `"single"` or `"hoh"` the page uses only `you`. Anything saved under `spouse` is kept and written to the file, so switching back to a married status restores it, but it never changes the result.
 
 ### Each person: `you` and `spouse`
 
@@ -89,6 +91,22 @@ Yearly totals for the household from the last pay stubs. Empty means not entered
 | `withheld.ny` | money | New York income tax taken out of pay. Not used while neither person works in New York. | empty (not entered) |
 | `withheld.nj` | money | New Jersey income tax taken out of pay | empty (not entered) |
 
+### Filing separately only: `allocation`, `claimedBy` and `spouse.withheld`
+
+Added with the filing statuses (format 1, added fields only). They are saved and written whatever the filing status, and used only while `filing` is `"separate"`.
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `allocation.investmentShareA` | number, 0 to 1 | Your share of interest, dividends and profits from sales (`0.5` is half). A value above 1 is kept as typed; the calculation caps it at 1 and says so. | empty (half each) |
+| `allocation.propertyTaxShareA` | number, 0 to 1 | Your share of the property tax for the federal and New York deductions | empty (half each) |
+| `allocation.mortgageShareA` | number, 0 to 1 | Your share of the mortgage interest | empty (half each) |
+| `allocation.donationShareA` | number, 0 to 1 | Your share of the donations | empty (half each) |
+| `allocation.childcareSpouse` | `"auto"`, `"you"` or `"spouse"` | Which return the childcare costs go on; `"auto"` is whoever claims more children under 13 | `"auto"` |
+| `claimedBy.under6`, `claimedBy.age6to12`, `claimedBy.age13to16`, `claimedBy.age17to18`, `claimedBy.college17to21`, `claimedBy.college22to23`, `claimedBy.other` | `"auto"`, `"you"` or `"spouse"` | Who claims the dependents of that age group (the same names as `dependents`); `"auto"` lets the page try every split and keep the one with the lowest total tax | `"auto"` |
+| `spouse.withheld.fed` | money | Federal income tax taken out of your spouse's pay. With `"separate"`, `withheld` is your own pay only. | empty (not entered) |
+| `spouse.withheld.ny` | money | New York income tax taken out of your spouse's pay. Not used while your spouse does not work in New York. | empty (not entered) |
+| `spouse.withheld.nj` | money | New Jersey income tax taken out of your spouse's pay | empty (not entered) |
+
 ### Notes marked as checked: `confirmed`
 
 A list of the "Check this" notes the person marked "I checked this, it is right" for that year. Each item:
@@ -106,8 +124,11 @@ A note is shown as checked only while the page shows a note with the same kind, 
 The names follow the input the page sends to the calculation (`spouses[0]` is `you`, `spouses[1]` is `spouse`), with three differences where the page asks in a different shape:
 
 - `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group.
-- `withheld` is the household total; the calculation gets it on the first person.
+- `withheld` is the household total; the calculation gets it on the first person. With `"separate"` it is your own, and `spouse.withheld` goes on the second person.
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
+- `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.
+- `allocation.*Share*` are the calculation's own names; the page shows and saves them as percentages.
+- `allocation.childcareSpouse` and `claimedBy.*` are `"you"` or `"spouse"`; the calculation gets 0 or 1 (`"auto"`: left out, or the split the page found cheapest, on each dependent's `claimedBy`).
 
 ## Import
 

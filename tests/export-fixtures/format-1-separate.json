@@ -1,0 +1,39 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-10",
+  "years": {
+    "2025": {
+      "filing": "separate",
+      "home": "NJ",
+      "you": { "work": "NY", "salary": 142000, "k401": 18000 },
+      "spouse": { "work": "NJ", "salary": 61500, "withheld": { "fed": 6100, "nj": 1450 } },
+      "dependents": { "under6": 1, "age6to12": 1 },
+      "childcare": 7200,
+      "interest": 1800,
+      "donations": 2400,
+      "propertyTax": 11800,
+      "mortgageInterest": 13300,
+      "withheld": { "fed": 21500, "ny": 7400, "nj": 600 }
+    },
+    "2026": {
+      "filing": "separate",
+      "home": "NJ",
+      "you": { "work": "NJ", "salary": 96000, "healthPremiums": 2600 },
+      "spouse": { "work": "NY", "salary": 188000, "k401": 23500, "withheld": { "fed": 34800, "ny": 10900, "nj": 1700 } },
+      "dependents": { "under6": 1, "age13to16": 1, "college17to21": 1 },
+      "claimedBy": { "under6": "you", "age13to16": "spouse", "college17to21": "auto" },
+      "allocation": { "investmentShareA": 0.25, "propertyTaxShareA": 0.6, "mortgageShareA": 0.4, "donationShareA": 0.75, "childcareSpouse": "you" },
+      "childcare": 6400,
+      "dcfsa": { "amount": 3000, "from": "spouse" },
+      "interest": 2600,
+      "ordDividends": 4100,
+      "qualDividends": 3300,
+      "ltGains": 9700,
+      "donations": 5200,
+      "propertyTax": 13700,
+      "mortgageInterest": 17600,
+      "withheld": { "fed": 12900, "nj": 3100 }
+    }
+  }
+}
