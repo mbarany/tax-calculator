@@ -436,6 +436,236 @@ def _non_joint(year, status):
 
 STATUS = {y: dict([("joint", _joint(y))] + [(s, _non_joint(y, s)) for s in STATUSES[1:]]) for y in PARAMS}
 
+# ---------------------------------------------------------------------------
+# Where the household lives (docs/spec-new-york-residents-draft.md, "draft" below). Literal data keyed by year,
+# then status or locality; code never compares the year and compares the home only to choose the returns.
+# ---------------------------------------------------------------------------
+HOMES = ("NJ", "NY", "NYC", "Yonkers")
+NY_HOMES = ("NY", "NYC", "Yonkers")
+
+# draft 14.1: New York resident (IT-201) amounts that are not already in STATUS[year][status]["ny"]
+NY_RES = {
+    2025: {
+        "escc_young": D(1000),            # 18 S6 lines 1-2, S16 606(c-1)(1-a) "aged three or younger"
+        "escc_young_max_age": 3,          # 18 S16 (A); IT-213 line 1 "under age 4"
+        "escc_older": D(330),             # 18 S6 lines 3-4, S16 (B), S25
+        "escc_older_max_age": 16,         # 18 S6 line 3 "at least 4 years old but under age 17"
+        "escc_threshold": {"joint": D(110000), "single": D(75000), "hoh": D(75000), "separate": D(55000)},  # 18 S6 line 7, S16 (C)
+        "escc_rate": D("0.0165"),         # 18 S6 line 8, S16 (C) "sixteen dollars and fifty cents"
+        "eitc_rate": D("0.30"),           # 18 S8, S20 (IT-215 line 11)
+        "care_standalone": False,         # 18 S17 606(c)(1) "before January first, two thousand twenty-six"
+        "it112r_decimals": 4,             # 18 S13 line 26
+    },
+    2026: {
+        "escc_young": D(1000),            # 18 S6, S16 (A), S25
+        "escc_young_max_age": 3,          # 18 S16 (A)
+        "escc_older": D(500),             # 18 S16 (B), S25 (Department page, March 10, 2026)
+        "escc_older_max_age": 16,         # 18 S16 (B)
+        "escc_threshold": {"joint": D(110000), "single": D(75000), "hoh": D(75000), "separate": D(55000)},  # 18 S16 (C), S25
+        "escc_rate": D("0.0165"),         # 18 S16 (C)
+        "eitc_rate": D("0.30"),           # 18 S8, S20 "thereafter" (P)
+        "care_standalone": True,          # 18 S17 (c-2)
+        "care_age": 13,                   # 18 S17 (c-2)(1)(B) "under the age of thirteen"
+        "care_caps": (D(3000), D(6000), D(7500), D(8500), D(9000)),   # 18 S17 (D)(iii), 1..5+ (P)
+        "care_max_pct": D("0.55"), "care_start_agi": D(15000),          # 18 S17 (E) (P)
+        "care_phase_per_dollar": D("0.0000025"),                         # 18 S17 (E) "twenty-five hundred thousandths of a percentage point"
+        "care_floor_pct": D("0.04"),                                     # 18 S17 (E) "shall not be reduced below four percent"
+        "care_high_start": D(750000), "care_high_per_thousand": D(20),   # 18 S17 (3) (P)
+        "it112r_decimals": 4,             # 18 S13 line 26 (P, no 2026 form)
+    },
+}
+
+
+def _nyc(provisional):
+    """draft 14.5: New York City. 2025 published (19 S1, S2, S3, S4, S5); 2026 = 2025 by statute (19 S10 to S12,
+    1304 Table A, 1304-B, 1310), provisional [OPEN 16], except the elimination thresholds (below)."""
+    return {
+        "provisional": provisional,
+        # 19 S1 p.40 rate schedules: (over, base, rate); single and separate share one schedule
+        "schedule": {
+            "single": [(D(0), D(0), D("0.03078")), (D(12000), D(369), D("0.03762")), (D(25000), D(858), D("0.03819")),
+                       (D(50000), D(1813), D("0.03876"))],
+            "joint": [(D(0), D(0), D("0.03078")), (D(21600), D(665), D("0.03762")), (D(45000), D(1545), D("0.03819")),
+                      (D(90000), D(3264), D("0.03876"))],
+            "hoh": [(D(0), D(0), D("0.03078")), (D(14400), D(443), D("0.03762")), (D(30000), D(1030), D("0.03819")),
+                    (D(60000), D(2176), D("0.03876"))],
+        },
+        "table_limit": D(65000),                         # 19 S1 line 47a, S2
+        "table_small_bands": (D(0), D(18), D(25), D(50), D(100)),   # 19 S2 implementation note 2
+        "table_width": D(50),
+        # 19 S1 table 4 (single): federal AGI "not over" -> credit
+        "hh_single": [(D(10000), D(15)), (D(12500), D(10))],
+        # 19 S1 table 5 (joint, hoh): per person in the household
+        "hh_per_person": [(D(15000), D(30)), (D(17500), D(25)), (D(20000), D(15)), (D(22500), D(10))],
+        # 19 S1 table 6 (separate): combined federal AGI, household size 1..7, then per person over 7
+        "hh_separate": [(D(15000), [15, 30, 45, 60, 75, 90, 105], 15), (D(17500), [13, 25, 38, 50, 63, 75, 88], 13),
+                        (D(20000), [8, 15, 23, 30, 38, 45, 53], 8), (D(22500), [5, 10, 15, 20, 25, 30, 35], 5)],
+        # 19 S1 line 69, A2b: fixed school tax credit when federal AGI at most 250,000
+        "school_fixed": {"joint": D(125), "single": D(63), "hoh": D(63), "separate": D(63)},
+        "school_fixed_max_agi": D(250000),
+        # 19 S1 line 69a, A2c: (T1, base) by status, rates 0.171% / 0.228%, line 47 at most 500,000
+        "school_rr": {"joint": (D(21600), D(37)), "single": (D(12000), D(21)), "hoh": (D(14400), D(25)),
+                      "separate": (D(12000), D(21))},
+        "school_rr_rates": (D("0.00171"), D("0.00228")), "school_rr_max_ti": D(500000),
+        # 19 S3 rate table, A2d: (line 33 at least, under, start rate, ramp k or None); ramp = start - round4((x - k) x 0.00002)
+        "eic_rows": [(None, D(5000), D("0.30"), None), (D(5000), D(7500), D("0.30"), D(4999)),
+                     (D(7500), D(15000), D("0.25"), None), (D(15000), D(17500), D("0.25"), D(14999)),
+                     (D(17500), D(20000), D("0.20"), None), (D(20000), D(22500), D("0.20"), D(19999)),
+                     (D(22500), D(40000), D("0.15"), None), (D(40000), D(42500), D("0.15"), D(39999)),
+                     (D(42500), None, D("0.10"), None)],
+        "eic_ramp_rate": D("0.00002"),
+        # 19 S4 limitation table, A2e: at most 25,000: 0.750; 25 bands of 200 to 30,000: 0.735 - 0.030 k; over 30,000: 0
+        "care_full_agi": D(25000), "care_full_pct": D("0.750"), "care_band_width": D(200), "care_bands": 25,
+        "care_first_band_pct": D("0.735"), "care_band_step": D("0.030"), "care_max_agi": D(30000),
+        "care_young_age": 4,                             # 19 S4 Worksheet 2 "children under 4 years old"
+        "elim_inv_limit": D(10000), "elim_width": D(5000),   # 19 S5, S8 (D)
+    }
+
+
+NYC = {2025: _nyc(False), 2026: _nyc(True)}
+# draft 14.5 elimination credit thresholds by number of dependents 1..8+ (19 S5 line 2, S8 (B)); 2026 derived by
+# CPI-U (19 A2f, S8 (B)(iii)), rounded half up [OPEN 17], provisional
+NYC[2025]["elim"] = {"joint": [36789, 46350, 54545, 61071, 68403, 75204, 91902, 91902],
+                     "other": [31503, 36824, 46512, 53711, 59928, 65712, 74565, 88361]}
+NYC[2026]["elim"] = {"joint": [37765, 47580, 55992, 62691, 70218, 77199, 94340, 94340],
+                     "other": [32339, 37801, 47746, 55136, 61518, 67455, 76543, 90705]}
+
+# draft 14.4 Yonkers: 19 S1 line 55 n, S20, S22, S23; 2026 from the 2026 withholding publication S21 (P) [OPEN 19]
+YONKERS = {
+    2025: {"provisional": False, "surcharge": D("0.1675"), "earnings": D("0.005"),
+           "exclusion": [(D(10000), D(3000)), (D(20000), D(2000)), (D(30000), D(1000))]},
+    2026: {"provisional": True, "surcharge": D("0.1675"), "earnings": D("0.005"),
+           "exclusion": [(D(10000), D(3000)), (D(20000), D(2000)), (D(30000), D(1000))]},
+}
+NJ_NR_DECIMALS = {2025: 4, 2026: 4}      # draft 14.3: 20 S1, S2 line 41
+
+
+def nyc_schedule(year, x, status):
+    """New York City rate schedule with the published whole-dollar bases (19 S1 p.40)."""
+    rows = NYC[year]["schedule"]["single" if status == "separate" else status]
+    for over, base, rate in reversed(rows):
+        if x > over or over == 0:
+            return base + (x - over) * rate
+
+
+def nyc_tax(year, ti, status):
+    """IT-201 line 47a (19 S1 line 47a, S2): Tax Table emulation under 65,000, else the rounded schedule."""
+    P = NYC[year]
+    ti = D(ti)
+    if ti < P["table_limit"]:
+        sb = P["table_small_bands"]
+        if ti < sb[-1]:
+            lo = max(b for b in sb if b <= ti)
+            hi = min(b for b in sb if b > ti)
+        else:
+            lo = (ti // P["table_width"]) * P["table_width"]
+            hi = lo + P["table_width"]
+        return rhu(nyc_schedule(year, (lo + hi) / 2, status))
+    return rhu(nyc_schedule(year, ti, status))
+
+
+def nyc_household_credit(year, status, fagi, size):
+    """IT-201 line 48 table amount (19 S1 tables 4 to 6, A2a), before the cap at line 47a."""
+    P = NYC[year]
+    if status == "single":
+        for not_over, amt in P["hh_single"]:
+            if fagi <= not_over:
+                return amt
+        return ZERO
+    if status == "separate":
+        for not_over, vals, inc in P["hh_separate"]:
+            if fagi <= not_over:
+                return D(vals[size - 1]) if size <= 7 else D(vals[6] + inc * (size - 7))
+        return ZERO
+    for not_over, per in P["hh_per_person"]:
+        if fagi <= not_over:
+            return per * size
+    return ZERO
+
+
+def nyc_eic_rate(year, l33):
+    P = NYC[year]
+    for lo, hi, start, k in P["eic_rows"]:
+        if (lo is None or l33 >= lo) and (hi is None or l33 < hi):
+            return start if k is None else start - rhu((l33 - k) * P["eic_ramp_rate"], 4)
+
+
+def nyc_care_pct(year, fagi):
+    P = NYC[year]
+    if fagi <= P["care_full_agi"]:
+        return P["care_full_pct"]
+    if fagi > P["care_max_agi"]:
+        return ZERO
+    k = ceil_int((fagi - P["care_full_agi"]) / P["care_band_width"]) - 1   # over 25,000+200k, not over 25,200+200k
+    return P["care_first_band_pct"] - P["care_band_step"] * k
+
+
+def nyc_elimination(year, status, fagi, n_deps, inv, l54, care, l70):
+    """IT-270 (draft 8D.1) [OPEN 18]: gates, threshold by table and dependents, round4 fraction, base after the
+    city care and earned income credits."""
+    P = NYC[year]
+    if n_deps < 1 or inv > P["elim_inv_limit"] or l54 <= 0:
+        return ZERO
+    thr = D(P["elim"]["joint" if status == "joint" else "other"][min(n_deps, 8) - 1])
+    excess = max(ZERO, fagi - thr)
+    if excess > P["elim_width"]:
+        return ZERO
+    frac = rhu((P["elim_width"] - excess) / P["elim_width"], 4)
+    base = l54 - care - l70
+    return rhu(base * frac) if base > 0 else ZERO
+
+
+def escc(year, status, fagi, deps):
+    """IT-213 (draft 8B.1). Returns (credit, lines)."""
+    P = NY_RES[year]
+    n_young = sum(1 for d_ in deps if d_["age"] <= P["escc_young_max_age"])
+    n_old = sum(1 for d_ in deps if P["escc_young_max_age"] < d_["age"] <= P["escc_older_max_age"])
+    l2 = P["escc_young"] * n_young
+    l4 = P["escc_older"] * n_old
+    l5 = l2 + l4
+    l6 = max(ZERO, (D(fagi) // 1000) * 1000)
+    l7 = max(ZERO, l6 - P["escc_threshold"][status])
+    l8 = rhu(l7 * P["escc_rate"])
+    return max(ZERO, l5 - l8), {"l1": n_young, "l3": n_old, "l5": l5, "l6": l6, "l7": l7, "l8": l8}
+
+
+def ny_care_2026(year, status, l33, deps, childcare, dcfsa, earned):
+    """Tax Law 606(c-2) (draft 8B.4). earned = (own,) or (a, b) federal wages. Returns credit."""
+    P = NY_RES[year]
+    if status == "separate":
+        return ZERO
+    n = sum(1 for d_ in deps if d_["age"] < P["care_age"])
+    if n == 0:
+        return ZERO
+    e = max(ZERO, childcare - dcfsa)
+    capped = min(e, P["care_caps"][min(n, 5) - 1], min(earned))
+    capped = max(ZERO, capped)
+    p = max(P["care_floor_pct"], P["care_max_pct"] - P["care_phase_per_dollar"] * max(ZERO, l33 - P["care_start_agi"]))
+    before = rhu(capped * p)
+    red = P["care_high_per_thousand"] * (max(ZERO, l33 - P["care_high_start"]) // 1000)
+    return max(ZERO, before - red)
+
+
+def y203_line6(year, wages_raw):
+    """Form Y-203 lines 1 to 6 (draft 8E.2) for one Yonkers worker. Returns (line 3b, line 4, line 6)."""
+    P = YONKERS[year]
+    l3b = rhu(wages_raw)
+    l4 = ZERO
+    for at_most, excl in P["exclusion"]:
+        if l3b <= at_most:
+            l4 = excl
+            break
+    l5 = max(ZERO, l3b - l4)
+    return l3b, l4, rhu(l5 * P["earnings"])
+
+
+def yonkers_surcharge(year, l46, l63, l64, l65):
+    """IT-201 line 55 worksheet (draft 8E.1): lines c, f, g, h, i, k are 0 in scope [OPEN 8]."""
+    if l46 <= 0:
+        return ZERO
+    m = l46 - l63 - l64 - l65
+    return rhu(max(ZERO, m) * YONKERS[year]["surcharge"])
+
 
 def SP(year, status="joint"):
     return STATUS[year][status]
@@ -934,14 +1164,31 @@ def coj_column(line1, line2, line6, box9a, tax=None, status="joint", year=None):
     return {"line3": line3, "line7": line7, "line8": line8, "line9": line9}
 
 
-def nj_coj_with_property(line1, line29, line39, deduction, box9a, eligible, status="joint", year=None):
+def coj_column_multi(scheds, line2, line6, status="joint", year=None):
+    """draft 9A: several Schedules NJ-COJ in one Worksheet I column. scheds = [(line 1, box 9a)]; each schedule
+    runs today's steps on its own line 1 (box 9a final as given); the credit is min(line 43, sum of the credits)."""
+    line7 = nj_tax(line6, status, year)
+    parts = []
+    for l1, box in scheds:
+        l3 = rhu(min(l1, line2) / line2, 7) if line2 > 0 else ZERO
+        l8 = rhu(line7 * l3)
+        parts.append({"line1": l1, "line3": l3, "line8": l8, "box9a": box, "line9": min(l8, box, line7)})
+    return {"line7": line7, "line9": min(line7, sum((x["line9"] for x in parts), ZERO)), "schedules": parts}
+
+
+def nj_coj_with_property(line1, line29, line39, deduction, box9a, eligible, status="joint", year=None, scheds=None):
     """Schedule NJ-COJ col A/B + Worksheet I. Returns chosen lines. Compare amount = credit amount
-    (50; 25 for separate filers sharing a home, 15 S1 Worksheet I line 5)."""
+    (50; 25 for separate filers sharing a home, 15 S1 Worksheet I line 5). scheds: draft 9A schedule list
+    (New York and Yonkers); None = today's single schedule."""
     credit = SP(year or min(PARAMS), status)["nj"]["prop_credit"]
     line1 = min(line1, line29)
-    colB = coj_column(line1, line29, line39, box9a, None, status, year)
+    if scheds is not None:
+        col = lambda l6: coj_column_multi(scheds, line29, l6, status, year)
+    else:
+        col = lambda l6: coj_column(line1, line29, l6, box9a, None, status, year)
+    colB = col(line39)
     if eligible and deduction > 0:
-        colA = coj_column(line1, line29, max(ZERO, line39 - deduction), box9a, None, status, year)
+        colA = col(max(ZERO, line39 - deduction))
         w3a = colA["line7"] - colA["line9"]
         w3b = colB["line7"] - colB["line9"]
         if w3b - w3a >= credit:
@@ -991,11 +1238,12 @@ def _fmt_money(x):
 
 
 SPOUSE_TAGS = ("Spouse 1", "Spouse 2")
-ZERO_PERSON = {"ws": "none", "salary": ZERO, "k401": ZERO, "health": ZERO, "hfsa": ZERO, "dcf": ZERO, "hsa": ZERO,
-               "box1": ZERO, "fica": ZERO, "njw": ZERO, "withheld": {"fed": None, "ny": None, "nj": None}}
+ZERO_PERSON = {"ws": "none", "yk": False, "salary": ZERO, "k401": ZERO, "health": ZERO, "hfsa": ZERO, "dcf": ZERO, "hsa": ZERO,
+               "box1": ZERO, "fica": ZERO, "njw": ZERO,
+               "withheld": {"fed": None, "ny": None, "nj": None, "nyc": None, "yonkers": None}}
 # spec section 11: household value = returns[0] + returns[1] for every whole-dollar key except these
 SEPARATE_SPECIAL = ("gross_income", "total_tax", "take_home", "effective_rate", "donation_savings",
-                    "fed_itemizes", "ny_itemizes", "nj_uses_property_deduction", "ny_income_pct")
+                    "fed_itemizes", "ny_itemizes", "nj_uses_property_deduction", "ny_income_pct", "nj_nr_income_pct")
 
 
 def _filing_status(inp, warnings):
@@ -1010,7 +1258,7 @@ def _filing_status(inp, warnings):
     return "joint"
 
 
-def _prepare(inp, year, status, warnings):
+def _prepare(inp, year, status, warnings, home="NJ"):
     """spec section 3 checks 1 to 11 (household level), spec section 3 per status. Returns the household:
     two people (the second absent for a one-person status), dependents and investment inputs after clamps."""
     p = PARAMS[year]
@@ -1043,13 +1291,18 @@ def _prepare(inp, year, status, warnings):
         if ws == "none" and salary > 0:
             warnings.append("%s has salary but no work state; salary ignored" % tag)
             salary = ZERO
+        # draft section 3 check 5b: a Yonkers job counts only when exactly true and the job is in New York [OPEN 24]
+        yk = s.get("workInYonkers") is True
+        if yk and ws != "NY":
+            warnings.append("%s has a Yonkers job marked but does not work in New York; ignored." % SPOUSE_TAGS[i])
+            yk = False
         hsa = m(s.get("hsa"), tag + " hsa")
         age55 = s.get("age55") is True          # spec: Inputs: only exactly true counts
         # spec: Validation and clamps check 3: no payroll HSA without a job (workState none or salary 0)
         if hsa > 0 and (ws == "none" or salary == 0):
             warnings.append("%s HSA through payroll needs a salary; set to 0" % tag)
             hsa = ZERO
-        pre.append({"tag": tag, "ws": ws, "salary": salary, "hsa": hsa, "age55": age55})
+        pre.append({"tag": tag, "ws": ws, "salary": salary, "hsa": hsa, "age55": age55, "yk": yk})
 
     # spec: Validation and clamps check 4: legal-limit clamp (research 12 Table A), run before the salary clamp.
     # k_i = catch-up part (own spouse only), b_i = part counted against the self / shared family limit.
@@ -1115,7 +1368,7 @@ def _prepare(inp, year, status, warnings):
             dcfsa_req = dcf
         wh = s.get("withheld") or {}
         withheld = {}
-        for j in ("fed", "ny", "nj"):
+        for j in ("fed", "ny", "nj", "nyc", "yonkers"):     # draft section 2: withheld.nyc, withheld.yonkers
             withheld[j] = None if wh.get(j) is None else m(wh.get(j), "%s withheld.%s" % (tag, j))
         # spec: Wage definitions: payroll HSA h is out of box 1 and SS / Medicare wages (12 Table B), and NOT
         # out of NJ wages (12 s4: NJ does not recognize HSAs; cafeteria salary reductions are NJ wages).
@@ -1126,7 +1379,7 @@ def _prepare(inp, year, status, warnings):
         njw = salary - k401          # section 125 items (health, health FSA, DCFSA, payroll HSA) are NJ wages (04 s1a, 08 1b, 12 s4)
         # 09 s4 / spec: Wage definitions: NJ UI/WF/TDI/FLI and NY PFL use gross salary (401(k), section 125
         # and dependent care reductions all count as wages); NY DBL hits its weekly cap. HSA: 12 s5, s6.
-        sp.append({"ws": ws, "salary": salary, "k401": k401, "health": health, "hfsa": hfsa, "dcf": dcf, "hsa": hsa,
+        sp.append({"ws": ws, "yk": pre[i]["yk"], "salary": salary, "k401": k401, "health": health, "hfsa": hfsa, "dcf": dcf, "hsa": hsa,
                    "box1": box1, "fica": fica, "njw": njw, "withheld": withheld})
     dcfsa = dcfsa_req
     # spec: Validation and clamps check 9: one warning, numbers unchanged (draft check 9: one-person wording)
@@ -1163,6 +1416,18 @@ def _prepare(inp, year, status, warnings):
     if status == "hoh" and not (inp.get("dependents") or []):
         warnings.append("Head of household needs a qualifying person, but no dependents are entered; computed as "
                         "head of household anyway.")
+    # draft section 3 checks 17, 18, 19 (numbers unchanged). People on a return: joint and one-person: everyone on
+    # the household's return; separate: each spouse alone (absent second person of a one-person status already dropped).
+    groups = [[0], [1]] if status == "separate" else [[0, 1]]
+    entered = lambda i, j: sp[i]["withheld"][j] is not None and sp[i]["withheld"][j] > 0
+    if home != "NYC" and any(entered(i, "nyc") for i in (0, 1)):
+        warnings.append("New York City tax withheld, but the household does not live in New York City; it is all refunded.")
+    if any(any(entered(i, "yonkers") for i in g) and home != "Yonkers" and not any(sp[i]["yk"] for i in g)
+           for g in groups):
+        warnings.append("Yonkers tax withheld, but nobody on this return owes Yonkers tax; it is all refunded.")
+    if home in NY_HOMES and any(any(entered(i, "nj") for i in g) and not any(sp[i]["ws"] == "NJ" for i in g)
+                                for g in groups):
+        warnings.append("New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded.")
     return {"sp": sp, "dcfsa": dcfsa, "dcfsa_sp": dcfsa_sp, "deps": deps, "childcare": childcare,
             "interest": interest, "orddiv": orddiv, "qualdiv": qualdiv, "stg": stg, "ltg": ltg,
             "donations": donations, "proptax": proptax, "mortgage": mortgage}
@@ -1275,11 +1540,23 @@ class Return:
         self.care_tent, self.care_line3, _ = form2441_credit(year, agi, n_care, rhu(childcare), line18, line19,
                                                              rhu(dcfsa), forfeited, part2_earned, status)
 
-        self.has_ny = any(s["ws"] == "NY" for s in sp)
+        # draft section 1: the home chooses the returns. NY home: an IT-201 always; NJ home: IT-203 when someone
+        # works in New York (today).
+        self.home = other.get("home", "NJ")
+        self.ny_home = self.home in NY_HOMES
+        self.has_ny = self.ny_home or any(s["ws"] == "NY" for s in sp)
         # spec: General rounding rules: IT-203 line 1 NY column = round(raw wages, incl. line 26, of the NY workers)
         ny_src_raw = [fed_raw[i] if s["ws"] == "NY" else ZERO for i, s in enumerate(sp)]
         self.ny_col_wages = rhu(ny_src_raw[0] + ny_src_raw[1])
         self.ny_src = [rhu(x) for x in ny_src_raw]           # display only (spec: Outputs)
+        if self.ny_home:   # draft section 11: each working person's federal wages (display only)
+            self.ny_src = [rhu(fed_raw[i]) if s["ws"] != "none" else ZERO for i, s in enumerate(sp)]
+        # draft section 4: Yonkers wages = federal wages of a Yonkers worker at a home other than Yonkers [OPEN 7]
+        self.yk_people = [i for i, s in enumerate(sp) if s["ws"] == "NY" and s["yk"]] if self.home != "Yonkers" else []
+        self.yk_lines = {i: y203_line6(year, fed_raw[i]) for i in self.yk_people}
+        self.yk_wages = [self.yk_lines[i][0] if i in self.yk_lines else ZERO for i in (0, 1)]
+        # draft 9B: one NJ-1040NR per NY-home return that has a person working in New Jersey
+        self.has_njnr = self.ny_home and any(s["ws"] == "NJ" for s in sp)
         # NJ-COJ line 1 (spec: General rounding rules): min(NY column wages, round(raw NJ wages of the NY workers))
         nj_raw = [s["njw"] if s["ws"] != "none" else ZERO for s in sp]
         self.nj_raw = nj_raw
@@ -1294,6 +1571,7 @@ class Return:
             return sum((v for v in vals if v is not None), ZERO)
 
         self.w_ny, self.w_nj, self.w_fed = juris_withheld("ny"), juris_withheld("nj"), juris_withheld("fed")
+        self.w_nyc, self.w_yk = juris_withheld("nyc"), juris_withheld("yonkers")
 
         # ---------------- NJ return pre-loop lines (04, 15) ----------------
         # NJ line 15 = round(raw sum) (spec: General rounding rules); per-spouse keys are display only (spec: Outputs).
@@ -1317,8 +1595,173 @@ class Return:
         self.hh_income = agi
         self.hh_size = len(deps) + self.S["ny"]["hh_size_add"]
 
-    # ---------------- NY return (03, 16) ----------------
+    # ---------------- NY return: IT-203 (NJ home) or IT-201 (NY home) ----------------
     def ny(self, state_inc, mode=None):
+        if self.ny_home:
+            return self.it201(state_inc, mode)
+        r = self.it203(state_inc, mode)
+        r["yk"] = self.yonkers_nj_home(r)
+        return r
+
+    def _earned_pair(self):
+        """Federal wages per person for the New York care credits: joint both, one-person own twice."""
+        ea = rhu(self.fed_raw[0])
+        eb = rhu(self.fed_raw[1]) if self.S["ny"]["it216_line7"] == "spouse" else ea
+        return ea, eb
+
+    def _y203(self, cap):
+        """draft 8E.2: return total of Y-203 line 6, then the cap (resident surcharge C) [OPEN 9]."""
+        if not self.yk_people:
+            return {"sum": ZERO, "cap": None, "tax": ZERO}
+        tot = sum((self.yk_lines[i][2] for i in self.yk_people), ZERO)
+        return {"sum": tot, "cap": cap, "tax": min(tot, cap)}
+
+    def yonkers_nj_home(self, r):
+        """draft 8E.3: resident-basis IT-201 for the Yonkers cap at a NJ home [OPEN 10]; line 41 = 0."""
+        if not self.yk_people:
+            return self._y203(ZERO)
+        year, status = self.year, self.status
+        l39 = r["l38"]
+        l40 = r.get("l39", ZERO)
+        l46 = max(ZERO, l39 - l40)
+        l63 = escc(year, status, self.agi, self.deps)[0]
+        if NY_RES[year]["care_standalone"]:
+            l64 = ny_care_2026(year, status, self.agi, self.deps, rhu(self.childcare), rhu(self.dcfsa),
+                               self._earned_pair())
+        else:
+            l64 = r["it216"]["l14"] if r.get("it216") else ZERO
+        l65 = r["it215"]["l16"] if r.get("it215") else ZERO
+        y = self._y203(yonkers_surcharge(year, l46, l63, l64, l65))
+        y["basis"] = {"l39": l39, "l40": l40, "l46": l46, "l63": l63, "l64": l64, "l65": l65}
+        return y
+
+    def coj_schedules(self, ny):
+        """draft 9A: None (today's single schedule) unless the return's Yonkers earnings tax is above 0."""
+        Y = ny["yk"]["tax"]
+        if Y <= 0:
+            return None
+        T, W_NY, L1 = ny["tax"], self.ny_col_wages, self.coj_line1
+        W_Y = rhu(sum((self.fed_raw[i] for i in self.yk_people), ZERO))
+        L1Y = min(W_Y, rhu(sum((self.nj_raw[i] for i in self.yk_people), ZERO)))        # [OPEN 11] before exclusion
+        TY = rhu(T * L1Y / W_NY) if W_NY != 0 else ZERO
+        scheds = [(L1Y, TY + (rhu(Y * L1Y / W_Y) if W_Y != 0 else ZERO))]
+        if L1 - L1Y > 0:
+            scheds.append((L1 - L1Y, rhu(T * (L1 - L1Y) / W_NY) if W_NY != 0 else ZERO))
+        return scheds
+
+    def njnr(self):
+        """draft 9B: NJ-1040NR of the return (computed once; it reads no other return)."""
+        if getattr(self, "_njnr", None) is not None:
+            return self._njnr
+        z = {"present": False, "l29a": ZERO, "l29b": ZERO, "l38": ZERO, "l39": ZERO, "l40": ZERO, "l41": None,
+             "total": ZERO, "it112r_b": ZERO}
+        if self.has_njnr:
+            year, status, J = self.year, self.status, self.S["nj"]
+            nj_people = [i for i, s in enumerate(self.sp) if s["ws"] == "NJ"]
+            A = self.nj_l29
+            B = rhu(sum((self.nj_raw[i] for i in nj_people), ZERO))
+            l38 = self.nj_l13
+            if A <= J["threshold"]:
+                l39 = l40 = ZERO
+            else:
+                l39 = max(ZERO, A - l38)
+                l40 = nj_tax(l39, status, year)
+            l41 = min(D(1), rhu(B / A, NJ_NR_DECIMALS[year])) if A > 0 else ZERO
+            l42 = ZERO if A <= J["threshold"] else rhu(l40 * l41)
+            z = {"present": True, "l29a": A, "l29b": B, "l38": l38, "l39": l39, "l40": l40, "l41": l41, "total": l42,
+                 # draft 8C line 22 column B: federal wages of the return's New Jersey workers [OPEN 12]
+                 "it112r_b": rhu(sum((self.fed_raw[i] for i in nj_people), ZERO))}
+        self._njnr = z
+        return z
+
+    def it201(self, state_inc, mode=None):
+        """draft 8B to 8E: IT-201 with IT-112-R, IT-213, IT-215, IT-216 / 606(c-2), city lines, Yonkers.
+        mode None: larger of standard and IT-196; "standard" / "itemize": New York pair rule (separate)."""
+        year, status, p, S = self.year, self.status, self.p, self.S["ny"]
+        NR, CITY = NY_RES[year], NYC[year]
+        agi = self.agi
+        l33 = agi
+        donations = self.donations
+        if p["charity_floor"] > 0 and self.opts.get("ny2026CharityUsesFederalFloor"):
+            charity = max(ZERO, rhu(rhu(donations) - agi * p["charity_floor"]))
+        else:
+            charity = rhu(donations)
+        itm = it196(year, agi, l33, state_inc, self.proptax, self.mortgage, charity, status)
+        itemizes = itm["line49"] > S["std"] if mode is None else mode == "itemize"
+        l34 = itm["line49"] if itemizes else S["std"]
+        l35 = max(ZERO, l33 - l34)
+        l36 = C["ny_dep_exemption"] * len(self.deps)
+        l38 = max(ZERO, l35 - l36)
+        l39 = ny_line38(year, l33, l38, status)
+        l40 = min(ny_household_credit(self.hh_income, self.hh_size, status, year), l39)
+        NJ = self.njnr()
+        l41, l30, it112r = ZERO, ZERO, None
+        if NJ["present"]:
+            a, b = l33, NJ["it112r_b"]
+            L47 = max(ZERO, NJ["total"])
+            l24 = rhu(L47 * min(D(1), b / NJ["l29b"])) if NJ["l29b"] > 0 else L47     # [OPEN 26]
+            l25 = l39 - l40
+            l26 = rhu(b / a, NR["it112r_decimals"]) if a != 0 else ZERO               # [OPEN 13]
+            l27 = rhu(l25 * l26)
+            l30 = min(l24, l27)
+            l33r = l39 - l40
+            l41 = min(l30, l33r)
+            it112r = {"l22a": a, "l22b": b, "l24": l24, "l25": l25, "l26": l26, "l27": l27, "l30": l30,
+                      "l33": l33r, "l34": l41}
+        l43 = l40 + l41
+        l44 = max(ZERO, l39 - l43)
+        l46 = l44
+        l63, escc_lines = escc(year, status, agi, self.deps)
+        it216r = None
+        if NR["care_standalone"]:
+            l64 = ny_care_2026(year, status, l33, self.deps, rhu(self.childcare), rhu(self.dcfsa), self._earned_pair())
+        elif S["care_allowed"] and self.n_care > 0:
+            ea, eb = self._earned_pair()
+            it216r = it216(agi, l33, self.n_care, rhu(self.childcare), ea, eb, rhu(self.dcfsa))
+            l64 = it216r["l14"]
+        else:
+            l64 = ZERO
+        l65 = ZERO
+        if self.fed_eic > 0:      # draft 8B.2 [OPEN 13]: Worksheet B line 2 = IT-112-R line 30
+            l12 = rhu(self.fed_eic * NR["eitc_rate"])
+            l65 = max(ZERO, l12 - min(max(ZERO, l39 - l30), l40))
+        ny_tax = l46 - l63 - l64 - l65
+        # ---- New York City (draft 8D) ----
+        city = {k: ZERO for k in ("l47", "l47a", "l48", "l54", "l69", "l69a", "l70", "care", "l70a", "tax")}
+        if self.home == "NYC":
+            l47 = l38
+            l47a = nyc_tax(year, l47, status)
+            l48 = min(nyc_household_credit(year, status, self.hh_income, self.hh_size), l47a)
+            l54 = max(ZERO, l47a - l48)
+            l69 = CITY["school_fixed"][status] if agi <= CITY["school_fixed_max_agi"] else ZERO
+            t1, base = CITY["school_rr"][status]
+            r1, r2 = CITY["school_rr_rates"]
+            if l47 <= CITY["school_rr_max_ti"]:
+                l69a = rhu(r1 * l47) if l47 <= t1 else rhu(base + r2 * (l47 - t1))
+            else:
+                l69a = ZERO
+            l70 = rhu(self.fed_eic * nyc_eic_rate(year, l33)) if self.fed_eic > 0 else ZERO
+            n4 = sum(1 for d_ in self.deps if d_["age"] < CITY["care_young_age"])
+            n13 = sum(1 for d_ in self.deps if d_["age"] < 13)
+            care = ZERO
+            if agi <= CITY["care_max_agi"] and n4 > 0 and l64 > 0:      # [OPEN 15] equal expenses per child
+                L4 = rhu(min(D(1), D(n4) / D(n13)), 4)
+                care = rhu(l64 * L4 * nyc_care_pct(year, agi))
+            inv = rhu(self.interest + self.orddiv + self.stg + self.ltg)
+            l70a = nyc_elimination(year, status, agi, len(self.deps), inv, l54, care, l70)
+            city = {"l47": l47, "l47a": l47a, "l48": l48, "l54": l54, "l69": l69, "l69a": l69a, "l70": l70,
+                    "care": care, "l70a": l70a, "tax": l54 - care - l69 - l69a - l70 - l70a}
+        # ---- Yonkers (draft 8E) ----
+        surcharge = yonkers_surcharge(year, l46, l63, l64, l65) if self.home == "Yonkers" else ZERO
+        yk = self._y203(yonkers_surcharge(year, l46, l63, l64, l65))
+        return {"fagi": agi, "src": l33, "ded": l34, "itemizes": itemizes, "exempt": l36, "ti": l38, "l38": l39,
+                "credits": l39 - l44, "base": l46, "pct": None, "tax": ny_tax,
+                "hh": l40, "res_credit": l41, "inc_by_nj": NJ["it112r_b"] if NJ["present"] else ZERO,
+                "escc": l63, "care": l64, "eitc": l65, "it112r": it112r, "it213": escc_lines, "it216": it216r,
+                "nyc": city, "surcharge": surcharge, "yk": yk,
+                "local": city["tax"] + surcharge + yk["tax"]}
+
+    def it203(self, state_inc, mode=None):
         """mode None: larger of standard and IT-196 (joint rule); "standard" / "itemize": separate pair rule."""
         year, status, p, S = self.year, self.status, self.p, self.S["ny"]
         r = {k: ZERO for k in ("fagi", "src", "ded", "exempt", "ti", "l38", "credits", "base", "tax")}
@@ -1367,13 +1810,21 @@ class Return:
                   "credits": l38 - l44, "base": l44, "pct": pct, "tax": rhu(l44 * pct)})
         return r
 
-    # ---------------- NJ return (04, 15) ----------------
+    # ---------------- NJ return (04, 15): NJ-1040 (NJ home) or NJ-1040NR (NY home, draft 9B) ----------------
+    def nj_nr_view(self):
+        """The NJ-1040NR in the shape of nj() (draft section 11: property, credits 0; no return: all 0)."""
+        z = self.njnr()
+        return {"use_deduction": False, "line41": ZERO, "line42": z["l39"], "line43": z["l40"], "line44": ZERO,
+                "credit56": ZERO, "ctc": ZERO, "eitc": ZERO, "care": ZERO, "total": z["total"], "line1": ZERO,
+                "l50": z["total"], "nr": z}
+
     def nj(self, ny, fed_care):
         year, status, p, J = self.year, self.status, self.p, self.S["nj"]
         nj_l29, nj_l39, prop_ded, prop_elig = self.nj_l29, self.nj_l39, self.prop_ded, self.prop_elig
         if self.has_ny:
             line1 = self.coj_line1
-            res = nj_coj_with_property(line1, nj_l29, nj_l39, prop_ded, ny["tax"], prop_elig, status, year)
+            res = nj_coj_with_property(line1, nj_l29, nj_l39, prop_ded, ny["tax"], prop_elig, status, year,
+                                       self.coj_schedules(ny))
         else:
             if prop_elig:
                 a = nj_tax(max(ZERO, nj_l39 - prop_ded), status, year)
@@ -1487,9 +1938,16 @@ class Return:
         return f
 
     def guesses(self, NY, NJ):
+        """draft section 6: per jurisdiction, the entries of the people on the return, or the computed tax
+        floored at 0 when all are blank [OPEN 23]. Order: New York, New Jersey, New York City, Yonkers."""
         n_ny = self.w_ny if self.w_ny is not None else max(ZERO, NY["tax"])
         n_nj = self.w_nj if self.w_nj is not None else max(ZERO, NJ["total"])
-        return n_ny, n_nj
+        n_nyc = self.w_nyc if self.w_nyc is not None else max(ZERO, NY.get("nyc", {}).get("tax", ZERO))
+        n_yk = self.w_yk if self.w_yk is not None else max(ZERO, NY.get("surcharge", ZERO) + NY["yk"]["tax"])
+        return n_ny, n_nj, n_nyc, n_yk
+
+    def first_guesses(self):
+        return tuple(ZERO if w is None else w for w in (self.w_ny, self.w_nj, self.w_nyc, self.w_yk))
 
     # ---------------- outputs ----------------
     def values(self, NY, NJ, FED):
@@ -1547,6 +2005,9 @@ class Return:
         v["ny_balance"] = (NY["tax"] - ny_withheld) if has_ny else ZERO
         v["nj_gross_income"] = self.nj_l29
         v["nj_exemptions"] = self.nj_l13
+        if self.ny_home:    # draft section 11: NJ-1040NR lines 29A and 30, 0 without one
+            v["nj_gross_income"] = NJ["nr"]["l29a"]
+            v["nj_exemptions"] = NJ["nr"]["l38"]
         v["nj_property_deduction"] = NJ["line41"]
         v["nj_uses_property_deduction"] = NJ["use_deduction"]
         v["nj_taxable_income"] = NJ["line42"]
@@ -1565,7 +2026,42 @@ class Return:
         v["nj_wages_a"], v["nj_wages_b"] = nj_wages[0], nj_wages[1]
         v["investment_income"] = rhu(interest + orddiv + stg + ltg)
         v["nj_income_taxed_by_ny"] = NJ["line1"] if has_ny else ZERO
-        total_tax = FED["total"] + ptotal + NY["tax"] + NJ["total"]
+        # ---------------- draft section 11 new keys ----------------
+        z = not self.ny_home
+        v["ny_household_credit"] = ZERO if z else NY["hh"]
+        v["ny_resident_credit"] = ZERO if z else NY["res_credit"]
+        v["ny_income_taxed_by_nj"] = ZERO if z else NY["inc_by_nj"]
+        v["ny_escc"] = ZERO if z else NY["escc"]
+        v["ny_care_credit"] = ZERO if z else NY["care"]
+        v["ny_eitc"] = ZERO if z else NY["eitc"]
+        nr = NJ.get("nr")
+        v["nj_nr_source_income"] = nr["l29b"] if nr else ZERO
+        v["nj_nr_income_pct"] = nr["l41"] if nr and nr["present"] else None
+        city = NY.get("nyc") or {}
+        v["nyc_taxable_income"] = city.get("l47", ZERO)
+        v["nyc_tax_before_credits"] = city.get("l47a", ZERO)
+        v["nyc_household_credit"] = city.get("l48", ZERO)
+        v["nyc_base_tax"] = city.get("l54", ZERO)
+        v["nyc_school_credit"] = city.get("l69", ZERO) + city.get("l69a", ZERO)
+        v["nyc_eitc"] = city.get("l70", ZERO)
+        v["nyc_care_credit"] = city.get("care", ZERO)
+        v["nyc_elimination_credit"] = city.get("l70a", ZERO)
+        nyc_tax_ = city.get("tax", ZERO)
+        v["nyc_tax"] = nyc_tax_
+        nyc_withheld = rhu(self.w_nyc) if self.w_nyc is not None else max(ZERO, nyc_tax_)
+        v["nyc_withheld"] = nyc_withheld
+        v["nyc_balance"] = nyc_tax_ - nyc_withheld
+        surcharge = NY.get("surcharge", ZERO)
+        yk_earn = NY["yk"]["tax"] if NY.get("yk") else ZERO
+        yk_tax = surcharge + yk_earn
+        v["yonkers_surcharge"] = surcharge
+        v["yonkers_wages_a"], v["yonkers_wages_b"] = self.yk_wages[0], self.yk_wages[1]
+        v["yonkers_earnings_tax"] = yk_earn
+        v["yonkers_tax"] = yk_tax
+        yk_withheld = rhu(self.w_yk) if self.w_yk is not None else max(ZERO, yk_tax)
+        v["yonkers_withheld"] = yk_withheld
+        v["yonkers_balance"] = yk_tax - yk_withheld
+        total_tax = FED["total"] + ptotal + NY["tax"] + NJ["total"] + nyc_tax_ + yk_tax
         gross = rhu(sum(s["salary"] for s in sp) + interest + orddiv + stg + ltg)
         v["total_tax"] = total_tax
         v["gross_income"] = gross
@@ -1587,7 +2083,14 @@ class Return:
                 "f8960_line9b": FED["l9b"],
                 "it216": NY.get("it216"), "it215": NY.get("it215"), "n_eic_children": self.n_eic,
                 "hsa_counted": [self.sp[0]["hsa"], self.sp[1]["hsa"]],
-                "health_fsa_counted": [self.sp[0]["hfsa"], self.sp[1]["hfsa"]]}
+                "health_fsa_counted": [self.sp[0]["hfsa"], self.sp[1]["hfsa"]],
+                "it201": {k: NY.get(k) for k in ("src", "ded", "ti", "l38", "hh", "res_credit", "base", "escc", "care",
+                                                 "eitc", "it213")} if self.ny_home else None,
+                "it112r": NY.get("it112r"), "nyc": NY.get("nyc"), "yonkers": {"surcharge": NY.get("surcharge"),
+                                                                              "y203": NY.get("yk")},
+                "nj1040nr": self.njnr() if self.ny_home else None,
+                "nj_coj_schedules": None if self.ny_home or not NY.get("yk") or self.coj_schedules(NY) is None else
+                [{"line1": l1, "box9a": b} for l1, b in self.coj_schedules(NY)]}
 
 
 def _out(v):
@@ -1595,7 +2098,7 @@ def _out(v):
     for k, x in v.items():
         if isinstance(x, bool) or x is None:
             out[k] = x
-        elif k in ("ny_income_pct", "effective_rate"):
+        elif k in ("ny_income_pct", "effective_rate", "nj_nr_income_pct"):
             out[k] = float(rhu(x, 4))
         else:
             out[k] = int(rhu(x))
@@ -1612,7 +2115,15 @@ def _amt_limit_warning(FED, warnings):
                         "Form 6251 has no line for this and would give a higher tax." % _fmt_money(rhu(FED["amt_limit_warn"])))
 
 
-def _compute_one(year, status, opts, H, warnings):
+def _yonkers_cap_warning(NY, warnings):
+    """draft 8E.2: once per return, final pass only."""
+    y = NY.get("yk") or {}
+    if y.get("cap") is not None and y["sum"] > y["cap"]:
+        warnings.append("Yonkers earnings tax reduced to $%s, the most a Yonkers resident would pay."
+                        % _fmt_money(rhu(y["tax"])))
+
+
+def _compute_one(year, status, opts, H, warnings, home="NJ"):
     """Joint (today's flow, unchanged) and one-person statuses: one return."""
     inv = {k: H[k] for k in ("childcare", "interest", "orddiv", "qualdiv", "stg", "ltg", "donations", "proptax",
                              "mortgage")}
@@ -1626,7 +2137,7 @@ def _compute_one(year, status, opts, H, warnings):
             warnings.append("Dependent care FSA above your childcare costs is treated as forfeited")
         return f
 
-    other = {"nj_proptax": H["proptax"], "dcfsa": H["dcfsa"], "dcfsa_sp": H["dcfsa_sp"],
+    other = {"nj_proptax": H["proptax"], "dcfsa": H["dcfsa"], "dcfsa_sp": H["dcfsa_sp"], "home": home,
              "forfeited": forfeited, "part3_expenses": care_exp,
              # Form 2441 Part III lines 18/19: joint = each spouse's box 1; one-person = the filer's own twice
              "part3_earned": (lambda e: (e[0], e[0])) if one else (lambda e: (e[0], e[1])),
@@ -1634,22 +2145,24 @@ def _compute_one(year, status, opts, H, warnings):
     R = Return(year, status, opts, H["sp"], H["deps"], inv, other, warnings)
 
     # ---------------- fixed point over state taxes paid and the federal care credit -------
-    g_ny = R.w_ny if R.w_ny is not None else ZERO
-    g_nj = R.w_nj if R.w_nj is not None else ZERO
+    g = R.first_guesses()
     g_care = R.care_tent
     it = 0
     for it in range(ITERATION_LIMIT):
-        state_inc = g_ny + g_nj + R.state_contrib
+        # draft section 6: state and local income tax paid = NY + NJ + NYC + Yonkers (NJ home: the last two are 0
+        # unless entered or a Yonkers worker is on the return, so today's values and stop rule are unchanged)
+        state_inc = g[0] + g[1] + g[2] + g[3] + R.state_contrib
         NY = R.ny(state_inc)
-        NJ = R.nj(NY, g_care)
+        NJ = R.nj_nr_view() if R.ny_home else R.nj(NY, g_care)
         FED = R.fed(state_inc)
-        n_ny, n_nj = R.guesses(NY, NJ)
-        if (n_ny, n_nj, FED["care"]) == (g_ny, g_nj, g_care):
+        n = R.guesses(NY, NJ)
+        if (n, FED["care"]) == (g, g_care):
             break
-        g_ny, g_nj, g_care = n_ny, n_nj, FED["care"]
+        g, g_care = n, FED["care"]
     else:
         warnings.append("state-tax / federal fixed point did not converge")
     _amt_limit_warning(FED, warnings)
+    _yonkers_cap_warning(NY, warnings)
     v = R.values(NY, NJ, FED)
     d = R.detail(NY, FED)
     d["iterations"] = it + 1
@@ -1718,7 +2231,7 @@ def _separate_households(inp, year, H, warnings):
             "prelim": prelim}
 
 
-def _compute_separate(year, opts, H, inp, warnings):
+def _compute_separate(year, opts, H, inp, warnings, home="NJ"):
     """Married filing separately: two returns in one loop (spec sections 1, 6, 8, 9, 11)."""
     A = _separate_households(inp, year, H, warnings)
     sp, dcfsa_sp, ccs = H["sp"], H["dcfsa_sp"], A["ccs"]
@@ -1735,7 +2248,7 @@ def _compute_separate(year, opts, H, inp, warnings):
                                             "donations")}
         inv["childcare"] = H["childcare"] if r == ccs else ZERO
         fz = A["forfeited"]
-        other = {"nj_proptax": H["proptax"] / 2,      # 15 S1 line 40a: one-half, whoever paid [OPEN 12]
+        other = {"nj_proptax": H["proptax"] / 2, "home": home,   # 15 S1 line 40a: one-half, whoever paid [OPEN 12]
                  "dcfsa": H["dcfsa"] if on_fsa else ZERO, "dcfsa_sp": dcfsa_sp if on_fsa else None,
                  "forfeited": (lambda b, fz=fz: fz), "part3_expenses": expenses,
                  "part3_earned": (lambda e, r=r: (rhu(sp[r]["box1"]), rhu(sp[1 - r]["box1"]))),
@@ -1746,13 +2259,18 @@ def _compute_separate(year, opts, H, inp, warnings):
         R.hh_income = rets[0].agi + rets[1].agi
         R.hh_size = len(rets[0].deps) + len(rets[1].deps) + 2
 
+    # NY home: both spouses always have an IT-201, so the pair rule always applies (draft 8B) [OPEN 14]
     both_ny = rets[0].has_ny and rets[1].has_ny
-    g = [((R.w_ny if R.w_ny is not None else ZERO), (R.w_nj if R.w_nj is not None else ZERO)) for R in rets]
+    ny_home = home in NY_HOMES
+    # NJ home: today's sum of New York tax; NY home: New York + city + Yonkers tax of both returns (draft 8B)
+    pair_sum = (lambda c: sum((x["tax"] + x["local"] for x in c), ZERO)) if ny_home else \
+        (lambda c: c[0]["tax"] + c[1]["tax"])
+    g = [R.first_guesses() for R in rets]
     prev_choice = None
     frozen = None
 
     def run_pass(g, frozen):
-        state = [g[r][0] + g[r][1] + rets[r].state_contrib for r in (0, 1)]
+        state = [g[r][0] + g[r][1] + g[r][2] + g[r][3] + rets[r].state_contrib for r in (0, 1)]
         # New York pair rule (only when both spouses have a New York return) [OPEN 6, 7]
         if both_ny:
             cases = {}
@@ -1761,13 +2279,15 @@ def _compute_separate(year, opts, H, inp, warnings):
             if frozen:
                 ny_choice = frozen[1]
             else:
-                ny_choice = "itemize" if (cases["itemize"][0]["tax"] + cases["itemize"][1]["tax"] <
-                                          cases["standard"][0]["tax"] + cases["standard"][1]["tax"]) else "standard"
+                ny_choice = "itemize" if pair_sum(cases["itemize"]) < pair_sum(cases["standard"]) else "standard"
             NY = cases[ny_choice]
         else:
             ny_choice = None
             NY = [rets[r].ny(state[r]) for r in (0, 1)]
-        NJ = [rets[r].nj(NY[r], ZERO) for r in (0, 1)]      # federal care credit is 0 on separate returns
+        if ny_home:
+            NJ = [rets[r].nj_nr_view() for r in (0, 1)]
+        else:
+            NJ = [rets[r].nj(NY[r], ZERO) for r in (0, 1)]      # federal care credit is 0 on separate returns
         # Federal pair rule: both standard or both itemize, lower combined fed_total_tax, tie -> standard
         fcases = {mode: [rets[r].fed(state[r], mode) for r in (0, 1)] for mode in ("standard", "itemize")}
         if frozen:
@@ -1797,6 +2317,7 @@ def _compute_separate(year, opts, H, inp, warnings):
     vals = [rets[r].values(NY[r], NJ[r], FED[r]) for r in (0, 1)]
     for r in (0, 1):
         _amt_limit_warning(FED[r], warnings)
+        _yonkers_cap_warning(NY[r], warnings)
     for r, R in enumerate(rets):
         # spec section 6 warnings (separate)
         if R.fed_addl > R.fed_addl_wh:
@@ -1811,7 +2332,10 @@ def _compute_separate(year, opts, H, inp, warnings):
         if fsa_r.n_care == 0:
             warnings.append("%s claims no child under 13, so the dependent care FSA is taxable on %s's separate "
                             "return." % (SPOUSE_TAGS[dcfsa_sp], SPOUSE_TAGS[dcfsa_sp]))
-    if H["deps"] or H["childcare"] > 0:
+    if (H["deps"] or H["childcare"] > 0) and ny_home:      # draft section 3: no NJ child tax credit on an NJ-1040NR
+        warnings.append("Filing separately while living together: no earned income credit and no child and dependent "
+                        "care credit.")
+    elif H["deps"] or H["childcare"] > 0:
         warnings.append("Filing separately while living together: no earned income credit, no child and dependent "
                         "care credit, and no New Jersey child tax credit.")
 
@@ -1823,7 +2347,8 @@ def _compute_separate(year, opts, H, inp, warnings):
         hv[k] = vals[0][k] + vals[1][k]
     sp_all = H["sp"]
     gross = rhu(sum(s["salary"] for s in sp_all) + H["interest"] + H["orddiv"] + H["stg"] + H["ltg"])
-    total_tax = hv["fed_total_tax"] + hv["payroll_total"] + hv["ny_tax"] + hv["nj_total_tax"]
+    total_tax = hv["fed_total_tax"] + hv["payroll_total"] + hv["ny_tax"] + hv["nj_total_tax"] + hv["nyc_tax"] + \
+        hv["yonkers_tax"]
     pretax = sum(s["k401"] + s["health"] + s["hfsa"] + s["hsa"] + s["dcf"] for s in sp_all)
     hv["total_tax"] = total_tax
     hv["gross_income"] = gross
@@ -1834,10 +2359,33 @@ def _compute_separate(year, opts, H, inp, warnings):
     hv["ny_itemizes"] = vals[0]["ny_itemizes"] or vals[1]["ny_itemizes"]
     hv["nj_uses_property_deduction"] = vals[0]["nj_uses_property_deduction"] or vals[1]["nj_uses_property_deduction"]
     hv["ny_income_pct"] = None                                  # [OPEN 16]
-    detail = {"returns": [rets[r].detail(NY[r], FED[r]) for r in (0, 1)],
+    hv["nj_nr_income_pct"] = None                               # draft section 11
+    detail = {"returns": [rets[r].detail(NY[r], FED[r]) for r in (0, 1)], "rets": rets,
               "pairChoice": {"federal": choice[0], "ny": choice[1]}, "iterations": it + 1,
               "claimedBy": A["claim"], "childcareSpouse": ccs, "shares": A["shares"]}
     return hv, vals, detail
+
+
+def _home(inp, warnings):
+    """draft section 2, section 3 check 0b: missing (or null) -> "NJ"; matched exactly; unknown -> "NJ" with a
+    warning [OPEN 24]."""
+    v = inp.get("home")
+    if v is None:
+        return "NJ"
+    if isinstance(v, str) and v in HOMES:
+        return v
+    shown = "true" if v is True else "false" if v is False else str(v)
+    warnings.append('Unknown home "%s"; New Jersey used.' % shown)
+    return "NJ"
+
+
+def _provisional_warnings(year, home, rets, warnings):
+    """draft section 14: once, when the 2026 part is computed (city: NYC home; Yonkers: Yonkers home or a Yonkers
+    worker). No New York warning: the reference has none for IT-203 today (the page shows the note)."""
+    if NYC[year]["provisional"] and home == "NYC":
+        warnings.append("New York City 2026 tax is provisional: 2026 forms not yet published.")
+    if YONKERS[year]["provisional"] and (home == "Yonkers" or any(R.yk_people for R in rets)):
+        warnings.append("Yonkers 2026 tax is provisional: 2026 forms not yet published.")
 
 
 def compute(inp, _with_savings=True):
@@ -1846,15 +2394,19 @@ def compute(inp, _with_savings=True):
     if year not in PARAMS:
         raise ValueError("year must be 2025 or 2026")
     status = _filing_status(inp, warnings)
+    home = _home(inp, warnings)
     # spec: Options: a missing ny2026CharityUsesFederalFloor means false (NY gift line without the 0.5% floor)
     opts = {"ny2026CharityUsesFederalFloor": False, "niitStateTaxAllocation": "prorate"}
     opts.update(inp.get("options") or {})
-    H = _prepare(inp, year, status, warnings)
+    H = _prepare(inp, year, status, warnings, home)
     rets = None
     if status == "separate":
-        v, rets, detail = _compute_separate(year, opts, H, inp, warnings)
+        v, rets, detail = _compute_separate(year, opts, H, inp, warnings, home)
+        R_list = detail.pop("rets")
     else:
-        v, detail, _ = _compute_one(year, status, opts, H, warnings)
+        v, detail, R1 = _compute_one(year, status, opts, H, warnings, home)
+        R_list = [R1]
+    _provisional_warnings(year, home, R_list, warnings)
     if _with_savings:
         inp0 = copy.deepcopy(inp)
         inp0["donations"] = 0
@@ -1871,7 +2423,7 @@ def compute(inp, _with_savings=True):
             if w not in seen:
                 seen.add(w)
                 uniq.append(w)
-    res = {"filingStatus": status, "values": _out(v), "warnings": uniq, "detail": detail}
+    res = {"filingStatus": status, "home": home, "values": _out(v), "warnings": uniq, "detail": detail}
     if rets is not None:
         res["returns"] = [{"spouse": r, "values": _out(rets[r])} for r in (0, 1)]
     return res
@@ -1882,7 +2434,7 @@ def main():
     outs = []
     for x in data:
         r = compute(x)
-        o = {"filingStatus": r["filingStatus"], "values": r["values"], "warnings": r["warnings"]}
+        o = {"filingStatus": r["filingStatus"], "home": r["home"], "values": r["values"], "warnings": r["warnings"]}
         if "returns" in r:
             o["returns"] = r["returns"]
         outs.append(o)

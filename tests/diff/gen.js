@@ -1337,11 +1337,211 @@ function amtLimitSets() {
   return all;
 }
 
+// ---------------------------------------------------------------- where the household lives (docs/spec-new-york-residents-draft.md)
+// Homes NY (New York State outside both cities), NYC, Yonkers for every status and year, plus New Jersey homes with a
+// Yonkers job. Thresholds are the draft's section 14 tables (research 18, 19, 20), written here as literal data so the
+// pins do not depend on either implementation. Pins are analytic: one New York earner with no pre-tax items, so federal
+// AGI = salary and IT-201 line 38 = salary - standard deduction - 1,000 per dependent. Appended after every earlier
+// set with its own seed, so the earlier scenarios stay byte-identical.
+const H_HOMES = ['NY', 'NYC', 'Yonkers'];
+const H_STATUSES = ['joint', 'single', 'hoh', 'separate'];
+const H_YEARS = [2025, 2026];
+const H_NY = {   // draft 14.1 (existing New York amounts, docs/spec.md 14.2)
+  std: { joint: 16050, single: 8000, hoh: 11200, separate: 8000 },
+  thr: { joint: [17150, 23600, 27900, 161550, 323200, 2155350, 5000000],
+    single: [8500, 11700, 13900, 80650, 215400, 1077550, 5000000], hoh: [12800, 17650, 20900, 107650, 269300, 1616450, 5000000],
+    separate: [8500, 11700, 13900, 80650, 215400, 1077550, 5000000] },
+  table: 65000, agi: [107650, 157650],
+  hhAgi: { joint: [5000, 6000, 7000, 20000, 22000, 25000, 28000, 32000], single: [5000, 6000, 7000, 20000, 25000, 28000],
+    hoh: [5000, 6000, 7000, 20000, 22000, 25000, 28000, 32000], separate: [5000, 6000, 7000, 20000, 22000, 25000, 28000, 32000] },
+  escc: { joint: 110000, single: 75000, hoh: 75000, separate: 55000 },
+  care606: [15000, 219000, 750000]
+};
+const H_NYC = {   // draft 14.5
+  brackets: { joint: [21600, 45000, 90000], single: [12000, 25000, 50000], hoh: [14400, 30000, 60000], separate: [12000, 25000, 50000] },
+  schoolMaxTi: 500000, schoolFixedAgi: 250000,
+  hhAgi: { joint: [15000, 17500, 20000, 22500], single: [10000, 12500], hoh: [15000, 17500, 20000, 22500], separate: [15000, 17500, 20000, 22500] },
+  eic: [5000, 7500, 15000, 17500, 20000, 22500, 40000, 42500],
+  care: [25000, 25200, 30000],
+  elim: { 2025: { joint: [36789, 46350, 54545, 61071, 68403, 75204, 91902, 91902], other: [31503, 36824, 46512, 53711, 59928, 65712, 74565, 88361] },
+    2026: { joint: [37765, 47580, 55992, 62691, 70218, 77199, 94340, 94340], other: [32339, 37801, 47746, 55136, 61518, 67455, 76543, 90705] } }
+};
+const H_YK = [3000, 10000, 20000, 30000];                                        // draft 14.4 Y-203 line 3b edges
+const H_NJNR = { joint: 20000, hoh: 20000, single: 10000, separate: 10000 };     // draft 14.3 no-tax threshold
+const hSet = (home, status, kind) => `home-${home.toLowerCase()}-${status}-${kind}`;
+function hInput(year, status, home, sps, o) {
+  const inp = fsInput(year, status, sps, o);
+  inp.home = home;
+  return inp;
+}
+const yk = (salary, extra) => spouse('NY', salary, Object.assign({ workInYonkers: true }, extra || {}));
+const kidsN = n => [2, 9, 5, 12, 1, 15, 7, 3, 10].slice(0, n).map(a => kid(a));
+
+function homePins(year, status, home) {
+  const out = [];
+  const std = H_NY.std[status];
+  const two = status === 'joint' || status === 'separate';
+  const B = () => spouse('none', 0);
+  const push = (label, sps, o) => {
+    for (const d of [-1, 0, 1]) {
+      const s = sps(d);
+      out.push({ set: hSet(home, status, 'pin'), label: `${home} ${status} ${year} ${label} ${d < 0 ? 'T-1' : d > 0 ? 'T+1' : 'T'}`,
+        input: hInput(year, status, home, s, typeof o === 'function' ? o(d) : clone(o || {})) });
+    }
+  };
+  // IT-201 line 38 targets: New York rate thresholds, Tax Table limit, city brackets, school credit T1 and 500,000
+  const tiTargets = [...H_NY.thr[status], H_NY.table, ...H_NYC.brackets[status], H_NYC.schoolMaxTi];
+  for (const T of tiTargets) {
+    push(`line 38 ${T}`, d => [spouse('NY', T + d + std), B()]);
+    push(`line 38 ${T} with 2 children`, d => [spouse('NY', T + d + std + 2000), B()], { dependents: kidsN(2), childcare: 4000 });
+    if (two) push(`line 38 ${T} spouse 2 NJ`, d => [spouse('NY', T + d + std), spouse('NJ', 30000)]);
+  }
+  // federal AGI targets
+  const agiTargets = [...H_NY.agi, ...H_NY.hhAgi[status], ...H_NYC.hhAgi[status], H_NYC.schoolFixedAgi];
+  for (const T of agiTargets) push(`AGI ${T}`, d => [spouse('NY', T + d), B()], { dependents: kidsN(1) });
+  for (const T of H_NYC.eic) push(`city EIC edge AGI ${T}`, d => [spouse('NY', T + d), B()], { dependents: kidsN(2) });
+  for (const T of H_NYC.care) push(`city care AGI ${T}`, d => [spouse('NY', T + d), two ? spouse('NY', 0) : B()],
+    { dependents: [kid(2), kid(8)], childcare: 5000 });
+  for (const T of H_NYC.care) if (status === 'joint') push(`city care AGI ${T} two earners`, d => [spouse('NY', T + d - 8000), spouse('NY', 8000)],
+    { dependents: [kid(1), kid(3), kid(10)], childcare: 7000 });
+  const elim = H_NYC.elim[year][status === 'joint' ? 'joint' : 'other'];
+  elim.forEach((T, i) => {
+    push(`elimination ${i + 1} dependents AGI ${T}`, d => [spouse('NY', T + d), B()], { dependents: kidsN(i + 1) });
+    push(`elimination ${i + 1} dependents AGI ${T} + 5000`, d => [spouse('NY', T + 5000 + d), B()], { dependents: kidsN(i + 1) });
+  });
+  const e = H_NY.escc[status];
+  for (const T of [e, e + 999, e + 1000, e + 61000]) push(`ESCC AGI ${T}`, d => [spouse('NY', T + d), B()], { dependents: [kid(1), kid(4), kid(16)] });
+  for (const T of H_NY.care606) push(`606(c-2) AGI ${T}`, d => [spouse('NY', T + d - (status === 'joint' ? 9000 : 0)), status === 'joint' ? spouse('NY', 9000) : B()],
+    { dependents: [kid(3), kid(11)], childcare: 7000 });
+  for (const T of H_YK) {
+    push(`Yonkers job wages ${T}`, d => [yk(T + d), B()]);
+    if (two) push(`Yonkers jobs both ${T}`, d => [yk(T + d), yk(T)]);
+    push(`Yonkers job wages ${T} with children`, d => [yk(T + d), B()], { dependents: [kid(2), kid(6)], childcare: 2000 });
+  }
+  const nt = H_NJNR[status];
+  push(`NJ-1040NR line 29A ${nt}`, d => [spouse('NJ', nt + d), B()]);
+  if (two) push(`NJ-1040NR line 29A ${nt} with NY spouse`, d => [spouse('NJ', nt + d), spouse('NY', 40000)]);
+  return out;
+}
+
+function homeGrid(R, year, status, home) {
+  const out = [];
+  const incomes = [0, 9000, 18000, 30000, 45000, 65000, 90000, 130000, 200000, 320000, 520000, 900000, 2500000];
+  const W = { NY: s => spouse('NY', s), NJ: s => spouse('NJ', s), YK: s => yk(s), none: () => spouse('none', 0) };
+  const mixes = status === 'single' || status === 'hoh' ? [['NY'], ['NJ'], ['YK'], ['none']]
+    : [['NY', 'none'], ['NJ', 'none'], ['YK', 'none'], ['NY', 'NJ'], ['NJ', 'NY'], ['NY', 'NY'], ['YK', 'NJ'], ['YK', 'YK'], ['none', 'NJ']];
+  const kids = [[], [2], [4], [2, 5, 9], [1, 3, 12, 16], [17, 20]];   // under 4, 4 to 16, 17 and over (draft section 2)
+  for (const inc of incomes) for (const m of mixes) for (const ks of kids) {
+    const split = R.pick([1, 0.7, 0.5]);
+    const a = m[0] === 'none' ? 0 : Math.round(inc * (m.length > 1 && m[1] !== 'none' ? split : 1));
+    const b = m.length > 1 && m[1] !== 'none' ? inc - a : 0;
+    const deps = ks.map((age, i) => (status === 'separate' ? Object.assign(kid(age), { claimedBy: i % 2 }) : kid(age)));
+    const sps = [W[m[0]](a, { k401: Math.min(a, 6000) }), m.length > 1 ? W[m[1]](b) : spouse('none', 0)];
+    if (m[0] !== 'none') sps[0].k401 = Math.min(a, 6000);
+    out.push({ set: hSet(home, status, 'grid'), label: `${home} ${status} ${year} grid ${inc} ${m.join('/')} kids ${ks.join(',')}`,
+      input: hInput(year, status, home, sps, { dependents: deps, childcare: ks.some(x => x < 13) ? R.pick([3000, 6000, 12000]) : 0 }) });
+  }
+  return out;
+}
+
+function homeItemizers(R, year, status, home) {
+  const out = [];
+  const incomes = [40000, 90000, 150000, 260000, 480000, 1200000, 12000000];
+  const items = [{ propertyTax: 12000, mortgageInterest: 18000, donations: 3000 }, { propertyTax: 30000, mortgageInterest: 45000, donations: 25000 },
+    { propertyTax: 6000, mortgageInterest: 0, donations: 0 }, { propertyTax: 25000, mortgageInterest: 30000, donations: 400000 }];
+  const mixes = status === 'single' || status === 'hoh' ? [['NY'], ['NJ'], ['YK']] : [['NY', 'none'], ['NY', 'NJ'], ['YK', 'NY'], ['NJ', 'NJ']];
+  for (const inc of incomes) for (const it of items) for (const m of mixes) {
+    const W = { NY: s => spouse('NY', s), NJ: s => spouse('NJ', s), YK: s => yk(s), none: () => spouse('none', 0) };
+    const a = m.length > 1 && m[1] !== 'none' ? Math.round(inc * 0.6) : inc;
+    const sps = [W[m[0]](a), m.length > 1 ? W[m[1]](inc - a) : spouse('none', 0)];
+    const o = Object.assign({ dependents: R.chance(0.5) ? [kid(R.int(0, 16))] : [], interest: R.pick([0, 2500, 40000]) }, it);
+    if (R.chance(0.3)) o.options = { ny2026CharityUsesFederalFloor: R.chance(0.5), niitStateTaxAllocation: 'prorate' };
+    const inp = hInput(year, status, home, sps, o);
+    if (o.options) inp.options = o.options;
+    out.push({ set: hSet(home, status, 'itemize'), label: `${home} ${status} ${year} itemizer ${inc} ${m.join('/')}`, input: inp });
+  }
+  return out;
+}
+
+// Random households (fsDraw) moved to a home, with Yonkers jobs, city and Yonkers withholding added.
+function homeDraw(R, year, status, home) {
+  const inp = fsDraw(R, status, year);
+  inp.home = home;
+  inp.spouses.forEach(s => {
+    if (s.workState === 'NY' && R.chance(0.3)) s.workInYonkers = true;
+    else if (R.chance(0.02)) s.workInYonkers = R.pick([true, 'true', 1]);
+    if (R.chance(0.2)) {
+      s.withheld = Object.assign({}, s.withheld || {});
+      s.withheld.nyc = R.chance(0.6) ? R.odd(0, 9000) : null;
+      s.withheld.yonkers = R.chance(0.4) ? R.odd(0, 1500) : null;
+      if (R.chance(0.3)) s.withheld.nj = R.odd(0, 8000);
+    }
+  });
+  if (R.chance(0.15)) inp.dependents.forEach(d => { if (R.chance(0.5)) d.age = R.pick([3, 4, 5, 12, 13, 16, 17]); });
+  return inp;
+}
+
+function homeAlloc(R, year, home, n) {
+  return fsAlloc(R, 'separate', year, n).map((s, i) => {
+    s.input.home = home;
+    s.input.spouses.forEach(sp => { if (sp.workState === 'NY' && R.chance(0.3)) sp.workInYonkers = true; });
+    return { set: hSet(home, 'separate', 'alloc'), label: `${home} separate ${year} allocation extremes #${i}`, input: s.input };
+  });
+}
+
+// New Jersey home (or home missing) with one or two Yonkers jobs: one and two Schedules NJ-COJ, the cap at low income.
+function njYonkers(R, year, status, n) {
+  const out = [];
+  const homeOf = () => R.pick(['NJ', 'NJ', undefined]);
+  for (const T of H_YK) for (const d of [-1, 0, 1]) for (const other of ['none', 'NJ', 'NY', 'YK']) {
+    if ((status === 'single' || status === 'hoh') && other !== 'none') continue;
+    const b = other === 'none' ? spouse('none', 0) : other === 'YK' ? yk(25000) : spouse(other, 40000);
+    const inp = fsInput(year, status, [yk(T + d), b], { dependents: R.chance(0.5) ? [kid(R.int(0, 16))] : [] });
+    const h = homeOf(); if (h !== undefined) inp.home = h;
+    out.push({ set: `nj-yonkers-${status}-pin`, label: `NJ ${status} ${year} Yonkers wages ${T} ${d} other ${other}`, input: inp });
+  }
+  for (let i = 0; i < n; i++) {
+    const inp = fsDraw(R, status, year);
+    const h = homeOf(); if (h !== undefined) inp.home = h;
+    const j = R.pick([0, 0, 1]);
+    const s = inp.spouses[status === 'single' || status === 'hoh' ? 0 : j];
+    s.workState = 'NY'; s.workInYonkers = true;
+    if (s.salary === 0 || R.chance(0.3)) s.salary = R.chance(0.4) ? R.odd(0, 40000) : R.logu(5000, 900000);
+    if (status !== 'single' && status !== 'hoh' && R.chance(0.3)) inp.spouses[1 - j].workInYonkers = inp.spouses[1 - j].workState === 'NY';
+    if (R.chance(0.15)) { s.withheld = Object.assign({}, s.withheld || {}); s.withheld.yonkers = R.odd(0, 900); }
+    out.push({ set: `nj-yonkers-${status}-fuzz`, label: `NJ ${status} ${year} Yonkers fuzz #${i}`, input: inp });
+  }
+  return out;
+}
+
+const HOME_MIN_PER_STATUS_YEAR = 4100;
+function homeSets() {
+  const R = rng(20321210);
+  const all = [];
+  for (const year of H_YEARS) for (const home of H_HOMES) for (const status of H_STATUSES) {
+    const part = [...homePins(year, status, home), ...homeGrid(R, year, status, home), ...homeItemizers(R, year, status, home)];
+    if (status === 'separate') part.push(...homeAlloc(R, year, home, 300));
+    const nFuzz = Math.max(800, HOME_MIN_PER_STATUS_YEAR - part.length);
+    for (let i = 0; i < nFuzz; i++) {
+      part.push({ set: hSet(home, status, 'fuzz'), label: `${home} ${status} ${year} fuzz #${i}`, input: homeDraw(R, year, status, home) });
+    }
+    all.push(...part);
+  }
+  for (const year of H_YEARS) for (const status of H_STATUSES) all.push(...njYonkers(R, year, status, 450));
+  // unknown home values: computed as New Jersey with a warning (draft section 3 check 0b)
+  for (let i = 0; i < 200; i++) {
+    const inp = fsDraw(R, R.pick(H_STATUSES), H_YEARS[i % 2]);
+    inp.home = R.pick(['nyc', 'ny', 'NJ ', 'New York', 'yonkers', 5, true, '', 'NYC ']);
+    all.push({ set: 'home-unknown', label: `unknown home ${JSON.stringify(inp.home)} #${i}`, input: inp });
+  }
+  return all;
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
 
-function generate() {
+function generate(opts) {
   const R = rng(20251209);
   const all = [].concat(boundary(), grid(R, 6000), fuzz(R, 6000));
   // Payroll HSA: appended after the earlier scenarios, own seed.
@@ -1371,6 +1571,9 @@ function generate() {
   all.push(...fsSets());
   // AMT and the 2026 itemized limitation: appended after everything above, own seed.
   all.push(...amtLimitSets());
+  // Where the household lives (New York State, New York City, Yonkers homes; NJ homes with a Yonkers job): appended
+  // last, own seed. generate({ homes: false }) leaves them out.
+  if (!opts || opts.homes !== false) all.push(...homeSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }
