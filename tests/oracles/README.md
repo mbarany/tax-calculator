@@ -30,7 +30,7 @@ $PY run_oracles.py 2025 --homes --chunk 1/8                          # home hous
 $PY compare.py                     # out/comparisons.csv, out/tool_comparisons.csv, out/home_exclusions.csv and results.md
 ```
 
-Homes (draft spec `docs/spec-new-york-residents-draft.md`): `home_checks.py` builds the engine and tool rows (which tool
+Homes (`docs/spec.md`; choices in `docs/decisions.md`, "Homes" entries): `home_checks.py` builds the engine and tool rows (which tool
 checks which line: its `COVERAGE` list, printed in results.md section H1), `home_diagnoses.py` diagnoses them (class A =
 calculator rule wrong, B = tool wrong or modelling something else, C = undecidable), `data/home_unchecked.md` lists the
 pieces no tool checks. `run_engine.js` also writes `out/params_<year>.json`, read only to rebuild a tool's own method.
@@ -105,7 +105,7 @@ York) and NJ property tax halving, plus a seeded random fill.
 
 ## Single, head of household, separate: how the tools are run
 
-Each return is one tax unit. A separate household is two returns, built from the draft spec's allocation (section 3:
+Each return is one tax unit. A separate household is two returns, built from the spec's allocation (`docs/spec.md` section 3:
 shares default 0.5, cents half-up; default claimant by preliminary AGI, tie to spouse 1; Form 2441 Part III per return,
 line 19 = the other spouse's box 1, line 21 = 2,500 / 3,750, line 16 only on the childcare return with a child under 13,
 an unused FSA forfeited). `run_oracles.py` derives this split itself from the scenario, independently of the engine.
@@ -180,3 +180,8 @@ unpublished). NY IT-196 for FAGI > $408,850 (PE omits line 41 Worksheet 2, OTS i
 NY household credit (zero in this income range). State payroll contributions (NY SDI / PFL, NJ UI / WF / TDI / FLI) and
 the Additional Medicare withheld: no oracle models them. `fed_balance`, `*_withheld`, `total_tax`, `take_home`,
 `donation_savings` are arithmetic on checked lines.
+
+New York homes: no tool has NJ-1040NR, IT-112-R (IT-201 line 41), the Yonkers earnings tax for a New Jersey resident
+with its cap, or Schedule NJ-COJ with Yonkers tax (one or two schedules). Their evidence is internal: the hand-worked
+returns of `docs/research/23` and `docs/research/28` and the two implementations (`data/home_unchecked.md`, results.md
+section H7, `docs/verification.md`).
