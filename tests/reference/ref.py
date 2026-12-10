@@ -507,6 +507,8 @@ def _nyc(provisional):
         "school_rr": {"joint": (D(21600), D(37)), "single": (D(12000), D(21)), "hoh": (D(14400), D(25)),
                       "separate": (D(12000), D(21))},
         "school_rr_rates": (D("0.00171"), D("0.00228")), "school_rr_max_ti": D(500000),
+        # IT-201-I 2025 line 69a, 26 item A, ruling 13: no credit when income (federal AGI) is more than 500,000
+        "school_rr_max_agi": D(500000),
         # 19 S3 rate table, A2d: (line 33 at least, under, start rate, ramp k or None); ramp = start - round4((x - k) x 0.00002)
         "eic_rows": [(None, D(5000), D("0.30"), None), (D(5000), D(7500), D("0.30"), D(4999)),
                      (D(7500), D(15000), D("0.25"), None), (D(15000), D(17500), D("0.25"), D(14999)),
@@ -1738,7 +1740,7 @@ class Return:
             l69 = CITY["school_fixed"][status] if agi <= CITY["school_fixed_max_agi"] else ZERO
             t1, base = CITY["school_rr"][status]
             r1, r2 = CITY["school_rr_rates"]
-            if l47 <= CITY["school_rr_max_ti"]:
+            if l47 <= CITY["school_rr_max_ti"] and agi <= CITY["school_rr_max_agi"]:
                 l69a = rhu(r1 * l47) if l47 <= t1 else rhu(base + r2 * (l47 - t1))
             else:
                 l69a = ZERO

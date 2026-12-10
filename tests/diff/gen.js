@@ -1594,6 +1594,32 @@ function mfsUnsettledSets() {
   return all;
 }
 
+// ---------------------------------------------------------------- city school credit income limit (ruling 13)
+// IT-201 line 69a is 0 when the return's federal AGI is above 500,000 even with line 47 at most 500,000 (draft
+// "Orchestrator rulings" 13, IT-201-I 2025 line 69a). The home pins aim at line 47 only, so federal AGI here is
+// 499,999 / 500,000 / 500,001 with line 47 below 500,000 (standard deduction, dependents). Separate: spouse A's own
+// AGI is on the edge while the couple's combined AGI is above it. No random draws.
+const SCHOOL_AGI_LIMIT = 500000;
+function schoolAgiSets() {
+  const out = [];
+  for (const year of H_YEARS) for (const status of H_STATUSES) {
+    const two = status === 'joint' || status === 'separate';
+    const push = (label, sps, o) => {
+      for (const d of [-1, 0, 1]) {
+        out.push({ set: `home-nyc-${status}-school-agi-pin`,
+          label: `NYC ${status} ${year} school credit AGI ${SCHOOL_AGI_LIMIT} ${label} ${d < 0 ? 'T-1' : d > 0 ? 'T+1' : 'T'}`,
+          input: hInput(year, status, 'NYC', sps(d), clone(o || {})) });
+      }
+    };
+    const T = SCHOOL_AGI_LIMIT;
+    push('one earner', d => [spouse('NY', T + d), spouse('none', 0)]);
+    push('one earner 2 children', d => [spouse('NY', T + d), spouse('none', 0)], { dependents: kidsN(2), childcare: 4000 });
+    if (status === 'joint') push('two earners', d => [spouse('NY', T + d - 120000), spouse('NJ', 120000)]);
+    if (two) push('spouse 2 NY 30000', d => [spouse('NY', T + d - (status === 'joint' ? 30000 : 0)), spouse('NY', 30000)]);
+  }
+  return out;
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -1633,6 +1659,8 @@ function generate(opts) {
   if (!opts || opts.homes !== false) all.push(...homeSets());
   // Married filing separately loops that may not settle (ruling 3): appended last, own seed.
   if (!opts || opts.homes !== false) all.push(...mfsUnsettledSets());
+  // City school credit federal AGI limit (ruling 13): appended last, no random draws.
+  if (!opts || opts.homes !== false) all.push(...schoolAgiSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }

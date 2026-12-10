@@ -2531,6 +2531,47 @@ for (_st, _y, _inc), (_l39, _l40) in sorted(_L39.items()):
         checkeq("wage-only total %s %s %d %d" % (_home, _st, _y, _inc), _r["values"]["total_tax"],
                 _r["values"]["fed_total_tax"] + _r["values"]["payroll_total"] + _want[3] + _want[7] + _want[9])
 
+# Ruling 13 (draft "Orchestrator rulings", IT-201-I 2025 line 69a, research 26 item A): line 69a is 0 when the
+# return's federal AGI is above 500,000, even with line 47 at most 500,000; exactly 500,000 still qualifies. Wage-only
+# NY job, so federal AGI = salary and line 47 = salary - NY standard deduction (single and separate 8,000, joint
+# 16,050, hoh 11,200). Line 69 is 0 (AGI above 250,000); household, care, city EIC and elimination credits are 0.
+# Line 47a = round(base + 0.03876 x (line 47 - over)); line 69a = round(base + 0.00228 x (line 47 - T1)) (14.5).
+#   single 499,999: line 47 491,999; 47a 1,813 + 0.03876 x 441,999 = 18,944.88 -> 18,945;
+#                   69a 21 + 0.00228 x 479,999 = 1,115.40 -> 1,115; nyc_tax 18,945 - 1,115 = 17,830
+#   single 500,000: line 47 492,000; 47a 18,944.92 -> 18,945; 69a 21 + 1,094.40 = 1,115.40 -> 1,115; nyc_tax 17,830
+#   single 500,001: line 47 492,001; 47a 18,944.96 -> 18,945; 69a 0 (AGI above 500,000); nyc_tax 18,945
+#   joint 499,999: line 47 483,949; 47a 3,264 + 0.03876 x 393,949 = 18,533.46 -> 18,533;
+#                  69a 37 + 0.00228 x 462,349 = 1,091.16 -> 1,091; nyc_tax 17,442
+#   joint 500,000: line 47 483,950; 47a 3,264 + 15,269.502 -> 18,534; 69a 37 + 1,054.158 -> 1,091; nyc_tax 17,443
+#   joint 500,001: line 47 483,951; 47a 3,264 + 15,269.54 -> 18,534; 69a 0; nyc_tax 18,534
+#   hoh 499,999: line 47 488,799; 47a 2,176 + 0.03876 x 428,799 = 18,796.25 -> 18,796;
+#                69a 25 + 0.00228 x 474,399 = 1,106.63 -> 1,107; nyc_tax 17,689
+#   hoh 500,000: line 47 488,800; 47a 18,796.29 -> 18,796; 69a 25 + 1,081.632 -> 1,107; nyc_tax 17,689
+#   hoh 500,001: line 47 488,801; 47a 18,796.33 -> 18,796; 69a 0; nyc_tax 18,796
+# Both years: 2026 city schedules and school credit amounts are the 2025 ones (14.5).
+for _y in (2025, 2026):
+    for _st, _std, _sal, _w in (("single", 8000, 499999, (1115, 17830)), ("single", 8000, 500000, (1115, 17830)),
+                                ("single", 8000, 500001, (0, 18945)),
+                                ("joint", 16050, 499999, (1091, 17442)), ("joint", 16050, 500000, (1091, 17443)),
+                                ("joint", 16050, 500001, (0, 18534)),
+                                ("hoh", 11200, 499999, (1107, 17689)), ("hoh", 11200, 500000, (1107, 17689)),
+                                ("hoh", 11200, 500001, (0, 18796))):
+        _r = nyh(_y, _st, "NYC", [("NY", _sal)] if _st != "joint" else [("NY", _sal), ("none", 0)])
+        checkeq("ruling 13 school %s %d AGI %d" % (_st, _y, _sal),
+                V(_r, "fed_agi", "nyc_taxable_income", "nyc_school_credit", "nyc_tax"), (_sal, _sal - _std) + _w)
+# Separate: each spouse's own federal AGI. Spouse A NY salary as above (line 47 = salary - 8,000, same numbers as
+# single); spouse B NY salary 30,000, so the combined AGI is above 500,000 in every row, yet A's 69a follows A's own.
+for _sal, _w in ((499999, (1115, 17830)), (500000, (1115, 17830)), (500001, (0, 18945))):
+    _r = nyh(2025, "separate", "NYC", [("NY", _sal), ("NY", 30000)])
+    checkeq("ruling 13 school separate A AGI %d" % _sal,
+            tuple(rv(_r, 0)[k] for k in ("fed_agi", "nyc_taxable_income", "nyc_school_credit", "nyc_tax")),
+            (_sal, _sal - 8000) + _w)
+# Control, federal AGI under 500,000 (unchanged by ruling 13): single 400,000, line 47 392,000;
+# 47a 1,813 + 0.03876 x 342,000 = 15,068.92 -> 15,069; 69a 21 + 0.00228 x 380,000 = 887.40 -> 887; nyc_tax 14,182
+checkeq("ruling 13 control single AGI 400,000", V(nyh(2025, "single", "NYC", [("NY", 400000)]), "fed_agi",
+                                                  "nyc_taxable_income", "nyc_school_credit", "nyc_tax"),
+        (400000, 392000, 887, 14182))
+
 # ---------------- New York resident tax table, rate schedule and recapture boundaries (single, NYS home) ----------------
 for _y, _sal, _w in ((2025, 72999, R0(600 + D("0.055") * 51075)), (2025, 73000, R0(600 + D("0.055") * 51100)),
                      (2026, 72999, R0(586 + D("0.054") * 51075)), (2026, 73000, R0(586 + D("0.054") * 51100)),
@@ -2828,14 +2869,15 @@ checkeq("loop L2: starting values = withholding entered, 0 elsewhere", _loop_one
         [[0, 2500.55, 0, 0, 0], [0, 2500.55, 0, 0, 0]])
 
 # (2) Research 27 section 1b (#102106), joint, New York City home, 2025: NJ 1,736.58 and Yonkers 111.27 withheld (raw
-# cents), care credit 381. Passes (NY, NJ, NYC, Yonkers, care):
+# cents), care credit 381. Before ruling 13 (draft "Orchestrator rulings"), passes (NY, NJ, NYC, Yonkers, care) were:
 #   c(0) (0, 1736.58, 0, 111.27, 0)
 #   c(1) (5089, ..., 16955, ..., 381)  total 160,033
 #   c(2) (5064, ..., 16942, ..., 381)  total 160,007, federal 88,395
 #   c(3) (5063, ..., 16942, ..., 381)  total 160,007, federal 88,396
-#   c(4) (5064, ...)  = c(2): cycle passes 3 and 4 (j = 2, k = 4), NY tax moves by 1.00 -> within a dollar (L5)
-# Equal total_tax 160,007; lower federal tax 88,395 is pass 4 -> report pass 4, no warning. The reference before
-# this rule (federal step read c(k-1), limit 60) reported 160,008 with the warning; the engine reported 160,007.
+#   c(4) (5064, ...)  = c(2): cycle passes 3 and 4, equal totals, lower federal at pass 4 -> pass 4 reported.
+# Ruling 13: federal AGI 511,570 is above 500,000, so line 69a is 0 (was 37 + 0.00228 x (line 47 - 21,600), about
+# 1,060 at line 47 near 470,000). NYC tax rises by that (16,942 -> 18,001 at pass 2), the NY tax step that made
+# the cycle no longer repeats, and c(3) = c(2): settled at pass 3 (j = 2, k = 3), no tie to break, no warning.
 _inp = {"year": 2025, "spouses": [
     {"workState": "NY", "salary": 42502.12, "k401": 17978.41, "withheld": {"fed": None, "ny": None, "nj": None,
                                                                           "nyc": None, "yonkers": 111.27}},
@@ -2843,16 +2885,36 @@ _inp = {"year": 2025, "spouses": [
     "dependents": [{"age": 12, "student": True}], "childcare": 1905.29, "ltGains": 150.35, "donations": 18416.21,
     "mortgageInterest": 55007.32, "options": {"ny2026CharityUsesFederalFloor": True}, "hsaCoverage": "self",
     "filingStatus": "joint", "home": "NYC"}
+_r = ref.compute(_inp)
+_c, _cy, _rep = _loop_one(_r)
+checkeq("loop 1b joint NYC: carried values", _c, [[0, 1736.58, 0, 111.27, 0], [5089, 1736.58, 18016, 111.27, 381],
+                                                  [5063, 1736.58, 18001, 111.27, 381], [5063, 1736.58, 18001, 111.27, 381]])
+checkeq("loop 1b joint NYC: ruling 13 settles at pass 3, no school credit",
+        (_cy, _r["detail"]["loop"]["totals"], V(_r, "fed_agi", "nyc_school_credit", "nyc_tax")),
+        ((2, 3), None, (511570, 0, 18001)))
+checkeq("loop 1b joint NYC: reports pass 3, no warning",
+        (_rep, V(_r, "total_tax", "fed_total_tax", "ny_tax"), _NC in _r["warnings"]), (3, (160727, 88057, 5063), False))
+
+# (2b) The same household with spouse 2 deferring 21,804.70 to a 401(k): federal AGI 489,765, so line 69a still
+# applies (992 with line 69 = 0 above 250,000). This keeps the cycle-and-tie case 1b used to cover. Passes:
+#   c(1) (4596, ..., 15864, ..., 381)  total 150,584, federal 82,074
+#   c(2) (4573, ..., 15852, ..., 381)  total 150,558, federal 82,083
+#   c(3) (4574, ..., 15852, ..., 381)  total 150,558, federal 82,082
+#   c(4) (4573, ...)  = c(2): cycle passes 3 and 4 (j = 2, k = 4), NY tax moves by 1.00 -> within a dollar (L5)
+# Equal total_tax 150,558; lower federal tax 82,082 is pass 3 -> report pass 3, no warning. Pass values are the
+# reference's own (found by scanning the 401(k) amount), not hand-worked.
+_inp = dict(_inp, spouses=[_inp["spouses"][0], dict(_inp["spouses"][1], k401=21804.70)])
 _inp1b = _inp
 _r = ref.compute(_inp)
 _c, _cy, _rep = _loop_one(_r)
-checkeq("loop 1b joint NYC: carried values", _c, [[0, 1736.58, 0, 111.27, 0], [5089, 1736.58, 16955, 111.27, 381],
-                                                  [5064, 1736.58, 16942, 111.27, 381], [5063, 1736.58, 16942, 111.27, 381],
-                                                  [5064, 1736.58, 16942, 111.27, 381]])
-checkeq("loop 1b joint NYC: cycle 3-4, totals per pass", (_cy, [tuple(t) for t in _r["detail"]["loop"]["totals"]]),
-        ((2, 4), [(160033, 88383), (160007, 88395), (160007, 88396), (160007, 88395)]))
-checkeq("loop 1b joint NYC: reports pass 4 (equal total, lower federal), no warning",
-        (_rep, V(_r, "total_tax", "fed_total_tax", "ny_tax"), _NC in _r["warnings"]), (4, (160007, 88395, 5064), False))
+checkeq("loop 1b' joint NYC: carried values", _c, [[0, 1736.58, 0, 111.27, 0], [4596, 1736.58, 15864, 111.27, 381],
+                                                   [4573, 1736.58, 15852, 111.27, 381], [4574, 1736.58, 15852, 111.27, 381],
+                                                   [4573, 1736.58, 15852, 111.27, 381]])
+checkeq("loop 1b' joint NYC: cycle 3-4, totals per pass", (_cy, [tuple(t) for t in _r["detail"]["loop"]["totals"]]),
+        ((2, 4), [(150584, 82074), (150558, 82083), (150558, 82082), (150558, 82083)]))
+checkeq("loop 1b' joint NYC: reports pass 3 (equal total, lower federal), no warning",
+        (_rep, V(_r, "total_tax", "fed_total_tax", "ny_tax", "fed_agi", "nyc_school_credit"), _NC in _r["warnings"]),
+        (3, (150558, 82082, 4574, 489765, 992), False))
 
 # (3) Research 27 section 1a (#95805), separate, New York State home, 2025: spouse B itemizes, choices stay itemize /
 # itemize; B's NY tax 11,699 (pass 1), 11,693, 11,694, 11,693 = c(2) at pass 4: cycle passes 3-4 within a dollar.
@@ -3010,11 +3072,12 @@ checkeq("loop settled separate household: no warning, one run, settled",
 _r = ref.compute(_R12[0][0], pass_limit=2)
 checkeq("loop L7: limit 2 before the repeat at pass 3 -> warned once, 2 passes", (_r["warnings"].count(_NC),
         _r["detail"]["iterations"], _r["detail"]["runs"][0]["cycle"][0]), (1, 2, None))
-# one return: research 1b repeats at pass 4; limit 3 reports pass 3 (160,007, federal 88,396) and warns
+# one return: 1b' (case 2b; 1b itself settles at pass 3 since ruling 13) repeats at pass 4; limit 3 reports pass 3
+# (150,558, federal 82,082) and warns
 _r = ref.compute(_inp1b, pass_limit=3)
-checkeq("loop L7: joint 1b with limit 3 reports pass 3 and warns",
+checkeq("loop L7: joint 1b' with limit 3 reports pass 3 and warns",
         (_r["detail"]["loop"]["reported"], V(_r, "total_tax", "fed_total_tax"), _r["warnings"].count(_NC)),
-        (3, (160007, 88396), 1))
+        (3, (150558, 82082), 1))
 
 
 # (9) Property: the answer does not depend on the limit (L7: generated households repeat by pass 5). Seeded
