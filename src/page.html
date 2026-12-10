@@ -4,21 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tax Calculator</title>
-<meta name="description" content="Estimate federal, New York and New Jersey income tax for a married couple filing jointly who live in New Jersey. Runs in your browser; nothing you enter is sent anywhere.">
+<meta name="description" content="Estimate federal, New York, New York City, Yonkers and New Jersey income tax for people who live in New Jersey or New York and work in either state. Runs in your browser; nothing you enter is sent anywhere.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzFmNWZiZiIvPjxwYXRoIGQ9Ik05IDEwaDE0TTkgMTZoMTRNOSAyMmg4IiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+">
 <style>
   :root {
     --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1f; --muted: #62666b; --line: #e2e2e0;
     --accent: #1f5fbf; --good: #1b7a3a; --bad: #b3261e; --input-bg: #ffffff;
     --warn: #8a5300; --info: #1f5fbf; --band-bg: #eef3fa;
-    --c-fed: #1f5fbf; --c-pay: #6b4fbb; --c-ny: #0b7480; --c-nj: #a8481a;
+    --c-fed: #1f5fbf; --c-pay: #6b4fbb; --c-ny: #0b7480; --c-nj: #a8481a; --c-nyc: #8a3d72; --c-yk: #4d6a12;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #161718; --panel: #202124; --text: #ececec; --muted: #a8abb0; --line: #36373a;
       --accent: #8ab4f8; --good: #6fcf8f; --bad: #f28b82; --input-bg: #2a2b2e;
       --warn: #f2b84b; --info: #8ab4f8; --band-bg: #1c2330;
-      --c-fed: #8ab4f8; --c-pay: #c3b3f5; --c-ny: #5fd0d8; --c-nj: #f3a77a;
+      --c-fed: #8ab4f8; --c-pay: #c3b3f5; --c-ny: #5fd0d8; --c-nj: #f3a77a; --c-nyc: #f0a6d8; --c-yk: #b5d77a;
     }
   }
   * { box-sizing: border-box; }
@@ -82,6 +82,7 @@
   .mix { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); margin-top: 2px; }
   .mix span { display: block; height: 100%; }
   .mix .m-fed { background: var(--c-fed); } .mix .m-payroll { background: var(--c-pay); } .mix .m-ny { background: var(--c-ny); } .mix .m-nj { background: var(--c-nj); }
+  .mix .m-nyc { background: var(--c-nyc); } .mix .m-yonkers { background: var(--c-yk); }
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid currentColor;
     background: var(--panel); font-size: 0.88rem; font-weight: 600; max-width: 100%; min-width: 0; margin: 0; white-space: nowrap; line-height: 1.4; }
   .pill > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -308,6 +309,7 @@
   .pill span { color: inherit; }
   .tax-row > summary { position: relative; }
   .tax-row.j-fed { --jc: var(--c-fed); } .tax-row.j-payroll { --jc: var(--c-pay); } .tax-row.j-ny { --jc: var(--c-ny); } .tax-row.j-nj { --jc: var(--c-nj); }
+  .tax-row.j-nyc { --jc: var(--c-nyc); } .tax-row.j-yonkers { --jc: var(--c-yk); }
   .tax-row > summary .label { border-left: 4px solid var(--jc, var(--line)); padding-left: 8px; }
   .share-bar { position: absolute; left: 32px; right: 0; bottom: 3px; height: 3px; }
   .share-bar span { display: block; height: 100%; border-radius: 2px; background: var(--jc, var(--line)); }
@@ -339,6 +341,15 @@
   .count-group .claim-row .field { margin: 0; }
   .split-note { margin: 8px 0 0; }
   .sp-wh-head { margin: 4px 0 6px; font-weight: 700; }
+  /* Where you live: four choices like the filing status. A Yonkers job box sits under a New York job. */
+  .home-hint { margin: 0 0 6px; }
+  .yonkers-field { margin-top: -4px; }
+  .yonkers-field .hint { margin-left: 24px; }
+  /* Children 4 or 5, asked only for a New York home: a sub-row under "Under 6". */
+  .count-sub { margin: 0 0 6px 12px; padding-left: 12px; border-left: 2px solid var(--line); }
+  .count-sub .count-row label { font-size: 0.9rem; }
+  .local-tables h3 { margin-top: 14px; }
+  .local-tables table { max-width: 520px; }
   table.returns th[scope=row] { overflow-wrap: normal; min-width: 6em; }
   table.returns td.num { white-space: normal; }
   table.returns thead th.num { white-space: nowrap; }
@@ -366,7 +377,7 @@
 <header class="band-wrap">
   <div class="band" id="band">
     <div class="band-title">
-      <h1 title="Living in New Jersey, working in New York or New Jersey">Tax Calculator</h1>
+      <h1 title="Living in New Jersey or New York, working in New York or New Jersey">Tax Calculator</h1>
       <span class="year-select"><label for="year" class="sr">Tax year</label><select id="year"></select>
         <svg class="icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span>
     </div>
@@ -495,13 +506,29 @@
     { id: 'dep-college-older', label: 'Full-time college students, 22 or 23', age: 22, student: true },
     { id: 'dep-adult', label: 'Other dependents (adults you support)', hint: 'Includes students 24 and older', age: 30, student: false }
   ];
+  // New York home only: how many of the children under 6 are 4 or 5 (New York's child credit changes at age 4).
+  // Not one of DEP_GROUPS: it is a part of "Under 6", sent at age 4 while the rest of that group is sent at age 3.
+  var AGE45 = { id: 'dep-4-5', label: 'How many of them are 4 or 5', hint: 'New York\'s child credit is smaller from age 4', age: 4, student: false };
+  var COUNT_GROUPS = DEP_GROUPS.concat([AGE45]);
   var PEOPLE = ['You', 'Your spouse'];
   var MONEY_IDS = ['s0-salary', 's1-salary', 'donations', 's0-k401', 's0-health', 's1-k401', 's1-health', 's0-hsa', 's1-hsa', 'childcare', 'dcfsa-amount',
     's0-healthfsa', 's1-healthfsa',
     'property-tax', 'mortgage', 'interest', 'ord-div', 'qual-div', 'st-gains', 'lt-gains',
-    'wh-fed', 'wh-ny', 'wh-nj', 'sp-wh-fed', 'sp-wh-ny', 'sp-wh-nj'];
-  var CHECK_IDS = ['s0-age55', 's1-age55'];
+    'wh-fed', 'wh-ny', 'wh-nj', 'sp-wh-fed', 'sp-wh-ny', 'sp-wh-nj',
+    'wh-nyc', 'wh-yonkers', 'sp-wh-nyc', 'sp-wh-yonkers'];
+  var CHECK_IDS = ['s0-age55', 's1-age55', 's0-yonkers', 's1-yonkers'];
   var WITHHOLDING_KEYS = ['fed', 'ny', 'nj'];
+  // City withholding (engine withheld.nyc and withheld.yonkers): asked only where that tax can apply.
+  var LOCAL_WH_KEYS = ['nyc', 'yonkers'];
+  // Where the household lives all year (engine `home`). New Jersey is the default and is never sent, so its input is exactly as before.
+  var HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
+  var HOME_CHOICES = [
+    ['NJ', 'New Jersey', 'Anywhere in New Jersey.'],
+    ['NY', 'New York State', 'Outside New York City and Yonkers.'],
+    ['NYC', 'New York City', 'Any of the five boroughs.'],
+    ['Yonkers', 'Yonkers', 'The city of Yonkers, in New York State.']
+  ];
+  var HOME_NAME = { NJ: 'New Jersey', NY: 'New York State', NYC: 'New York City', Yonkers: 'Yonkers' };
   var SELECT_OPTIONS = { 's0-work': ['NY', 'NJ', 'none'], 's1-work': ['NY', 'NJ', 'none'], 'dcfsa-spouse': ['0', '1'], 'hsa-coverage': ['family', 'self'] };
   var SELECT_DEFAULTS = { 's0-work': 'NY', 's1-work': 'NJ', 'dcfsa-spouse': '0', 'hsa-coverage': 'family' };
   // Filing status (engine `filingStatus`). Joint is the default and is never sent, so joint input is exactly as before.
@@ -513,13 +540,14 @@
     ['hoh', 'Head of household', 'Unmarried on December 31, you paid more than half the cost of your home, and a child or other relative you support lived with you for more than half the year.']
   ];
   SELECT_OPTIONS['filing-status'] = FILING_STATUSES; SELECT_DEFAULTS['filing-status'] = 'joint';
+  SELECT_OPTIONS.home = HOMES; SELECT_DEFAULTS.home = 'NJ';
   // Filing separately: who claims each age group ("auto" = the page tries every split and keeps the cheapest),
   // which return the childcare costs go on, and Your share of four household amounts (percent, blank = half each).
   SELECT_OPTIONS['childcare-return'] = ['auto', '0', '1']; SELECT_DEFAULTS['childcare-return'] = 'auto';
   var PCT_IDS = ['share-invest', 'share-property', 'share-mortgage', 'share-donations'];
   var SHARE_KEYS = { 'share-invest': 'investmentShareA', 'share-property': 'propertyTaxShareA', 'share-mortgage': 'mortgageShareA', 'share-donations': 'donationShareA' };
   var AUTO_SPLIT_MAX_DEPENDENTS = 6;
-  DEP_GROUPS.forEach(function (g) { SELECT_OPTIONS['claim-' + g.id] = ['auto', '0', '1']; SELECT_DEFAULTS['claim-' + g.id] = 'auto'; });
+  COUNT_GROUPS.forEach(function (g) { SELECT_OPTIONS['claim-' + g.id] = ['auto', '0', '1']; SELECT_DEFAULTS['claim-' + g.id] = 'auto'; });
   var INPUT_DETAILS = ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld'];
 
   function $(id) { return doc.getElementById(id); }
@@ -620,27 +648,44 @@
       }).join('') + '</div></fieldset><div class="field filing-msg">' + fieldMsg('filing-status') + '</div>';
   }
 
+  // Where you live: four radio buttons that write one saved value (the hidden field home), like the filing status.
+  function homeChoiceHtml() {
+    return '<fieldset class="filing-field" id="home-field" aria-describedby="home-hint home-msg"><legend>Where you live</legend>' +
+      '<p class="hint home-hint" id="home-hint">All year. The calculator assumes everyone on your return lives there.</p>' +
+      '<input type="hidden" id="home" value="NJ"><div class="filing-choices">' + HOME_CHOICES.map(function (c) {
+        return '<label class="fs-choice" for="home-' + c[0] + '"><input type="radio" name="home-pick" id="home-' + c[0] + '" value="' + c[0] + '"' +
+          (c[0] === 'NJ' ? ' checked' : '') + ' aria-describedby="home-' + c[0] + '-hint"><span class="fs-text"><span class="fs-name">' + c[1] + '</span>' +
+          '<span class="hint" id="home-' + c[0] + '-hint">' + c[2] + '</span></span></label>';
+      }).join('') + '</div></fieldset><div class="field filing-msg">' + fieldMsg('home') + '</div>';
+  }
   function jobsHtml() {
-    return filingHtml() + '<div class="pair" id="spouses">' + [0, 1].map(function (i) {
+    return homeChoiceHtml() + filingHtml() + '<div class="pair" id="spouses">' + [0, 1].map(function (i) {
       var p = 's' + i + '-';
       return '<fieldset id="jobs-p' + i + '"><legend>' + PEOPLE[i] + '</legend>' +
         moneyField(p + 'salary', 'Yearly salary', 'Before deductions') +
         selectField(p + 'work', 'Where the job is', [['NY', 'New York'], ['NJ', 'New Jersey'], ['none', 'Not working']]) +
+        '<div class="field yonkers-field" id="' + p + 'yonkers-field" hidden><label class="check-inline" for="' + p + 'yonkers">' +
+        '<input type="checkbox" id="' + p + 'yonkers" aria-describedby="' + p + 'yonkers-hint">This job is in Yonkers</label>' +
+        '<span class="hint" id="' + p + 'yonkers-hint">All pay from it counts as pay earned in Yonkers.</span></div>' +
         '</fieldset>';
     }).join('') + '</div>';
   }
 
   var CLAIM_CHOICES = [['auto', 'Automatic: the cheapest'], ['0', 'You'], ['1', 'Your spouse']];
+  function countRowHtml(g) {
+    return '<div class="count-row"><label for="' + g.id + '">' + g.label + (g.hint ? '<span class="hint">' + g.hint + '</span>' : '') +
+      '</label><span class="stepper">' +
+      '<button type="button" data-step="' + g.id + '" data-delta="-1" aria-label="One fewer: ' + g.label + '">&minus;</button>' +
+      '<input type="text" inputmode="numeric" class="count-input" id="' + g.id + '" value="0">' +
+      '<button type="button" data-step="' + g.id + '" data-delta="1" aria-label="One more: ' + g.label + '">+</button>' +
+      '</span></div><div class="claim-row" id="claim-' + g.id + '-row" hidden>' +
+      selectField('claim-' + g.id, 'Who claims <span id="claim-' + g.id + '-who">them</span> on a return', CLAIM_CHOICES) + '</div>';
+  }
   function depsHtml() {
     return '<p class="hint" id="deps-hint">Age at the end of the year.</p>' +
       '<div class="counts" id="deps">' + DEP_GROUPS.map(function (g) {
-      return '<div class="count-group"><div class="count-row"><label for="' + g.id + '">' + g.label + (g.hint ? '<span class="hint">' + g.hint + '</span>' : '') +
-        '</label><span class="stepper">' +
-        '<button type="button" data-step="' + g.id + '" data-delta="-1" aria-label="One fewer: ' + g.label + '">&minus;</button>' +
-        '<input type="text" inputmode="numeric" class="count-input" id="' + g.id + '" value="0">' +
-        '<button type="button" data-step="' + g.id + '" data-delta="1" aria-label="One more: ' + g.label + '">+</button>' +
-        '</span></div><div class="claim-row" id="claim-' + g.id + '-row" hidden>' +
-        selectField('claim-' + g.id, 'Who claims them on a return', CLAIM_CHOICES) + '</div></div>';
+      return '<div class="count-group">' + countRowHtml(g) +
+        (g.id === 'dep-u6' ? '<div class="count-sub" id="dep-4-5-group" hidden>' + countRowHtml(AGE45) + fieldMsg(AGE45.id) + '</div>' : '') + '</div>';
     }).join('') + '</div><p class="hint split-note" id="split-note" hidden></p>';
   }
 
@@ -688,7 +733,9 @@
       'For payments from a joint account, half each is the usual split.</p>';
   }
   function investHtml() {
-    return '<div class="grid2">' + moneyField('interest', 'Interest', 'Bank and bond') +
+    return '<div class="grid2"><div>' + moneyField('interest', 'Interest', 'Bank and bond') +
+      '<p class="hint" id="interest-ny-note" hidden>Interest from United States Treasury bonds is counted here like bank interest. ' +
+      'New York does not tax it, so if you hold them your New York tax shown here may be a little high.</p></div>' +
       moneyField('ord-div', 'Dividends', 'All dividends') +
       moneyField('qual-div', 'Qualified dividends', 'The part marked qualified') +
       moneyField('st-gains', 'Short-term profits from sales', 'Held one year or less') +
@@ -700,11 +747,15 @@
       '<p class="sp-wh-head" id="wh-you-head" hidden>You</p>' +
       '<div class="grid2">' + moneyField('wh-fed', 'Federal income tax') +
       '<div id="wh-ny-field">' + moneyField('wh-ny', 'New York income tax') + '</div>' +
-      moneyField('wh-nj', 'New Jersey income tax') + '</div>' +
+      '<div id="wh-nyc-field" hidden>' + moneyField('wh-nyc', 'New York City income tax') + '</div>' +
+      '<div id="wh-yonkers-field" hidden>' + moneyField('wh-yonkers', 'Yonkers income tax') + '</div>' +
+      '<div id="wh-nj-field">' + moneyField('wh-nj', 'New Jersey income tax') + '</div></div>' +
       '<div id="sp-wh-block" hidden><p class="sp-wh-head" aria-hidden="true">Your spouse</p><div class="grid2">' +
       moneyField('sp-wh-fed', '<span class="sr">Your spouse, </span>Federal income tax') +
       '<div id="sp-wh-ny-field">' + moneyField('sp-wh-ny', '<span class="sr">Your spouse, </span>New York income tax') + '</div>' +
-      moneyField('sp-wh-nj', '<span class="sr">Your spouse, </span>New Jersey income tax') + '</div></div>';
+      '<div id="sp-wh-nyc-field" hidden>' + moneyField('sp-wh-nyc', '<span class="sr">Your spouse, </span>New York City income tax') + '</div>' +
+      '<div id="sp-wh-yonkers-field" hidden>' + moneyField('sp-wh-yonkers', '<span class="sr">Your spouse, </span>Yonkers income tax') + '</div>' +
+      '<div id="sp-wh-nj-field">' + moneyField('sp-wh-nj', '<span class="sr">Your spouse, </span>New Jersey income tax') + '</div></div></div>';
   }
 
   // Inline icons (stroke follows the text color). Paths are simple 24x24 outlines.
@@ -751,9 +802,11 @@
     'wh-fed': 'sec-withheld', 'wh-ny': 'sec-withheld', 'wh-nj': 'sec-withheld',
     'filing-status': 'sec-jobs', 'share-invest': 'sec-invest', 'share-property': 'sec-home', 'share-mortgage': 'sec-home',
     'share-donations': 'sec-donations', 'childcare-return': 'sec-childcare',
-    'sp-wh-fed': 'sec-withheld', 'sp-wh-ny': 'sec-withheld', 'sp-wh-nj': 'sec-withheld'
+    'sp-wh-fed': 'sec-withheld', 'sp-wh-ny': 'sec-withheld', 'sp-wh-nj': 'sec-withheld',
+    'home': 'sec-jobs', 's0-yonkers': 'sec-jobs', 's1-yonkers': 'sec-jobs',
+    'wh-nyc': 'sec-withheld', 'wh-yonkers': 'sec-withheld', 'sp-wh-nyc': 'sec-withheld', 'sp-wh-yonkers': 'sec-withheld'
   };
-  DEP_GROUPS.forEach(function (g) { SECTION_OF_FIELD[g.id] = 'sec-deps'; SECTION_OF_FIELD['claim-' + g.id] = 'sec-deps'; });
+  COUNT_GROUPS.forEach(function (g) { SECTION_OF_FIELD[g.id] = 'sec-deps'; SECTION_OF_FIELD['claim-' + g.id] = 'sec-deps'; });
   var DEFAULT_OPEN_SECTIONS = SECTIONS.filter(function (x) { return x.open; }).map(function (x) { return x.id; });
 
   // Navigation: four input categories (inputs, then what they mean for the tax) and the full breakdown.
@@ -840,6 +893,12 @@
   var SUMMARY_SEP = ' · ';
   var DEP_SHORT = { 'dep-u6': 'under 6', 'dep-6-12': 'age 6 to 12', 'dep-13-16': 'age 13 to 16', 'dep-17-18': 'age 17 or 18',
     'dep-college': 'in college, 17 to 21', 'dep-college-older': 'in college, 22 or 23', 'dep-adult': 'other dependent' };
+  // Words for a count of one age group; at a New York home the rest of "Under 6" are the children under 4.
+  function depWords(gid, input) {
+    if (gid === AGE45.id) return 'age 4 or 5';
+    if (gid === 'dep-u6' && (input ? isNyHome(input) : homeOfNow !== 'NJ')) return 'under 4';
+    return DEP_SHORT[gid];
+  }
   function moneyParts(pairs) {
     return pairs.filter(function (p) { return !isZero(p[1]); }).map(function (p) { return p[0] + ' ' + fmtMoney(p[1]); }).join(SUMMARY_SEP);
   }
@@ -848,17 +907,21 @@
     out['sec-jobs'] = sp.filter(function (s, i) { return i === 0 || !isOnePerson(input); }).map(function (s, i) {
       var who = i === 0 ? 'You' : 'Spouse';
       if (s.workState === 'none') return who + (isZero(s.salary) ? ' not working' : ' ' + fmtMoney(s.salary) + ', marked not working');
-      return who + ' ' + fmtMoney(s.salary) + ' in ' + WORK_STATE_NAME[s.workState];
+      return who + ' ' + fmtMoney(s.salary) + ' in ' + (s.workInYonkers === true ? 'Yonkers' : WORK_STATE_NAME[s.workState]);
     }).join(SUMMARY_SEP);
+    if (isNyHome(input)) out['sec-jobs'] = 'Living in ' + HOME_NAME[inputHome(input)] + SUMMARY_SEP + out['sec-jobs'];
     if (input.filingStatus) {
       var fsName = FILING_CHOICES.filter(function (c) { return c[0] === input.filingStatus; })[0];
       if (fsName) out['sec-jobs'] = fsName[1] + SUMMARY_SEP + out['sec-jobs'];
     }
-    var counts = DEP_GROUPS.map(function (g) { return [g.id, parseCount(val(g.id))]; }).filter(function (c) { return c[1] > 0; });
+    // A New York home splits "Under 6" into under 4 and 4 or 5, as the engine gets them.
+    var depCount = depCountsFor(input);
+    var counts = DEP_GROUPS.map(function (g) { return [g.id, depCount[g.id]]; }).filter(function (c) { return c[1] > 0; });
+    if (depCount[AGE45.id] > 0) counts.splice(counts[0] && counts[0][0] === 'dep-u6' ? 1 : 0, 0, [AGE45.id, depCount[AGE45.id]]);
     var total = counts.reduce(function (t, c) { return t + c[1]; }, 0);
     var kidsOnly = counts.every(function (c) { return c[0] !== 'dep-adult'; });
     out['sec-deps'] = total ? total + ' ' + (kidsOnly ? (total === 1 ? 'kid' : 'kids') : (total === 1 ? 'dependent' : 'dependents')) + ': ' +
-      counts.map(function (c) { return c[1] + ' ' + DEP_SHORT[c[0]]; }).join(', ') : 'None';
+      counts.map(function (c) { return c[1] + ' ' + depWords(c[0], input); }).join(', ') : 'None';
     out['sec-donations'] = isZero(input.donations) ? 'None' : fmtMoney(input.donations);
     out['sec-paycheck'] = moneyParts([['401(k)', sp[0].k401 + sp[1].k401], ['Health premiums', sp[0].healthPremiums + sp[1].healthPremiums],
       ['Health FSA', sp[0].healthFsa + sp[1].healthFsa], ['HSA', sp[0].hsa + sp[1].hsa]]) || 'None';
@@ -870,7 +933,8 @@
     var inv = input.interest + input.ordDividends + input.stGains + input.ltGains;
     out['sec-invest'] = [input.interest, input.ordDividends, input.stGains, input.ltGains].every(isZero) ? 'None' : fmtMoney(inv) + ' total';
     var whParts = function (w) {
-      return [['Federal', w.fed], ['New York', w.ny], ['New Jersey', w.nj]].filter(function (p) { return p[1] !== null; })
+      return [['Federal', w.fed], ['New York', w.ny], ['New York City', w.nyc], ['Yonkers', w.yonkers], ['New Jersey', w.nj]]
+        .filter(function (p) { return p[1] !== null && p[1] !== undefined; })
         .map(function (p) { return p[0] + ' ' + fmtMoney(p[1]); });
     };
     if (isSeparate(input)) {
@@ -880,13 +944,27 @@
     return out;
   }
 
-  // The New York withholding field only applies when someone works in New York (filing separately: that person).
+  // Which withholding boxes apply, for one person's own boxes (filing separately) or the household's (i = null).
+  // New Jersey home: New York only when someone works in New York. New York home: New York always, New Jersey only when
+  // someone works in New Jersey, New York City for a city home, Yonkers for a Yonkers home or a Yonkers job.
+  function withholdingApplies(input, key, i) {
+    var people = i === null || i === undefined ? input.spouses : [input.spouses[i]], nyHome = isNyHome(input), home = inputHome(input);
+    if (key === 'fed') return true;
+    if (key === 'ny') return nyHome || people.some(function (s) { return s.workState === 'NY'; });
+    if (key === 'nj') return !nyHome || people.some(function (s) { return s.workState === 'NJ'; });
+    if (key === 'nyc') return home === 'NYC';
+    if (key === 'yonkers') return home === 'Yonkers' || people.some(function (s) { return s.workInYonkers === true; });
+    return false;
+  }
   function syncWithholdingFields(input) {
-    var box = $('wh-ny-field'), separate = isSeparate(input);
-    if (box) box.hidden = separate ? input.spouses[0].workState !== 'NY' : !anyWorksInNy(input);
-    var sp = $('sp-wh-block'), spNy = $('sp-wh-ny-field'), head = $('wh-you-head'), hint = $('wh-hint');
+    var separate = isSeparate(input);
+    ['ny', 'nyc', 'yonkers', 'nj'].forEach(function (k) {
+      var box = $('wh-' + k + '-field'), spBox = $('sp-wh-' + k + '-field');
+      if (box) box.hidden = !withholdingApplies(input, k, separate ? 0 : null);
+      if (spBox) spBox.hidden = !withholdingApplies(input, k, 1);
+    });
+    var sp = $('sp-wh-block'), head = $('wh-you-head'), hint = $('wh-hint');
     if (sp) sp.hidden = !separate;
-    if (spNy) spNy.hidden = input.spouses[1].workState !== 'NY';
     if (head) head.hidden = !separate;
     if (hint) {
       hint.textContent = separate ? 'Each of you, from your own last pay stubs. Leave blank to skip.'
@@ -903,13 +981,36 @@
     PCT_IDS.concat(['childcare-return']).forEach(function (id) { var e = $(id + '-field'); if (e) e.hidden = !separate; });
     var hh = $('home-share-hint');
     if (hh) hh.hidden = !separate;
-    DEP_GROUPS.forEach(function (g) { var e = $('claim-' + g.id + '-row'); if (e) e.hidden = !(separate && parseCount(val(g.id)) > 0); });
+    var depCount = depCountsFor(input);
+    COUNT_GROUPS.forEach(function (g) { var e = $('claim-' + g.id + '-row'); if (e) e.hidden = !(separate && depCount[g.id] > 0); });
+    var who = $('claim-dep-u6-who');
+    if (who) who.textContent = isNyHome(input) ? 'the children under 4' : 'them';
+    var who45 = $('claim-dep-4-5-who');
+    if (who45) who45.textContent = 'the children aged 4 or 5';
     var note = $('split-note');
     if (note) {
       var text = separate ? splitNoteText(input) : '';
       note.hidden = !text;
       note.textContent = text;
     }
+  }
+  // Where you live: the radio buttons, the Yonkers job boxes (a New York job, not at a Yonkers home), the "4 or 5" count
+  // and the notes that only a New York home needs. Nothing typed is changed here.
+  function syncHomeFields(input) {
+    var home = inputHome(input), nyHome = home !== 'NJ', one = isOnePerson(input);
+    HOMES.forEach(function (h) { var r = $('home-' + h); if (r) r.checked = h === home; });
+    [0, 1].forEach(function (i) {
+      var f = $('s' + i + '-yonkers-field');
+      if (f) f.hidden = !(val('s' + i + '-work') === 'NY' && home !== 'Yonkers' && !(one && i === 1));
+    });
+    var g = $('dep-4-5-group');
+    if (g) g.hidden = !nyHome;
+    var note = $('interest-ny-note');
+    if (note) note.hidden = !nyHome;
+    var pt = $('property-tax-hint');
+    if (pt) pt.textContent = nyHome ? 'On your New York home' : 'On your New Jersey home';
+    var ps = $('share-property-hint');
+    if (ps) ps.textContent = nyHome ? 'Blank means half each.' : 'Blank means half each. New Jersey always splits it half each.';
   }
   // HSA inputs show only for someone who works; the coverage choice only once an HSA amount is entered.
   function syncHsaFields(input) {
@@ -924,20 +1025,35 @@
   function val(id) { var el = $(id); return el ? el.value : ''; }
   function isChecked(id) { var el = $(id); return !!(el && el.checked); }
 
+  // Dependents per group as the engine gets them. At a New York home "Under 6" is split: the "4 or 5" count (at most the
+  // number under 6) goes at age 4, the rest at age 3. Elsewhere the "4 or 5" box is hidden and not used.
+  function depCountsOf(home) {
+    var out = {};
+    DEP_GROUPS.forEach(function (g) { out[g.id] = parseCount(val(g.id)); });
+    out[AGE45.id] = 0;
+    if (home !== 'NJ') {
+      out[AGE45.id] = Math.min(parseCount(val(AGE45.id)), out['dep-u6']);
+      out['dep-u6'] -= out[AGE45.id];
+    }
+    return out;
+  }
+  function depCountsFor(input) { return depCountsOf(inputHome(input)); }
   // groupsOut (optional): receives the age group id of each dependent, in order.
-  function dependentsFromCounts(groupsOut) {
-    var list = [];
-    DEP_GROUPS.forEach(function (g) {
-      for (var n = parseCount(val(g.id)); n > 0; n--) { list.push({ age: g.age, student: g.student }); if (groupsOut) groupsOut.push(g.id); }
-    });
+  function dependentsFromCounts(home, groupsOut) {
+    var list = [], counts = depCountsOf(home);
+    function add(g) { for (var n = counts[g.id]; n > 0; n--) { list.push({ age: g.age, student: g.student }); if (groupsOut) groupsOut.push(g.id); } }
+    DEP_GROUPS.forEach(function (g) { add(g); if (g.id === 'dep-u6') add(AGE45); });
     return list;
   }
 
   function filingStatusNow() { var s = val('filing-status'); return FILING_STATUSES.indexOf(s) >= 0 ? s : 'joint'; }
+  function homeNow() { var h = val('home'); return HOMES.indexOf(h) >= 0 ? h : 'NJ'; }
+  function inputHome(input) { return input && HOMES.indexOf(input.home) >= 0 ? input.home : 'NJ'; }
+  function isNyHome(input) { return inputHome(input) !== 'NJ'; }
   function isOnePerson(input) { return !!input && (input.filingStatus === 'single' || input.filingStatus === 'hoh'); }
   function isSeparate(input) { return !!input && input.filingStatus === 'separate'; }
-  // The status of the last gathered input, for the plain-words rewrites of engine warnings.
-  var statusNow = 'joint';
+  // The status and home of the last gathered input, for the plain-words rewrites of engine warnings.
+  var statusNow = 'joint', homeOfNow = 'NJ', lastWarnings = [];
   // Each return of the last separate result (for the per-person withholding notes).
   var currentReturns = null;
   // Age group of each dependent in the last gathered input (engine warnings name dependents by position).
@@ -1063,8 +1179,6 @@
     runPendingSplit();
     return recalc();
   }
-  var DEP_COUNT_WORDS = { 'dep-u6': 'under 6', 'dep-6-12': 'age 6 to 12', 'dep-13-16': 'age 13 to 16', 'dep-17-18': 'age 17 or 18',
-    'dep-college': 'in college, 17 to 21', 'dep-college-older': 'in college, 22 or 23', 'dep-adult': 'other dependent' };
   // "You claim 1 under 6. Your spouse claims 2 age 6 to 12." from the claimedBy the engine gets.
   function claimsText(input) {
     var by = [{}, {}];
@@ -1074,7 +1188,9 @@
     });
     var part = function (i) {
       var gs = DEP_GROUPS.filter(function (g) { return by[i][g.id]; });
-      return gs.length ? joinWords(gs.map(function (g) { return by[i][g.id] + ' ' + DEP_COUNT_WORDS[g.id]; })) : 'none';
+      var gs2 = gs.slice();
+      if (by[i][AGE45.id]) gs2.splice(gs2.length && gs2[0].id === 'dep-u6' ? 1 : 0, 0, AGE45);
+      return gs2.length ? joinWords(gs2.map(function (g) { return by[i][g.id] + ' ' + depWords(g.id, input); })) : 'none';
     };
     return 'You claim ' + part(0) + '. Your spouse claims ' + part(1) + '.';
   }
@@ -1096,13 +1212,17 @@
 
   // Household withholding totals go on spouse 1; spouse 2 gets null (the engine counts a null as 0 once one is filled).
   // A one-person status sends an absent second person; filing separately sends each person's own withholding.
+  // A box that is hidden (see withholdingApplies) is sent as null, so a leftover entry there never changes a result.
+  // A New Jersey home with no Yonkers job sends exactly what it sent before the New York homes: no home, no city keys.
   function gatherInput() {
     var status = filingStatusNow(), one = status === 'single' || status === 'hoh', separate = status === 'separate';
+    var home = homeNow();
     statusNow = status;
+    homeOfNow = home;
     function spouse(i) {
       var p = 's' + i + '-';
       var ws = val(p + 'work'), working = ws === 'NY' || ws === 'NJ';
-      return {
+      var s = {
         workState: working ? ws : 'none',
         salary: parseMoney(val(p + 'salary')),
         k401: parseMoney(val(p + 'k401')),
@@ -1113,14 +1233,21 @@
         age55: working && isChecked(p + 'age55'),
         withheld: { fed: null, ny: null, nj: null }
       };
+      // Only a New York job, and not at a Yonkers home (residents owe the Yonkers resident tax instead).
+      if (ws === 'NY' && home !== 'Yonkers' && isChecked(p + 'yonkers')) s.workInYonkers = true;
+      return s;
     }
     var spouses = [spouse(0), one ? absentSpouse() : spouse(1)];
-    var worksInNy = spouses.some(function (s) { return s.workState === 'NY'; });
-    WITHHOLDING_KEYS.forEach(function (k) {
+    var probe = { home: home, spouses: spouses };
+    var keys = WITHHOLDING_KEYS.concat(LOCAL_WH_KEYS.filter(function (k) { return withholdingApplies(probe, k, null); }));
+    keys.forEach(function (k) {
       if (separate) {
-        spouses[0].withheld[k] = k === 'ny' && spouses[0].workState !== 'NY' ? null : parseOptionalMoney(val('wh-' + k));
-        spouses[1].withheld[k] = k === 'ny' && spouses[1].workState !== 'NY' ? null : parseOptionalMoney(val('sp-wh-' + k));
-      } else spouses[0].withheld[k] = k === 'ny' && !worksInNy ? null : parseOptionalMoney(val('wh-' + k));
+        spouses[0].withheld[k] = withholdingApplies(probe, k, 0) ? parseOptionalMoney(val('wh-' + k)) : null;
+        spouses[1].withheld[k] = withholdingApplies(probe, k, 1) ? parseOptionalMoney(val('sp-wh-' + k)) : null;
+      } else {
+        spouses[0].withheld[k] = withholdingApplies(probe, k, null) ? parseOptionalMoney(val('wh-' + k)) : null;
+        if (!(k in spouses[1].withheld)) spouses[1].withheld[k] = null;
+      }
     });
     var groups = [];
     var input = {
@@ -1128,7 +1255,7 @@
       spouses: spouses,
       hsaCoverage: val('hsa-coverage') === 'self' ? 'self' : 'family',
       dcfsa: { amount: parseMoney(val('dcfsa-amount')), spouse: !one && val('dcfsa-spouse') === '1' ? 1 : 0 },
-      dependents: dependentsFromCounts(groups),
+      dependents: dependentsFromCounts(home, groups),
       childcare: parseMoney(val('childcare')),
       interest: parseMoney(val('interest')),
       ordDividends: parseMoney(val('ord-div')),
@@ -1140,6 +1267,7 @@
       mortgageInterest: parseMoney(val('mortgage')),
       options: engineOptions()
     };
+    if (home !== 'NJ') input.home = home;
     depGroupsNow = groups;
     splitInfoNow = null;
     if (status === 'joint') return input;
@@ -1159,7 +1287,7 @@
   function storage() {
     try { return root.localStorage || null; } catch (e) { return null; }
   }
-  var FIELD_IDS = MONEY_IDS.concat(PCT_IDS, Object.keys(SELECT_OPTIONS), DEP_GROUPS.map(function (g) { return g.id; }));
+  var FIELD_IDS = MONEY_IDS.concat(PCT_IDS, Object.keys(SELECT_OPTIONS), COUNT_GROUPS.map(function (g) { return g.id; }));
   function isSupportedYear(y) { return SUPPORTED_YEARS.indexOf(y) >= 0; }
   // Checkboxes are saved as "true" or "".
   function formFields() {
@@ -1172,7 +1300,7 @@
   function fieldsHaveData(f) {
     if (!f || typeof f !== 'object') return false;
     return MONEY_IDS.concat(PCT_IDS).some(function (id) { return typeof f[id] === 'string' && f[id].trim() !== ''; }) ||
-      DEP_GROUPS.some(function (g) { return parseCount(f[g.id]) > 0; }) ||
+      COUNT_GROUPS.some(function (g) { return parseCount(f[g.id]) > 0; }) ||
       CHECK_IDS.some(function (id) { return f[id] === 'true'; }) ||
       Object.keys(SELECT_DEFAULTS).some(function (id) { return typeof f[id] === 'string' && SELECT_OPTIONS[id].indexOf(f[id]) >= 0 && f[id] !== SELECT_DEFAULTS[id]; });
   }
@@ -1273,7 +1401,7 @@
     Object.keys(SELECT_OPTIONS).forEach(function (id) {
       setField(id, SELECT_OPTIONS[id].indexOf(f[id]) >= 0 ? f[id] : SELECT_DEFAULTS[id]);
     });
-    DEP_GROUPS.forEach(function (g) { setField(g.id, typeof f[g.id] === 'string' ? String(parseCount(f[g.id])) : '0'); });
+    COUNT_GROUPS.forEach(function (g) { setField(g.id, typeof f[g.id] === 'string' ? String(parseCount(f[g.id])) : '0'); });
     CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
   }
   function yearOptionsHtml() {
@@ -1396,7 +1524,8 @@
   var FILE_MAX_BYTES = 1024 * 1024;
   // FILE_UPGRADES[n] turns a format n file into format n + 1. Empty while the format is 1.
   var FILE_UPGRADES = {};
-  var FILE_FILING = { joint: true, separate: true, single: true, hoh: true }, FILE_HOME = { NJ: true };
+  // "NY", "NYC" and "Yonkers" were added as values of the existing home field, still format 1: older pages refuse such a year.
+  var FILE_FILING = { joint: true, separate: true, single: true, hoh: true }, FILE_HOME = { NJ: true, NY: true, NYC: true, Yonkers: true };
   var WORK_CHOICES = [['NY', 'NY', 'New York'], ['NJ', 'NJ', 'New Jersey'], ['none', 'none', 'Not working']];
   function personFileFields(who, i) {
     var p = 's' + i + '-', your = i === 0 ? 'Your ' : 'Your spouse\'s ';
@@ -1450,12 +1579,29 @@
     }),
     WITHHOLDING_KEYS.map(function (k) {
       return { path: 'spouse.withheld.' + k, id: 'sp-wh-' + k, type: 'money', only: 'separate', label: SP_WH_FILE_LABELS[k] };
-    }));
+    }),
+    // Added with the New York homes (still format 1: fields are only added). dependents.age4to5 is a part of
+    // dependents.under6, which keeps its meaning, so an older page reading a newer file still counts every child.
+    [
+      { newHome: true, path: 'dependents.age4to5', id: AGE45.id, type: 'count', label: 'Kids under 6 who are 4 or 5' },
+      { newHome: true, path: 'claimedBy.age4to5', id: 'claim-' + AGE45.id, type: 'choice', only: 'separate', label: 'Who claims: kids 4 or 5',
+        choices: [['auto', 'auto', 'Automatic: the cheapest'], ['you', '0', 'You'], ['spouse', '1', 'Your spouse']] },
+      { newHome: true, path: 'you.workInYonkers', id: 's0-yonkers', type: 'yesno', label: 'Your job is in Yonkers' },
+      { newHome: true, path: 'spouse.workInYonkers', id: 's1-yonkers', type: 'yesno', label: 'Your spouse\'s job is in Yonkers' },
+      { newHome: true, path: 'withheld.nyc', id: 'wh-nyc', type: 'money', label: 'New York City income tax already taken out' },
+      { newHome: true, path: 'withheld.yonkers', id: 'wh-yonkers', type: 'money', label: 'Yonkers income tax already taken out' },
+      { newHome: true, path: 'spouse.withheld.nyc', id: 'sp-wh-nyc', type: 'money', only: 'separate', label: 'New York City income tax already taken out, your spouse' },
+      { newHome: true, path: 'spouse.withheld.yonkers', id: 'sp-wh-yonkers', type: 'money', only: 'separate', label: 'Yonkers income tax already taken out, your spouse' }
+    ]);
   // The filing status is written first in every year, like home; it is not one of FILE_FIELDS, so it is listed apart.
   var FILE_FILING_FIELD = { path: 'filing', id: 'filing-status', type: 'choice', label: 'Filing status',
     choices: FILING_CHOICES.map(function (c) { return [c[0], c[0], c[1]]; }) };
+  // Where you live, written second in every year (after filing), also listed apart from FILE_FIELDS.
+  var FILE_HOME_FIELD = { path: 'home', id: 'home', type: 'choice', label: 'Where you live',
+    choices: HOME_CHOICES.map(function (c) { return [c[0], c[0], c[1]]; }) };
+  var FILE_TOP_FIELDS = [FILE_FILING_FIELD, FILE_HOME_FIELD];
   var FILE_FIELD_BY_PATH = {}, FILE_PATH_BY_ID = {}, FILE_PREFIXES = {};
-  [FILE_FILING_FIELD].concat(FILE_FIELDS).forEach(function (fd) {
+  FILE_TOP_FIELDS.concat(FILE_FIELDS).forEach(function (fd) {
     FILE_FIELD_BY_PATH[fd.path] = fd; FILE_PATH_BY_ID[fd.id] = fd.path;
     var parts = fd.path.split('.');
     for (var n = 1; n < parts.length; n++) FILE_PREFIXES[parts.slice(0, n).join('.')] = true;
@@ -1477,7 +1623,7 @@
   function fileValues(f) {
     var out = {};
     f = isPlainObject(f) ? f : {};
-    [FILE_FILING_FIELD].concat(FILE_FIELDS).forEach(function (fd) { var v = fileValueOf(fd, f); if (v !== undefined) out[fd.path] = v; });
+    FILE_TOP_FIELDS.concat(FILE_FIELDS).forEach(function (fd) { var v = fileValueOf(fd, f); if (v !== undefined) out[fd.path] = v; });
     return out;
   }
   // The saved fields of one year, in the form the page keeps them, from file values.
@@ -1499,7 +1645,7 @@
   }
   // One year in the file: filing and home first, then every value that is not empty or the default.
   function exportYear(f, confirmed) {
-    var vals = fileValues(f), out = { filing: vals.filing || 'joint', home: 'NJ' };
+    var vals = fileValues(f), out = { filing: vals.filing || 'joint', home: vals.home || 'NJ' };
     FILE_FIELDS.forEach(function (fd) {
       if (!own(vals, fd.path)) return;
       var parts = fd.path.split('.'), at = out;
@@ -1583,7 +1729,7 @@
     var r = { values: {}, confirmed: {}, unknown: [], unreadable: [], refused: null };
     if (!isPlainObject(obj)) { r.refused = y + ' could not be read and was skipped'; return r; }
     if (own(obj, 'filing') && !own(FILE_FILING, obj.filing)) { r.refused = y + ' was skipped: this calculator does not handle that filing status'; return r; }
-    if (own(obj, 'home') && !own(FILE_HOME, obj.home)) { r.refused = y + ' was skipped: this calculator only handles a home in New Jersey'; return r; }
+    if (own(obj, 'home') && !own(FILE_HOME, obj.home)) { r.refused = y + ' was skipped: this calculator only handles a home in New Jersey or New York'; return r; }
     function take(path, v) {
       if (!own(FILE_FIELD_BY_PATH, path)) { r.unknown.push(path); return; }
       var c = cleanFileValue(FILE_FIELD_BY_PATH[path], v);
@@ -1600,6 +1746,7 @@
       });
     }
     if (own(obj, 'filing')) take('filing', obj.filing);
+    if (own(obj, 'home')) take('home', obj.home);
     Object.keys(obj).forEach(function (k) {
       if (k === 'filing' || k === 'home') return;
       if (k === 'confirmed') {
@@ -1664,10 +1811,12 @@
       unreadable = unreadable.concat(r.unreadable);
       var now = savedYear(y), nowVals = now.fields ? fileValues(now.fields) : {}, rows = [], counted = 0;
       var statuses = [nowVals.filing || 'joint', r.values.filing || 'joint'];
-      [FILE_FILING_FIELD].concat(FILE_FIELDS).forEach(function (fd) {
+      FILE_TOP_FIELDS.concat(FILE_FIELDS).forEach(function (fd) {
         var a = nowVals[fd.path], b = r.values[fd.path];
         // "same" counts the values that apply: a filing-separately value only when either side files separately or has it.
-        var applies = fd !== FILE_FILING_FIELD && (!fd.only || statuses.indexOf(fd.only) >= 0 || a !== undefined || b !== undefined);
+        // A field added with the New York homes counts only when either side has it, so older comparisons are unchanged.
+        var applies = FILE_TOP_FIELDS.indexOf(fd) < 0 && (a !== undefined || b !== undefined ||
+          (!fd.newHome && (!fd.only || statuses.indexOf(fd.only) >= 0)));
         if (applies) counted++;
         if (a !== b) { rows.push({ path: fd.path, label: fd.label, now: displayValue(fd, a), file: displayValue(fd, b) }); if (applies) counted--; }
       });
@@ -1935,7 +2084,32 @@
     total_tax: ['Total tax'], gross_income: ['Total income'], effective_rate: ['Share of income going to tax', 'pct1'],
     take_home: ['Take-home pay'], donation_savings: ['Tax saved by your donations', 'change'],
     hsa_total: ['HSA from your paycheck'], hsa: ['HSA from your paycheck'],
-    health_fsa_total: ['Health FSA from your paycheck'], health_fsa: ['Health FSA from your paycheck']
+    health_fsa_total: ['Health FSA from your paycheck'], health_fsa: ['Health FSA from your paycheck'],
+    ny_household_credit: ['New York household credit', 'credit'],
+    ny_resident_credit: ['Credit for tax paid to New Jersey', 'credit'],
+    ny_income_taxed_by_nj: ['Income taxed by both states'],
+    ny_escc: ['New York child credit', 'credit'],
+    ny_care_credit: ['New York childcare credit', 'credit'],
+    ny_eitc: ['New York earned income credit', 'credit'],
+    nj_nr_source_income: ['Income earned in New Jersey'],
+    nj_nr_income_pct: ['Share of your income earned in New Jersey', 'pct'],
+    nyc_taxable_income: ['New York City taxable income'],
+    nyc_tax_before_credits: ['New York City tax before credits'],
+    nyc_household_credit: ['New York City household credit', 'credit'],
+    nyc_base_tax: ['New York City tax after the household credit'],
+    nyc_school_credit: ['New York City school tax credit', 'credit'],
+    nyc_eitc: ['New York City earned income credit', 'credit'],
+    nyc_care_credit: ['New York City childcare credit', 'credit'],
+    nyc_elimination_credit: ['New York City low-income credit', 'credit'],
+    nyc_tax: ['New York City income tax'],
+    nyc_withheld: ['New York City tax taken out of pay'],
+    nyc_balance: ['New York City refund or amount owed', 'balance'],
+    yonkers_surcharge: ['Yonkers resident tax'],
+    yonkers_wages: ['Pay from a Yonkers job'],
+    yonkers_earnings_tax: ['Yonkers tax on pay earned there'],
+    yonkers_tax: ['Yonkers income tax'],
+    yonkers_withheld: ['Yonkers tax taken out of pay'],
+    yonkers_balance: ['Yonkers refund or amount owed', 'balance']
   };
   var PAYROLL_PARTS = ['ss', 'medicare', 'ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'];
 
@@ -1978,9 +2152,29 @@
   }
 
   function anyWorksInNy(input) { return input.spouses.some(function (s) { return s.workState === 'NY'; }); }
-  function withheldWasBlank(input, key) { return input.spouses.every(function (s) { return s.withheld[key] === null; }); }
+  function withheldWasBlank(input, key) { return input.spouses.every(function (s) { return s.withheld[key] === null || s.withheld[key] === undefined; }); }
   function anyWithholding(input) {
-    return input.spouses.some(function (s) { return ['fed', 'ny', 'nj'].some(function (k) { return s.withheld[k] !== null; }); });
+    return input.spouses.some(function (s) { return Object.keys(s.withheld).some(function (k) { return s.withheld[k] !== null && s.withheld[k] !== undefined; }); });
+  }
+  // Which returns and local taxes the household has, from the input the engine got (draft spec section 1 table).
+  // nyReturn: a New York return (every New York home; a New Jersey home when someone works in New York).
+  // njReturn: a New Jersey return (every New Jersey home; a New York home when someone works in New Jersey).
+  function homeCtx(input) {
+    var home = inputHome(input), ny = home !== 'NJ', sp = input.spouses;
+    var works = function (st) { return sp.some(function (s) { return s.workState === st; }); };
+    var ykJob = sp.some(function (s) { return s.workInYonkers === true; });
+    return { home: home, ny: ny, nyc: home === 'NYC', yonkersHome: home === 'Yonkers', yonkersJob: ykJob, yk: home === 'Yonkers' || ykJob,
+      nyReturn: ny || works('NY'), njReturn: !ny || works('NJ') };
+  }
+  // The 2026 city and Yonkers notes from the engine, in plain words (shown as a line on the page, not as a check).
+  var NYC_PROVISIONAL = /^New York City (\d{4}) tax is provisional/, YONKERS_PROVISIONAL = /^Yonkers (\d{4}) tax is provisional/;
+  function localNoteText(warnings) {
+    var list = Array.isArray(warnings) ? warnings.map(String) : [], nyc = null, yk = null;
+    list.forEach(function (w) { var m = w.match(NYC_PROVISIONAL), n = w.match(YONKERS_PROVISIONAL); if (m) nyc = m[1]; if (n) yk = n[1]; });
+    if (!nyc && !yk) return '';
+    var who = nyc && yk ? 'New York City and Yonkers have' : nyc ? 'New York City has' : 'Yonkers has';
+    return who + ' not published ' + (nyc || yk) + ' tax forms yet, so the ' + (nyc || yk) + ' ' + (nyc && yk ? 'city and Yonkers taxes' : nyc ? 'city tax' : 'Yonkers tax') +
+      ' here follow the current law and may change a little.';
   }
 
   // who: [your part, your spouse's part] of a per-person line. One payer gets a tag; two get their shares under the label.
@@ -2021,20 +2215,28 @@
     };
   }
   var RETURN_COLUMNS = ['You', 'Your spouse'];
-  // A person who does not work in New York files no New York return: their New York cells say so instead of $0.
+  // A person with no return for a tax gets words instead of $0: no New York return (New Jersey home, not working in New York),
+  // no New Jersey return (New York home, not working in New Jersey), no Yonkers tax (no Yonkers job, not living in Yonkers).
   function returnCellOrNone(input, rw, i, key, kind) {
-    if (/^ny_/.test(key) && input.spouses[i].workState !== 'NY') return '<span class="muted" data-no-return="' + i + '">No New York return</span>';
+    var s = input.spouses[i], home = inputHome(input);
+    if (/^ny_/.test(key) && home === 'NJ' && s.workState !== 'NY') return '<span class="muted" data-no-return="' + i + '">No New York return</span>';
+    if (/^nj_/.test(key) && home !== 'NJ' && s.workState !== 'NJ') return '<span class="muted" data-no-return="' + i + '">No New Jersey return</span>';
+    if (/^yonkers_/.test(key) && home !== 'Yonkers' && s.workInYonkers !== true) return '<span class="muted" data-no-return="' + i + '">No Yonkers tax</span>';
     return rw.cell(i, key, kind);
   }
+  // The taxes this household pays, in page order: [label, key prefix, tax key].
+  function jurisdictionsOf(input) {
+    var c = homeCtx(input), out = [['Federal', 'fed', 'fed_total_tax']];
+    if (c.nyReturn) out.push(['New York', 'ny', 'ny_tax']);
+    if (c.nyc) out.push(['New York City', 'nyc', 'nyc_tax']);
+    if (c.yk) out.push(['Yonkers', 'yonkers', 'yonkers_tax']);
+    if (c.njReturn) out.push(['New Jersey', 'nj', 'nj_total_tax']);
+    return out;
+  }
   function returnRows(input, withBalances) {
-    var rows = [['Federal income tax', 'fed_total_tax']];
-    if (anyWorksInNy(input)) rows.push(['New York income tax', 'ny_tax']);
-    rows.push(['New Jersey income tax', 'nj_total_tax'], ['Paycheck taxes', 'payroll_total'], ['Total tax', 'total_tax', 'total']);
-    if (withBalances) {
-      rows.push(['Federal: refund or amount owed', 'fed_balance', 'balance']);
-      if (anyWorksInNy(input)) rows.push(['New York: refund or amount owed', 'ny_balance', 'balance']);
-      rows.push(['New Jersey: refund or amount owed', 'nj_balance', 'balance']);
-    }
+    var js = jurisdictionsOf(input), rows = js.map(function (j) { return [j[0] + ' income tax', j[2]]; });
+    rows.push(['Paycheck taxes', 'payroll_total'], ['Total tax', 'total_tax', 'total']);
+    if (withBalances) js.forEach(function (j) { rows.push([j[0] + ': refund or amount owed', j[1] + '_balance', 'balance']); });
     return rows;
   }
   function returnsTable(input, w, rw, withBalances, id) {
@@ -2050,12 +2252,14 @@
     var c = JSON.parse(JSON.stringify(input));
     delete c.filingStatus; delete c.allocation;
     c.dependents.forEach(function (d) { delete d.claimedBy; });
-    WITHHOLDING_KEYS.forEach(function (k) {
+    Object.keys(c.spouses[0].withheld).forEach(function (k) {
       var a = c.spouses[0].withheld[k], b = c.spouses[1].withheld[k];
+      a = a === undefined ? null : a; b = b === undefined ? null : b;
       c.spouses[0].withheld[k] = a === null && b === null ? null : num(a) + num(b);
       c.spouses[1].withheld[k] = null;
+      // Filed jointly, a box that the joint form hides is not sent either.
+      if (!withholdingApplies(c, k, null)) c.spouses[0].withheld[k] = null;
     });
-    if (!anyWorksInNy(c)) c.spouses[0].withheld.ny = null;
     return c;
   }
   function jointCompareLine(v, joint) {
@@ -2074,13 +2278,18 @@
       '<p class="hint split-used" id="split-used">' + escapeHtml(splitNoteText(input) || 'No children to split.') + '</p>' +
       jointCompareLine(v, joint) + '</section>';
   }
-  // Under each tax in the full breakdown: what each return pays.
+  // Under each tax in the full breakdown: what each return pays. A tax only one person's return has is "all on" that return.
+  function returnOwners(input, key) {
+    var home = inputHome(input), sp = input.spouses, all = [0, 1];
+    if (key === 'ny_tax' && home === 'NJ') return all.filter(function (i) { return sp[i].workState === 'NY'; });
+    if (key === 'nj_total_tax' && home !== 'NJ') return all.filter(function (i) { return sp[i].workState === 'NJ'; });
+    if (key === 'yonkers_tax' && home !== 'Yonkers') return all.filter(function (i) { return sp[i].workInYonkers === true; });
+    return all;
+  }
   function perReturnLine(rw, key, input) {
     if (!separateNow()) return '';
-    if (key === 'ny_tax' && input) {
-      var only = [0, 1].filter(function (i) { return input.spouses[i].workState === 'NY'; });
-      if (only.length === 1) return '<p class="hint per-return" data-per-return="ny_tax">All on ' + (only[0] ? 'your spouse\'s' : 'your') + ' return ' + rw.cell(only[0], key) + '</p>';
-    }
+    var only = input ? returnOwners(input, key) : [0, 1];
+    if (only.length === 1) return '<p class="hint per-return" data-per-return="' + key + '">All on ' + (only[0] ? 'your spouse\'s' : 'your') + ' return ' + rw.cell(only[0], key) + '</p>';
     return '<p class="hint per-return" data-per-return="' + key + '">Your return ' + rw.cell(0, key) + ' · your spouse\'s return ' + rw.cell(1, key) + '</p>';
   }
 
@@ -2136,6 +2345,9 @@
       return (i ? 'on your spouse\'s return ' : 'on your return ') + rw.cell(i, 'ny_income_pct', 'pct'); }).join(' · ') +
       (nyReturns.length === 1 ? ' (' + (nyReturns[0] ? 'you file' : 'your spouse files') + ' no New York return)' : '') + '</p>' : '';
     var noNy = onePersonNow() ? 'You do not work in New York, so there is no New York tax.' : 'Neither of you works in New York, so there is no New York tax.';
+    var c = homeCtx(input);
+    if (c.ny) return nyHomeBreakdown(v, input, w, rw, c, fed, pay);
+    var yk = c.yk ? taxRow('yonkers', 'Yonkers income tax', w, { amount: w.cell('yonkers_tax'), inner: yonkersInner(v, input, w, rw, c), share: shareOf(v, 'yonkers_tax') }) : '';
     var ny = showNy ? linesTable(nyRows) + '<p class="hint" id="method-ny">New York figures tax as if all your income were New York income, then charges only the share earned in New York.</p>' +
       nyShares + perReturnLine(rw, 'ny_tax', input)
       : '<p class="hint" id="method-ny">' + noNy + '</p>';
@@ -2151,11 +2363,82 @@
     return '<section class="card" id="card-breakdown"><h2>Where the tax goes</h2>' +
       taxRow('fed', 'Federal income tax', w, { amount: w.cell('fed_total_tax'), inner: fed, share: shareOf(v, 'fed_total_tax') }) +
       taxRow('payroll', 'Social Security, Medicare and state payroll taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
-      taxRow('ny', 'New York income tax', w, { amount: w.cell('ny_tax'), inner: ny, share: shareOf(v, 'ny_tax') }) +
+      taxRow('ny', 'New York income tax', w, { amount: w.cell('ny_tax'), inner: ny, share: shareOf(v, 'ny_tax') }) + yk +
       taxRow('nj', 'New Jersey income tax', w, { amount: w.cell('nj_total_tax'), inner: nj, share: shareOf(v, 'nj_total_tax') }) +
-      '<div class="tax-total"><span>Total tax</span><span data-sum="total_tax">' + escapeHtml(fmtMoney(v.total_tax)) + '</span></div>' +
+      breakdownEnd(v, input, w, rw) + '</section>';
+  }
+  function breakdownEnd(v, input, w, rw) {
+    var note = localNoteText(lastWarnings);
+    return '<div class="tax-total"><span>Total tax</span><span data-sum="total_tax">' + escapeHtml(fmtMoney(v.total_tax)) + '</span></div>' +
       '<p class="hint" id="gross-line">On total income of ' + w.cell('gross_income') + '</p>' +
-      (separate ? '<h3>Each return</h3>' + returnsTable(input, w, rw, anyWithholding(input), 'returns-full') : '') + '</section>';
+      (isNyHome(input) ? '<p class="hint" id="provisional-note">' + escapeHtml(nyHomeNoteText(input.year, note)) + '</p>' :
+        note ? '<p class="hint" id="provisional-note">' + escapeHtml(note) + '</p>' : '') +
+      (separateNow() ? '<h3>Each return</h3>' + returnsTable(input, w, rw, anyWithholding(input), 'returns-full') : '');
+  }
+  // At a New York home the page itself says the latest year's state numbers follow current law (draft ruling 8: the engine
+  // gives no such warning for a New York resident return). The city and Yonkers notes come from the engine's warnings.
+  function nyHomeNoteText(year, localNote) {
+    var latest = SUPPORTED_YEARS[SUPPORTED_YEARS.length - 1];
+    var state = year === latest ? 'New York has not published ' + year + ' tax forms yet, so the ' + year + ' New York tax here follows the current law and may change a little.' : '';
+    return [state, localNote].filter(Boolean).join(' ');
+  }
+  // Per-return shares of a nonresident return, filing separately: "Share earned in New Jersey: on your return 40%".
+  function shareLine(input, rw, key, st, name) {
+    var list = [0, 1].filter(function (i) { return input.spouses[i].workState === st; });
+    if (!separateNow() || !list.length) return '';
+    return '<p class="hint per-return" data-per-return="' + key + '">Share earned in ' + name + ': ' + list.map(function (i) {
+      return (i ? 'on your spouse\'s return ' : 'on your return ') + rw.cell(i, key, 'pct'); }).join(' · ') +
+      (list.length === 1 ? ' (' + (list[0] ? 'you file' : 'your spouse files') + ' no ' + name + ' return)' : '') + '</p>';
+  }
+  function yonkersInner(v, input, w, rw, c) {
+    var rows = [
+      ['yonkers_surcharge', 'Yonkers resident tax', v.yonkers_surcharge],
+      ['yonkers_earnings_tax', 'Yonkers tax on pay earned there', v.yonkers_earnings_tax]
+    ];
+    var who = c.yonkersHome ? 'Living in Yonkers, you pay a Yonkers tax that is a share of your New York State tax.' :
+      'Yonkers taxes pay earned at a Yonkers job by people who live elsewhere. Pay from a Yonkers job: ' +
+      [0, 1].filter(function (i) { return input.spouses[i].workInYonkers === true; }).map(function (i) {
+        return (onePersonNow() ? '' : personWord(i, true) + ' ') + w.cell(i ? 'yonkers_wages_b' : 'yonkers_wages_a');
+      }).join(' · ') + '.';
+    return linesTable(rows) + '<p class="hint" id="method-yonkers">' + who + '</p>' + perReturnLine(rw, 'yonkers_tax', input);
+  }
+  function nyHomeBreakdown(v, input, w, rw, c, fed, pay) {
+    var separate = separateNow(), one = onePersonNow();
+    var other = num(v.ny_credits) - num(v.ny_household_credit) - num(v.ny_resident_credit);
+    var ny = linesTable([
+      ['ny_tax_before_credits', 'Tax figured on all your income', v.ny_tax_before_credits],
+      ['ny_household_credit', 'Household credit', v.ny_household_credit, 'credit'],
+      ['ny_resident_credit', 'Credit for tax paid to New Jersey', v.ny_resident_credit, 'credit'],
+      ['ny_other_credits', 'Other credits', other, 'credit'],
+      ['ny_escc', 'Child credit', v.ny_escc, 'credit'],
+      ['ny_care_credit', 'Childcare credit', v.ny_care_credit, 'credit'],
+      ['ny_eitc', 'Earned income credit', v.ny_eitc, 'credit']
+    ]) + '<p class="hint" id="method-ny">' + (c.njReturn
+      ? 'New York taxes all your income, then gives a credit for New Jersey tax on income both states tax.'
+      : 'New York taxes all your income.') + ' Figured on New York taxable income of ' + w.cell('ny_taxable_income') + '.</p>' + perReturnLine(rw, 'ny_tax', input);
+    var city = c.nyc ? taxRow('nyc', 'New York City income tax', w, { amount: w.cell('nyc_tax'), share: shareOf(v, 'nyc_tax'), inner: linesTable([
+      ['nyc_tax_before_credits', 'Tax before credits', v.nyc_tax_before_credits],
+      ['nyc_household_credit', 'Household credit', v.nyc_household_credit, 'credit'],
+      ['nyc_school_credit', 'School tax credit', v.nyc_school_credit, 'credit'],
+      ['nyc_care_credit', 'Childcare credit', v.nyc_care_credit, 'credit'],
+      ['nyc_eitc', 'Earned income credit', v.nyc_eitc, 'credit'],
+      ['nyc_elimination_credit', 'Low-income credit', v.nyc_elimination_credit, 'credit']
+    ]) + '<p class="hint" id="method-nyc">Living in New York City, you pay city tax on all your income, figured on the same taxable income as New York State.</p>' +
+      perReturnLine(rw, 'nyc_tax', input) }) : '';
+    var yk = c.yk ? taxRow('yonkers', 'Yonkers income tax', w, { amount: w.cell('yonkers_tax'), inner: yonkersInner(v, input, w, rw, c), share: shareOf(v, 'yonkers_tax') }) : '';
+    var noNj = one ? 'You do not work in New Jersey, so there is no New Jersey tax.' : 'Neither of you works in New Jersey, so there is no New Jersey tax.';
+    var njRows = [['nj_tax_before_credits', 'Tax figured on all your income', v.nj_tax_before_credits]];
+    if (!separate) njRows.push(['nj_nr_income_pct', 'Share of your income earned in New Jersey', v.nj_nr_income_pct, 'pct', 'always']);
+    var nj = c.njReturn ? linesTable(njRows) +
+      '<p class="hint" id="method-nj">New Jersey figures tax as if all your income were New Jersey income, then charges only the share earned in New Jersey.</p>' +
+      shareLine(input, rw, 'nj_nr_income_pct', 'NJ', 'New Jersey') + perReturnLine(rw, 'nj_total_tax', input)
+      : '<p class="hint" id="method-nj">' + noNj + '</p>';
+    return '<section class="card" id="card-breakdown"><h2>Where the tax goes</h2>' +
+      taxRow('fed', 'Federal income tax', w, { amount: w.cell('fed_total_tax'), inner: fed, share: shareOf(v, 'fed_total_tax') }) +
+      taxRow('payroll', 'Social Security, Medicare and state payroll taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
+      taxRow('ny', 'New York State income tax', w, { amount: w.cell('ny_tax'), inner: ny, share: shareOf(v, 'ny_tax') }) + city + yk +
+      taxRow('nj', 'New Jersey income tax', w, { amount: w.cell('nj_total_tax'), inner: nj, share: shareOf(v, 'nj_total_tax') }) +
+      breakdownEnd(v, input, w, rw) + '</section>';
   }
 
   function balanceEmptyCard() {
@@ -2163,21 +2446,25 @@
       '<p class="hint">Enter what was taken out to see your refund or amount owed.</p></section>';
   }
   function balanceCard(v, input, w, rw) {
+    // One row per tax the household has (see jurisdictionsOf); a tax it does not have shows only if something was taken out for it.
+    var jrows = jurisdictionsOf(input).map(function (j) { return [j[0], j[1]]; }), have = jrows.map(function (r) { return r[1]; });
+    [['New York', 'ny'], ['New Jersey', 'nj']].forEach(function (r, k) {
+      if (have.indexOf(r[1]) < 0 && (!isZero(v[r[1] + '_withheld']) || !isZero(v[r[1] + '_balance']))) jrows.splice(k ? jrows.length : 1, 0, r);
+    });
     if (separateNow() && rw) {
-      var rows = [['Federal', 'fed'], ['New York', 'ny'], ['New Jersey', 'nj']].filter(function (r) { return r[1] !== 'ny' || anyWorksInNy(input); });
+      var rows = jrows.filter(function (r) { return have.indexOf(r[1]) >= 0; });
       return '<section class="card result" id="card-balance"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2>' +
         '<table class="returns" id="returns-balance"><thead><tr><th></th><th class="num" scope="col">You</th><th class="num" scope="col">Your spouse</th>' +
         '<th class="num" scope="col">Together</th></tr></thead><tbody>' + rows.map(function (r) {
           // A return counts as assumed when its own amount was left blank.
-          var assumed = [0, 1].filter(function (i) { return input.spouses[i].withheld[r[1]] === null && (r[1] !== 'ny' || input.spouses[i].workState === 'NY'); });
+          var assumed = [0, 1].filter(function (i) { var x = input.spouses[i].withheld[r[1]]; return (x === null || x === undefined) && withholdingApplies(input, r[1], i); });
           return '<tr data-jurisdiction="' + r[1] + '"><th scope="row">' + r[0] + '<span class="hint">' +
             (assumed.length ? 'Blank for ' + joinWords(assumed.map(function (i) { return personWord(i); })) + ', so assumed. ' : '') + 'Taken out: ' +
             w.cell(r[1] + '_withheld') + '</span></th>' + [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1] + '_balance', 'balance-column') + '</td>'; }).join('') +
             '<td class="num" data-label="Together">' + w.cell(r[1] + '_balance', 'balance-column', fmtBalance(v[r[1] + '_balance']).cls) + '</td></tr>';
         }).join('') + '</tbody></table></section>';
     }
-    var showNy = anyWorksInNy(input) || !isZero(v.ny_withheld) || !isZero(v.ny_balance);
-    var rows = [['Federal', 'fed'], ['New York', 'ny'], ['New Jersey', 'nj']].filter(function (r) { return r[1] !== 'ny' || showNy; });
+    var rows = jrows;
     return '<section class="card result" id="card-balance"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2><table><tbody>' + rows.map(function (r) {
       var assumed = withheldWasBlank(input, r[1]);
       var b = fmtBalance(v[r[1] + '_balance']);
@@ -2190,7 +2477,8 @@
   // Effect of the donations per jurisdiction: tax without donations minus tax with them (positive = lowered).
   function donationBreakdown(v, noDonation) {
     var x = (noDonation && noDonation.values) || {};
-    return { fed: num(x.fed_total_tax) - num(v.fed_total_tax), ny: num(x.ny_tax) - num(v.ny_tax), nj: num(x.nj_total_tax) - num(v.nj_total_tax) };
+    return { fed: num(x.fed_total_tax) - num(v.fed_total_tax), ny: num(x.ny_tax) - num(v.ny_tax), nyc: num(x.nyc_tax) - num(v.nyc_tax),
+      yonkers: num(x.yonkers_tax) - num(v.yonkers_tax), nj: num(x.nj_total_tax) - num(v.nj_total_tax) };
   }
   // ---------- donations: slider, and what giving more or less does to the tax ----------
   // Every figure comes from the engine, run again with only the donation amount changed. No rates are written here.
@@ -2479,8 +2767,8 @@
       }
     }
     var b = x > 0 && ctx.noDonation ? donationBreakdown(v, ctx.noDonation) : null;
-    if (b && (Math.round(b.fed) || Math.round(b.ny) || Math.round(b.nj))) {
-      var rows = [['fed', 'Federal tax']].concat(anyWorksInNy(input) ? [['ny', 'New York tax']] : [], [['nj', 'New Jersey tax']]);
+    if (b && (Math.round(b.fed) || Math.round(b.ny) || Math.round(b.nyc) || Math.round(b.yonkers) || Math.round(b.nj))) {
+      var rows = byTaxRows(input);
       h += '<details data-open-key="donations"' + (openDetails.donations ? ' open' : '') + '><summary>By tax</summary>' +
         '<table class="donation-breakdown"><tbody>' + rows.map(function (r) {
           return '<tr><th scope="row">' + r[1] + '</th><td class="num" data-donation="' + r[0] + '">' + escapeHtml(changeText(b[r[0]])) + '</td></tr>';
@@ -2522,6 +2810,7 @@
   }
   function familyCard(v, input, w) {
     var showNy = anyWorksInNy(input);
+    if (isNyHome(input)) return nyHomeFamilyCard(v, input, w);
     var credits = resultRows(v, w, [
       { label: 'Child and dependent tax credit (federal)', key: 'fed_ctc_nonrefundable' },
       { label: 'Refundable part of the child tax credit', key: 'fed_actc' },
@@ -2541,6 +2830,30 @@
       (credits ? '<table class="lines-table"><tbody>' + credits + '</tbody></table>' : '<p class="hint" id="family-none">' + none + '</p>') +
       (exemptions ? '<table class="lines-table"><tbody>' + exemptions + '</tbody></table>' : '') + '</section>';
   }
+  function nyHomeFamilyCard(v, input, w) {
+    var c = homeCtx(input);
+    var credits = resultRows(v, w, [
+      { label: 'Child and dependent tax credit (federal)', key: 'fed_ctc_nonrefundable' },
+      { label: 'Refundable part of the child tax credit', key: 'fed_actc' },
+      { label: 'Earned income credit (federal)', key: 'fed_eitc' },
+      { label: 'Childcare credit (federal)', key: 'fed_care_credit' },
+      { label: 'New York child credit', key: 'ny_escc' },
+      { label: 'New York earned income credit', key: 'ny_eitc' },
+      { label: 'New York childcare credit', key: 'ny_care_credit' },
+      { label: 'New York household credit', key: 'ny_household_credit' },
+      { label: 'New York City earned income credit', key: c.nyc ? 'nyc_eitc' : '_none' },
+      { label: 'New York City childcare credit', key: c.nyc ? 'nyc_care_credit' : '_none' },
+      { label: 'New York City household credit', key: c.nyc ? 'nyc_household_credit' : '_none' }
+    ]);
+    var exemptions = resultRows(v, w, [
+      { label: 'New York dependent exemptions', key: 'ny_exemptions' },
+      { label: onePersonNow() ? 'New Jersey exemptions (you and your dependents)' : separateNow() ? 'New Jersey exemptions (both returns)' : 'New Jersey exemptions (you, your spouse and dependents)', key: c.njReturn ? 'nj_exemptions' : '_none' }
+    ]);
+    var none = input.dependents.length ? 'No family credits at your income.' : 'Add a child to see credits.';
+    return '<section class="card result" id="card-family"><p class="result-kicker">What this means for your tax</p><h2>Credits for your family</h2>' +
+      (credits ? '<table class="lines-table"><tbody>' + credits + '</tbody></table>' : '<p class="hint" id="family-none">' + none + '</p>') +
+      (exemptions ? '<table class="lines-table"><tbody>' + exemptions + '</tbody></table>' : '') + '</section>';
+  }
   function deductionsCard(v, input, w, noHsa) {
     var group = function (title, rows) {
       var body = resultRows(v, w, rows);
@@ -2552,14 +2865,14 @@
       { label: 'Itemized total', key: 'fed_itemized_total', keep: true },
       { label: 'State and local taxes (after the limit)', key: 'fed_salt_deduction' },
       { label: 'Donations deducted', key: 'fed_charity_deduction' }
-    ]) + (anyWorksInNy(input) ? group('New York', [
+    ]) + (homeCtx(input).nyReturn ? group('New York', [
       { label: 'Deduction used', key: 'ny_itemizes', keep: true },
       { label: 'Amount', key: 'ny_deduction', keep: true }
-    ]) : '') + group('New Jersey', [
+    ]) : '') + (isNyHome(input) ? '' : group('New Jersey', [
       { label: 'Benefit used', key: 'nj_uses_property_deduction', keep: true },
       { label: 'Deduction amount', key: 'nj_property_deduction' },
       { label: 'Credit amount', key: 'nj_property_credit' }
-    ]);
+    ]));
     return '<section class="card result" id="card-deductions"><p class="result-kicker">What this means for your tax</p><h2>What your deductions did</h2>' +
       '<div class="ded-grid">' + body + '</div>' + hsaImpact(v, input, w, noHsa) + '</section>';
   }
@@ -2576,8 +2889,17 @@
   // Change per tax, without the HSA minus with it (positive = lowered).
   function hsaBreakdown(v, noHsa) {
     var x = (noHsa && noHsa.values) || {}, d = function (keys) { return sumKeys(x, keys) - sumKeys(v, keys); };
-    return { fed: d(['fed_total_tax']), ss: d(['ss_a', 'ss_b']), medicare: d(['medicare_a', 'medicare_b']), ny: d(['ny_tax']), nj: d(['nj_total_tax']),
-      total: d(['total_tax']) };
+    return { fed: d(['fed_total_tax']), ss: d(['ss_a', 'ss_b']), medicare: d(['medicare_a', 'medicare_b']), ny: d(['ny_tax']), nyc: d(['nyc_tax']),
+      yonkers: d(['yonkers_tax']), nj: d(['nj_total_tax']), total: d(['total_tax']) };
+  }
+  // The "By tax" rows of the donation and HSA breakdowns: each income tax this household has.
+  function byTaxRows(input) {
+    var c = homeCtx(input), rows = [['fed', 'Federal tax']];
+    if (c.nyReturn) rows.push(['ny', c.ny ? 'New York State tax' : 'New York tax']);
+    if (c.nyc) rows.push(['nyc', 'New York City tax']);
+    if (c.yk) rows.push(['yonkers', 'Yonkers tax']);
+    if (c.njReturn) rows.push(['nj', 'New Jersey tax']);
+    return rows;
   }
   function hsaImpact(v, input, w, noHsa) {
     if (!anyHsa(input) || !('hsa_total' in v)) return '';
@@ -2587,11 +2909,13 @@
     var head = saved > 0 ? 'saves <strong data-hsa="saved">' + fmtMoney(saved) + '</strong> in tax.'
       : saved < 0 ? 'raises your tax by <strong data-hsa="saved">' + fmtMoney(-saved) + '</strong>.'
       : 'does not change your tax.';
-    var names = [['fed', 'federal tax'], ['ss', 'Social Security'], ['medicare', 'Medicare'], ['ny', 'New York']]
+    var names = [['fed', 'federal tax'], ['ss', 'Social Security'], ['medicare', 'Medicare'], ['ny', 'New York'], ['nyc', 'New York City'], ['yonkers', 'Yonkers']]
       .filter(function (r) { return Math.round(b[r[0]]) > 0; }).map(function (r) { return r[1]; });
-    var why = 'New Jersey gives no tax break for HSA money' + (names.length ? ', so this saving comes from ' + joinWords(names) : '') + '.';
-    var rows = [['fed', 'Federal tax'], ['ss', 'Social Security'], ['medicare', 'Medicare']]
-      .concat(anyWorksInNy(input) ? [['ny', 'New York tax']] : [], [['nj', 'New Jersey tax']]);
+    var c = homeCtx(input);
+    var why = (c.njReturn ? 'New Jersey gives no tax break for HSA money' : 'HSA money lowers your tax') +
+      (names.length ? (c.njReturn ? ', so this saving comes from ' : '. This saving comes from ') + joinWords(names) : '') + '.';
+    var tax = byTaxRows(input);
+    var rows = tax.slice(0, 1).concat([['ss', 'Social Security'], ['medicare', 'Medicare']], tax.slice(1));
     var table = '<details data-open-key="hsa"' + (openDetails.hsa ? ' open' : '') + '><summary>By tax</summary>' +
       '<table class="hsa-breakdown"><tbody>' + rows.map(function (r) {
         return '<tr><th scope="row">' + r[1] + '</th><td class="num" data-hsa="' + r[0] + '">' + escapeHtml(changeText(b[r[0]])) + '</td></tr>';
@@ -2602,6 +2926,7 @@
   }
 
   function incomeCard(v, input, w) {
+    if (isNyHome(input)) return nyHomeIncomeCard(v, input, w);
     var rows = (onePersonNow() ? [['_a', 0]] : [['_a', 0], ['_b', 1]]).map(function (s) {
       var suf = s[0], i = s[1];
       var where = WORK_STATE_NAME[input.spouses[i].workState];
@@ -2621,6 +2946,27 @@
 
   // One row per concept; columns are [Federal, New York, New Jersey] keys, null = no such line (shown as a dash).
   // keep: never folded into the "$0 for you" line, even when every amount is zero.
+  // New York home: New York taxes everything; New Jersey (a nonresident return) only when someone works there.
+  function nyHomeIncomeCard(v, input, w) {
+    var c = homeCtx(input), people = onePersonNow() ? [['_a', 0]] : [['_a', 0], ['_b', 1]];
+    var cols = [['Federal', 'fed_wages'], ['New York', 'ny_source_wages']].concat(c.njReturn ? [['New Jersey', 'nj_wages']] : []);
+    var rows = people.map(function (s) {
+      var suf = s[0], i = s[1], sp = input.spouses[i], where = sp.workInYonkers === true ? 'Yonkers' : WORK_STATE_NAME[sp.workState];
+      return '<tr id="income-row' + suf + '"><th scope="row">' + (i === 0 ? 'Your salary' : 'Your spouse\'s salary') +
+        (where ? '<span class="tag" data-work-state="' + sp.workState + '">' + where + '</span>' : '') + '</th>' +
+        cols.map(function (k) { return '<td class="num">' + w.cell(k[1] + suf) + '</td>'; }).join('') + '</tr>';
+    });
+    rows.push('<tr id="income-row-inv"><th scope="row">Investment income</th><td class="num">' + w.cell('investment_income') + '</td>' +
+      '<td class="num" data-same-as="investment_income">' + escapeHtml(fmtMoney(v.investment_income)) + '</td>' +
+      (c.njReturn ? '<td class="num muted">not taxed</td>' : '') + '</tr>');
+    var both = c.njReturn ? '<p>Earned in New Jersey: <strong>' + w.cell('nj_nr_source_income') + '</strong>. Taxed by both states (New York credits the New Jersey tax on it): <strong>' +
+      w.cell('ny_income_taxed_by_nj') + '</strong></p>' : '';
+    return '<section class="card result" id="card-income"><p class="result-kicker">What this means for your tax</p><h2>Where your income is taxed</h2>' +
+      '<table class="income"><thead><tr><th></th>' + cols.map(function (k) { return '<th class="num" scope="col">' + k[0] + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows.join('') + '</tbody></table>' + both +
+      '<p class="hint">Living in ' + HOME_NAME[c.home] + ', all your income is taxed by New York' + (c.nyc ? ' and New York City' : c.yonkersHome ? ' and Yonkers' : '') + '.' +
+      (c.njReturn ? ' New Jersey taxes only the pay earned there, and New York gives a credit for that tax.' : '') + '</p></section>';
+  }
   function comparisonRows(v) {
     var fedUsed = v.fed_itemizes ? 'fed_itemized_total' : 'fed_std_deduction';
     var fedUnused = v.fed_itemizes ? 'fed_std_deduction' : 'fed_itemized_total';
@@ -2662,13 +3008,75 @@
     return !row.keep && row.keys.every(function (k) { return k === null || isZero(v[k]); });
   }
 
-  function allNumbersCard(v, w) {
-    var rows = comparisonRows(v), zeroItems = [], one = onePersonNow();
+  // New York home: New Jersey is a nonresident return, so the New Jersey resident lines (property, credits) are not there.
+  function nyHomeComparisonRows(v, input) {
+    var c = homeCtx(input), fedUsed = v.fed_itemizes ? 'fed_itemized_total' : 'fed_std_deduction';
+    var fedUnused = v.fed_itemizes ? 'fed_std_deduction' : 'fed_itemized_total', sep = separateNow();
+    return [
+      { label: 'Total income', keys: ['fed_agi', 'ny_federal_agi', 'nj_gross_income'] },
+      { label: 'Wages after paycheck deductions', keys: ['fed_wages', null, null] },
+      { label: 'Income earned in New Jersey', keys: [null, null, 'nj_nr_source_income'] },
+      { label: 'Deduction used', keys: ['fed_itemizes', 'ny_itemizes', null], keep: true },
+      { label: 'Deduction amount', keys: [fedUsed, 'ny_deduction', null] },
+      { label: v.fed_itemizes ? 'Standard deduction (not used)' : 'Itemized deductions total (not used)', keys: [fedUnused, null, null] },
+      { label: 'State and local taxes deducted (after the limit)', keys: ['fed_salt_deduction', null, null] },
+      { label: 'Donations deducted', keys: ['fed_charity_deduction', null, null] },
+      { label: 'Exemptions', keys: [null, 'ny_exemptions', 'nj_exemptions'] },
+      { label: 'Taxable income', keys: ['fed_taxable_income', 'ny_taxable_income', 'nj_taxable_income'] },
+      { label: 'Tax before credits', keys: ['fed_regular_tax', 'ny_tax_before_credits', 'nj_tax_before_credits'] },
+      { label: 'Minimum tax (AMT)', keys: ['fed_amt', null, null] },
+      { label: 'Tax on investment income (3.8%)', keys: ['fed_niit', null, null] },
+      { label: 'Extra Medicare tax on high earners', keys: ['fed_addl_medicare', null, null] },
+      { label: 'Household credit', keys: [null, 'ny_household_credit', null] },
+      { label: 'Credit for tax paid to New Jersey', keys: [null, 'ny_resident_credit', null] },
+      { label: 'Income taxed by both states', keys: [null, 'ny_income_taxed_by_nj', null] },
+      { label: 'Credits before the child and earned income credits (all together)', keys: [null, 'ny_credits', null] },
+      { label: 'Tax after those credits', keys: [null, 'ny_base_tax', null] },
+      { label: 'Child tax credit', keys: ['fed_ctc_nonrefundable', 'ny_escc', null] },
+      { label: 'Refundable part of the child tax credit', keys: ['fed_actc', null, null] },
+      { label: 'Earned income credit', keys: ['fed_eitc', 'ny_eitc', null] },
+      { label: 'Childcare credit', keys: ['fed_care_credit', 'ny_care_credit', null] },
+      { label: 'Share of your income earned in New Jersey', keys: [null, null, sep || !c.njReturn ? null : 'nj_nr_income_pct'], keep: !sep && c.njReturn },
+      { label: 'Total tax', keys: ['fed_total_tax', 'ny_tax', 'nj_total_tax'] },
+      { label: 'Extra Medicare tax already taken out of pay', keys: ['fed_addl_medicare_withheld', null, null] },
+      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] },
+      { label: 'Refund or amount owed', keys: ['fed_balance', 'ny_balance', 'nj_balance'], keep: true }
+    ];
+  }
+  // City and Yonkers numbers: a small table of their own, so the three-column table keeps its width on a phone.
+  function localTables(v, w, input) {
+    var c = homeCtx(input), one = onePersonNow(), h = '';
+    function table(title, id, keys) {
+      return '<h3>' + title + '</h3><div class="table-scroll"><table class="compare" id="' + id + '"><tbody>' + keys.map(function (k) {
+        return '<tr><th scope="row">' + k[1] + '</th><td class="num">' + w.cell(k[0], k[2]) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    }
+    if (c.nyc) {
+      h += table('New York City', 'all-nyc', [['nyc_taxable_income', 'Taxable income'], ['nyc_tax_before_credits', 'Tax before credits'],
+        ['nyc_household_credit', 'Household credit'], ['nyc_base_tax', 'Tax after the household credit'], ['nyc_school_credit', 'School tax credit'],
+        ['nyc_care_credit', 'Childcare credit'], ['nyc_eitc', 'Earned income credit'], ['nyc_elimination_credit', 'Low-income credit'],
+        ['nyc_tax', 'Total tax'], ['nyc_withheld', 'Taken out during the year'], ['nyc_balance', 'Refund or amount owed', 'balance']]);
+    }
+    if (c.yk) {
+      var wages = c.yonkersHome ? [] : one ? [['yonkers_wages_a', 'Pay from a Yonkers job']] :
+        [['yonkers_wages_a', 'Pay from a Yonkers job, you'], ['yonkers_wages_b', 'Pay from a Yonkers job, your spouse']];
+      h += table('Yonkers', 'all-yonkers', [['yonkers_surcharge', 'Resident tax']].concat(wages, [['yonkers_earnings_tax', 'Tax on pay earned there'],
+        ['yonkers_tax', 'Total tax'], ['yonkers_withheld', 'Taken out during the year'], ['yonkers_balance', 'Refund or amount owed', 'balance']]));
+    }
+    return h ? '<div class="local-tables">' + h + '</div>' : '';
+  }
+  function allNumbersCard(v, w, input) {
+    var nyHome = input && isNyHome(input);
+    var rows = nyHome ? nyHomeComparisonRows(v, input) : comparisonRows(v), zeroItems = [], one = onePersonNow();
+    // A New York home with no New Jersey return has no New Jersey column.
+    var cols = nyHome && !homeCtx(input).njReturn ? [0, 1] : [0, 1, 2];
+    rows = rows.map(function (row) { return Object.assign({}, row, { keys: cols.map(function (j) { return row.keys[j]; }) }); })
+      .filter(function (row) { return row.keys.some(function (k) { return k !== null; }); });
     var body = rows.map(function (row) {
       if (rowIsZero(v, row)) {
         var several = row.keys.filter(function (k) { return k !== null; }).length > 1;
         row.keys.forEach(function (k, j) {
-          if (k !== null && !w.placed[k]) zeroItems.push(row.label + (several ? ' (' + JURISDICTIONS[j] + ')' : '') + ' ' + w.cell(k));
+          if (k !== null && !w.placed[k]) zeroItems.push(row.label + (several ? ' (' + (nyHome && j === 1 ? 'New York State' : JURISDICTIONS[j]) + ')' : '') + ' ' + w.cell(k));
         });
         return '';
       }
@@ -2677,7 +3085,7 @@
       }).join('') + '</tr>';
     }).join('');
     var h = '<div class="table-scroll"><table class="compare"><thead><tr><th></th>' +
-      JURISDICTIONS.map(function (j, i) { return '<th class="num j-' + ['fed', 'ny', 'nj'][i] + '" scope="col">' + j + '</th>'; }).join('') +
+      cols.map(function (i) { var j = JURISDICTIONS[i]; return '<th class="num j-' + ['fed', 'ny', 'nj'][i] + '" scope="col">' + (nyHome && i === 1 ? 'New York State' : j) + '</th>'; }).join('') +
       '</tr></thead><tbody>' + body + '</tbody></table></div>';
     // HSA counted after the limits, per person; all $0 joins the "$0 for you" line.
     var hsaLine = '';
@@ -2696,6 +3104,7 @@
       else fsaLine = '<p id="health-fsa-numbers">' + fsaText + '</p>';
     }
     if (zeroItems.length) h += '<p class="hint" id="all-zero">$0 for you: ' + zeroItems.join(', ') + '.</p>';
+    if (input) h += localTables(v, w, input);
     if (!w.placed.donation_savings) h += '<p>Tax saved by your donations: ' + w.cell('donation_savings') + '</p>';
     h += hsaLine + fsaLine;
 
@@ -2720,14 +3129,18 @@
     'Filing separately while living apart, legally separated or treated as unmarried (the calculator assumes you lived together all year)',
     'Whether you qualify as head of household (the calculator uses the status you pick)',
     'Qualifying surviving spouse, and being someone else\'s dependent',
-    'Civil unions, domestic partners and one spouse living outside New Jersey',
+    'Civil unions, domestic partners and spouses living in different places (the calculator assumes you both live in the home you pick)',
+    'Moving during the year, including into or out of New York City or Yonkers',
     'Each spouse owning a different home (filing separately, the calculator assumes one shared home)',
     'Part-year residents', 'Self-employment income', 'Capital losses',
     'Either spouse younger than 25 or 65 and older (the calculator assumes both are 25 to 64)',
-    'Deductions for tips, overtime and car loan interest', 'Yonkers tax',
+    'Deductions for tips, overtime and car loan interest',
+    'Yonkers tax on a job done partly outside Yonkers (all pay from a Yonkers job is counted as Yonkers pay)',
+    'Interest from United States Treasury bonds, which New York does not tax (it is counted like other interest here)',
+    'New York City and Yonkers tax on a job held by someone who lives elsewhere in New York State',
     'Splitting New York wages by days worked from home (all wages from a New York job are treated as New York income)',
     'More than one employer per spouse', 'Donated items and donor-advised fund gifts', 'Donation carryovers to later years',
-    'Medical expense deductions', 'New Jersey college savings (529) and tuition deductions', 'Private disability or family leave plans',
+    'Medical expense deductions', 'College savings (529) and tuition deductions', 'Private disability or family leave plans',
     'HSA money from your employer, or put in outside your paycheck',
     'Health FSA money from your employer, and amounts carried over from an earlier year',
     'Children without a Social Security number (every child and dependent is assumed to have one)'
@@ -2757,9 +3170,31 @@
   }
 
   // Engine warnings in plain words. Returns null for a warning the page already says elsewhere.
+  // New York residents: warnings about the home, a Yonkers job and city withholding (draft spec sections 2 to 4).
+  var UNKNOWN_HOME_WARNING = /^Unknown home "/;
+  var YONKERS_NOT_NY_WARNING = /^(Spouse \d) has a Yonkers job marked but does not work in New York; ignored\.$/;
+  var NYC_WH_NOT_NYC_WARNING = /^New York City tax withheld, but the household does not live in New York City/;
+  var YONKERS_WH_NONE_WARNING = /^Yonkers tax withheld, but nobody on this return owes Yonkers tax/;
+  var NJ_WH_NO_NJ_WARNING = /^New Jersey tax withheld, but nobody on this return works in New Jersey/;
+  var YONKERS_CAP_WARNING = /^Yonkers earnings tax reduced to (\$[\d,]+(?:\.\d+)?), the most a Yonkers resident would pay\.$/;
+  function yonkersJobField() { return isChecked('s1-yonkers') && !isChecked('s0-yonkers') ? 's1-yonkers' : 's0-yonkers'; }
   var WARNING_REWRITES = [
     // The engine's 2026 New York status note is never shown.
     [/^Provisional: NY 2026 forms not yet published/, function () { return null; }],
+    // The city and Yonkers notes are shown as one line under the total tax (localNoteText), not as a check.
+    [NYC_PROVISIONAL, function () { return null; }],
+    [YONKERS_PROVISIONAL, function () { return null; }],
+    [UNKNOWN_HOME_WARNING, function () { return 'Where you live could not be read, so New Jersey was used. Pick where you live.'; }],
+    [YONKERS_NOT_NY_WARNING, function (m) {
+      return whose(m[1]) + ' job is marked as in Yonkers but is not in New York, so the Yonkers box is ignored.'; }],
+    [NYC_WH_NOT_NYC_WARNING, function () {
+      return 'You entered New York City tax taken out of pay, but you do not live in New York City, so all of it comes back as a refund.'; }],
+    [YONKERS_WH_NONE_WARNING, function () {
+      return 'You entered Yonkers tax taken out of pay, but no one on this return owes Yonkers tax, so all of it comes back as a refund.'; }],
+    [NJ_WH_NO_NJ_WARNING, function () {
+      return 'You entered New Jersey tax taken out of pay, but no one on this return works in New Jersey, so all of it comes back as a refund.'; }],
+    [YONKERS_CAP_WARNING, function (m) {
+      return 'Yonkers tax on pay earned there is capped at ' + m[1] + ', the most a Yonkers resident with your income would pay, so ' + m[1] + ' was used.'; }],
     [/^(Spouse \d) (.*) was negative; set to 0\.$/, function (m) { return whose(m[1]) + ' ' + m[2] + ' was negative, so $0 was used.'; }],
     [/^(.*) was negative; set to 0\.$/, function (m) { return m[1] + ' was negative, so $0 was used.'; }],
     [/^(Spouse \d) (.*) is not a number; treated as 0\.$/, function (m) { return whose(m[1]) + ' ' + m[2] + ' is not a number, so $0 was used.'; }],
@@ -2805,6 +3240,10 @@
     [/^Dependent (\d+) has no valid claimant; claimed by (Spouse \d)\.$/, function (m) {
       return 'One of the children has no one claiming them, so ' + (m[2] === 'Spouse 2' ? 'your spouse claims' : 'you claim') + ' them.'; }],
     [/^Filing separately while living together:/, function () {
+      if (homeOfNow !== 'NJ') {
+        return 'Filing separately while living together rules out the earned income credit and the childcare credit (federal, New York' +
+          (homeOfNow === 'NYC' ? ' and New York City' : '') + ').';
+      }
       return 'Filing separately while living together rules out the earned income credit, the childcare credit (federal, New York and New Jersey) ' +
         'and the New Jersey child tax credit.'; }],
     [/^Dependent care FSA above (\$[\d,]+) is taxable when filing separately; the excess is added to (Spouse \d)'s wages\.$/, function (m) {
@@ -2871,7 +3310,15 @@
     [/^Spouse \d claims no child under 13, so the dependent care FSA is taxable/, 'fsa-no-claimed-child', function () { return 'dcfsa-spouse'; }],
     [/^(Spouse \d) owes Additional Medicare Tax that the employer did not withhold/, 'addl-medicare-separate', function (m) { return spouseField(m[1], 'salary'); }],
     [/^NY withholding entered but neither spouse works in NY/, 'ny-wh-no-ny', function () { return 's0-work'; }],
-    [AMT_ITEMIZED_LIMIT_WARNING, 'amt-itemized-limit', function () { return 'property-tax'; }]
+    [AMT_ITEMIZED_LIMIT_WARNING, 'amt-itemized-limit', function () { return 'property-tax'; }],
+    [NYC_PROVISIONAL, 'local-provisional', function () { return 'home'; }],
+    [YONKERS_PROVISIONAL, 'local-provisional', function () { return 'home'; }],
+    [UNKNOWN_HOME_WARNING, 'home', function () { return 'home'; }],
+    [YONKERS_NOT_NY_WARNING, 'yonkers-not-ny', function (m) { return spouseField(m[1], 'work'); }],
+    [NYC_WH_NOT_NYC_WARNING, 'local-wh-ignored', function () { return 'home'; }],
+    [YONKERS_WH_NONE_WARNING, 'local-wh-ignored', function () { return 'wh-yonkers'; }],
+    [NJ_WH_NO_NJ_WARNING, 'nj-wh-no-nj', function () { return 's0-work'; }],
+    [YONKERS_CAP_WARNING, 'yonkers-cap', function () { return yonkersJobField(); }]
   ];
   var SHARE_LABEL_BY_KEY = {}, SHARE_ID_BY_KEY = {};
   PCT_IDS.forEach(function (id) { SHARE_LABEL_BY_KEY[SHARE_KEYS[id]] = SHARE_FILE_LABELS[id]; SHARE_ID_BY_KEY[SHARE_KEYS[id]] = id; });
@@ -2888,7 +3335,7 @@
   // A form with nothing typed and every choice at its default (first visit, or after Clear all).
   function nothingEntered() {
     return MONEY_IDS.concat(PCT_IDS).every(function (id) { return String(val(id)).trim() === ''; }) &&
-      DEP_GROUPS.every(function (g) { return parseCount(val(g.id)) === 0 && /^\s*0?\s*$/.test(String(val(g.id))); }) &&
+      COUNT_GROUPS.every(function (g) { return parseCount(val(g.id)) === 0 && /^\s*0?\s*$/.test(String(val(g.id))); }) &&
       CHECK_IDS.every(function (id) { return !isChecked(id); }) &&
       Object.keys(SELECT_DEFAULTS).every(function (id) { return val(id) === SELECT_DEFAULTS[id]; });
   }
@@ -2897,12 +3344,13 @@
     var out = [], sp = input.spouses;
     if (nothingEntered()) return out;
     function add(level, kind, field, text) { out.push({ level: level, kind: kind, field: field, text: text, source: 'page' }); }
-    var nyVisible = anyWorksInNy(input), one = isOnePerson(input), separate = isSeparate(input);
-    // Fields hidden by the filing status are never checked: they keep their entries but are not used.
+    var nyVisible = withholdingApplies(input, 'ny', null), one = isOnePerson(input), separate = isSeparate(input), nyHome = isNyHome(input);
+    // Fields hidden by the filing status or the home are never checked: they keep their entries but are not used.
     var hiddenNow = function (id) {
       if (one && (/^s1-/.test(id) || id === 'dcfsa-spouse')) return true;
-      if (/^sp-wh-/.test(id)) return !separate || (id === 'sp-wh-ny' && sp[1].workState !== 'NY');
-      if (id === 'wh-ny') return separate ? sp[0].workState !== 'NY' : !nyVisible;
+      var spw = /^sp-wh-(\w+)$/.exec(id), ownw = /^wh-(\w+)$/.exec(id);
+      if (spw) return !separate || !withholdingApplies(input, spw[1], 1);
+      if (ownw) return !withholdingApplies(input, ownw[1], separate ? 0 : null);
       return false;
     };
     MONEY_IDS.forEach(function (id) {
@@ -2913,10 +3361,13 @@
       if (!isMoneyText(raw)) add('problem', 'bad-entry', id, 'This is not an amount. Enter a number like 12,500.');
       else if (parseMoney(raw) < 0) add('problem', 'bad-entry', id, 'This cannot be negative. Enter the amount without a minus sign.');
     });
-    DEP_GROUPS.forEach(function (g) {
+    (nyHome ? COUNT_GROUPS : DEP_GROUPS).forEach(function (g) {
       var raw = String(val(g.id)).trim();
       if (raw !== '' && !/^\d+$/.test(raw)) add('problem', 'bad-entry', g.id, 'Enter a whole number of people.');
     });
+    if (nyHome && parseCount(val(AGE45.id)) > parseCount(val('dep-u6'))) {
+      add('caution', 'age45-over', AGE45.id, 'This is more than the number of children under 6, so ' + parseCount(val('dep-u6')) + ' was used.');
+    }
     if (separate) PCT_IDS.forEach(function (id) {
       if (!isPctText(val(id))) add('problem', 'bad-entry', id, 'Enter a percentage from 0 to 100, like 50. Half each is used until then.');
     });
@@ -2943,22 +3394,24 @@
       add('problem', 'qual-div', 'qual-div', 'Qualified dividends cannot be more than total dividends.');
     }
     // Withholding: one household set (joint, single, head of household), or each person's own (filing separately).
-    var names = { fed: 'Federal', ny: 'New York', nj: 'New Jersey' };
+    var names = { fed: 'Federal', ny: 'New York', nj: 'New Jersey', nyc: 'New York City', yonkers: 'Yonkers' };
     var whSets = separate ? [[0, 'wh-', num(sp[0].salary)], [1, 'sp-wh-', num(sp[1].salary)]] : [[0, 'wh-', salaries]];
     var returnsNow = separate ? currentReturns : null;
     whSets.forEach(function (set) {
-      var i = set[0], prefix = set[1], pay = set[2], w = sp[i].withheld, entered = WITHHOLDING_KEYS.filter(function (k) { return w[k] !== null; });
+      var i = set[0], prefix = set[1], pay = set[2], w = sp[i].withheld, keys = WITHHOLDING_KEYS.concat(LOCAL_WH_KEYS);
+      var entered = keys.filter(function (k) { return w[k] !== null && w[k] !== undefined; });
       var takenOut = entered.reduce(function (t, k) { return t + num(w[k]); }, 0);
       if (takenOut > 0 && takenOut > pay) {
         add('problem', 'wh-over-salary', prefix + entered[0], separate ? 'Tax taken out of ' + (i ? 'your spouse\'s' : 'your') + ' pay is more than that salary. Enter yearly totals.'
           : one ? 'Tax taken out is more than your salary. Enter yearly totals.' : 'Tax taken out is more than both salaries. Enter yearly household totals.');
       }
       if (!entered.length) return;
-      var nyHere = separate ? sp[i].workState === 'NY' : nyVisible;
+      var nyHere = separate ? withholdingApplies(input, 'ny', i) : nyVisible;
       var njTax = returnsNow && returnsNow[i] && returnsNow[i].values ? num(returnsNow[i].values.nj_total_tax) : num(v.nj_total_tax);
-      var applies = { fed: true, ny: nyHere, nj: njTax > 0 };
-      WITHHOLDING_KEYS.forEach(function (k) {
-        if (applies[k] && w[k] === null) {
+      var who = separate ? i : null;
+      var applies = { fed: true, ny: nyHere, nj: njTax > 0, nyc: withholdingApplies(input, 'nyc', who), yonkers: withholdingApplies(input, 'yonkers', who) };
+      keys.forEach(function (k) {
+        if (applies[k] && (w[k] === null || w[k] === undefined)) {
           add('caution', 'partial-wh', prefix + k, names[k] + ' tax taken out is blank, so that refund or amount owed is assumed.');
         }
       });
@@ -2972,12 +3425,12 @@
       }
     });
     if (separate) {
-      [[0, 'wh-ny'], [1, 'sp-wh-ny']].forEach(function (x) {
+      if (!nyHome) [[0, 'wh-ny'], [1, 'sp-wh-ny']].forEach(function (x) {
         if (sp[x[0]].workState !== 'NY' && String(val(x[1])).trim() !== '') {
           add('caution', 'ny-wh-no-ny', 's' + x[0] + '-work', (x[0] ? 'Your spouse does' : 'You do') + ' not work in New York, so New York tax taken out of that pay is ignored.');
         }
       });
-    } else if (!nyVisible && String(val('wh-ny')).trim() !== '') {
+    } else if (!nyHome && !nyVisible && String(val('wh-ny')).trim() !== '') {
       add('caution', 'ny-wh-no-ny', 's0-work', one ? 'You do not work in New York, so New York tax taken out is ignored.' : 'Neither of you works in New York, so New York tax taken out is ignored.');
     }
     if (num(input.childcare) > 0 && parseCount(val('dep-u6')) + parseCount(val('dep-6-12')) === 0) {
@@ -3197,7 +3650,8 @@
   function renderResults(res, input, noDonation, noHsa, joint) {
     var v = (res && res.values) || {};
     var w = keyWriter(v), rw = separateNow() ? returnWriter(res) : null;
-    var mix = [['fed', 'fed_total_tax'], ['payroll', 'payroll_total'], ['ny', 'ny_tax'], ['nj', 'nj_total_tax']].map(function (m) {
+    lastWarnings = (res && res.warnings) || [];
+    var mix = [['fed', 'fed_total_tax'], ['payroll', 'payroll_total'], ['ny', 'ny_tax'], ['nyc', 'nyc_tax'], ['yonkers', 'yonkers_tax'], ['nj', 'nj_total_tax']].map(function (m) {
       var pct = Math.round(Math.max(0, Math.min(1, shareOf(v, m[1]))) * 1000) / 10;
       return pct > 0 ? '<span class="m-' + m[0] + '" style="width:' + pct + '%"></span>' : '';
     }).join('');
@@ -3215,7 +3669,7 @@
       part('res-expenses', deductionsCard(v, input, w, noHsa)),
       part('res-paid', anyWithholding(input) ? balanceCard(v, input, w, rw) : balanceEmptyCard()),
       part('res-full', breakdownCard(v, input, w, rw)),
-      part('all-numbers', allNumbersCard(v, w)),
+      part('all-numbers', allNumbersCard(v, w, input)),
       part('res-notes', notesHtml())
     ];
     return h.join('');
@@ -3231,6 +3685,7 @@
     if (!out) return null;
     var input = gatherInput(), res = null, noDonation = null, noHsa = null, joint = null, html, donation = null;
     syncWithholdingFields(input);
+    syncHomeFields(input);
     syncHsaFields(input);
     syncFilingFields(input);
     out.setAttribute('data-split', splitInfoNow && splitInfoNow.pending ? 'pending' : 'done');
@@ -3283,6 +3738,10 @@
     if (t && t.name === 'filing-pick') {
       if (!t.checked) return;
       setField('filing-status', FILING_STATUSES.indexOf(t.value) >= 0 ? t.value : 'joint');
+    }
+    if (t && t.name === 'home-pick') {
+      if (!t.checked) return;
+      setField('home', HOMES.indexOf(t.value) >= 0 ? t.value : 'NJ');
     }
     recalc();
     saveState();

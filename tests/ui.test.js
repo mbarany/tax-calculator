@@ -51,8 +51,10 @@ const BOOL_TEXT = {
   nj_uses_property_deduction: ['Property tax deduction', '$50 property tax credit']
 };
 const CREDIT_KEYS = new Set(['fed_ctc_nonrefundable', 'fed_care_credit', 'fed_actc', 'fed_eitc', 'ny_credits', 'nj_coj_credit',
-  'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit']);
-const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance']);
+  'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit',
+  'ny_household_credit', 'ny_resident_credit', 'ny_escc', 'ny_care_credit', 'ny_eitc',
+  'nyc_household_credit', 'nyc_school_credit', 'nyc_eitc', 'nyc_care_credit', 'nyc_elimination_credit']);
+const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance', 'nyc_balance', 'yonkers_balance']);
 const DEFAULT_OPTIONS = { ny2026CharityUsesFederalFloor: false, niitStateTaxAllocation: 'prorate' };
 // Age groups as the user brief defines them, with the representative age the page sends to the engine.
 const GROUPS = [
@@ -77,7 +79,7 @@ function expectedText(key, v, all, column) {
   if (key === 'nj_uses_property_deduction' && !v && all && Math.round(all.nj_property_credit) === 0) return 'None';
   if (key in BOOL_TEXT) return v ? BOOL_TEXT[key][0] : BOOL_TEXT[key][1];
   if (key === 'effective_rate') return (v * 100).toFixed(1) + '%';
-  if (key === 'ny_income_pct') return (v * 100).toFixed(2) + '%';
+  if (key === 'ny_income_pct' || key === 'nj_nr_income_pct') return (v * 100).toFixed(2) + '%';
   if (BALANCE_KEYS.has(key)) {
     if (Math.round(v) > 0) return (column ? 'Owes ' : 'You owe ') + money(v);
     if (Math.round(v) < 0) return 'Refund of ' + money(-v);
@@ -125,10 +127,10 @@ function makeElement(id) {
     focus() {},
     classList: { contains: c => classes.has(c), add: c => classes.add(c) }
   };
-  if (/^(s[01]-(salary|k401|health|healthfsa|hsa)|wh-(fed|ny|nj)|childcare|dcfsa-amount|interest|ord-div|qual-div|st-gains|lt-gains|donations|property-tax|mortgage)$/.test(id)) {
+  if (/^(s[01]-(salary|k401|health|healthfsa|hsa)|wh-(fed|ny|nj|nyc|yonkers)|childcare|dcfsa-amount|interest|ord-div|qual-div|st-gains|lt-gains|donations|property-tax|mortgage)$/.test(id)) {
     el.classList.add('money-input');
   }
-  if (/^sp-wh-(fed|ny|nj)$/.test(id)) el.classList.add('money-input');
+  if (/^sp-wh-(fed|ny|nj|nyc|yonkers)$/.test(id)) el.classList.add('money-input');
   if (/^share-/.test(id)) el.classList.add('pct-input');
   if (/^dep-/.test(id)) el.classList.add('count-input');
   return el;
@@ -2171,8 +2173,22 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
   const usedNew = new Set();
   const walkUsed = (o, prefix) => { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walkUsed(v, p2); else usedNew.add(p2); } };
   for (const f of ['format-1-separate.json', 'format-1-head-of-household.json']) for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) walkUsed(y, '');
-  const newNames = plain(loadPage().ui.FILE_FIELDS).map(f => f.path).slice(FILE_FIELD_NAMES_V1.length).filter(n => !/^claimedBy\.(age17to18|college22to23|other|age6to12)$/.test(n));
+  const allPaths = plain(loadPage().ui.FILE_FIELDS).map(f => f.path), firstHome = allPaths.indexOf('dependents.age4to5');
+  const newNames = allPaths.slice(FILE_FIELD_NAMES_V1.length, firstHome).filter(n => !/^claimedBy\.(age17to18|college22to23|other|age6to12)$/.test(n));
   for (const n of newNames.concat(['filing'])) assert.ok(usedNew.has(n), 'filing status fixtures use ' + n);
+  // The New York home fixtures use every field added with the New York homes, and every New York home.
+  const usedHome = new Set(), homes = new Set();
+  for (const f of ['format-1-new-york-city.json', 'format-1-yonkers.json']) {
+    for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) { homes.add(y.home); }
+  }
+  for (const f of ['format-1-new-york-city.json', 'format-1-yonkers.json']) {
+    for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) {
+      (function walk(o, prefix) { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p2); else usedHome.add(p2); } })(y, '');
+    }
+  }
+  assert.ok(firstHome > FILE_FIELD_NAMES_V1.length, 'New York home fields come after the filing status fields');
+  for (const n of allPaths.slice(firstHome)) assert.ok(usedHome.has(n), 'New York home fixtures use ' + n);
+  for (const h of ['NY', 'NYC', 'Yonkers']) assert.ok(homes.has(h), 'New York home fixtures cover ' + h);
   assert.ok(usedNew.has('claimedBy.under6') && usedNew.has('claimedBy.college17to21'), 'claimants of several groups');
   const full = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-full.json'), 'utf8'));
   const used = new Set();
@@ -2221,10 +2237,10 @@ test('refused files: newer format, not JSON, not from this app, over 1 MB; nothi
 test('years: 2024 and other unsupported years are skipped and named; other filing or home refused for that year; the rest imports', () => {
   const p = loadPage(null, { storage: memoryStorage() });
   const plan = planOf(p, fileOf({ years: {
-    2024: { you: { salary: 70000 } }, 2025: { filing: 'widowed', you: { salary: 1 } }, 2026: { home: 'NY', you: { salary: 2 } }, 1999: {}, abc: {} } }));
+    2024: { you: { salary: 70000 } }, 2025: { filing: 'widowed', you: { salary: 1 } }, 2026: { home: 'PA', you: { salary: 2 } }, 1999: {}, abc: {} } }));
   assert.strictEqual(plan.error, 'There is nothing in this file to import.');
   assert.deepStrictEqual(plan.notes, ['1999 is not supported by this version and was skipped', '2024 is not supported by this version and was skipped',
-    '2025 was skipped: this calculator does not handle that filing status', '2026 was skipped: this calculator only handles a home in New Jersey',
+    '2025 was skipped: this calculator does not handle that filing status', '2026 was skipped: this calculator only handles a home in New Jersey or New York',
     'abc is not supported by this version and was skipped']);
   const mixed = planOf(p, fileOf({ years: { 2024: { you: { salary: 70000 } }, 2026: { filing: 'joint', home: 'NJ', you: { salary: 100000 } } } }));
   assert.deepStrictEqual(mixed.notes, ['2024 is not supported by this version and was skipped']);

@@ -1,0 +1,30 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-10",
+  "years": {
+    "2025": {
+      "filing": "joint",
+      "home": "NYC",
+      "you": { "work": "NY", "salary": 135000, "k401": 12000, "healthPremiums": 2400 },
+      "spouse": { "work": "NJ", "salary": 72000 },
+      "dependents": { "under6": 2, "age6to12": 1, "age4to5": 1 },
+      "childcare": 9000,
+      "interest": 1500,
+      "donations": 3000,
+      "withheld": { "fed": 24000, "ny": 7800, "nj": 1900, "nyc": 4300 }
+    },
+    "2026": {
+      "filing": "separate",
+      "home": "NYC",
+      "you": { "work": "NY", "salary": 160000, "k401": 20000 },
+      "spouse": { "work": "NY", "salary": 58000, "workInYonkers": true, "withheld": { "fed": 5200, "ny": 2100, "nyc": 1300, "yonkers": 150 } },
+      "dependents": { "under6": 2, "age4to5": 1 },
+      "claimedBy": { "under6": "you", "age4to5": "spouse" },
+      "childcare": 11000,
+      "interest": 900,
+      "donations": 2500,
+      "withheld": { "fed": 28000, "ny": 8900, "nyc": 5200 }
+    }
+  }
+}
