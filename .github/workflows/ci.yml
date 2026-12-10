@@ -4,14 +4,19 @@ name: CI
 # whose pushes do not run here. Changes that cannot affect the calculator skip it.
 on:
   push:
-    paths-ignore: &unrelated
+    paths-ignore:
       - 'docs/**'
       - '**.md'
       - 'LICENSE'
       - '.gitignore'
       - 'tests/screenshots/**'
   pull_request:
-    paths-ignore: *unrelated
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - 'tests/screenshots/**'
 
 permissions:
   contents: read
