@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Independent reference implementation of the NJ-resident / NY-worker MFJ tax computation.
 
-Written only from SPEC.md (incl. AMENDMENTS 1-11) and research files 01-09 and 12 (payroll HSA). Used to cross-check
+Written only from docs/spec.md and research files 01-09 and 12 (payroll HSA). Used to cross-check
 the engine. Decimal money everywhere; one half-up rounding helper (rhu). Research 09 rules replace
 every earlier interpolated or derived stand-in (EIC table, IT-216/IT-215, Form 2441 Part III, ...).
 
 Conventions chosen (see report / OPEN QUESTIONS):
 - Values entering a form line are rounded to whole dollars half-up. A line that totals several
-  raw amounts rounds the total once, never the parts (AMENDMENT 4 item 1). Worksheet-internal lines
+  raw amounts rounds the total once, never the parts (spec: General rounding rules). Worksheet-internal lines
   (NY tax computation worksheets, every QDCGT line before 25, SALT worksheet, charity floor, IRC 68
   worksheet, IT-196 line 40 worksheet) keep cents and only the result is rounded
-  (research 03 Ambiguity 2, 07 Ambiguity 1, 01 Ambiguity 12, AMENDMENT 4 items 3-4).
+  (research 03 Ambiguity 2, 07 Ambiguity 1, 01 Ambiguity 12, spec: Federal rules).
 
 CLI: python3 ref.py < inputs.json  (JSON array of inputs) -> JSON array of outputs.
 """
@@ -69,7 +69,7 @@ PARAMS = {
         "dcfsa_limit": D(5000),                   # 09 s10 Form 2441 line 21 (2025)
         "k401_limit": D(23500),                   # 08 item 7a
         "hsa_self": D(4300), "hsa_family": D(8550),          # 12 Table A (RP24-25 sec 2.01(1))
-        "health_fsa_limit": D(3300),              # AMENDMENT 11 item 2 (Rev. Proc. 2024-40 sec. 3.16, IRC 125(i))
+        "health_fsa_limit": D(3300),              # spec: Year parameters (Rev. Proc. 2024-40 sec. 3.16, IRC 125(i))
         # 02 s1-s4 payroll
         "ss_base": D(176100),
         "ny_pfl_rate": D("0.00388"), "ny_pfl_max": D("354.53"),
@@ -114,7 +114,7 @@ PARAMS = {
         "dcfsa_limit": D(7500),                   # 09 s10 Form 2441 line 21 (2026 draft)
         "k401_limit": D(24500),                   # 08 item 7a
         "hsa_self": D(4400), "hsa_family": D(8750),          # 12 Table A (RP25-19 sec 2.01(1))
-        "health_fsa_limit": D(3400),              # AMENDMENT 11 item 2 (Rev. Proc. 2025-32 sec. 4.15, IRC 125(i))
+        "health_fsa_limit": D(3400),              # spec: Year parameters (Rev. Proc. 2025-32 sec. 4.15, IRC 125(i))
         "ss_base": D(184500),                     # 02 s1
         "ny_pfl_rate": D("0.00432"), "ny_pfl_max": D("411.91"),
         "nj_ui_base": D(44800), "nj_tdi_rate": D("0.0019"), "nj_fli_rate": D("0.0023"),
@@ -258,7 +258,7 @@ def fed_table_midpoint(x):
 
 def fed_tax(year, ti, keep_cents=False):
     """Tax Table (midpoint rule, whole dollars) below 100,000, Tax Computation Worksheet at/above.
-    keep_cents: return the unrounded TCW amount (QDCGT lines 22/24, AMENDMENT 4 item 3)."""
+    keep_cents: return the unrounded TCW amount (QDCGT lines 22/24, spec: Federal rules)."""
     ti = D(ti)
     if ti <= 0:
         return ZERO
@@ -294,7 +294,7 @@ def qdcgt(year, ti, qd, ltg):
     w[19] = w[9] + w[17]
     w[20] = w[10] - w[19]
     w[21] = w[20] * D("0.20")
-    # AMENDMENT 4 item 3: cents kept on every line (Table values are whole dollars by construction);
+    # spec: Federal rules (capital gain worksheet): cents kept on every line (Table values are whole dollars by construction);
     # only line 25 is rounded half-up.
     w[22] = fed_tax(year, w[5], keep_cents=True)
     w[23] = w[18] + w[21] + w[22]
@@ -367,7 +367,7 @@ def salt_limit(year, line5d, magi):
 def schedule_a(year, agi, salt_capped, mortgage, cash):
     """Itemized total after charity floor and IRC 68 (01 s5, 05 F3/F4). Returns dict."""
     p = PARAMS[year]
-    if p["charity_floor"] > 0:   # AMENDMENT 4 item 4: gift line whole dollars first, floor keeps cents
+    if p["charity_floor"] > 0:   # spec: Federal rules: gift line whole dollars first, floor keeps cents
         charity = max(ZERO, rhu(rhu(cash) - agi * p["charity_floor"]))
     else:
         charity = rhu(cash)
@@ -425,7 +425,7 @@ def eic_table(year, n_children, amount):
 
 
 def eic_amount(year, n_children, earned, agi, inv_income):
-    """EIC Worksheet A, MFJ (09 s1b). Both spouses assumed 25-64 (AMENDMENT 3 item 2)."""
+    """EIC Worksheet A, MFJ (09 s1b). Both spouses assumed 25-64 (spec: Scope and what is not covered)."""
     p = PARAMS[year]
     if inv_income > p["eic_inv_limit"] or earned <= 0:
         return ZERO
@@ -437,10 +437,10 @@ def eic_amount(year, n_children, earned, agi, inv_income):
 
 
 def sch8812_line21(pay, addl_tax, addl_withheld):
-    """Schedule 8812 line 21 via the I8812 Additional Medicare Tax and RRTA Tax Worksheet (AMENDMENT 6
-    item 4): 1 SS withheld (box 4) + 2 Medicare withheld (box 6, incl. Additional Medicare withheld)
+    """Schedule 8812 line 21 via the I8812 Additional Medicare Tax and RRTA Tax Worksheet (spec:
+    Federal rules, Schedule 8812 Part II-B): 1 SS withheld (box 4) + 2 Medicare withheld (box 6, incl. Additional Medicare withheld)
     + 3 Form 8959 line 7 (the tax) - 5 Additional Medicare withheld (Form 8959 line 22).
-    AMENDMENT 7: per-spouse box 4 / box 6 in cents, one whole-dollar rounding of the total."""
+    spec: Federal rules, Schedule 8812 line 21: per-spouse box 4 / box 6 in cents, one whole-dollar rounding of the total."""
     cents = sum((r["ss"] + r.get("box6", r["med"] + r["addl_wh"]) for r in pay), ZERO)
     return rhu(cents + addl_tax - addl_withheld)
 
@@ -473,7 +473,7 @@ def form2441_credit(year, agi, n_persons, expenses, earned_a, earned_b, benefits
                     part2_earned=None):
     """Form 2441 Part II lines 3-9 (before the tax limit). Returns (credit, line3, line8).
     earned_a/b = box 1 wages (Part III lines 18/19); part2_earned = Part II lines 4/5, each spouse's
-    share of Form 1040 line 1z incl. line 26 (AMENDMENT 6 item 3); defaults to earned_a/b."""
+    share of Form 1040 line 1z incl. line 26 (spec: Federal rules, Form 2441 Part II); defaults to earned_a/b."""
     if n_persons <= 0:
         return ZERO, ZERO, ZERO
     if benefits > 0:
@@ -654,7 +654,7 @@ def nj_schedule(x):
 
 def nj_cumulative(x):
     """Tax by cumulative brackets (rate x slice per bracket). Equals nj_schedule except $70,000-$80,000,
-    where the printed subtraction 1,154.50 is $0.50 off the cumulative 1,155 (AMENDMENT 6 item 1)."""
+    where the printed subtraction 1,154.50 is $0.50 off the cumulative 1,155 (spec: New Jersey resident rules)."""
     tax, lower = ZERO, ZERO
     for upper, rate, _ in C["nj_schedule"]:
         top = x if upper is None else min(x, upper)
@@ -731,12 +731,12 @@ def compute(inp, _with_savings=True):
     if year not in PARAMS:
         raise ValueError("year must be 2025 or 2026")
     p = PARAMS[year]
-    # AMENDMENT 10: a missing ny2026CharityUsesFederalFloor means false (NY gift line without the 0.5% floor)
+    # spec: Options: a missing ny2026CharityUsesFederalFloor means false (NY gift line without the 0.5% floor)
     opts = {"ny2026CharityUsesFederalFloor": False, "niitStateTaxAllocation": "prorate"}
     opts.update(inp.get("options") or {})
     m = lambda v, n: _money(v, n, warnings)
 
-    # ---------------- inputs and wage definitions (SPEC + AMENDMENT 1) ----------------
+    # ---------------- inputs and wage definitions (spec: Inputs, Wage definitions) ----------------
     raw_sp = list(inp.get("spouses") or [])[:2]
     while len(raw_sp) < 2:
         raw_sp.append({"workState": "none"})
@@ -744,11 +744,10 @@ def compute(inp, _with_savings=True):
     dcfsa_req = m(dc.get("amount"), "dcfsa.amount")
     dcfsa_sp = dc.get("spouse", 0)
     dcfsa_sp = dcfsa_sp if dcfsa_sp in (0, 1) else 0
-    if dcfsa_req > p["dcfsa_limit"]:                 # AMENDMENT 3 item 3: clamp with a warning
+    if dcfsa_req > p["dcfsa_limit"]:                 # spec: Validation and clamps check 2
         warnings.append("dependent care FSA above the %s limit; clamped" % p["dcfsa_limit"])
         dcfsa_req = p["dcfsa_limit"]
-    # AMENDMENT 8 item 2: hsaCoverage "family" | "self", missing = "family"
-    # AMENDMENT 8 item 9: anything other than "self" (missing included) is "family"
+    # spec: Inputs: hsaCoverage "family" | "self"; anything other than "self" (missing included) is "family"
     cov = "self" if inp.get("hsaCoverage") == "self" else "family"
     pre = []
     for i, s in enumerate(raw_sp):
@@ -762,14 +761,14 @@ def compute(inp, _with_savings=True):
             warnings.append("%s has salary but no work state; salary ignored" % tag)
             salary = ZERO
         hsa = m(s.get("hsa"), tag + " hsa")
-        age55 = s.get("age55") is True          # AMENDMENT 8 item 9: only exactly true counts
-        # AMENDMENT 8 item 4: no payroll HSA without a job (workState none or salary 0)
+        age55 = s.get("age55") is True          # spec: Inputs: only exactly true counts
+        # spec: Validation and clamps check 3: no payroll HSA without a job (workState none or salary 0)
         if hsa > 0 and (ws == "none" or salary == 0):
             warnings.append("%s HSA through payroll needs a salary; set to 0" % tag)
             hsa = ZERO
         pre.append({"tag": tag, "ws": ws, "salary": salary, "hsa": hsa, "age55": age55})
 
-    # AMENDMENT 8 item 4: legal-limit clamp (research 12 Table A), run before the salary clamp.
+    # spec: Validation and clamps check 4: legal-limit clamp (research 12 Table A), run before the salary clamp.
     # k_i = catch-up part (own spouse only), b_i = part counted against the self / shared family limit.
     catch = [min(x["hsa"], C["hsa_catchup"]) if x["age55"] else ZERO for x in pre]
     basic = [x["hsa"] - catch[i] for i, x in enumerate(pre)]
@@ -779,7 +778,7 @@ def compute(inp, _with_savings=True):
                  "not include.")
     if cov == "self":
         allowed = [min(x["hsa"], p["hsa_self"] + (C["hsa_catchup"] if x["age55"] else ZERO)) for x in pre]
-        for i, x in enumerate(pre):          # AMENDMENT 8 item 9: one warning per reduced spouse
+        for i, x in enumerate(pre):          # spec: Validation and clamps: one warning per reduced spouse
             if allowed[i] < x["hsa"]:
                 warnings.append(x["tag"] + ": " + limit_msg % (p["hsa_self"], cov))
     else:
@@ -788,7 +787,7 @@ def compute(inp, _with_savings=True):
         if tot <= F:
             allowed = [x["hsa"] for x in pre]
         else:
-            # AMENDMENT 8 item 9: the smaller b gets b x F / (bA + bB) rounded half-up to the cent, the larger
+            # spec: Validation and clamps: the smaller b gets b x F / (bA + bB) rounded half-up to the cent, the larger
             # gets F minus that (total exactly F); equal b -> F / 2 each
             if basic[0] == basic[1]:
                 share = [F / 2, F / 2]
@@ -807,7 +806,7 @@ def compute(inp, _with_savings=True):
         tag, ws, salary, hsa = pre[i]["tag"], pre[i]["ws"], pre[i]["salary"], pre[i]["hsa"]
         k401 = m(s.get("k401"), tag + " k401")
         health = m(s.get("healthPremiums"), tag + " healthPremiums")
-        # AMENDMENT 11 item 1 / AMENDMENT 12: own salary reduction into a health FSA. The limit is per plan year, so
+        # spec: Inputs, Validation and clamps check 6: own salary reduction into a health FSA. The limit is per plan year, so
         # an amount above it only warns and is used as entered; the salary clamp below still applies.
         hfsa = m(s.get("healthFsa"), tag + " healthFsa")
         if hfsa > p["health_fsa_limit"]:
@@ -816,7 +815,7 @@ def compute(inp, _with_savings=True):
         dcf = dcfsa_req if i == dcfsa_sp else ZERO
         if k401 > p["k401_limit"]:
             warnings.append("%s 401(k) above the %s elective deferral limit" % (tag, p["k401_limit"]))
-        # AMENDMENT 11 item 4 (replaces AMENDMENT 8 item 5): pre-tax total above salary -> reduce payroll
+        # spec: Validation and clamps check 7: pre-tax total above salary -> reduce payroll
         # HSA, then health premiums, then health FSA, then dependent care FSA, then 401(k)
         excess = hsa + health + hfsa + dcf + k401 - salary
         if excess > 0:
@@ -833,19 +832,19 @@ def compute(inp, _with_savings=True):
         withheld = {}
         for j in ("fed", "ny", "nj"):
             withheld[j] = None if wh.get(j) is None else m(wh.get(j), "%s withheld.%s" % (tag, j))
-        # AMENDMENT 8 item 6: payroll HSA h is out of box 1 and SS / Medicare wages (12 Table B), and NOT
+        # spec: Wage definitions: payroll HSA h is out of box 1 and SS / Medicare wages (12 Table B), and NOT
         # out of NJ wages (12 s4: NJ does not recognize HSAs; cafeteria salary reductions are NJ wages).
-        # AMENDMENT 11 item 3: health FSA is treated exactly like health premiums (out of box 1, FICA and NY wages;
+        # spec: Wage definitions: health FSA is treated exactly like health premiums (out of box 1, FICA and NY wages;
         # NJ wages keep it, TB-39(R) example 2; state payroll bases stay gross salary).
         box1 = salary - k401 - health - hfsa - hsa - dcf
         fica = salary - health - hfsa - hsa - dcf
         njw = salary - k401          # section 125 items (health, health FSA, DCFSA, payroll HSA) are NJ wages (04 s1a, 08 1b, 12 s4)
-        # 09 s4 / AMENDMENT 3 item 4: NJ UI/WF/TDI/FLI and NY PFL use gross salary (401(k), section 125
+        # 09 s4 / spec: Wage definitions: NJ UI/WF/TDI/FLI and NY PFL use gross salary (401(k), section 125
         # and dependent care reductions all count as wages); NY DBL hits its weekly cap. HSA: 12 s5, s6.
         sp.append({"ws": ws, "salary": salary, "k401": k401, "health": health, "hfsa": hfsa, "dcf": dcf, "hsa": hsa,
                    "box1": box1, "fica": fica, "njw": njw, "withheld": withheld})
     dcfsa = dcfsa_req
-    # AMENDMENT 11 item 6: one warning, numbers unchanged
+    # spec: Validation and clamps check 9: one warning, numbers unchanged
     if sp[0]["hfsa"] + sp[1]["hfsa"] > 0 and sp[0]["hsa"] + sp[1]["hsa"] > 0:
         warnings.append("Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA "
                         "contributions for both spouses; only a limited-purpose FSA allows both.")
@@ -880,7 +879,7 @@ def compute(inp, _with_savings=True):
     line1e = ZERO
     forfeited = ZERO
     if dcfsa > 0:
-        # AMENDMENT 4 item 5: FSA above qualified expenses is forfeited (Form 2441 line 14)
+        # spec: Validation and clamps check 11: FSA above qualified expenses is forfeited (Form 2441 line 14)
         forfeited = max(ZERO, rhu(dcfsa) - rhu(care_exp))
         if forfeited > 0:
             warnings.append("Dependent care FSA above your childcare costs is treated as forfeited")
@@ -889,8 +888,8 @@ def compute(inp, _with_savings=True):
         line1e = part3[26]
 
     # ---------------- Form 1040 income lines ----------------
-    # AMENDMENT 5 item 1 / AMENDMENT 4 item 6: line 1z = round(raw joint total); line 26 belongs to the
-    # FSA spouse. Per-spouse raw wages feed the form-line totals; their roundings are display only (item 2).
+    # spec: General rounding rules, Wage definitions: line 1z = round(raw joint total); line 26 belongs to the
+    # FSA spouse. Per-spouse raw wages feed the form-line totals; their roundings are display only (spec: Outputs).
     fed_raw = [s["box1"] + (line1e if i == dcfsa_sp else ZERO) for i, s in enumerate(sp)]
     l1z = rhu(sp[0]["box1"] + sp[1]["box1"] + line1e)
     fed_wages_sp = [rhu(x) for x in fed_raw]
@@ -913,7 +912,7 @@ def compute(inp, _with_savings=True):
             r["ss"] = rhu(min(s["fica"], p["ss_base"]) * C["ss_rate"], 2)
             r["med"] = rhu(s["fica"] * C["med_rate"], 2)
             r["addl_wh"] = rhu(max(ZERO, s["fica"] - C["addl_withhold"]) * C["addl_rate"], 2)
-            # W-2 box 6 (AMENDMENT 7): Medicare plus Additional Medicare withheld, one cent rounding
+            # W-2 box 6 (spec: Federal rules, Schedule 8812 line 21): Medicare plus Additional Medicare withheld, one cent rounding
             r["box6"] = rhu(s["fica"] * C["med_rate"] +
                             max(ZERO, s["fica"] - C["addl_withhold"]) * C["addl_rate"], 2)
         g = s["salary"]   # state contributions on gross wages (02 Amb.1 default; OPEN QUESTION)
@@ -938,17 +937,17 @@ def compute(inp, _with_savings=True):
     fed_eic = eic_amount(year, n_eic, l1z, agi, inv_eic)   # earned income = Form 1040 line 1z
 
     # ---------------- Form 2441 Part II tentative credit (08 1a, 09 s10) ----------------
-    # AMENDMENT 6 item 3: Part II lines 4/5 = each spouse's share of line 1z (box 1 + line 26 if theirs)
+    # spec: Federal rules, Form 2441 Part II: lines 4/5 = each spouse's share of line 1z (box 1 + line 26 if theirs)
     part2_earned = (rhu(fed_raw[0]), rhu(fed_raw[1]))
     care_tent, care_line3, _ = form2441_credit(year, agi, n_care, rhu(childcare), earned[0], earned[1],
                                                rhu(dcfsa), forfeited, part2_earned)
 
     has_ny = any(s["ws"] == "NY" for s in sp)
-    # AMENDMENT 5 item 1: IT-203 line 1 NY column = round(raw wages, incl. line 26, of the NY workers)
+    # spec: General rounding rules: IT-203 line 1 NY column = round(raw wages, incl. line 26, of the NY workers)
     ny_src_raw = [fed_raw[i] if s["ws"] == "NY" else ZERO for i, s in enumerate(sp)]
     ny_col_wages = rhu(ny_src_raw[0] + ny_src_raw[1])
-    ny_src = [rhu(x) for x in ny_src_raw]           # display only (AMENDMENT 5 item 2)
-    # NJ-COJ line 1 (AMENDMENT 5 item 1): min(NY column wages, round(raw NJ wages of the NY workers))
+    ny_src = [rhu(x) for x in ny_src_raw]           # display only (spec: Outputs)
+    # NJ-COJ line 1 (spec: General rounding rules): min(NY column wages, round(raw NJ wages of the NY workers))
     nj_raw = [s["njw"] if s["ws"] != "none" else ZERO for s in sp]
     coj_line1 = min(ny_col_wages, rhu(sum((nj_raw[i] for i, s in enumerate(sp) if s["ws"] == "NY"), ZERO)))
 
@@ -989,7 +988,7 @@ def compute(inp, _with_savings=True):
         l41 = ZERO
         r["it216"] = None
         if p["ny_care_credit"] and n_care > 0:
-            # AMENDMENT 4 item 7: IT-216 earned income = IT-203 line 1 share, which includes line 1e
+            # spec: New York nonresident rules, IT-216: earned income = IT-203 line 1 share, which includes line 1e
             # (each spouse's own share, round(raw); min() over both is order-independent)
             r["it216"] = it216(agi, nyagi, n_care, rhu(childcare), rhu(fed_raw[0]), rhu(fed_raw[1]),
                                rhu(dcfsa))
@@ -1004,7 +1003,7 @@ def compute(inp, _with_savings=True):
         return r
 
     # ---------------- NJ return (04) ----------------
-    # NJ line 15 = round(raw sum) (AMENDMENT 5 item 1); per-spouse keys are display only (item 2).
+    # NJ line 15 = round(raw sum) (spec: General rounding rules); per-spouse keys are display only (spec: Outputs).
     nj_l15 = rhu(nj_raw[0] + nj_raw[1])
     nj_wages = [rhu(x) for x in nj_raw]
     nj_l29 = nj_l15 + rhu(interest) + rhu(orddiv) + rhu(stg + ltg)
@@ -1029,8 +1028,8 @@ def compute(inp, _with_savings=True):
                    "line43": nj_tax(l42), "line44": ZERO,
                    "credit56": C["nj_prop_credit"] if (prop_elig and not use) else ZERO, "line1": ZERO}
         if nj_l29 <= C["nj_filing_threshold"]:
-            # AMENDMENT 9 items 1, 2, 5 (N.J.S.A. 54A:2-4, research 13): line 29 <= 20,000 owes no tax, so line 43 = 0
-            # and the COJ credit (capped at line 43) = 0; line 42 stays as computed. Item 4 via prop_elig above.
+            # spec: New Jersey resident rules, no-tax threshold (N.J.S.A. 54A:2-4, research 13): line 29 <= 20,000 owes no tax, so line 43 = 0
+            # and the COJ credit (capped at line 43) = 0; line 42 stays as computed. Property tax eligibility via prop_elig above.
             res.update({"line43": ZERO, "line44": ZERO})
         l42 = res["line42"]
         l50 = max(ZERO, res["line43"] - res["line44"])
@@ -1041,7 +1040,7 @@ def compute(inp, _with_savings=True):
                 if l42 <= upper:
                     ctc = amt * n_young
                     break
-        # AMENDMENT 6 item 2: 40% of the federal EIC in every case (the flat amount is only for filers
+        # spec: New Jersey resident rules: 40% of the federal EIC in every case (the flat amount is only for filers
         # failing the federal age test; both spouses are assumed 25 to 64)
         eitc = rhu(fed_eic * C["nj_eitc_rate"])
         care = nj_care_credit(l42, fed_care)
@@ -1138,7 +1137,7 @@ def compute(inp, _with_savings=True):
         warnings.append("state-tax / federal fixed point did not converge")
 
     # ---------------- outputs ----------------
-    # AMENDMENT 4 items 1 and 9: reported withholding = round(sum of entries); assumed = max(0, tax);
+    # spec: Withholding and balances: reported withholding = round(sum of entries); assumed = max(0, tax);
     # balance = tax minus the reported withholding.
     fed_withheld = rhu(w_fed) if w_fed is not None else max(ZERO, FED["total"] - fed_addl_wh)
     ny_withheld = rhu(w_ny) if w_ny is not None else max(ZERO, NY["tax"])
@@ -1199,7 +1198,7 @@ def compute(inp, _with_savings=True):
     v["nj_total_tax"] = NJ["total"]
     v["nj_withheld"] = nj_withheld
     v["nj_balance"] = NJ["total"] - nj_withheld
-    # AMENDMENT 1 item 6
+    # spec: Outputs (income by state)
     v["fed_wages_a"], v["fed_wages_b"] = fed_wages_sp[0], fed_wages_sp[1]
     v["ny_source_wages_a"], v["ny_source_wages_b"] = ny_src[0], ny_src[1]
     v["nj_wages_a"], v["nj_wages_b"] = nj_wages[0], nj_wages[1]
@@ -1210,12 +1209,12 @@ def compute(inp, _with_savings=True):
     v["total_tax"] = total_tax
     v["gross_income"] = gross
     v["effective_rate"] = rhu(total_tax / gross, 4) if gross > 0 else ZERO
-    pretax = sum(s["k401"] + s["health"] + s["hfsa"] + s["hsa"] + s["dcf"] for s in sp)   # AMENDMENT 11 item 5
+    pretax = sum(s["k401"] + s["health"] + s["hfsa"] + s["hsa"] + s["dcf"] for s in sp)   # spec: Outputs (take_home)
     v["take_home"] = rhu(gross - total_tax - pretax)
-    # AMENDMENT 8 item 8: counted HSA after both clamps; per-spouse display keys, total = round(raw sum)
+    # spec: Outputs: counted HSA after both clamps; per-spouse display keys, total = round(raw sum)
     v["hsa_a"], v["hsa_b"] = rhu(sp[0]["hsa"]), rhu(sp[1]["hsa"])
     v["hsa_total"] = rhu(sp[0]["hsa"] + sp[1]["hsa"])
-    # AMENDMENT 11 item 5 / AMENDMENT 12 item 3: counted health FSA after the salary clamp, mirroring the hsa_* keys
+    # spec: Outputs: counted health FSA after the salary clamp, mirroring the hsa_* keys
     v["health_fsa_a"], v["health_fsa_b"] = rhu(sp[0]["hfsa"]), rhu(sp[1]["hfsa"])
     v["health_fsa_total"] = rhu(sp[0]["hfsa"] + sp[1]["hfsa"])
     if _with_savings:

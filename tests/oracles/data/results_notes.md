@@ -28,7 +28,7 @@ offset; line 12 matched before only because the household credit was 0 in the fi
 credit (line 15) is compared too. The OTS "row below at $50 multiples" rule now explains only $1-$3 differences, so the
 $56-$140 low-income differences are no longer waved through by it.
 
-Payroll HSA (SPEC Amendment 8): PE models it the way the SPEC does (out of box 1 and FICA wages, kept in NJ wages). In all
+Payroll HSA (spec: Wage definitions): PE models it the way the spec does (out of box 1 and FICA wages, kept in NJ wages). In all
 15 HSA households x 2 years, federal AGI, box 1, Social Security and Medicare per spouse, NJ gross income and NY figures
 match PE (and TC / OTS where they apply) except for the known table / EIC formula causes. The legal-limit clamp is not
 exercised (every HSA amount is inside the limit).
@@ -46,7 +46,7 @@ S07b and NJ-COJ line 7); the engine was fixed during the run and every official 
 Contract choices that an external oracle does differently (not engine bugs, listed so they are visible):
 - 2026 itemized limitation at 5.4% (IRS draft worksheet) vs the statutory 2/37: $2 to $29 of deduction in 9 scenarios.
 - Form 8960 line 9b state-tax allocation (oracles use 0): NIIT $8 to $119 lower in the engine.
-- Itemize only when itemized > standard (SPEC Amendment 2 item 2). In 2026 S71 (wages $300k, LT gains $1M, AMT) electing to
+- Itemize only when itemized > standard (spec: Federal rules, Standard vs itemized). In 2026 S71 (wages $300k, LT gains $1M, AMT) electing to
   itemize $18,920 instead of the $32,200 standard deduction lowers regular tax + AMT from $261,815 to about $259,981
   (hand Form 6251 Part III; Tax-Calculator 259,982). The engine never makes that Schedule A line 18 election.
 - Forfeited dependent care FSA treated as forfeited (PE taxes it); NJ medical deduction out of scope; per-spouse rounding of

@@ -1,4 +1,4 @@
-"""Scenario matrix (research file 06 Part C, extended; S73+ added in the second round with payroll HSA, SPEC Amendment 8).
+"""Scenario matrix (research file 06 Part C, extended; S73+ added in the second round with payroll HSA, spec: Wage definitions).
 Writes out/scenarios_<year>.json in the engine contract for 2025 and 2026.
 Year constants below are only used to place a household on a boundary; the tools compute everything themselves.
 usage: scenarios.py            (writes both years)"""
@@ -9,7 +9,7 @@ SSB = {2025: 176100, 2026: 184500}         # Social Security wage base
 SALT_T = {2025: 500000, 2026: 505000}      # SALT phase-down threshold
 QD0 = {2025: 96700, 2026: 98900}            # top of the 0% capital gain rate, MFJ (I1040 QDCGT worksheet line 6)
 QD20 = {2025: 600050, 2026: 613700}        # top of the 15% rate, MFJ (worksheet line 13)
-HSA_FAM = {2025: 8550, 2026: 8750}           # HSA family limit (SPEC Amendment 8 item 3)
+HSA_FAM = {2025: 8550, 2026: 8750}           # HSA family limit (spec: Year parameters, hsa)
 HSA_SELF = {2025: 4300, 2026: 4400}
 DCFSA = {2025: 5000, 2026: 7500}
 
@@ -190,7 +190,7 @@ def extra(y):
         ("55k NJ, ptax 8k (NJ property deduction vs credit)", dict(a=sp("NJ", 55000), ptax=8000)),
         ("85k NJ + 70k NJ, kids 1/3, ptax 10k", dict(a=sp("NJ", 85000), b=sp("NJ", 70000), deps=(1, 3), ptax=10000, childcare=7000)),
         ("130k NJ, 401k 23k, health 5k", dict(a=sp("NJ", 130000, 23000, 5000))),
-        # payroll HSA (SPEC Amendment 8): lowers federal, NY and FICA wages, not NJ wages
+        # payroll HSA (spec: Wage definitions): lowers federal, NY and FICA wages, not NJ wages
         ("HSA: 90k NY, HSA 4k family, kid 3", dict(a=sp("NY", 90000, hsa=4000), deps=(3,), cov="family")),
         ("HSA: 90k NJ only, HSA 4k family", dict(a=sp("NJ", 90000, hsa=4000), cov="family")),
         ("HSA: 150k NY + 100k NJ, HSA 4k each, family", dict(a=sp("NY", 150000, hsa=4000), b=sp("NJ", 100000, hsa=4000), cov="family")),

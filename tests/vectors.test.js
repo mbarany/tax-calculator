@@ -432,7 +432,7 @@ check('09 WS-A AGI under threshold skips line 5', I.eicWorksheetA(20000, 30000, 
   check('09 EIC child age 19 not student', k([{ age: 19, student: false }]), 0);
   check('09 EIC child age 21 student', k([{ age: 21, student: true }]), 1);
 }
-// 09 sec 6: no-child federal EIC at its maximum. NJ EITC = 40% (Amendment 6 item 2): 259.60 -> 260, 265.60 -> 266
+// 09 sec 6: no-child federal EIC at its maximum. NJ EITC = 40% (spec "New Jersey resident rules"): 259.60 -> 260, 265.60 -> 266
 // (equal to the old flat amounts only because the federal EIC is at its maximum; see A6-2 below).
 for (const [y, fedE, nj] of [[2025, 649, 260], [2026, 664, 266]]) {
   const r = run(y, { spouses: [{ workState: 'NJ', salary: 15000 }] });
@@ -473,7 +473,7 @@ for (const [id, spouses, deps, care, fsa, l14] of [
   }
 }
 { // 09 Form 2441 Part III case 2 (2025): box 10 5,000, expenses 3,000, 1 child.
-  // SPEC Amendment 4 item 5 overrides file 09's line 14 = 0: the 2,000 above expenses is forfeited (line 14),
+  // spec "Validation and clamps" check 11 overrides file 09's line 14 = 0: the 2,000 above expenses is forfeited (line 14),
   // so line 15/23 = 3,000 and line 26 = 0 (file 09 had 23 = 5,000, 26 = 2,000, fed_wages 142,000 / A 82,000).
   const r = run(2025, { spouses: [{ workState: 'NJ', salary: 85000 }, { workState: 'NJ', salary: 60000 }], dependents: kids(4), childcare: 3000,
     dcfsa: { amount: 5000, spouse: 0 } });
@@ -489,7 +489,7 @@ for (const [id, spouses, deps, care, fsa, l14] of [
   const p = r.detail.federal.form2441PartIII;
   [[20, 7500], [21, 7500], [25, 7500], [26, 0], [27, 6000], [28, 7500], [29, -1500]].forEach(([l, v]) => check(`09 2441-III case 3 line ${l}`, p[l], v));
   check('09 2441-III case 3 no credit', r.values.fed_care_credit, 0);
-  // Amendment 3 item 3: 8,000 is clamped to the 7,500 limit with a warning (wages unchanged vs 7,500)
+  // spec "Validation and clamps" check 2: 8,000 is clamped to the 7,500 limit with a warning (wages unchanged vs 7,500)
   const r8 = run(2026, { spouses: [{ workState: 'NJ', salary: 87500 }, { workState: 'NJ', salary: 60000 }], dependents: kids(4, 8), childcare: 12000,
     dcfsa: { amount: 8000, spouse: 0 } });
   check('09 FSA 8,000 clamped: box 12', r8.detail.federal.form2441PartIII[12], 7500);
@@ -533,7 +533,7 @@ for (const y of [2025, 2026]) {
   }
 }
 
-// ============================================================ SPEC AMENDMENT 4
+// ============================================================ rounding, dependent care FSA, reporting (A4)
 { // item 1: Schedule A line 5a rounds NY + NJ withholding (+ contributions) once; *_withheld round each sum
   const r = run(2025, { spouses: [{ workState: 'none', withheld: { fed: null, ny: 1000.3, nj: null } }, { workState: 'none', withheld: { fed: null, ny: null, nj: 500.3 } }],
     interest: 100000 });
@@ -549,12 +549,12 @@ for (const y of [2025, 2026]) {
   const r = run(2025, { spouses: [{ workState: 'NJ', salary: 50000.3 }, { workState: 'NJ', salary: 40000.3 }], interest: 0.4, ordDividends: 0.4, stGains: 100.4, ltGains: 100.4 });
   check('A4-1 NJ line 19 = round(100.40 + 100.40)', r.detail.nj.lines[19], 201);
   check('A4-1 federal Schedule D lines stay per line', r.detail.federal.line7, 200);
-  // Amendment 5: per-spouse display keys are each round(own raw); form lines round the raw total.
+  // spec "Outputs": per-spouse display keys are each round(own raw); form lines round the raw total.
   checkVals('A4-1 totals', r, { investment_income: 202, gross_income: 90202, nj_wages_a: 50000, nj_wages_b: 40000, fed_wages: 90001, fed_wages_a: 50000, fed_wages_b: 40000 });
   check('A5 NJ line 15 = round(50,000.30 + 40,000.30)', r.detail.nj.lines[15], 90001);
 }
 
-// ============================================================ SPEC AMENDMENT 5
+// ============================================================ wage lines round raw sums, spouse swap (A5)
 { // items 1-2: form lines round the raw sum; display keys round each spouse's own raw amount
   const r = run(2025, { spouses: [{ workState: 'NY', salary: 10000.6 }, { workState: 'NY', salary: 10000.6 }] });
   checkVals('A5 both NY .60', r, { fed_wages: 20001, fed_wages_a: 10001, fed_wages_b: 10001, ny_source_wages_a: 10001, ny_source_wages_b: 10001,
@@ -623,8 +623,8 @@ for (const y of [2025, 2026]) {
   check('A4-5 no child warning', r.warnings.includes('Dependent care FSA above your childcare costs is treated as forfeited'), true);
 }
 { // items 6 and 7: line 26 from the earned-income limit goes to the FSA spouse (and NY source); 2441 earned
-  // income: Part III lines 18-19 use box 1; Part II lines 4-5 include line 1e (Amendment 6 item 3, was 95,000
-  // without it under Amendment 4 item 7); IT-216 earned income includes it.
+  // income: Part III lines 18-19 use box 1; Part II lines 4-5 include line 1e (spec "Federal rules"; 95,000
+  // under the older rule without it); IT-216 earned income includes it.
   const r = run(2025, { spouses: [{ workState: 'NY', salary: 100000 }, { workState: 'NJ', salary: 3000 }], dependents: kids(4), childcare: 10000,
     dcfsa: { amount: 5000, spouse: 0 } });
   const p = r.detail.federal.form2441PartIII;
@@ -648,7 +648,7 @@ for (const y of [2025, 2026]) {
   check('A4-8 excess 8,000: no FSA left', b.detail.federal.form2441PartIII, null);
   check('A4-8 warning', b.warnings.some(w => /exceed salary/.test(w)), true);
 }
-{ // item 9 (Amendment 2 item 1): fed_charity_deduction is the amount actually deducted
+{ // item 9 (spec "Outputs"): fed_charity_deduction is the amount actually deducted
   const s25 = run(2025, { spouses: [{ workState: 'NJ', salary: 100000 }], donations: 1000 });
   checkVals('A4-9 2025 standard', s25, { fed_itemizes: false, fed_charity_deduction: 0 });
   const s26 = run(2026, { spouses: [{ workState: 'NJ', salary: 100000 }], donations: 5000 });
@@ -657,7 +657,7 @@ for (const y of [2025, 2026]) {
   checkVals('A4-4 2026 donation rounded first', s26b, { fed_charity_deduction: 1200 });
 }
 
-// ============================================================ SPEC AMENDMENT 6
+// ============================================================ direct source audit findings (A6)
 // item 1: engine NJ table vs every MFJ row of the official NJ-1040 Tax Table (oracle-data/nj-table-YYYY.json,
 // parsed from the NJ-1040 instructions), at the band low end, midpoint, last dollar and last cent.
 for (const y of [2025, 2026]) {
@@ -696,7 +696,7 @@ for (const [y, fedE, nj] of [[2025, 320, 128], [2026, 367, 147]]) {
 // Each spouse: salary 210,000, 401(k) 200,000 (box 1 10,000; SS / Medicare wages 210,000), 3 children.
 // Worksheet: 1 SS withheld; 2 Medicare box 6 = 2 x 3,045 + 180 withheld = 6,270; 3 Form 8959 line 7 = 0.9% x 170,000 = 1,530;
 // 5 withheld 180; line 6 = SS + 6,090 + 1,530 (old rule: SS + 6,090 + 180).
-// Worksheet lines keep cents (Amendment 7): 2025 SS = 2 x 10,917.20... = 21,836.40; line 21 rounds the total once.
+// Worksheet lines keep cents (spec "Federal rules", Schedule 8812 line 21): 2025 SS = 2 x 10,917.20... = 21,836.40; line 21 rounds the total once.
 for (const [y, ss, l21] of [[2025, 21836.4, 29456], [2026, 22878, 30498]]) {
   const r = run(y, { spouses: [{ workState: 'NJ', salary: 210000, k401: 200000 }, { workState: 'NJ', salary: 210000, k401: 200000 }], dependents: kids(2, 4, 6) });
   const S = r.detail.federal.schedule8812, w = S.addlMedicareWorksheet;
@@ -706,7 +706,7 @@ for (const [y, ss, l21] of [[2025, 21836.4, 29456], [2026, 22878, 30498]]) {
   check(`A6-4 ${y} Form 8959 line 7`, r.detail.federal.form8959[7], 1530);
 }
 
-// ============================================================ SPEC AMENDMENT 7
+// ============================================================ Schedule 8812 line 21 rounding (A7)
 { // Schedule 8812 line 21: per-spouse W-2 cent amounts, one whole-dollar rounding of the total.
   // A 10,007.38: SS 620.46, Medicare 145.11. B 9,005.14: SS 558.32, Medicare 130.57. Total 1,454.46 -> 1,454.
   // Per-spouse dollars: 765.57 -> 766 + 688.89 -> 689 = 1,455. Prior rule (round SS sum, round Medicare sum): 1,179 + 276 = 1,455.
@@ -764,7 +764,7 @@ for (const [y, lim] of [[2025, 23500], [2026, 24500]]) {
   check(`10-H9 ${y} 401(k) ${lim + 1} warns`, over.warnings.some(w => w.includes(`elective deferral limit of $${lim}`)), true);
 }
 
-// ============================================================ 12 payroll HSA (SPEC Amendment 8, research 12)
+// ============================================================ 12 payroll HSA (research 12)
 // Only the payroll (cafeteria-plan) column of research 12 Table B is in scope; employer and direct HSA are not
 // modeled, so TC4, TC6, TC7 are skipped and TC8 / TC9 contribute only their payroll parts.
 { // limits per year (R12 Table A)
@@ -842,7 +842,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   checkVals('12 family rounding', r, { hsa_a: 4571, hsa_b: 3980, hsa_total: 8550,
     // box 1 A = 95,429.50, B = 76,020.50; line 1z = round(171,450.00); per-spouse display round-half-up each.
     fed_wages: 171450, fed_wages_a: 95430, fed_wages_b: 76021, ny_source_income: 76021 });
-  // Amendment 8 item 9: A 4,300, B 6,644 (S = 10,944). Smaller (A) = 36,765,000 / 10,944 = 3,359.375 -> 3,359.38;
+  // spec "Validation and clamps", family split: A 4,300, B 6,644 (S = 10,944). Smaller (A) = 36,765,000 / 10,944 = 3,359.375 -> 3,359.38;
   // B = 8,550 - 3,359.38 = 5,190.62 (rounding each share half-up would give 5,190.63 and a total of 8,550.01).
   const o = run(2025, { spouses: [{ workState: 'NJ', salary: 100000, hsa: 4300 }, { workState: 'NJ', salary: 100000, hsa: 6644 }] });
   check('12 family rounding half-cent A', o.detail.hsa.spouses[0].afterLegalLimit, 3359.38);
@@ -869,7 +869,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   checkVals('12 none: other spouse keeps the family limit', fam, { hsa_a: 8550, hsa_b: 0, hsa_total: 8550 });
   check('12 none: no limit warning', hsaOver(fam), false);
 }
-{ // TC11 adjusted to Amendment 8 item 5 (2025): salary 10,000; premiums 6,000; DCFSA 3,000; 401(k) 2,000; HSA 2,000.
+{ // TC11 adjusted to the HSA-first salary clamp (2025): salary 10,000; premiums 6,000; DCFSA 3,000; 401(k) 2,000; HSA 2,000.
   // Over by 3,000: HSA 2,000 -> 0 (cut 2,000), premiums 6,000 -> 5,000 (cut 1,000). Box 1 = 10,000 - 2,000 - 5,000 - 0 - 3,000 = 0;
   // SS/Medicare wages = 10,000 - 5,000 - 0 - 3,000 = 2,000; NJ wages = 10,000 - 2,000 = 8,000.
   const r = run(2025, { spouses: [{ workState: 'NJ', salary: 10000, k401: 2000, healthPremiums: 6000, hsa: 2000 }], dcfsa: { amount: 3000, spouse: 0 },
@@ -1033,7 +1033,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
 {
   check('12-H1 NJ before credit identical without HSA', run(2025, { spouses: [{ workState: 'NY', salary: 150000 }] }).values.nj_tax_before_credits, 5402);
 }
-{ // Spouse-swap symmetry with hsa, age55 and hsaCoverage (SPEC Amendment 8 item 7): 400 households per year, own seed.
+{ // Spouse-swap symmetry with hsa, age55 and hsaCoverage (spec "Invariants"): 400 households per year, own seed.
   let seed = 20261210;
   const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
@@ -1071,7 +1071,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   check('12 HSA spouse swap exercised the legal-limit clamp', clamped > 50, true);
 }
 
-// ============================================================ 13 NJ no-tax threshold (SPEC Amendment 9, research 13)
+// ============================================================ 13 NJ no-tax threshold (research 13)
 {
   const YEARS = [2025, 2026];
   const nj = (y, salaries, extra) => run(y, Object.assign({ spouses: salaries.map(s => (typeof s === 'number' ? { workState: 'NJ', salary: s } : s)) }, extra || {}));
@@ -1100,7 +1100,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     // Case 7: 18,000 with the spouse earning 10,000 in NY: tax 0, COJ credit 0 (table for 16,000 would be 224).
     check(`13-7 ${y} oracle row 16,000-16,050`, table(y, 16000), 224);
     checkVals(`13-7 ${y}`, nj(y, [{ workState: 'NY', salary: 10000 }, 8000]), { nj_gross_income: 18000, nj_taxable_income: 16000, nj_tax_before_credits: 0, nj_coj_credit: 0 });
-    // Case 8 (one spouse 65+) is outside the engine: no age input for spouses, Amendment 9 item 4 says both are under 65.
+    // Case 8 (one spouse 65+) is outside the engine: no age input for spouses, both assumed under 65 (spec "Scope and what is not covered").
     // Case 9: 12,000, both under 65, eligible property: no deduction, no $50 credit.
     checkVals(`13-9 ${y}`, nj(y, [12000], { propertyTax: 6000 }), { nj_tax_before_credits: 0, nj_property_deduction: 0, nj_uses_property_deduction: false, nj_property_credit: 0 });
 
@@ -1185,7 +1185,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   check('13 spouse swap: most households at or below 20,000', atOrBelow > households / 2, true);
 }
 
-// ============================================================ SPEC AMENDMENT 10 (NY 2026 gifts, no federal floor by default)
+// ============================================================ NY 2026 gifts, no federal floor by default
 // 2026 MFJ, spouse A works in NY, no dependents, no investment income, so NYAGI = federal AGI = A's salary.
 // A's NY withholding W is set so Schedule A / IT-196 line 5 = W + NY DBL 31.20 + NY PFL 411.91 (both at their
 // 2026 caps for salaries >= 95,351) = a round number. NY standard deduction 16,050; IT-196 line 19 = line 16.
@@ -1327,12 +1327,12 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
-// ============================================================ SPEC AMENDMENT 11 (payroll health FSA)
+// ============================================================ payroll health FSA
 {
   const YEARS = [2025, 2026];
   const LIMIT = { 2025: 3300, 2026: 3400 };   // RP24-40 sec 3.16, RP25-32 sec 4.15
   const BOTH = 'Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA contributions for both spouses; only a limited-purpose FSA allows both.';
-  // SPEC Amendment 12: the limit is per plan year; above it the amount is used as entered, with this warning.
+  // spec "Validation and clamps" check 6: the limit is per plan year; above it the amount is used as entered, with this warning.
   const overMsg = (tag, y) => `${tag} health FSA above the ${y} plan-year limit of $${LIMIT[y]}; used as entered.`;
   const FSA_KEYS = /^health_fsa_/;
   const withoutFsaKeys = v => JSON.stringify(Object.keys(v).filter(k => !FSA_KEYS.test(k)).reduce((o, k) => (o[k] = v[k], o), {}));
@@ -1356,7 +1356,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
         health_fsa_total: 2000, hsa_total: 0, ny_sdi_a: base.values.ny_sdi_a, ny_pfl_a: base.values.ny_pfl_a,
         take_home: takeHomeIdentity(r, 2000) });
       check(`A11 ${y} NY no warnings`, r.warnings.length, base.warnings.length);
-      // Identical to the same amount entered as health premiums (Amendment 11 item 3).
+      // Identical to the same amount entered as health premiums (spec "Wage definitions").
       check(`A11 ${y} NY equals health premiums`, withoutFsaKeys(r.values), withoutFsaKeys(run(y, { spouses: [{ workState: 'NY', salary: 100000, healthPremiums: 2000 }] }).values));
       check(`A11 ${y} NY take_home lower than base by less than the FSA`, base.values.take_home - r.values.take_home > 0 && base.values.take_home - r.values.take_home < 2000, true);
     }
@@ -1374,7 +1374,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
         nj_tax_before_credits: base.values.nj_tax_before_credits, take_home: takeHomeIdentity(r, 1500) });
       check(`A11 ${y} NJ equals health premiums`, withoutFsaKeys(r.values), withoutFsaKeys(run(y, { spouses: [{ workState: 'NJ', salary: 80000, healthPremiums: 1500 }] }).values));
     }
-    // Exactly at the limit: counted in full, no warning. $1 above (Amendment 12): used as entered, one warning, and the
+    // Exactly at the limit: counted in full, no warning. $1 above: used as entered, one warning, and the
     // values equal the same amount entered as health premiums.
     for (const [i, tag] of [[0, 'Spouse 1'], [1, 'Spouse 2']]) {
       const sps = (k, amt) => { const sp = [{ workState: 'NY', salary: 60000 }, { workState: 'NJ', salary: 100000 }]; sp[i] = { workState: 'NJ', salary: 100000, [k]: amt }; return sp; };
@@ -1420,7 +1420,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       check(`A11 ${y} HSA only no both-warning`, count(run(y, { spouses: [{ workState: 'NJ', salary: 80000, hsa: 1000 }] }), BOTH), 0);
       check(`A11 ${y} HSA forced to 0 no both-warning`, count(run(y, { spouses: [{ workState: 'NJ', salary: 80000, healthFsa: 1000 }, { workState: 'none', hsa: 1000 }] }), BOTH), 0);
     }
-    // Salary clamp order (Amendment 11 item 4): HSA, health premiums, health FSA, dependent care FSA, 401(k).
+    // Salary clamp order (spec "Validation and clamps" check 7): HSA, health premiums, health FSA, dependent care FSA, 401(k).
     // Salary 10,000; HSA 2,000; premiums 3,000; FSA 3,000; DCFSA 3,000 (child 4, childcare 5,000); 401(k) K.
     { const hh = k401 => run(y, { spouses: [{ workState: 'NJ', salary: 10000, hsa: 2000, healthPremiums: 3000, healthFsa: 3000, k401 }],
         dcfsa: { amount: 3000, spouse: 0 }, dependents: kids(4), childcare: 5000 });
@@ -1447,7 +1447,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       const n = run(y, { spouses: [{ workState: 'NJ', salary: 2000, healthPremiums: 3000, healthFsa: 3000 }] });
       check(`A11 ${y} clamp no HSA warning`, count(n, 'Spouse 1 pre-tax amounts exceed salary; reduced in order health premiums, health FSA, dependent care FSA, 401(k).'), 1);
       checkVals(`A11 ${y} clamp no HSA`, n, { health_fsa_a: 2000, fed_wages: 0 });
-      // Amendment 12: above the limit only the salary clamp cuts. Salary 2,000, FSA L + 100 -> salary clamp 2,000. Both warnings.
+      // Above the limit only the salary clamp cuts. Salary 2,000, FSA L + 100 -> salary clamp 2,000. Both warnings.
       const q = run(y, { spouses: [{ workState: 'NJ', salary: 2000, healthFsa: L + 100 }] });
       checkVals(`A12 ${y} over limit then salary`, q, { health_fsa_a: 2000, fed_wages: 0 });
       check(`A12 ${y} over limit then salary warnings`, count(q, overMsg('Spouse 1', y)) === 1 &&
@@ -1492,7 +1492,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     }
   }
 
-  // ---- End-to-end households, hand-computed under Amendment 8 (12-H1, 12-H2, 12-H5 above). Health FSA at the limit plus
+  // ---- End-to-end households, hand-computed with payroll HSA (12-H1, 12-H2, 12-H5 above). Health FSA at the limit plus
   // health premiums for the rest gives the same box 1, SS/Medicare and NJ wages as the HSA did, so every tax value is unchanged;
   // take_home subtracts the FSA and premiums instead of the HSA.
   { // 12-H1 2025: A NY 150,000; FSA 3,300 + premiums 5,250 = 8,550.
@@ -1500,7 +1500,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     checkVals('A11-H1', r, { fed_wages: 141450, fed_agi: 141450, fed_taxable_income: 109950, fed_regular_tax: 14017, fed_amt: 0, fed_total_tax: 14017,
       payroll_total: 11207, ny_taxable_income: 125400, ny_tax: 6789, ny_source_wages_a: 141450, nj_gross_income: 150000, nj_tax_before_credits: 5402,
       nj_coj_credit: 5094, nj_total_tax: 308, total_tax: 32321, hsa_total: 0, health_fsa_total: 3300, take_home: 150000 - 32321 - 8550 });
-    // Amendment 12: over the limit by 1,000 (4,300) is used as entered; FSA 4,300 + premiums 4,250 = 8,550 keeps every 12-H1 value.
+    // Over the limit by 1,000 (4,300) is used as entered; FSA 4,300 + premiums 4,250 = 8,550 keeps every 12-H1 value.
     const o = run(2025, { spouses: [{ workState: 'NY', salary: 150000, healthFsa: 4300, healthPremiums: 4250 }] });
     checkVals('A12-H1 over', o, { fed_wages: 141450, fed_regular_tax: 14017, payroll_total: 11207, ny_tax: 6789, nj_total_tax: 308,
       total_tax: 32321, take_home: 150000 - 32321 - 8550, health_fsa_a: 4300 });
@@ -1509,7 +1509,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     const o2 = run(2025, { spouses: [{ workState: 'NY', salary: 150000, healthFsa: 4300, healthPremiums: 5250 }] });
     checkVals('A12-H1 over plus premiums', o2, { fed_wages: 140450, ny_source_wages_a: 140450, health_fsa_a: 4300, take_home: takeHomeIdentity(o2, 9550) });
   }
-  { // Amendment 12, 2026 NY worker above the limit: 12-H5 with FSA 3,875.50 + premiums 4,874.50 = 8,750 (same pre-tax total as the
+  { // 2026 NY worker above the health FSA limit: 12-H5 with FSA 3,875.50 + premiums 4,874.50 = 8,750 (same pre-tax total as the
     // 8,750 HSA), so every 12-H5 tax value holds; under the old clamp the FSA would have been 3,400 and box 1 475.50 higher.
     const r = run(2026, { spouses: [{ workState: 'NY', salary: 260000, healthFsa: 3875.50, healthPremiums: 4874.50 }] });
     checkVals('A12-H5 NY 3,875.50', r, { fed_wages: 251250, fed_taxable_income: 219050, fed_regular_tax: 37768, fed_addl_medicare: 11,
@@ -1524,7 +1524,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     check('A12 NY 3,875.50 SS cents', s.detail.payroll[0].ss, 5959.72); check('A12 NY 3,875.50 Medicare cents', s.detail.payroll[0].medicare, 1393.81);
     checkVals('A12 NY 3,875.50', s, { fed_wages: 96125, ny_source_wages_a: 96125, nj_wages_a: 100000, ss_a: 5960, medicare_a: 1394, health_fsa_a: 3876 });
   }
-  { // Amendment 12, 2026 NJ worker above the limit: A NJ 80,000, FSA 3,875.50 (limit 3,400; used as entered).
+  { // 2026 NJ worker above the health FSA limit: A NJ 80,000, FSA 3,875.50 (limit 3,400; used as entered).
     // Fed: box 1 = 76,124.50 -> line 1z 76,125 = AGI; TI = 76,125 - 32,200 = 43,925 -> table row 43,900-43,950, midpoint 43,925 x 12% - 496 = 4,775.
     // Payroll: SS 76,124.50 x 6.2% = 4,719.72 -> 4,720; Medicare 1,103.81 -> 1,104; UI 0.3825% x 44,800 = 171.36 + WF 19.04 = 190.40 -> 190;
     //   TDI 0.19% x 80,000 = 152; FLI 0.23% x 80,000 = 184 (state bases stay gross). Total 6,349.93 -> 6,350.
@@ -1586,7 +1586,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
           const other = SWAPPED.test(k) ? k.replace(SWAPPED, (_, s) => (s === 'a' ? '_b' : '_a')) : k;
           if (a[k] !== b[other] && mismatches++ < 10) failures.push({ name: `A11 swap household ${n} (${year}) ${k} vs swapped ${other}`, actual: b[other], expected: a[k] });
         }
-        // Equivalence: any FSA (Amendment 12: above the limit too) moved into health premiums gives identical values (apart from the FSA keys).
+        // Equivalence: any FSA (above the limit too) moved into health premiums gives identical values (apart from the FSA keys).
         {
           const moved = JSON.parse(JSON.stringify(input));
           moved.spouses.forEach(s => { s.healthPremiums = s.healthPremiums + s.healthFsa; s.healthFsa = 0; });

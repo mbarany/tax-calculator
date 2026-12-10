@@ -440,7 +440,7 @@
   var YEARS_NEWEST_FIRST = SUPPORTED_YEARS.slice().sort(function (a, b) { return b - a; });
   var DEFAULT_YEAR = YEARS_NEWEST_FIRST[0];
   var currentYear = DEFAULT_YEAR;
-  // Sent with every engine call (SPEC Amendment 10: New York 2026 gifts have no 0.5% floor). A fresh copy each time.
+  // Sent with every engine call (spec "Options": New York 2026 gifts have no 0.5% floor). A fresh copy each time.
   function engineOptions() { return { ny2026CharityUsesFederalFloor: false, niitStateTaxAllocation: 'prorate' }; }
   var yearFields = {};          // saved fields of every year other than the one in the form
   var otherSavedYears = {};     // saved entries under a year this version does not offer (such as 2024): kept in storage exactly as found, never shown
@@ -1657,7 +1657,7 @@
   }
   function shareOf(v, key) { return num(v.total_tax) > 0 ? num(v[key]) / num(v.total_tax) : 0; }
 
-  // SPEC Amendment 9: no New Jersey income tax at or below the engine's gross-income threshold.
+  // spec "New Jersey resident rules": no New Jersey income tax at or below the engine's gross-income threshold.
   // Returns the sentence for that household, or null.
   function njNoTaxLine(v, year) {
     var p = root.TaxEngine && root.TaxEngine.PARAMS && root.TaxEngine.PARAMS[year];
@@ -2271,10 +2271,10 @@
     return s.replace(/\$(\d{4,})\b/g, function (m, d) { return '$' + groupDigits(Number(d)); });
   }
   function whose(tag) { return tag === 'Spouse 1' ? 'Your' : 'Your spouse\'s'; }
-  // HSA warnings from the engine (AMENDMENT 8): over the yearly limit, or HSA set to 0 for someone with no pay.
+  // HSA warnings from the engine (spec "Validation and clamps"): over the yearly limit, or HSA set to 0 for someone with no pay.
   var HSA_LIMIT_WARNING = /^(Spouse \d HSA above the \d{4} self-only limit|HSA contributions above the \d{4} family limit)/;
   var HSA_NO_PAY_WARNING = /^Spouse \d has no (work state|salary); HSA through payroll set to 0\.$/;
-  // Health FSA warnings from the engine: above one plan-year limit but used as entered (AMENDMENT 12), or entered together with an HSA.
+  // Health FSA warnings from the engine: above one plan-year limit but used as entered (decisions 2026-12-09), or entered together with an HSA.
   var HEALTH_FSA_LIMIT_WARNING = /^(Spouse \d) health FSA above the (\d{4}) plan-year limit of (\$[\d,]+(?:\.\d+)?); used as entered\.$/;
   var HEALTH_FSA_AND_HSA_WARNING = /^Health FSA and HSA both entered:/;
   // The page's own words; the limit amount is taken from the engine's text.

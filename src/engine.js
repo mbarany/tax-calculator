@@ -2,8 +2,7 @@
  * Tax calculation engine: married filing jointly, full-year New Jersey residents,
  * working in New York and/or New Jersey. Tax years 2025 and 2026.
  *
- * Contract: SPEC.md "Engine contract" plus AMENDMENTS 1-11 (Amendment 8: payroll HSA, research 12 = "R12";
- * Amendment 11: payroll health FSA).
+ * Contract: docs/spec.md (the current rules); reasons for each choice are in docs/decisions.md.
  * Every figure lives in PARAMS with a citation to the research file and section
  * (research/01..09, 12, 13 under .claude/output/tax-calc/). "Rnn" below = research file nn.
  *
@@ -191,13 +190,13 @@
         tableLimit: 100000, tableBand: 50,               // R04 sec 2
         personalExemption: 1000, dependentExemption: 1500, collegeExemption: 1000, collegeAgeLimit: 22, // R04 sec 3
         propertyTaxMax: 15000, propertyTaxCredit: 50, filingThreshold: 20000, propertyBenefitMin: 50,
-        // R13 S1 (N.J.S.A. 54A:2-4 b(5), MFJ "$20,000 or less"), S2, S3: line 29 at or below this means line 43 = 0 (SPEC Amendment 9)
+        // R13 S1 (N.J.S.A. 54A:2-4 b(5), MFJ "$20,000 or less"), S2, S3: line 29 at or below this means line 43 = 0 (spec "New Jersey resident rules")
         noTaxGrossThreshold: 20000,   // R04 sec 4, 7a
         // R04 sec 6: NJ CTC 2025, children age 5 or younger, line 42 <= 80,000
         ctcMaxAge: 5,
         ctcTiers: [ { upTo: 30000, amt: 1000 }, { upTo: 40000, amt: 800 }, { upTo: 50000, amt: 600 },
                     { upTo: 60000, amt: 400 }, { upTo: 80000, amt: 200 } ],
-        eitcRate: 0.40,                                  // R04 sec 6; R09 sec 6; SPEC Amendment 6 item 2
+        eitcRate: 0.40,                                  // R04 sec 6; R09 sec 6; spec "New Jersey resident rules"
         // R04 sec 6 / R08 1d Worksheet J tiers on line 42
         careTiers: [ { upTo: 30000, pct: 0.50 }, { upTo: 60000, pct: 0.40 }, { upTo: 90000, pct: 0.30 },
                      { upTo: 120000, pct: 0.20 }, { upTo: 150000, pct: 0.10 } ],
@@ -207,7 +206,7 @@
       limits: { k401: 23500, dcfsa: 5000 },
       // R12 sec 1a / Table A: RP24-25 sec 2.01(1) self-only $4,300, family $8,550; IRC 223(b)(3)(B) catch-up $1,000
       hsa: { selfOnly: 4300, family: 8550, catchUp: 1000 },
-      // SPEC Amendment 11 item 2: health FSA salary reduction limit per employee, RP24-40 sec 3.16
+      // spec "Year parameters": health FSA salary reduction limit per employee, RP24-40 sec 3.16
       healthFsaLimit: 3300
     },
 
@@ -295,7 +294,7 @@
         // R05 ambiguity 6: use 2025 NY itemized mechanics and thresholds, provisional (R03 UNVERIFIED 3)
         itemized: { peaseThreshold: 408850, peaseRate: 0.03, peaseMaxShare: 0.80,
                     ws3Threshold: 200000 },
-        // R08 Part 2 item 3b / SPEC Amendment 10: NY gifts follow the federal 0.5% floor only when the
+        // R08 Part 2 item 3b / spec "Options": NY gifts follow the federal 0.5% floor only when the
         // option is explicitly true (2026 only); by default IT-196 line 16 is the cash gift with no floor (R05 NY)
         giftsFollowFederalFloorOption: true,
         provisional: true
@@ -305,7 +304,7 @@
         tableLimit: 100000, tableBand: 50,
         personalExemption: 1000, dependentExemption: 1500, collegeExemption: 1000, collegeAgeLimit: 22,
         propertyTaxMax: 15000, propertyTaxCredit: 50, filingThreshold: 20000, propertyBenefitMin: 50,
-        // R13 S1 (N.J.S.A. 54A:2-4 b(5), MFJ "$20,000 or less"), S2, S3: line 29 at or below this means line 43 = 0 (SPEC Amendment 9)
+        // R13 S1 (N.J.S.A. 54A:2-4 b(5), MFJ "$20,000 or less"), S2, S3: line 29 at or below this means line 43 = 0 (spec "New Jersey resident rules")
         noTaxGrossThreshold: 20000,
         ctcMaxAge: 5,
         // R04 sec 6: 2026 NJ CTC amounts (I-2026 p.44)
@@ -318,7 +317,7 @@
       limits: { k401: 24500, dcfsa: 7500 },              // R08 Part 2 items 7a, 8e
       // R12 sec 1a / Table A: RP25-19 sec 2.01(1) self-only $4,400, family $8,750; IRC 223(b)(3)(B) catch-up $1,000
       hsa: { selfOnly: 4400, family: 8750, catchUp: 1000 },
-      // SPEC Amendment 11 item 2: health FSA salary reduction limit per employee, RP25-32 sec 4.15
+      // spec "Year parameters": health FSA salary reduction limit per employee, RP25-32 sec 4.15
       healthFsaLimit: 3400
     }
   };
@@ -358,7 +357,7 @@
   function fedTax(amount, F) { return roundHalfUp(fedTaxCents(amount, F)); }
 
   // R07 sec 1: Qualified Dividends and Capital Gain Tax Worksheet. Cents kept on every line; Tax Table
-  // lines take the whole-dollar table value; only line 25 is rounded (SPEC Amendment 4 item 3).
+  // lines take the whole-dollar table value; only line 25 is rounded (spec "Federal rules").
   function qdcgtWorksheet(ti, qd, schedDLine3, F) {
     var Q = F.qdcgt, L = {};
     L[1] = ti; L[2] = qd; L[3] = schedDLine3; L[4] = L[2] + L[3];
@@ -552,7 +551,7 @@
     }
     return tax;
   }
-  // SPEC Amendment 6 item 1: below $100,000 the NJ Tax Table cell = round_half_up(cumulative tax at the
+  // spec "New Jersey resident rules": below $100,000 the NJ Tax Table cell = round_half_up(cumulative tax at the
   // $50 band midpoint); verified against every MFJ row of the 2025 and 2026 NJ-1040 tax tables.
   function njTax(x, J) {
     if (x < J.tableLimit) return roundHalfUp(njCumulativeTax(Math.floor(x / J.tableBand) * J.tableBand + J.tableBand / 2, J));
@@ -581,7 +580,7 @@
     var cojs = a.cojs || [];
     function column(line5) {
       var sched = cojs.map(function (c) { return njCojSchedule(c, a.line29, a.line39, line5, J); });
-      // SPEC Amendment 9 items 1-2: no NJ tax (so no COJ credit) when line 29 <= $20,000, even with line 42 > 0.
+      // spec "New Jersey resident rules": no NJ tax (so no COJ credit) when line 29 <= $20,000, even with line 42 > 0.
       var tax = a.line29 <= J.noTaxGrossThreshold ? 0 : njTax(max0(a.line39 - line5), J);
       var credit = sched.reduce(function (s, x) { return s + x[9]; }, 0);
       return { tax: tax, credit: Math.min(credit, tax), schedules: sched };
@@ -611,7 +610,7 @@
   // ---------------------------------------------------------------------------
   // INPUT PREPARATION AND VALIDATION
   // ---------------------------------------------------------------------------
-  // SPEC Amendment 8 items 2-4 (R12 sec 1b): legal limit for payroll (cafeteria-plan) HSA contributions.
+  // spec "Validation and clamps" (R12 sec 1b): legal limit for payroll (cafeteria-plan) HSA contributions.
   // c_i = entered hsa (0 for a spouse with no work state or no salary), k_i = catch-up part, b_i = c_i - k_i.
   function hsaLegalClamp(input, P, year, num, warn) {
     var H = P.hsa;
@@ -652,7 +651,7 @@
       if (bSum <= H.family) {
         sps.forEach(function (x) { x.allowed = x.c; });
       } else {
-        // Amendment 8 item 9: the smaller b_i gets its proportional share (cents, half-up), the other spouse the rest
+        // spec "Validation and clamps": the smaller b_i gets its proportional share (cents, half-up), the other spouse the rest
         // of the family limit, so the basic shares total exactly the limit; equal b_i split it in half.
         var share;
         if (sps[0].b === sps[1].b) share = [H.family / 2, H.family / 2];
@@ -676,7 +675,7 @@
     var P = PARAMS[year];
     var optIn = input.options || {};
     var opt = {
-      // SPEC Amendment 10: only an explicit true applies the federal floor to NY gifts; missing means false.
+      // spec "Options": only an explicit true applies the federal floor to NY gifts; missing means false.
       ny2026CharityUsesFederalFloor: optIn.ny2026CharityUsesFederalFloor === true,
       niitStateTaxAllocation: optIn.niitStateTaxAllocation === 'none' ? 'none' : 'prorate'
     };
@@ -694,12 +693,12 @@
     var dcIn = input.dcfsa || {};
     var dcSpouse = Number(dcIn.spouse) === 1 ? 1 : 0;
     var dcfsa = num(dcIn.amount, 'Dependent care FSA');
-    // SPEC Amendment 3 item 3 / R09 sec 10 line 21: clamp to the statutory exclusion limit.
+    // spec "Validation and clamps" / R09 sec 10 line 21: clamp to the statutory exclusion limit.
     if (dcfsa > P.fed.dcfsaLimit) {
       warn('Dependent care FSA above the ' + year + ' limit of $' + P.fed.dcfsaLimit + '; clamped to the limit.');
       dcfsa = P.fed.dcfsaLimit;
     }
-    // SPEC Amendment 8 items 2-4: payroll HSA legal-limit clamp, run before the salary clamp.
+    // spec "Validation and clamps": payroll HSA legal-limit clamp, run before the salary clamp.
     var hsaInfo = hsaLegalClamp(input, P, year, num, warn);
     var spouses = [];
     for (var i = 0; i < 2; i++) {
@@ -709,12 +708,12 @@
       var salary = num(s.salary, tag + ' salary');
       if (ws === 'none' && salary > 0) { warn(tag + ' has no work state; salary ignored.'); salary = 0; }
       var k401 = num(s.k401, tag + ' 401(k)'), health = num(s.healthPremiums, tag + ' health premiums');
-      // SPEC Amendment 12: the limit is per plan year, so an amount above it is used as entered (warning only).
+      // decisions 2026-12-09 "Health FSA limit is per plan year": the limit is per plan year, so an amount above it is used as entered (warning only).
       var healthFsa = num(s.healthFsa, tag + ' health FSA');
       if (healthFsa > P.healthFsaLimit) {
         warn(tag + ' health FSA above the ' + year + ' plan-year limit of $' + P.healthFsaLimit + '; used as entered.');
       }
-      // SPEC Amendment 11 item 4 (replaces Amendment 8 item 5): when pre-tax amounts exceed salary, reduce the
+      // spec "Validation and clamps" check 7: when pre-tax amounts exceed salary, reduce the
       // payroll HSA first, then health premiums, then the health FSA, then the dependent care FSA, then the 401(k).
       var dc = i === dcSpouse ? dcfsa : 0;
       var hsa = hsaInfo.allowed[i];
@@ -737,7 +736,7 @@
       });
     }
     dcfsa = spouses[0].dcfsa + spouses[1].dcfsa;
-    // SPEC Amendment 11 item 6: one household warning, numbers unchanged.
+    // spec "Validation and clamps" check 9: one household warning, numbers unchanged.
     if (spouses[0].healthFsa + spouses[1].healthFsa > 0 && spouses[0].hsa + spouses[1].hsa > 0) {
       warn('Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA contributions for both spouses; only a limited-purpose FSA allows both.');
     }
@@ -767,7 +766,7 @@
     var P = c.P, F = P.fed, PR = P.payroll, N = P.ny, J = P.nj, year = c.year;
     var sp = c.spouses;
 
-    // ---- Wages (SPEC "Wage definitions"; Amendments 8 item 6 and 11 item 3: HSA and health FSA after both clamps) ----
+    // ---- Wages (spec "Wage definitions": HSA and health FSA after both clamps) ----
     sp.forEach(function (s) {
       s.box1 = s.salary - s.k401 - s.health - s.healthFsa - s.hsa - s.dcfsa;  // R01 sec 7; R12 Table B (box 1 reduces)
       s.ssWages = s.salary - s.health - s.healthFsa - s.hsa - s.dcfsa;         // W-2 boxes 3/5 (R02 sec 2 note; R12 sec 3)
@@ -783,7 +782,7 @@
       p3 = {};
       p3[12] = roundHalfUp(c.dcfsa);     // W-2 box 10 (clamped to the limit, so nothing is in box 1)
       p3[13] = 0;                        // grace-period carryover: no input (R09 sec 10 line 13)
-      // SPEC Amendment 4 item 5: FSA above qualified expenses (all of it with no child under 13) is forfeited.
+      // spec "Validation and clamps" check 11: FSA above qualified expenses (all of it with no child under 13) is forfeited.
       p3[14] = max0(p3[12] + p3[13] - qualifiedCare);
       if (p3[14] > 0) warn('Dependent care FSA above your childcare costs is treated as forfeited');
       p3[15] = p3[12] + p3[13] - p3[14];
@@ -803,7 +802,7 @@
     }
     sp.forEach(function (s, i) { s.taxableBenefits = i === c.dcSpouse ? taxableBenefits : 0; });
 
-    // SPEC Amendment 5: each wage form line rounds the raw (cents) sum of its amounts once; per-spouse
+    // spec "General rounding rules": each wage form line rounds the raw (cents) sum of its amounts once; per-spouse
     // figures are round(own raw amount), display only. Line 26 taxable benefits belong to the FSA spouse.
     sp.forEach(function (s) { s.fedWagesRaw = s.box1 + s.taxableBenefits; });
     function rawSumOf(field, pred) {
@@ -849,7 +848,7 @@
     var schD7 = roundHalfUp(c.st), schD15 = roundHalfUp(c.lt), schD16 = schD7 + schD15;
     var line7 = schD16;
     var agi = line1z + line2b + line3b + line7;
-    // SPEC Amendment 4 item 1: totals round the raw sum once.
+    // spec "General rounding rules": totals round the raw sum once.
     var investmentIncome = roundHalfUp(c.interest + c.ordDiv + c.st + c.lt);
     var njLine19 = roundHalfUp(c.st + c.lt);
 
@@ -865,7 +864,7 @@
     var nonItemizerCharity = Math.min(donations, F.nonItemizerCharityMax); // R05 F2
 
     // ---- EIC (R09 sec 1; R07 sec 5 investment income). Qualifying child (R09 sec 1c, IRC 152(c)(3)):
-    // under 19, or under 24 and a full-time student. Spouses assumed 25-64 (SPEC Amendment 3 item 2),
+    // under 19, or under 24 and a full-time student. Spouses assumed 25-64 (spec "Scope and what is not covered"),
     // so the no-child credit applies. ----
     var eicKidsAll = c.deps.filter(function (d) { return d.age < EIC_CHILD_AGE_LIMIT || (d.student && d.age < EIC_STUDENT_AGE_LIMIT); }).length;
     var eicKids = Math.min(3, eicKidsAll);
@@ -882,14 +881,14 @@
     // ---- Withholding / state income tax paid ----
     function rawWithheld(key) {
       var v0 = sp[0].withheld[key], v1 = sp[1].withheld[key];
-      if (v0 === null && v1 === null) return null;              // Amendment 1 item 4
+      if (v0 === null && v1 === null) return null;              // spec "Withholding and balances"
       return (v0 || 0) + (v1 || 0);
     }
     function rounded(x) { return x === null ? null : roundHalfUp(x); }
     var rawNy = rawWithheld('ny'), rawNj = rawWithheld('nj');
     var whFed = rounded(rawWithheld('fed')), whNy = rounded(rawNy), whNj = rounded(rawNj);
     // Schedule A line 5a: one total of state income tax paid (raw cents) + state payroll contributions,
-    // rounded once (SPEC Amendment 4 item 1). Blank withholding is replaced by the computed tax.
+    // rounded once (spec "Withholding and balances"). Blank withholding is replaced by the computed tax.
     function statePaid(nyTax, njTax) {
       var nyP = rawNy === null ? max0(nyTax) : rawNy;
       var njP = rawNj === null ? max0(njTax) : rawNj;
@@ -929,7 +928,7 @@
         var care = { 14: 0 };
         if (N.care && careKids > 0) {
           var NC = N.care, cap = NC.caps[Math.min(careKids, 5) - 1];
-          // Earned income: IT-203 line 1 Federal column per spouse, incl. Form 1040 line 1e (Amendment 4 item 7).
+          // Earned income: IT-203 line 1 Federal column per spouse, incl. Form 1040 line 1e (spec "New York nonresident rules", IT-216).
           var nyEarned = fedWagesEach;
           care['3a'] = qualifiedCare;
           if (c.dcfsa > 0) {                               // Worksheet 1 (benefits received)
@@ -986,12 +985,12 @@
       L[12] = college * J.collegeExemption;
       L[13] = L[6] + L[10] + L[12];
       L[15] = njWagesTotal;                                          // one total, rounded once
-      L['16a'] = line2b; L[17] = line3b; L[19] = njLine19;             // R07 sec 7; Amendment 4 item 1
+      L['16a'] = line2b; L[17] = line3b; L[19] = njLine19;             // R07 sec 7; spec "General rounding rules"
       L[27] = L[15] + L['16a'] + L[17] + L[19];
       L[29] = L[27];
       L[30] = L[13]; L[38] = L[30];
       L[39] = max0(L[29] - L[38]);
-      // COJ line 1 (SPEC Amendment 5 item 1): NY-column wages, capped at the NJ wages of the NY workers.
+      // COJ line 1 (spec "General rounding rules"): NY-column wages, capped at the NJ wages of the NY workers.
       var cojs = [], line1 = 0;
       if (anyNY && ny.L && ny.L['31NY'] > 0) {
         line1 = Math.min(ny.L['31NY'], njWagesOfNyWorkers);
@@ -1005,7 +1004,7 @@
       L[50] = max0(L[45]);
       L[54] = L[50];
       L[56] = pc.line56;
-      // SPEC Amendment 6 item 2: 40% of the federal EIC. The flat no-child amount is only for filers who
+      // spec "New Jersey resident rules": 40% of the federal EIC. The flat no-child amount is only for filers who
       // fail the federal age test, which spouses aged 25 to 64 never do.
       L[58] = roundHalfUp(J.eitcRate * fedEic);
       var careTier = tierLookup(L[42], J.careTiers, 'pct');
@@ -1095,7 +1094,7 @@
         } else {
           C[3] = Math.min(qualifiedCare, cap);
         }
-        // SPEC Amendment 6 item 3: each spouse's share of Form 1040 line 1z (box 1 plus line 26 benefits).
+        // spec "Federal rules", Form 2441 Part II: each spouse's share of Form 1040 line 1z (box 1 plus line 26 benefits).
         C[4] = fedWagesEach[0];
         C[5] = fedWagesEach[1];
         C[6] = Math.min(C[3], C[4], C[5]); C[7] = agi;
@@ -1126,9 +1125,9 @@
         S[19] = max0(S['18a'] - F.actcEarnedFloor); S[20] = roundHalfUp(S[19] * F.actcEarnedRate);
         if (S['16b'] < F.actcPartIIBThreshold || S[20] >= S[17]) { S[27] = Math.min(S[17], S[20]); }
         else {
-          // SPEC Amendment 6 item 4: I8812 Additional Medicare Tax and RRTA Tax Worksheet. Box 6 includes the
+          // spec "Federal rules", Schedule 8812 Part II-B: I8812 Additional Medicare Tax and RRTA Tax Worksheet. Box 6 includes the
           // Additional Medicare withheld (line 2); add Form 8959 line 7 (line 3), subtract line 22 (line 5).
-          // SPEC Amendment 7: W-2 cent amounts per spouse; only the line 21 total is rounded to dollars.
+          // spec "Federal rules", Schedule 8812 line 21: W-2 cent amounts per spouse; only the line 21 total is rounded to dollars.
           var amw = {};
           amw[1] = cents(payroll[0].ss + payroll[1].ss);
           amw[2] = cents(payroll[0].medicare + payroll[0].addlWithheld + payroll[1].medicare + payroll[1].addlWithheld);
@@ -1200,7 +1199,7 @@
     v.fed_agi = agi;
     v.fed_std_deduction = fed.stdSide;
     v.fed_salt_deduction = fed.salt;
-    // Amendment 2 item 1 / Amendment 4 item 9: the donation amount actually deducted.
+    // spec "Outputs" (fed_charity_deduction): the donation amount actually deducted.
     v.fed_charity_deduction = fed.itemizes ? fedGifts : nonItemizerCharity;
     v.fed_itemized_total = fed.itemized;
     v.fed_itemizes = fed.itemizes;
@@ -1264,8 +1263,8 @@
     v.nj_withheld = whNj === null ? max0(nj.total) : whNj;
     v.nj_balance = v.nj_total_tax - v.nj_withheld;
 
-    // Amendment 1 item 6: income tagged by state
-    // SPEC Amendment 5 item 2: display only, each round(own raw amount).
+    // spec "Outputs": income tagged by state
+    // spec "Outputs": display only, each round(own raw amount).
     sp.forEach(function (s, i) {
       v['fed_wages' + sfx[i]] = fedWagesEach[i];
       v['ny_source_wages' + sfx[i]] = isNY(s) ? fedWagesEach[i] : 0;
@@ -1273,11 +1272,11 @@
     });
     v.investment_income = investmentIncome;
     v.nj_income_taxed_by_ny = nj.d.cojInputs.length ? nj.d.cojLine1 : 0;
-    // SPEC Amendment 8 item 8: counted payroll HSA after both clamps; per spouse display only, total = round(raw sum).
+    // spec "Outputs": counted payroll HSA after both clamps; per spouse display only, total = round(raw sum).
     v.hsa_a = roundHalfUp(sp[0].hsa);
     v.hsa_b = roundHalfUp(sp[1].hsa);
     v.hsa_total = roundHalfUp(sp[0].hsa + sp[1].hsa);
-    // SPEC Amendment 11 item 5 / Amendment 12: counted health FSA after the salary clamp, mirroring the HSA keys.
+    // spec "Outputs": counted health FSA after the salary clamp, mirroring the HSA keys.
     v.health_fsa_a = roundHalfUp(sp[0].healthFsa);
     v.health_fsa_b = roundHalfUp(sp[1].healthFsa);
     v.health_fsa_total = roundHalfUp(sp[0].healthFsa + sp[1].healthFsa);
@@ -1285,7 +1284,7 @@
     v.total_tax = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
     v.gross_income = roundHalfUp(sp[0].salary + sp[1].salary + c.interest + c.ordDiv + c.st + c.lt);
     v.effective_rate = v.gross_income > 0 ? r4(v.total_tax / v.gross_income) : 0;
-    // Grouped per spouse so the float sum is the same when the spouses are swapped (Amendment 5 item 3).
+    // Grouped per spouse so the float sum is the same when the spouses are swapped (spec "Invariants").
     var pretax = (sp[0].k401 + sp[0].health + sp[0].healthFsa + sp[0].hsa) +
                  (sp[1].k401 + sp[1].health + sp[1].healthFsa + sp[1].hsa) + c.dcfsa;
     v.take_home = roundHalfUp(v.gross_income - v.total_tax - pretax);
@@ -1299,7 +1298,7 @@
       stateIncomeTaxPaid: paid,
       ny: ny.d, nj: nj.d
     };
-    // Present only when an HSA was entered, so households without one keep the pre-Amendment 8 detail.
+    // Present only when an HSA was entered, so households without one keep the same detail as before HSA was added.
     if (c.hsaInfo.anyEntered) {
       detail.hsa = { coverage: c.hsaInfo.coverage, limits: c.hsaInfo.limits, spouses: c.hsaInfo.spouses.map(function (x) {
         return { entered: x.entered, age55: x.age55, afterNoSalaryRule: x.c, catchUpPart: x.k, basePart: x.b,

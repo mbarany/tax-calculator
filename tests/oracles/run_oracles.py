@@ -4,7 +4,7 @@ Oracles:
   PSL Tax-Calculator: federal.
   OpenTaxSolver 2025 via tenforty.core.evaluate_form raw form lines: federal 1040 + Schedule A, NJ-1040 incl.
   Schedule NJ-COJ and Worksheet I, NY IT-201 (resident basis = IT-203 line 38). 2025 only (tenforty has no 2026).
-Payroll HSA (SPEC Amendment 8): PE gets health_savings_account_payroll_contributions (its pre_tax_contributions and
+Payroll HSA (spec: Wage definitions): PE gets health_savings_account_payroll_contributions (its pre_tax_contributions and
 fica_pre_tax_contributions lists take it out of federal and FICA wages; nj_wages = employment_income - 401(k) keeps it in
 NJ wages). TC and OTS get box 1 wages net of the HSA; OTS NJ line 15 keeps it.
 Inputs that no oracle can derive (they depend on the NY nonresident return no oracle models) are taken from the
@@ -130,7 +130,7 @@ def ots(inp, salt, en):
     if inp["propertyTax"]: nj_state.update({"L40a": inp["propertyTax"], "HomeOwner:": True})
     ny_cols = [s for s in sp if s["ws"] == "NY"]
     if ny_cols:
-        # NJ-COJ line 1 (SPEC Amendment 5 item 1), derived here from the inputs, box 9a = NY allocated tax (engine; hand-checked).
+        # NJ-COJ line 1 (spec: General rounding rules), derived here from the inputs, box 9a = NY allocated tax (engine; hand-checked).
         coj1 = min(round(sum(s["box1"] for s in ny_cols)), round(sum(s["njw"] for s in ny_cols)))
         nj_state.update({"COJ1": coj1, "COJ9a": v["ny_tax"]})
         out["coj1_input"] = coj1

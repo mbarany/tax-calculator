@@ -99,7 +99,7 @@ for (const year of [2025, 2026]) {
   }
   for (const r of sample(T['nj' + year])) for (const ti of [r[0], r[1] - 1]) {
     const v = E.computeTaxes(base(year, 'NJ', ti + 2 * P.nj.personalExemption)).values;
-    // SPEC AMENDMENT 9: no NJ tax when gross income (here salary = TI + 2 exemptions) is 20,000 or less
+    // spec: New Jersey resident rules (no-tax threshold): no NJ tax when gross income (here salary = TI + 2 exemptions) is 20,000 or less
     const want = ti + 2 * P.nj.personalExemption <= 20000 ? 0 : r[2];
     rec(`computeTaxes: nj_tax_before_credits at NJ ${year} table rows (NJ earner, TI = row edge; 0 at gross <= 20,000)`, v.nj_taxable_income === ti && v.nj_tax_before_credits === want,
         { ti, engine_ti: v.nj_taxable_income, engine: v.nj_tax_before_credits, official: want, table_row: r[2] });

@@ -12,7 +12,7 @@
  *    relevant quantity (taxable income, AGI, NY AGI, NJ line 42, ...) lands on the target.
  *  - grid: structured grid, sampled to ~6,000.
  *  - fuzz: 6,000 random households with odd amounts, zeros and extremes.
- * Later amendments (HSA, NJ no-tax threshold, NY 2026 gifts, health FSA) each append their own sets with their own
+ * Later rule additions (HSA, NJ no-tax threshold, NY 2026 gifts, health FSA) each append their own sets with their own
  * seed, so earlier scenarios stay byte-identical. Tax years: 2025 and 2026 (2024 support was dropped; the random
  * draws the 2024 scenarios used are skipped with R.skip so every 2025/2026 scenario is unchanged).
  */
@@ -425,7 +425,7 @@ function swapped(list) {
   });
 }
 
-// ---------------------------------------------------------------- payroll HSA (SPEC AMENDMENT 8, research 12)
+// ---------------------------------------------------------------- payroll HSA (spec: Validation and clamps, Wage definitions; research 12)
 // Limits from research 12 Table A (Rev. Procs. 2024-25 / 2025-19; catch-up IRC 223(b)(3)), not from the
 // engine. Pins are analytic (salary = target + HSA + known offsets), so they do not depend on whether the engine
 // already reads hsa; a pin whose analytic target misses by a dollar is still a valid comparison point.
@@ -470,8 +470,8 @@ function hsaBoundary(year) {
       two('family', FL / 2 + 0.37, FL / 2 + 0.38 + d, false, false, 'family split with cents');
       two(undefined, FL + d, 0, false, false, 'family (hsaCoverage missing) A only');
     }
-    // AMENDMENT 8 item 9 example (2025): 4,300 / 6,644 -> 3,359.38 / 5,190.62 (smaller share rounded, larger = limit - it)
-    if (year === 2025) push(`limit family split AMD8-9 example 4300/6644 ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 120000, 4300, false), hspouse(wb, 80000, 6644, false)]));
+    // spec: Validation and clamps HSA example (2025): 4,300 / 6,644 -> 3,359.38 / 5,190.62 (smaller share rounded, larger = limit - it)
+    if (year === 2025) push(`limit family split spec example 4300/6644 ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 120000, 4300, false), hspouse(wb, 80000, 6644, false)]));
     // far over the limit (proportional split with odd ratios)
     push(`limit family both far over ${wa}/${wb}`, hbase(year, 'family', [hspouse(wa, 120000, 7777.77, true), hspouse(wb, 80000, 5432.1, false)]));
     push(`limit self both far over ${wa}/${wb}`, hbase(year, 'self', [hspouse(wa, 120000, 9999, true), hspouse(wb, 80000, 9999, false)]));
@@ -600,7 +600,7 @@ function hsaFuzz(R, n, year) {
   });
 }
 
-// ---------------------------------------------------------------- NJ no-tax threshold (SPEC AMENDMENT 9, research 13)
+// ---------------------------------------------------------------- NJ no-tax threshold (spec: New Jersey resident rules, research 13)
 // NJ-1040 line 29 = round(sum of (salary - 401(k))) + round(interest) + round(ordinary dividends) + round(st + lt gains):
 // health premiums, payroll HSA and the dependent care FSA stay in NJ wages (research 04 s1a, 08 1b, 12 s4). Pins use
 // whole-dollar inputs with pre-tax amounts below salary (no clamp), so line 29 lands on the target by arithmetic; run.js
@@ -693,7 +693,7 @@ function njLowFuzz(R, n, year) {
   return out;
 }
 
-// ---------------------------------------------------------------- NY 2026 gift floor option false (SPEC AMENDMENT 10, research 05)
+// ---------------------------------------------------------------- NY 2026 gift floor option false (spec: New York nonresident rules IT-196, Options; research 05)
 // The page sends options.ny2026CharityUsesFederalFloor = false; a missing option means false. Every 4th 2026 scenario
 // omits the option (label "option missing"). 2025 scenarios carry false and run.js also reruns them with true.
 const NY10_T = [100000, 200000, 475000, 525000, 1000000, 10000000];
@@ -732,8 +732,8 @@ function ny10Set(R, year, nFuzz) {
   return out;
 }
 
-// ---------------------------------------------------------------- health FSA through payroll (SPEC AMENDMENT 11, 12)
-// AMENDMENT 12: the limit is per plan year, so amounts above it are used as entered (warning only); the scenarios
+// ---------------------------------------------------------------- health FSA through payroll (spec: Wage definitions, Validation and clamps)
+// The limit is per plan year (spec: Validation and clamps check 6), so amounts above it are used as entered (warning only); the scenarios
 // above the limit (L+1, far, far cents) now check that no legal clamp is applied.
 // Per-spouse limit from the IRS text (IRC 125(i)): Rev. Proc. 2024-40 sec. 3.16, 2025-32 sec. 4.15;
 // not from the engine. Pins are analytic (salary = target + FSA + known offsets): the health FSA leaves box 1 and
@@ -916,23 +916,23 @@ const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
 function generate() {
   const R = rng(20251209);
   const all = [].concat(boundary(), grid(R, 6000), fuzz(R, 6000));
-  // Payroll HSA (AMENDMENT 8): appended after the earlier scenarios, own seed.
+  // Payroll HSA: appended after the earlier scenarios, own seed.
   const RH = rng(20261209);
   RH.skip(SKIP_2024.hsa);
   for (const year of HSA_YEARS) {
     const bh = hsaBoundary(year);
     all.push(...bh, ...swapped(bh), ...hsaGrid(RH, 1000, year), ...hsaFuzz(RH, 900, year));
   }
-  // NJ no-tax threshold (AMENDMENT 9): appended after the earlier scenarios, own seed.
+  // NJ no-tax threshold: appended after the earlier scenarios, own seed.
   const RL = rng(20271209);
   RL.skip(SKIP_2024.njLow);
   for (const year of [2025, 2026]) all.push(...njLowPins(year), ...njLowGrid(RL, year), ...njLowFuzz(RL, 500, year));
-  // NY 2026 gift floor option false (AMENDMENT 10): appended last, own seed.
+  // NY 2026 gift floor option false: appended last, own seed.
   const RN = rng(20281209);
   const ny2026 = ny10Set(RN, 2026, 1300);
   RN.skip(SKIP_2024.ny10);
   all.push(...ny2026, ...ny10Set(RN, 2025, 300));
-  // Health FSA through payroll (AMENDMENT 11): appended after everything above, own seed.
+  // Health FSA through payroll: appended after everything above, own seed.
   const RF = rng(20291209);
   RF.skip(SKIP_2024.hfsa);
   for (const year of HFSA_YEARS) {

@@ -60,7 +60,7 @@ HSA: EIC at five wage levels x 0-4 children (NJ-only on alternate rows), the fed
 at the top of the 0% and 15% capital gain rates (+/- $1), qualified dividends, SALT-cap itemizers, Additional Medicare and
 NIIT, AMT probes, childcare with and without a dependent care FSA, wages over the Social Security base, NJ-only middle
 incomes, and 17 households with payroll HSA (family and self-only coverage, age-55 catch-up, HSA next to 401(k), section 125
-and FSA). Every HSA amount is inside the legal limit, so the engine's limit clamp (SPEC Amendment 8 item 4) never fires and
+and FSA). Every HSA amount is inside the legal limit, so the engine's limit clamp (spec: Validation and clamps, HSA legal limit) never fires and
 the tools get the same amounts.
 
 ## What each oracle checks

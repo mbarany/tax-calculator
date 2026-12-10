@@ -18,12 +18,12 @@ K1 = ("ORACLE: known bug 1 (file 06): computes tax by formula instead of the off
       "official table row in this scenario")
 NJTAB = ("ENGINE: NJ Tax Table rows 70,000-80,000 (MFJ) equal round(midpoint x 3.5% - 1,155); the engine applies the rate "
          "schedule's 1,154.50 subtraction, so 100 of those 200 rows come out $1 high (see section 1)")
-Y5_4 = ("MODEL: 2026 itemized limitation. Engine uses the IRS draft worksheet rate 5.4% (Sched A line 18 worksheet, SPEC rule 5); "
+Y5_4 = ("MODEL: 2026 itemized limitation. Engine uses the IRS draft worksheet rate 5.4% (Sched A line 18 worksheet, spec: Federal rules); "
         "PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111)")
 ELECT = ("MODEL: PE and TC elect to itemize below the standard deduction because AMT makes it cheaper (allowed by Schedule A "
-         "line 18 election); the SPEC contract (Amendment 2 item 2) itemizes only when itemized > standard")
-FSA = ("MODEL: forfeited dependent care FSA (no child under 13). Engine treats it as forfeited, not income (SPEC Amendment 4 "
-       "item 5); PE counts the whole $5,000 as benefits received and taxes it on Form 2441 line 26")
+         "line 18 election); the spec (Federal rules, Standard vs itemized) itemizes only when itemized > standard")
+FSA = ("MODEL: forfeited dependent care FSA (no child under 13). Engine treats it as forfeited, not income (spec: Validation and "
+       "clamps, check 11); PE counts the whole $5,000 as benefits received and taxes it on Form 2441 line 26")
 NIIT = ("MODEL: Form 8960 line 9b. Engine deducts the allocated state income tax (SPEC option niitStateTaxAllocation=prorate, "
         "I8960 line 9b); PE and TC put 0 on line 9b")
 PEWI = ("MODEL: NJ Worksheet I. With the NJ-COJ credit claimed the property tax deduction saves < $50, so NJ-1040-I "
@@ -70,7 +70,7 @@ def diagnose(r, row):
         if v["fed_agi"] > 768700 and v["fed_itemizes"]: return Y5_4
         if sid == "S66" and abs(d) == 1:
             return ("MODEL: rounding. 0.5% charity floor = 1,382.50; the engine rounds the Schedule A gift line to 7,618 "
-                    "(SPEC Amendment 4 item 4, forms use whole dollars); the oracles keep 7,617.50")
+                    "(spec: Federal rules, Schedule A gifts: the donation line is rounded to whole dollars first); the oracles keep 7,617.50")
     if line == "fed_regular_tax" and orc in ("PE", "TC"):
         o = other("fed_taxable_income", orc)
         if o and not o["match"]: return "CONSEQ: taxable income differs (see fed_taxable_income for this scenario)"
@@ -188,7 +188,7 @@ def diagnose_total(r, idx):
     if causes and abs(d - exp) <= 2:
         return f"CONSEQ: the same tool's component lines differ ({', '.join(causes)}; sum {exp}){TAG[worst]}"
     if not causes and abs(d) <= 1:
-        return "[new c] MODEL: rounding. The engine adds whole-dollar form lines (SPEC rule 1); the tool adds unrounded cents"
+        return "[new c] MODEL: rounding. The engine adds whole-dollar form lines (spec: General rounding rules); the tool adds unrounded cents"
     if line == "nj_total_tax":
         o = idx.get((y, sid, "nj_taxable_income", orc))
         if o and not o["match"] and o["diagnosis"]: return "CONSEQ: NJ taxable income differs: " + o["diagnosis"]

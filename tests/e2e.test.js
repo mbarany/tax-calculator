@@ -596,7 +596,7 @@ function checkHsa(dom, input, eng, label) {
       });
     }
 
-    console.log('Amendments 9 and 10');
+    console.log('NY 2026 gifts and NJ no-tax threshold');
     await test('2026 New York itemizer with donations: every engine call sends the floor option false; totals equal the engine and the reference', async () => {
       const i = SCENARIOS.findIndex(x => x.year === 2026 && /^2026 itemizers: property tax, mortgage, big donations$/.test(x.name));
       const sc = SCENARIOS[i], input = inputs[i];
