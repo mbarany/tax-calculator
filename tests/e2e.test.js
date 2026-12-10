@@ -84,14 +84,15 @@ const COUNT_IDS = GROUPS.map(g => g.id);
 function money(n) { const r = Math.round(n); return (r < 0 ? '-$' : '$') + Math.abs(r).toLocaleString('en-US'); }
 function changeText(n) { const r = Math.round(n); return r > 0 ? 'lowered by ' + money(r) : r < 0 ? 'raised by ' + money(-r) : 'no change'; }
 // all: every value; with neither the property tax deduction nor a credit the page says "None".
-function expectedText(key, v, all) {
+// column: the cell sits under a "You", "Your spouse" or "Together" heading (filing separately), so a balance reads "Owes".
+function expectedText(key, v, all, column) {
   if (key === 'nj_uses_property_deduction' && !v && all && Math.round(all.nj_property_credit) === 0) return 'None';
   if (key in BOOL_TEXT) return v ? BOOL_TEXT[key][0] : BOOL_TEXT[key][1];
   if (key === 'effective_rate') return (v * 100).toFixed(1) + '%';
   if (key === 'ny_income_pct') return (v * 100).toFixed(2) + '%';
   if (key === 'donation_savings') return changeText(v);
   if (BALANCE_KEYS.has(key)) {
-    if (Math.round(v) > 0) return 'You owe ' + money(v);
+    if (Math.round(v) > 0) return (column ? 'Owes ' : 'You owe ') + money(v);
     if (Math.round(v) < 0) return 'Refund of ' + money(-v);
     return '$0, nothing owed or refunded';
   }
@@ -732,7 +733,7 @@ function checkHsa(dom, input, eng, label) {
         for (const key of keys) {
           assert.strictEqual(dom.counts[key], 1, `${key} shown ${dom.counts[key]} times`);
           assert.ok(!dom.hidden.includes(key), `${key} is in the DOM but not visible`);
-          assert.strictEqual(dom.keys[key], expectedText(key, eng[key], eng), `${key} page "${dom.keys[key]}" vs engine ${eng[key]}`);
+          assert.strictEqual(dom.keys[key], expectedText(key, eng[key], eng, !one), `${key} page "${dom.keys[key]}" vs engine ${eng[key]}`);
           assert.ok(sameValue(key, eng[key], ref[key]), `${key}: engine ${eng[key]}, reference ${ref[key]}`);
         }
         for (const key of ALL_KEYS.filter(k => !keys.includes(k))) assert.ok(!(key in dom.counts), key + ' not shown for this status');
@@ -745,7 +746,7 @@ function checkHsa(dom, input, eng, label) {
             hasWh ? ['fed_balance', 'nj_balance'] : [], hasWh && anyNy ? ['ny_balance'] : []);
           for (const i of [0, 1]) for (const k of rkeys) {
             if (/^ny_/.test(k) && sent.spouses[i].workState !== 'NY') { assert.ok(!((i + ':' + k) in r.cells), `return ${i} ${k}: no New York return`); continue; }
-            const v = res.returns[i].values[k], want = v === null ? 'n/a' : expectedText(k, v, res.returns[i].values);
+            const v = res.returns[i].values[k], want = v === null ? 'n/a' : expectedText(k, v, res.returns[i].values, true);
             assert.deepStrictEqual(r.cells[i + ':' + k], [want], `return ${i} ${k}: page ${JSON.stringify(r.cells[i + ':' + k])}, engine ${v}`);
           }
           for (const [k, t] of r.copies) assert.strictEqual(t, r.cells[k][0], 'per-return copy ' + k);

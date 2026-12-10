@@ -2,7 +2,7 @@
 
 Prepared 2026-12-10 for the review of `docs/spec-new-york-residents-draft.md`.
 
-**These are hand-prepared returns, not official figures.** Every state and local line was worked from the official 2025 forms and instructions listed below; federal lines follow the already-reviewed federal rules (`docs/spec.md`, `docs/spec-filing-statuses-draft.md`, `research/01`, `research/14`) and were computed line by line. A short script was used only as a calculator; it is not part of the repo. The returns were worked from the forms first and then compared with the draft's rules (last section of each part). Use them as test anchors, never as a source for `PARAMS`.
+**These are hand-prepared returns, not official figures.** Every state and local line was worked from the official 2025 forms and instructions listed below; federal lines follow the already-reviewed federal rules (`docs/spec.md`, including its filing-status rules in sections 6 and 14.1, `research/01`, `research/14`) and were computed line by line. A short script was used only as a calculator; it is not part of the repo. The returns were worked from the forms first and then compared with the draft's rules (last section of each part). Use them as test anchors, never as a source for `PARAMS`.
 
 Households:
 
@@ -385,7 +385,7 @@ Other keys: `ny_tax_before_credits` 6,552, `ny_income_pct` 0.5776, `yonkers_wage
 
 ## Comparison with the draft's rules, households (b) and (d)
 
-Both households were then run through `docs/spec-new-york-residents-draft.md` (on top of `docs/spec.md` and `docs/spec-filing-statuses-draft.md`) by hand, line by line. Result: **no difference on any line** in either household. The lines that exercise a new rule, and the draft rule that reproduces them:
+Both households were then run through `docs/spec-new-york-residents-draft.md` (on top of `docs/spec.md`, which now includes the filing-status rules) by hand, line by line. Result: **no difference on any line** in either household. The lines that exercise a new rule, and the draft rule that reproduces them:
 
 | Household | Line | Hand-prepared | Draft | Draft rule |
 |---|---|---|---|---|

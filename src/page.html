@@ -570,10 +570,11 @@
     if (typeof v !== 'number' || !isFinite(v)) return 'n/a';
     return (v * 100).toFixed(digits) + '%';
   }
-  function fmtBalance(v) {
+  // column: a cell under a "You", "Your spouse" or "Together" heading, where "You owe" would misread.
+  function fmtBalance(v, column) {
     if (typeof v !== 'number' || !isFinite(v)) return { text: 'n/a', cls: '' };
     var n = Math.round(v);
-    if (n > 0) return { text: 'You owe ' + fmtMoney(n), cls: 'owe' };
+    if (n > 0) return { text: (column ? 'Owes ' : 'You owe ') + fmtMoney(n), cls: 'owe' };
     if (n < 0) return { text: 'Refund of ' + fmtMoney(-n), cls: 'refund' };
     return { text: '$0, nothing owed or refunded', cls: '' };
   }
@@ -1950,6 +1951,7 @@
     if (kind === 'pct') return fmtPct(v, 2);
     if (kind === 'pct1') return fmtPct(v, 1);
     if (kind === 'balance') return fmtBalance(v).text;
+    if (kind === 'balance-column') return fmtBalance(v, true).text;
     if (kind === 'change') return typeof v === 'number' && isFinite(v) ? changeText(v) : 'n/a';
     if (kind === 'credit') return typeof v === 'number' && v > 0 ? '-' + fmtMoney(v) : fmtMoney(v);
     return fmtMoney(v);
@@ -1965,9 +1967,10 @@
     return {
       placed: placed,
       // The first showing of a key carries data-key; any later showing on another tab is a copy (data-same-as).
+      // A copy keeps the wording of the first showing (a balance under a person column says "Owes", not "You owe").
       cell: function (key, kindOverride, cls) {
-        var kind = kindOverride || labelOf(key)[1], attr = placed[key] ? 'data-same-as' : 'data-key';
-        placed[key] = true;
+        var kind = placed[key] ? placed[key] : kindOverride || labelOf(key)[1], attr = placed[key] ? 'data-same-as' : 'data-key';
+        placed[key] = kind || 'money';
         var text = key === 'nj_uses_property_deduction' && !values[key] && isZero(values.nj_property_credit) ? 'None' : fmtValue(values[key], kind);
         return '<span' + (cls ? ' class="' + cls + '"' : '') + ' ' + attr + '="' + key + '">' + escapeHtml(text) + '</span>';
       }
@@ -2038,8 +2041,8 @@
     return '<table class="returns" id="' + id + '"><thead><tr><th></th><th class="num" scope="col">You</th><th class="num" scope="col">Your spouse</th>' +
       '<th class="num" scope="col">Together</th></tr></thead><tbody>' + returnRows(input, withBalances).map(function (r) {
         return '<tr' + (r[2] === 'total' ? ' class="total"' : '') + '><th scope="row">' + r[0] + '</th>' +
-          [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1], r[2] === 'balance' ? 'balance' : null) + '</td>'; }).join('') +
-          '<td class="num" data-label="Together">' + w.cell(r[1], r[2] === 'balance' ? 'balance' : null) + '</td></tr>';
+          [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1], r[2] === 'balance' ? 'balance-column' : null) + '</td>'; }).join('') +
+          '<td class="num" data-label="Together">' + w.cell(r[1], r[2] === 'balance' ? 'balance-column' : null) + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
   // The same entries filed jointly: no split inputs, and each person's withholding added together.
@@ -2169,8 +2172,8 @@
           var assumed = [0, 1].filter(function (i) { return input.spouses[i].withheld[r[1]] === null && (r[1] !== 'ny' || input.spouses[i].workState === 'NY'); });
           return '<tr data-jurisdiction="' + r[1] + '"><th scope="row">' + r[0] + '<span class="hint">' +
             (assumed.length ? 'Blank for ' + joinWords(assumed.map(function (i) { return personWord(i); })) + ', so assumed. ' : '') + 'Taken out: ' +
-            w.cell(r[1] + '_withheld') + '</span></th>' + [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1] + '_balance', 'balance') + '</td>'; }).join('') +
-            '<td class="num" data-label="Together">' + w.cell(r[1] + '_balance', 'balance', fmtBalance(v[r[1] + '_balance']).cls) + '</td></tr>';
+            w.cell(r[1] + '_withheld') + '</span></th>' + [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1] + '_balance', 'balance-column') + '</td>'; }).join('') +
+            '<td class="num" data-label="Together">' + w.cell(r[1] + '_balance', 'balance-column', fmtBalance(v[r[1] + '_balance']).cls) + '</td></tr>';
         }).join('') + '</tbody></table></section>';
     }
     var showNy = anyWorksInNy(input) || !isZero(v.ny_withheld) || !isZero(v.ny_balance);
@@ -2740,6 +2743,8 @@
   // Health FSA warnings from the engine: above one plan-year limit but used as entered (decisions 2026-12-09), or entered together with an HSA.
   var HEALTH_FSA_LIMIT_WARNING = /^(Spouse \d) health FSA above the (\d{4}) plan-year limit of (\$[\d,]+(?:\.\d+)?); used as entered\.$/;
   var HEALTH_FSA_AND_HSA_WARNING = /^Health FSA and HSA both entered:/;
+  // 2026 alternative minimum tax: the law removes the itemized deduction limitation, the draft federal form does not (decisions 2026-12-10).
+  var AMT_ITEMIZED_LIMIT_WARNING = /^AMT left out the itemized deduction limitation of (\$[\d,]+(?:\.\d+)?), as the law says; the IRS draft (\d{4}) Form 6251 has no line for this/;
   // The page's own words; the limit amount is taken from the engine's text.
   function hsaLimitText(s) {
     var amt = /\$[\d,]+(\.\d+)?/.exec(s), self = /self-only/i.test(s);
@@ -2811,6 +2816,10 @@
     [/^(Spouse \d) owes Additional Medicare Tax that the employer did not withhold \(separate-return threshold (\$[\d,]+)\)\.$/, function (m) {
       return (m[1] === 'Spouse 2' ? 'Your spouse owes' : 'You owe') + ' the extra 0.9% Medicare tax on pay above ' + m[2] +
         ' (the limit for a separate return). The employer did not take it out of pay, so it adds to the federal tax due.'; }],
+    [AMT_ITEMIZED_LIMIT_WARNING, function (m) {
+      return 'For ' + m[2] + ' the law says the new cut to itemized deductions for top-bracket income does not count toward the alternative minimum tax, ' +
+        'so it is left out here (' + m[1] + '). The current draft federal tax form has no line for this. ' +
+        'If the final form or your tax software keeps it in, your federal tax would be higher.'; }],
     [/^Donations above 60% of federal AGI; clamped to (\$\d+).*$/, function (m) {
       return 'Donations above 60% of your income cannot be deducted this year, so ' + m[1] +
         ' was used. The rest would carry over to later years, which this calculator does not cover.'; }],
@@ -2861,7 +2870,8 @@
     [/^Dependent care FSA above \$[\d,]+ is taxable when filing separately/, 'fsa-separate-limit', function () { return 'dcfsa-amount'; }],
     [/^Spouse \d claims no child under 13, so the dependent care FSA is taxable/, 'fsa-no-claimed-child', function () { return 'dcfsa-spouse'; }],
     [/^(Spouse \d) owes Additional Medicare Tax that the employer did not withhold/, 'addl-medicare-separate', function (m) { return spouseField(m[1], 'salary'); }],
-    [/^NY withholding entered but neither spouse works in NY/, 'ny-wh-no-ny', function () { return 's0-work'; }]
+    [/^NY withholding entered but neither spouse works in NY/, 'ny-wh-no-ny', function () { return 's0-work'; }],
+    [AMT_ITEMIZED_LIMIT_WARNING, 'amt-itemized-limit', function () { return 'property-tax'; }]
   ];
   var SHARE_LABEL_BY_KEY = {}, SHARE_ID_BY_KEY = {};
   PCT_IDS.forEach(function (id) { SHARE_LABEL_BY_KEY[SHARE_KEYS[id]] = SHARE_FILE_LABELS[id]; SHARE_ID_BY_KEY[SHARE_KEYS[id]] = id; });

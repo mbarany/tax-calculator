@@ -56,6 +56,7 @@ PARAMS = {
         "nonitemizer_charity_max": D(0),          # 05 F2: no 170(p) in 2025
         "charity_floor": D(0),                    # 05 F3: no floor in 2025
         "sec68": None,                            # 01 s5: IRC 68 starts 2026
+        "amt_removes_itemized_limitation": False,  # spec 6 "AMT and the itemized limitation"; 25: no limitation in 2025
         "salt_cap": D(40000), "salt_threshold": D(500000),   # 01 s4, 08 item 2
         "qd_zero_max": D(96700), "qd_15_max": D(600050),     # 07 s1 (RP24-40 3.03)
         # 07 s4 / 01 s9: AMT
@@ -103,6 +104,8 @@ PARAMS = {
         "nonitemizer_charity_max": D(2000),       # 05 F2 (170(p) MFJ)
         "charity_floor": D("0.005"),              # 05 F3 (170(b)(1)(I))
         "sec68": (D(768700), D("0.054")),         # 01 s5 / 05 F4: IRS worksheet 5.4% (SPEC rule 5)
+        # spec 6 "AMT and the itemized limitation"; 25 (IRC 56(b)(1)(E) "Section 68 shall not apply"), provisional
+        "amt_removes_itemized_limitation": True,
         "salt_cap": D(40400), "salt_threshold": D(505000),   # 01 s4, 08 item 2
         "qd_zero_max": D(98900), "qd_15_max": D(613700),     # 07 s1 (RP25-32 4.03)
         "amt_exemption": D(140200), "amt_phase_start": D(1000000), "amt_phase_rate": D("0.50"),
@@ -233,8 +236,8 @@ def band_lookup(table, x):
 
 
 # ---------------------------------------------------------------------------
-# STATUS[year][status]: every filing-status-dependent amount and rule flag (draft spec
-# docs/spec-filing-statuses-draft.md section 14). The "joint" entries are today's values (the same
+# STATUS[year][status]: every filing-status-dependent amount and rule flag
+# (docs/spec.md section 14). The "joint" entries are today's values (the same
 # objects as PARAMS / COMMON above), so joint results cannot move. Code never compares the year, and
 # compares the status only to choose how many returns to build and whether the pair rule applies.
 # ---------------------------------------------------------------------------
@@ -286,7 +289,8 @@ def _joint(year):
                 "eic_allowed": True, "eic_start": p["eic_start"], "eic_complete": p["eic_complete"],
                 "amt_exemption": p["amt_exemption"], "amt_phase_start": p["amt_phase_start"],
                 "amt_phase_rate": p["amt_phase_rate"], "amt_break": p["amt_break"], "amt_sub": p["amt_sub"],
-                "amt_addback": None, "niit_threshold": C["niit_threshold"], "addl_threshold": C["addl_threshold"]},
+                "amt_addback": None, "amt_removes_limit": p["amt_removes_itemized_limitation"],
+                "niit_threshold": C["niit_threshold"], "addl_threshold": C["addl_threshold"]},
         "ny": {"thresholds": NY_THRESH, "rates": p["ny_rates"], "bases": p["ny_bases"], "table": "cumulative",
                "ws1_ti_max": D(161550), "ws1_rate": p["ny_ws1_rate"], "ws": p["ny_ws"], "std": C["ny_std"],
                "pease": p["ny_pease_threshold"], "ws3_line2": D(200000), "hh_table": NY_HOUSEHOLD,
@@ -297,7 +301,7 @@ def _joint(year):
     }
 
 
-# Non-joint amounts by year, then status (draft section 14). Literal data only: the year selects a column.
+# Non-joint amounts by year, then status (spec section 14). Literal data only: the year selects a column.
 NONJOINT = {
     2025: {
         # 14 S1 Tables 2-4 (Rev. Proc. 2024-40) rate starts; 14 Table 1
@@ -371,7 +375,7 @@ NONJOINT = {
 
 
 def _non_joint(year, status):
-    """Single, head of household and married filing separately amounts (draft section 14)."""
+    """Single, head of household and married filing separately amounts (spec section 14)."""
     p = PARAMS[year]
     R = NONJOINT[year]
     s, h, m = status == "single", status == "hoh", status == "separate"
@@ -405,6 +409,7 @@ def _non_joint(year, status):
                 "eic_start": eic_start, "eic_complete": eic_complete,
                 "amt_exemption": amt_ex, "amt_phase_start": amt_start, "amt_phase_rate": p["amt_phase_rate"],
                 "amt_break": amt_break, "amt_sub": amt_sub, "amt_addback": amt_addback,
+                "amt_removes_limit": p["amt_removes_itemized_limitation"],   # spec 6, research 25 (every status)
                 "niit_threshold": D(125000) if m else D(200000),   # 14 S17, S32 1411(b), Table 10
                 "addl_threshold": D(125000) if m else D(200000)},  # 14 S16, S32 3101(b)(2), Table 10
         "ny": {"thresholds": NY_THRESH_HOH if h else NY_THRESH_SINGLE, "rates": ny_rates, "bases": ny_bases,
@@ -514,13 +519,14 @@ def amt_2628(year, x, status="joint"):
     return x * D("0.28") - p["amt_sub"]
 
 
-def form6251(year, agi, line14, line2a, uses_qdcgt, qw, regular_tax, status="joint"):
-    """Form 6251 (07 s4, 14 S14/S15). Senior deduction not modelled (out of scope), so 1a = line 14."""
+def form6251(year, agi, line14, line2a, uses_qdcgt, qw, regular_tax, status="joint", line3=ZERO):
+    """Form 6251 (07 s4, 14 S14/S15). Senior deduction not modelled (out of scope), so 1a = line 14.
+    line3: other adjustments; here only -R, the 2026 itemized limitation taken back out (spec 6, research 25)."""
     p = SP(year, status)["fed"]
     l1b = agi - line14
-    l4 = l1b + line2a
+    l4 = l1b + line2a + line3
     if p["amt_addback"] is not None:
-        # draft section 6 (separate only, 14 S14 line 4, S28 55(d)(2)): above the zero point add
+        # spec section 6 (separate only, 14 S14 line 4, S28 55(d)(2)): above the zero point add
         # min(rate x (line 4 - zero point), exemption); line 4 = round half up of the total
         zp, cap = p["amt_addback"]
         if l4 > zp:
@@ -566,7 +572,7 @@ def form6251(year, agi, line14, line2a, uses_qdcgt, qw, regular_tax, status="joi
 
 def salt_limit(year, line5d, magi, status="joint"):
     """Schedule A SALT worksheet (01 s4, 14 S9/S10). Cents kept inside, result rounded once.
-    Separate (draft section 6): L9 halved, then min with 5d; 5d at most half the floor is taken as is."""
+    Separate (spec section 6): L9 halved, then min with 5d; 5d at most half the floor is taken as is."""
     p = SP(year, status)["fed"]
     half = D(2) if p["salt_halve"] else D(1)
     if line5d <= p["salt_floor"] / half:
@@ -596,7 +602,7 @@ def schedule_a(year, agi, salt_capped, mortgage, cash, status="joint"):
 
 def deduction_choice(year, agi, salt_capped, mortgage, cash, status="joint", mode=None):
     """Larger of itemized and standard (+170(p) in 2026). Tie -> standard.
-    mode (separate pair rule, draft section 6): "standard" = both take the standard deduction (and line 12f);
+    mode (separate pair rule, spec section 6): "standard" = both take the standard deduction (and line 12f);
     "itemize" = both itemize, standard deduction 0, Schedule A even when smaller."""
     sp = SP(year, status)["fed"]
     sa = schedule_a(year, agi, salt_capped, mortgage, cash, status)
@@ -987,13 +993,13 @@ def _fmt_money(x):
 SPOUSE_TAGS = ("Spouse 1", "Spouse 2")
 ZERO_PERSON = {"ws": "none", "salary": ZERO, "k401": ZERO, "health": ZERO, "hfsa": ZERO, "dcf": ZERO, "hsa": ZERO,
                "box1": ZERO, "fica": ZERO, "njw": ZERO, "withheld": {"fed": None, "ny": None, "nj": None}}
-# draft section 11: household value = returns[0] + returns[1] for every whole-dollar key except these
+# spec section 11: household value = returns[0] + returns[1] for every whole-dollar key except these
 SEPARATE_SPECIAL = ("gross_income", "total_tax", "take_home", "effective_rate", "donation_savings",
                     "fed_itemizes", "ny_itemizes", "nj_uses_property_deduction", "ny_income_pct")
 
 
 def _filing_status(inp, warnings):
-    """draft section 2 / section 3 check 0: missing (or null) -> joint; unknown -> joint with a warning [OPEN 13]."""
+    """spec section 2 / section 3 check 0: missing (or null) -> joint; unknown -> joint with a warning [OPEN 13]."""
     v = inp.get("filingStatus")
     if v is None:
         return "joint"
@@ -1005,7 +1011,7 @@ def _filing_status(inp, warnings):
 
 
 def _prepare(inp, year, status, warnings):
-    """spec section 3 checks 1 to 11 (household level), draft section 3 per status. Returns the household:
+    """spec section 3 checks 1 to 11 (household level), spec section 3 per status. Returns the household:
     two people (the second absent for a one-person status), dependents and investment inputs after clamps."""
     p = PARAMS[year]
     one = status in ("single", "hoh")
@@ -1020,7 +1026,7 @@ def _prepare(inp, year, status, warnings):
     dcfsa_sp = dc.get("spouse", 0)
     dcfsa_sp = dcfsa_sp if dcfsa_sp in (0, 1) else 0
     if one:
-        dcfsa_sp = 0                                 # draft section 2: treated as 0 whatever it holds
+        dcfsa_sp = 0                                 # spec section 2: treated as 0 whatever it holds
     if dcfsa_req > p["dcfsa_limit"]:                 # spec: Validation and clamps check 2 (plan clamp, every status)
         warnings.append("dependent care FSA above the %s limit; clamped" % p["dcfsa_limit"])
         dcfsa_req = p["dcfsa_limit"]
@@ -1047,7 +1053,7 @@ def _prepare(inp, year, status, warnings):
 
     # spec: Validation and clamps check 4: legal-limit clamp (research 12 Table A), run before the salary clamp.
     # k_i = catch-up part (own spouse only), b_i = part counted against the self / shared family limit.
-    # One-person statuses (draft section 3): the absent second person has hsa 0, so the family rule reduces to
+    # One-person statuses (spec section 3): the absent second person has hsa 0, so the family rule reduces to
     # min(c, limit + 1,000 if age55) for the one filer (14 Table 11, S18).
     catch = [min(x["hsa"], C["hsa_catchup"]) if x["age55"] else ZERO for x in pre]
     basic = [x["hsa"] - catch[i] for i, x in enumerate(pre)]
@@ -1263,7 +1269,7 @@ class Return:
 
         # ---------------- Form 2441 Part II tentative credit (08 1a, 09 s10, 14 S12/S13) ----------------
         # spec: Federal rules, Form 2441 Part II: lines 4/5 = each spouse's share of line 1z (box 1 + line 26 if theirs);
-        # one-person statuses: line 5 = line 4 (draft section 6)
+        # one-person statuses: line 5 = line 4 (spec section 6)
         part2_earned = other["part2_earned"]((rhu(fed_raw[0]), rhu(fed_raw[1])))
         self.part2_earned = part2_earned
         self.care_tent, self.care_line3, _ = form2441_credit(year, agi, n_care, rhu(childcare), line18, line19,
@@ -1423,8 +1429,16 @@ class Return:
         # (5e + 6, before the 2026 IRC 68 cut) if itemizing, else line 12e; 12f is not added back.
         line14 = dch["deduction"]
         line2a = l5e if dch["itemize"] else F["std"]
-        f6251 = form6251(year, agi, line14, line2a, self.uses_qdcgt, qw, tax16, status)
+        # spec 6 "AMT and the itemized limitation" (research 25): an itemizer's line 3 = -R, R = Schedule A total
+        # before the limitation minus line 18. Warn when the form without it (line 3 = 0) would owe AMT.
+        R = ZERO
+        if F["amt_removes_limit"] and dch["itemize"]:
+            R = max(ZERO, dch["sa"]["pre68"] - dch["sa"]["total"])
+        f6251 = form6251(year, agi, line14, line2a, self.uses_qdcgt, qw, tax16, status, -R)
         amt = f6251["amt"]
+        warn_r = None
+        if R > 0 and form6251(year, agi, line14, line2a, self.uses_qdcgt, qw, tax16, status)["amt"] > 0:
+            warn_r = R
         l18 = tax16 + amt
         care = min(self.care_tent, l18)
         # Schedule 8812 (line 9 by status, 14 S11, Table 6)
@@ -1468,7 +1482,7 @@ class Return:
         sa = dch["sa"]
         f.update({"salt": l5e, "dch": dch, "ti": ti, "tax16": tax16, "amt": amt, "care": care,
                   "ctc_nr": ctc_nr, "actc": actc, "niit": niit, "total": total,
-                  "amti": f6251["amti"], "line2a": line2a, "l9b": l9b,
+                  "amti": f6251["amti"], "line2a": line2a, "line3": -R, "amt_limit_warn": warn_r, "l9b": l9b,
                   "charity": sa["charity"] if dch["itemize"] else dch["nonitem"]})
         return f
 
@@ -1569,7 +1583,8 @@ class Return:
 
     def detail(self, NY, FED):
         return {"form2441_part3": self.part3, "form2441_line3": self.care_line3, "line1e": self.line1e,
-                "amti": FED["amti"], "f6251_line2a": FED["line2a"], "f8960_line9b": FED["l9b"],
+                "amti": FED["amti"], "f6251_line2a": FED["line2a"], "f6251_line3": FED["line3"],
+                "f8960_line9b": FED["l9b"],
                 "it216": NY.get("it216"), "it215": NY.get("it215"), "n_eic_children": self.n_eic,
                 "hsa_counted": [self.sp[0]["hsa"], self.sp[1]["hsa"]],
                 "health_fsa_counted": [self.sp[0]["hfsa"], self.sp[1]["hfsa"]]}
@@ -1588,6 +1603,13 @@ def _out(v):
 
 
 ITERATION_LIMIT = 60
+
+
+def _amt_limit_warning(FED, warnings):
+    """spec 6 "AMT and the itemized limitation": once per return, on the final pass only."""
+    if FED["amt_limit_warn"] is not None:
+        warnings.append("AMT left out the itemized deduction limitation of $%s, as the law says; the IRS draft 2026 "
+                        "Form 6251 has no line for this and would give a higher tax." % _fmt_money(rhu(FED["amt_limit_warn"])))
 
 
 def _compute_one(year, status, opts, H, warnings):
@@ -1627,6 +1649,7 @@ def _compute_one(year, status, opts, H, warnings):
         g_ny, g_nj, g_care = n_ny, n_nj, FED["care"]
     else:
         warnings.append("state-tax / federal fixed point did not converge")
+    _amt_limit_warning(FED, warnings)
     v = R.values(NY, NJ, FED)
     d = R.detail(NY, FED)
     d["iterations"] = it + 1
@@ -1634,7 +1657,7 @@ def _compute_one(year, status, opts, H, warnings):
 
 
 def _separate_households(inp, year, H, warnings):
-    """draft section 3 checks 11 (household), 13, 14, 15, Allocation and default claimants for separate."""
+    """spec section 3 checks 11 (household), 13, 14, 15, Allocation and default claimants for separate."""
     sp, deps = H["sp"], H["deps"]
     # check 11 at household level: household childcare, 0 when no dependent under 13 in the household
     n_care_hh = sum(1 for d_ in deps if d_["age"] < 13)
@@ -1696,7 +1719,7 @@ def _separate_households(inp, year, H, warnings):
 
 
 def _compute_separate(year, opts, H, inp, warnings):
-    """Married filing separately: two returns in one loop (draft sections 1, 6, 8, 9, 11)."""
+    """Married filing separately: two returns in one loop (spec sections 1, 6, 8, 9, 11)."""
     A = _separate_households(inp, year, H, warnings)
     sp, dcfsa_sp, ccs = H["sp"], H["dcfsa_sp"], A["ccs"]
     rets = []
@@ -1705,7 +1728,7 @@ def _compute_separate(year, opts, H, inp, warnings):
         deps_r = A["deps_by"][r]
         n_care_r = sum(1 for d_ in deps_r if d_["age"] < 13)
         on_fsa = r == dcfsa_sp
-        # Form 2441 Part III (draft section 6): only on the FSA spouse's return; line 16 = household childcare when
+        # Form 2441 Part III (spec section 6): only on the FSA spouse's return; line 16 = household childcare when
         # this return holds the childcare and claims a child under 13, else 0; line 18 own box 1, line 19 other's
         expenses = H["childcare"] if (r == ccs and n_care_r >= 1) else ZERO
         inv = {k: A["inv"][k][r] for k in ("interest", "orddiv", "qualdiv", "stg", "ltg", "proptax", "mortgage",
@@ -1772,8 +1795,10 @@ def _compute_separate(year, opts, H, inp, warnings):
         it += 1
 
     vals = [rets[r].values(NY[r], NJ[r], FED[r]) for r in (0, 1)]
+    for r in (0, 1):
+        _amt_limit_warning(FED[r], warnings)
     for r, R in enumerate(rets):
-        # draft section 6 warnings (separate)
+        # spec section 6 warnings (separate)
         if R.fed_addl > R.fed_addl_wh:
             warnings.append("%s owes Additional Medicare Tax that the employer did not withhold (separate-return "
                             "threshold $125,000)." % SPOUSE_TAGS[r])
@@ -1790,7 +1815,7 @@ def _compute_separate(year, opts, H, inp, warnings):
         warnings.append("Filing separately while living together: no earned income credit, no child and dependent "
                         "care credit, and no New Jersey child tax credit.")
 
-    # household values (draft section 11)
+    # household values (spec section 11)
     hv = {}
     for k in vals[0]:
         if k in SEPARATE_SPECIAL:
@@ -1840,7 +1865,7 @@ def compute(inp, _with_savings=True):
                 rets[r]["donation_savings"] = r0["returns"][r]["values"]["total_tax"] - rets[r]["total_tax"]
     uniq = warnings
     if rets is not None:
-        # separate: one list for the household, each string once (draft section 11)
+        # separate: one list for the household, each string once (spec section 11)
         seen, uniq = set(), []
         for w in warnings:
             if w not in seen:

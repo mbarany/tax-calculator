@@ -1,12 +1,12 @@
 # Tax calculator rules: where the household lives (DRAFT delta to `docs/spec.md`)
 
-Status: draft for review. Nothing here is built. This file is the complete delta that adds a home location (New Jersey, New York State outside New York City and Yonkers, New York City, Yonkers) and a Yonkers work location to the rules in `docs/spec.md` as amended by `docs/spec-filing-statuses-draft.md` (called "the filing-statuses draft" below). It follows the same section numbers so it can be merged section by section. Where a section is not repeated here, it applies unchanged to every home.
+Status: draft for review. Nothing here is built. This file is the complete delta that adds a home location (New Jersey, New York State outside New York City and Yonkers, New York City, Yonkers) and a Yonkers work location to the rules in `docs/spec.md`, which since 2026-12-10 include the filing statuses single, head of household and married filing separately (called "the filing-status rules" below; the choices behind them are the 2026-12-10 entries in `docs/decisions.md`). It follows the same section numbers so it can be merged section by section. Where a section is not repeated here, it applies unchanged to every home.
 
 How to read it:
 
-- "NJ home" means `home` "NJ" or missing: today's rules plus the filing-statuses draft. Results must not change by a cent unless a new input key is used (section 13 invariant 1).
+- "NJ home" means `home` "NJ" or missing: today's rules plus the filing-status rules. Results must not change by a cent unless a new input key is used (section 13 invariant 1).
 - "NY home" means `home` "NY", "NYC" or "Yonkers". "NYC home" and "Yonkers home" name one city. "NYS home" means `home` "NY" (New York State outside both cities).
-- "Return" has the meaning of the filing-statuses draft: one set of returns for the people on it. Joint and one-person statuses build one return; separate builds two.
+- "Return" has the meaning of the filing-status rules: one set of returns for the people on it. Joint and one-person statuses build one return; separate builds two.
 - "Yonkers worker" means a person with `workState` "NY" and `workInYonkers` exactly `true` (section 3).
 - Citations: `research/18 S13` means research file 18, source S13. `research/19 S1 line 55` names the quoted line.
 - `[OPEN n]` marks a rule recommended here where the research is silent, contradictory, rests on unpublished 2026 forms, or allows two readings. Item n is in `docs/spec-new-york-residents-questions.md`. Items 1 to 4 need the owner; items 5 on are technical.
@@ -32,7 +32,7 @@ How to read it:
 
 ## 1. Scope and what is not covered
 
-Covered (adds to `docs/spec.md` section 1 and the filing-statuses draft section 1):
+Covered (adds to `docs/spec.md` section 1):
 
 - Every person on the household's returns lives all year in the same home: New Jersey (today), New York State outside New York City and Yonkers, New York City (all five boroughs, `research/19` A5), or Yonkers. All four filing statuses, tax years 2025 and 2026.
 - Each person works in New York, in New Jersey, or does not work (today). A New York job may be marked as located in Yonkers: all wages from it are Yonkers wages (no split by days) [OPEN 4].
@@ -42,26 +42,26 @@ Returns built (in addition to the federal return(s) and payroll, which are uncha
 
 | Home | New York | New York City | Yonkers | New Jersey |
 |---|---|---|---|---|
-| NJ | IT-203 per the filing-statuses draft (when a person on the return works in New York), plus Y-203 for each Yonkers worker, added to IT-203 line 53 | none | Y-203 only | NJ-1040 per return (today), with Schedule NJ-COJ crediting New York and Yonkers tax (section 9A) |
+| NJ | IT-203 per the filing-status rules (when a person on the return works in New York), plus Y-203 for each Yonkers worker, added to IT-203 line 53 | none | Y-203 only | NJ-1040 per return (today), with Schedule NJ-COJ crediting New York and Yonkers tax (section 9A) |
 | NY | IT-201 per return, always (section 8B), with IT-112-R when the return has an NJ-1040NR | none | Y-203 for each Yonkers worker, on IT-201 line 56 | NJ-1040NR per return that has a person working in New Jersey (section 9B) |
 | NYC | IT-201 as NY home | IT-201 lines 47 to 54 and the city credits, per return (section 8D) | Y-203 for each Yonkers worker, on IT-201 line 56 | as NY home |
 | Yonkers | IT-201 as NY home | none | resident surcharge, IT-201 line 55, per return; no Y-203 (residents do not owe it) | as NY home |
 
 Separate filers at a NY home: one IT-201 per spouse, always, even for a spouse with no income; one NJ-1040NR per spouse who works in New Jersey; Y-203 per Yonkers worker on that worker's own return.
 
-Order of computation per pass of the fixed-point loop (`docs/spec.md` section 6 "Federal and state loop"; separate: both returns in one loop as in the filing-statuses draft section 1):
+Order of computation per pass of the fixed-point loop (`docs/spec.md` section 6 "Federal and state loop"; separate: both returns in one loop as in `docs/spec.md` section 1):
 
 | Step | NJ home | NY home |
 |---|---|---|
 | 1 | Federal return(s): every federal line that does not read a state or local tax or federal tax (AGI, EIC, Form 2441 expense lines and line 26, Schedule A line 11). The Form 2441 credit allowed is a step 5 value | same |
-| 2 | IT-203 (today and the filing-statuses draft) | NJ-1040NR (section 9B). It reads no other return |
+| 2 | IT-203 (today and the filing-status rules) | NJ-1040NR (section 9B). It reads no other return |
 | 3 | Y-203 for each Yonkers worker and the cap (section 8E.2), which reads step 2 and the resident-basis credits of section 8E.3 | IT-201 lines 1 to 40, then IT-112-R (reads step 2 and IT-201 lines 33, 39, 40), then lines 41 to 46, then lines 63 to 65 (IT-215 reads IT-112-R line 30) (section 8B, 8C). Separate: the New York pair rule (section 8B) runs both cases for both returns through step 4, then chooses |
 | 4 | NJ-1040 with Schedule NJ-COJ (reads steps 2 and 3) | NYC home: city lines (section 8D). Yonkers home: surcharge (section 8E.1). Then Y-203 and its cap (section 8E.2) |
 | 5 | Federal Schedule A, tax and credits, reading the state and local taxes of this pass for any blank jurisdiction (section 6) | same |
 
 Values that read a later step use the previous pass, as today: IT-196 line 5 reads the previous pass's state and local income taxes for a blank jurisdiction (first pass: withholding entered, computed taxes 0); the New Jersey care credit reads the previous pass's federal care credit (first pass 0).
 
-NJ home: today's order and today's stop rule exactly (same values compared, same iteration limit), with the step 3 values added only when the return has a Yonkers worker. NY home: stop when a pass reproduces, per return, `ny_tax`, `nyc_tax`, `yonkers_tax`, `nj_total_tax`, `fed_total_tax`, the federal care credit allowed, Schedule A line 5a and (separate) both pair choices of the previous pass. Iteration limit and non-convergence handling as today and the filing-statuses draft [OPEN 25]. `detail.iterations` is not part of the contract.
+NJ home: today's order and today's stop rule exactly (same values compared, same iteration limit), with the step 3 values added only when the return has a Yonkers worker. NY home: stop when a pass reproduces, per return, `ny_tax`, `nyc_tax`, `yonkers_tax`, `nj_total_tax`, `fed_total_tax`, the federal care credit allowed, Schedule A line 5a and (separate) both pair choices of the previous pass. Iteration limit and non-convergence handling as today and the filing-status rules [OPEN 25]. `detail.iterations` is not part of the contract.
 
 Not covered (update the page's "Not covered" note):
 
@@ -75,7 +75,7 @@ Not covered (update the page's "Not covered" note):
 | Excess New Jersey payroll contributions from two or more employers (NJ-1040NR lines 53 to 55) | one employer per person, as today |
 | Being someone else's dependent (New York item C) | assumed No, as today |
 
-Remove "Yonkers" from the first row of today's Not covered table and the row "Yonkers nonresident earnings tax" from the filing-statuses draft's table.
+Remove "Yonkers" from the first row of today's Not covered table and the row "Yonkers nonresident earnings tax" from the filing-status rules' table.
 
 ## 2. Inputs
 
@@ -108,11 +108,11 @@ Rows added to the dependent age table of `docs/spec.md` section 2 (age at Decemb
 
 The page's "Under 6" group sends age 3, which is inside the new age 4 test, so the page must split it (section 11 Page).
 
-How each status reads the new keys: as the filing-statuses draft reads `withheld` (joint: household; one-person: `spouses[0]` only; separate: each spouse's own). `spouses[1].workInYonkers` is ignored for one-person statuses like every `spouses[1]` key.
+How each status reads the new keys: as the filing-status rules read `withheld` (joint: household; one-person: `spouses[0]` only; separate: each spouse's own). `spouses[1].workInYonkers` is ignored for one-person statuses like every `spouses[1]` key.
 
 ## 3. Validation and clamps
 
-Same order and checks as today and the filing-statuses draft, with these additions:
+Same order and checks as today and the filing-status rules, with these additions:
 
 | # | Check | Action |
 |---|---|---|
@@ -125,7 +125,7 @@ Same order and checks as today and the filing-statuses draft, with these additio
 
 `workInYonkers` at a Yonkers home is valid and has no effect (residents owe the surcharge, not the earnings tax; `research/19` implementation note 9). No warning.
 
-Existing warnings at a NY home: today's `NY withholding entered but neither spouse works in NY; NY amounts shown as 0.` never fires (every NY-home return has an IT-201). The filing-statuses draft's separate-filer warning reads, at a NY home, `Filing separately while living together: no earned income credit and no child and dependent care credit.` (no New Jersey child tax credit exists on an NJ-1040NR). Every other warning is unchanged.
+Existing warnings at a NY home: today's `NY withholding entered but neither spouse works in NY; NY amounts shown as 0.` never fires (every NY-home return has an IT-201). The filing-status rules' separate-filer warning reads, at a NY home, `Filing separately while living together: no earned income credit and no child and dependent care credit.` (no New Jersey child tax credit exists on an NJ-1040NR). Every other warning is unchanged.
 
 ## 4. Wage definitions
 
@@ -166,7 +166,7 @@ Forms and rules unchanged for every home (`research/18` Answer 1: New York start
 
 With every jurisdiction's withholding entered as a number, federal results do not depend on `home` (section 13 invariant 6).
 
-Separate filers: the filing-statuses draft's federal pair rule stands. No New York or New Jersey amount at a NY home reads the federal itemizing choice (IT-196 line 16 copies Schedule A line 11 whatever the choice, `research/18` S5), so comparing federal tax alone is still complete.
+Separate filers: the filing-status rules' federal pair rule stands. No New York or New Jersey amount at a NY home reads the federal itemizing choice (IT-196 line 16 copies Schedule A line 11 whatever the choice, `research/18` S5), so comparing federal tax alone is still complete.
 
 ## 7. Payroll rules
 
@@ -176,11 +176,11 @@ Unchanged. Contributions follow `workState`, never `home`: a New York resident w
 
 ### 8A. Nonresident return IT-203 (NJ home)
 
-Unchanged (today and the filing-statuses draft), plus IT-203 line 53: the return's Yonkers earnings tax (section 8E.2) for Yonkers workers on the return (`research/16` S1 line 53, S7, section 7; `research/19` S24). Line 53 is reported as `yonkers_earnings_tax`, not inside `ny_tax`.
+Unchanged (today and the filing-status rules), plus IT-203 line 53: the return's Yonkers earnings tax (section 8E.2) for Yonkers workers on the return (`research/16` S1 line 53, S7, section 7; `research/19` S24). Line 53 is reported as `yonkers_earnings_tax`, not inside `ny_tax`.
 
 ### 8B. Resident return IT-201 (NY home)
 
-Every NY-home return has an IT-201. Status numbers and status amounts as the filing-statuses draft section 8 (`research/18` S1 item A). Each line, in order:
+Every NY-home return has an IT-201. Status numbers and status amounts as `docs/spec.md` section 8 (`research/18` S1 item A). Each line, in order:
 
 | Line | Rule | Source |
 |---|---|---|
@@ -188,12 +188,12 @@ Every NY-home return has an IT-201. Status numbers and status amounts as the fil
 | 19 | federal AGI of the return | `research/18` S1 |
 | 20 to 32 | 0 (no in-scope addition or subtraction) [OPEN 2] | `research/18` section 1, S14 |
 | 33 New York AGI | line 19 | `research/18` S1 |
-| 34 deduction | larger of the status standard deduction and IT-196 line 49, ties and IT-196 exactly as today's IT-203 (IT-196 lines 5 to 49, `docs/spec.md` section 8 and the filing-statuses draft section 8, with line 5 per section 6 above). Separate: the New York pair rule below | `research/18` S2 line 34, S4, S5, section 2.2 |
+| 34 deduction | larger of the status standard deduction and IT-196 line 49, ties and IT-196 exactly as today's IT-203 (IT-196 lines 5 to 49, `docs/spec.md` section 8, with line 5 per section 6 above). Separate: the New York pair rule below | `research/18` S2 line 34, S4, S5, section 2.2 |
 | 35 | max(0, line 33 - line 34) | `research/18` S1 |
 | 36 | 1,000 x dependents on the return | `research/18` S1, S24 |
 | 37, 38 taxable income | max(0, line 35 - line 36), the same number on both lines (form: "Enter this amount on both line 37 and line 38") | `research/18` S2 lines 37-38 |
 | 39 tax | today's IT-203 base-tax method for the status (Tax Table emulation, rate schedule, or tax computation worksheets, chosen by line 33 and line 38 in place of IT-203 lines 32 and 37). Same function, same parameters, same 2026 choices | `research/18` S2 line 39, section 3; `research/16` section 2 |
-| 40 household credit | min(table amount, line 39); table by status, income and household size exactly as the IT-203 household credit of the filing-statuses draft (Table 1 single, Table 2 joint and hoh, Table 3 separate on combined federal AGI of both spouses and dependents on both returns + 2) | `research/18` S2 line 40, section 4.1 |
+| 40 household credit | min(table amount, line 39); table by status, income and household size exactly as the IT-203 household credit of the filing-status rules (Table 1 single, Table 2 joint and hoh, Table 3 separate on combined federal AGI of both spouses and dependents on both returns + 2) | `research/18` S2 line 40, section 4.1 |
 | 41 resident credit | IT-112-R line 34 (section 8C); 0 when the return has no NJ-1040NR | `research/18` S2 line 41, S13 |
 | 42 | 0 | `research/18` section 1 |
 | 43 | line 40 + line 41 | IT-201 line 43 "Add lines 40, 41, and 42" |
@@ -227,11 +227,11 @@ Separate: each return counts its own claimed children, threshold 55,000 (`resear
 
 #### 8B.2 Earned income credit (IT-215), refundable
 
-L12 = round(0.30 x federal EIC of the return); Worksheet B line 5 = max(0, line 39 - IT-112-R line 30); L15 = min(Worksheet B line 5, line 40); credit = max(0, L12 - L15) (`research/18` S8, S9 "Enter the amount from Form IT-112-R ... line 30", section 4.3) [OPEN 13]. Federal EIC 0 (including every separate return, filing-statuses draft) gives 0. The investment income gate is the federal one (`research/18` S8 line 2). Refundable in full (`research/18` S20).
+L12 = round(0.30 x federal EIC of the return); Worksheet B line 5 = max(0, line 39 - IT-112-R line 30); L15 = min(Worksheet B line 5, line 40); credit = max(0, L12 - L15) (`research/18` S8, S9 "Enter the amount from Form IT-112-R ... line 30", section 4.3) [OPEN 13]. Federal EIC 0 (including every separate return, filing-status rules) gives 0. The investment income gate is the federal one (`research/18` S8 line 2). Refundable in full (`research/18` S20).
 
 #### 8B.3 Child and dependent care credit, 2025 (IT-216), refundable
 
-Today's IT-216 computation (`docs/spec.md` section 8, filing-statuses draft section 8 by status: separate 0, one-person line 7 = own earned income), with line 9 = IT-201 line 19 and line 13 = IT-201 line 33; earned income = each person's federal wages (`research/18` S10, S11 "the amount shown on Form IT-201, line 1"). Line 14 is IT-201 line 64 (state part) and is paid in full (`research/18` S26 "full-year residents ... fully refundable").
+Today's IT-216 computation (`docs/spec.md` section 8, by status: separate 0, one-person line 7 = own earned income), with line 9 = IT-201 line 19 and line 13 = IT-201 line 33; earned income = each person's federal wages (`research/18` S10, S11 "the amount shown on Form IT-201, line 1"). Line 14 is IT-201 line 64 (state part) and is paid in full (`research/18` S26 "full-year residents ... fully refundable").
 
 #### 8B.4 Child and dependent care credit, 2026 (Tax Law 606(c-2)), refundable
 
@@ -384,7 +384,7 @@ No property tax deduction or credit, no New Jersey EITC, child tax credit, care 
 
 ## 10. Withholding and balances
 
-`docs/spec.md` section 10 and the filing-statuses draft, per return, with two new jurisdictions:
+`docs/spec.md` section 10 and the filing-status rules, per return, with two new jurisdictions:
 
 | Jurisdiction | Tax | Withheld | Balance |
 |---|---|---|---|
@@ -399,7 +399,7 @@ City and Yonkers withholding entered at a home with no such tax is refunded (`re
 
 ## 11. Outputs
 
-Result gains top-level `home` (next to `filingStatus`, not in `values`): the home used after section 3 check 0b. Every existing key keeps its meaning at a NJ home. Separate households: each new amount key is in the "returns[0] + returns[1]" row of the filing-statuses draft's household table, except the fractions noted.
+Result gains top-level `home` (next to `filingStatus`, not in `values`): the home used after section 3 check 0b. Every existing key keeps its meaning at a NJ home. Separate households: each new amount key is in the "returns[0] + returns[1]" row of the filing-status rules' household table, except the fractions noted.
 
 Existing keys at a NY home:
 
@@ -460,7 +460,7 @@ Unchanged. `ny2026CharityUsesFederalFloor` also applies to IT-196 line 16 of an 
 
 Existing invariants hold per return; `ny_source_wages_x` is 0 for a person who does not work in New York at a NJ home only. New:
 
-1. NJ home unchanged: for every input with `home` missing or "NJ", no `workInYonkers` exactly `true`, and no number in `withheld.nyc` or `withheld.yonkers`, every key of today's (and the filing-statuses draft's) `values` is identical, `warnings` are identical, and every new key has its NJ-home value from section 11 (every existing generated household, every vector).
+1. NJ home unchanged: for every input with `home` missing or "NJ", no `workInYonkers` exactly `true`, and no number in `withheld.nyc` or `withheld.yonkers`, every key of today's (and the filing-status rules') `values` is identical, `warnings` are identical, and every new key has its NJ-home value from section 11 (every existing generated household, every vector).
 2. `home: "NJ"` and a missing `home` give identical results.
 3. No New Jersey return at a NY home without a New Jersey worker: every `nj_` amount except `nj_withheld`, `nj_balance`, `nj_wages_a` and `nj_wages_b` is 0, `nj_nr_income_pct` is null, `ny_resident_credit` is 0.
 4. Resident credit bounds: `ny_resident_credit` is at most `nj_total_tax` of the same return and at most IT-201 line 39 - line 40.
@@ -471,7 +471,7 @@ Existing invariants hold per return; `ny_source_wages_x` is 0 for a person who d
 9. Yonkers earnings tax at most 0.5% of the return's Yonkers wages, and 0 for every person whose Yonkers wages are at most 3,000.
 10. `nj_nr_income_pct` is between 0 and 1; NJ-1040NR line 29A equals the NJ-1040 line 29 the same return would have at a NJ home.
 11. NY home, joint swap: swapping spouses (all per-person inputs including `workInYonkers` and withholding) leaves every household value identical.
-12. NY home, separate swap: the filing-statuses draft's invariant 3, with the new per-person keys swapped.
+12. NY home, separate swap: the filing-status rules' invariant 3, with the new per-person keys swapped.
 13. Refundable credits: `ny_tax` can be below 0 only when `ny_escc` + `ny_care_credit` + `ny_eitc` exceed IT-201 line 46; `nyc_tax` can be below 0 only through lines 64, 69, 69a, 70.
 14. NJ home, Yonkers on: when every New York worker on the return is a Yonkers worker, `nj_coj_credit` = min(line 43, limit on L1, `ny_tax` + `yonkers_earnings_tax`).
 15. NY home, per return: `ny_tax` + `nyc_tax` + `yonkers_tax` = IT-201 line 62 - (lines 63 + 64 + 65 + 69 + 69a + 70 + 70a), and line 62 = line 46 + line 54 + line 55 + line 56.
@@ -480,11 +480,11 @@ Fixed vectors from the research (exact expected values): the four 2025 household
 
 ## 14. Year parameters
 
-Every new amount lives in `PARAMS[year]`, keyed by status where it differs (`byStatus` with `joint`, `single`, `hoh`, `separate`, as the filing-statuses draft). New groups `nyc` and `yonkers`; New York resident amounts join `ny`; NJ-1040NR reuses `nj`. Code never compares the year and compares `home` only to choose which returns to build. "P" in a table marks a 2026 value that rests on statute, a withholding publication, or a derived figure, and so carries the provisional flag (`PARAMS[2026].ny.provisional`, new `PARAMS[2026].nyc.provisional`, new `PARAMS[2026].yonkers.provisional`, all true; 2025 false). With a flag true and the part computed, warn once: today's New York 2026 provisional warning for IT-201 (same text as for IT-203), `New York City 2026 tax is provisional: 2026 forms not yet published.`, `Yonkers 2026 tax is provisional: 2026 forms not yet published.`
+Every new amount lives in `PARAMS[year]`, keyed by status where it differs (`byStatus` with `joint`, `single`, `hoh`, `separate`, as the filing-status rules). New groups `nyc` and `yonkers`; New York resident amounts join `ny`; NJ-1040NR reuses `nj`. Code never compares the year and compares `home` only to choose which returns to build. "P" in a table marks a 2026 value that rests on statute, a withholding publication, or a derived figure, and so carries the provisional flag (`PARAMS[2026].ny.provisional`, new `PARAMS[2026].nyc.provisional`, new `PARAMS[2026].yonkers.provisional`, all true; 2025 false). With a flag true and the part computed, warn once: today's New York 2026 provisional warning for IT-201 (same text as for IT-203), `New York City 2026 tax is provisional: 2026 forms not yet published.`, `Yonkers 2026 tax is provisional: 2026 forms not yet published.`
 
 ### 14.1 New York resident (IT-201)
 
-Rate schedules, Tax Table method, worksheets, standard deductions, dependent exemption, IT-196 thresholds, household credit tables 1 to 3 and IT-216 2025 tables: the existing `ny` parameters of `docs/spec.md` and the filing-statuses draft section 14.2, unchanged (`research/18` sections 2, 3, 4.1 confirm every value; the IT-201-I 2025 prints the same values as the IT-203-I 2025; the 2026 rate schedules, worksheet constants, standard deductions and exemption match the published 2026 IT-2105-I, `research/16` S8; 2026 values P as today, since no 2026 IT-201-I exists).
+Rate schedules, Tax Table method, worksheets, standard deductions, dependent exemption, IT-196 thresholds, household credit tables 1 to 3 and IT-216 2025 tables: the existing `ny` parameters of `docs/spec.md` section 14.2, unchanged (`research/18` sections 2, 3, 4.1 confirm every value; the IT-201-I 2025 prints the same values as the IT-203-I 2025; the 2026 rate schedules, worksheet constants, standard deductions and exemption match the published 2026 IT-2105-I, `research/16` S8; 2026 values P as today, since no 2026 IT-201-I exists).
 
 | Parameter | 2025 | 2026 | Source |
 |---|---|---|---|
@@ -599,7 +599,7 @@ Income tax elimination credit thresholds (`research/19` S5 line 2, S8 (B); 2026 
 
 | Part | 2026 basis | Flag |
 |---|---|---|
-| IT-201 rates, worksheets, Tax Table method, standard deduction, exemption, household credit, IT-196 thresholds | statute and the 2026 IT-2105-I; IT-196 line 40 thresholds unknown (filing-statuses draft [OPEN 10]) | P (as today) |
+| IT-201 rates, worksheets, Tax Table method, standard deduction, exemption, household credit, IT-196 thresholds | statute and the 2026 IT-2105-I; IT-196 line 40 thresholds unknown (`docs/decisions.md` 2026-12-10 entry 10 and Open questions) | P (as today) |
 | Empire State child credit | statute and the Department's 2026 web page | not P by itself; shown under the New York provisional note with the rest of IT-201 |
 | IT-215 | statute | P |
 | 606(c-2) care credit | statute only, no 2026 form; phase-down rate settled by the statute's wording (section 8B.4) | P |
@@ -622,7 +622,7 @@ Same files. Additions:
 
 ## Review log
 
-Adversarial review, 2026-12-10. Scope: every parameter in sections 8 to 9 and 14 against the cited research, then against freshly fetched official documents; every procedural rule against the quoted form text and, where thin, the 2025 forms themselves; a line-by-line walk of IT-201 lines 1 to 76; completeness against `docs/spec.md` and the filing-statuses draft at each home; the four riskiest items; four 2025 households worked by hand from the forms (`research/23`).
+Adversarial review, 2026-12-10. Scope: every parameter in sections 8 to 9 and 14 against the cited research, then against freshly fetched official documents; every procedural rule against the quoted form text and, where thin, the 2025 forms themselves; a line-by-line walk of IT-201 lines 1 to 76; completeness against `docs/spec.md` and the filing-status rules at each home; the four riskiest items; four 2025 households worked by hand from the forms (`research/23`).
 
 Numbers: every value in sections 8, 9 and 14 and every reused `ny` and `nj` parameter matches its research source (about 460 values counting table cells). Re-opened at the official URL: about 415 values across both years and all four statuses, including all three New York household credit tables, every 2025 and 2026 rate schedule base and worksheet constant (2026 against the published IT-2105-I), standard deductions, IT-196 thresholds, IT-216 tables, Empire State child credit amounts and thresholds, every New York City schedule bracket, household table 4 to 6 cell, school, earned income and care credit value, the 15 elimination thresholds, the Yonkers rates and exclusion bands, the NJ-1040NR thresholds, exemptions and booklet examples; all 1,302 rows x 3 columns of the 2025 New York City Tax Table rebuilt by the draft's rule (0 mismatches); the 2025 NJ-1040NR table equals the resident table on all 2,000 rows. Mismatches: none. The 2026 elimination thresholds were recomputed from BLS CPI-U and all match. Not verifiable: every 2026 IT-201-family form, IT-216-I, IT-270 and Y-203-I still returns 404.
 

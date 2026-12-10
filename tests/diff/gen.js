@@ -12,7 +12,8 @@
  *    relevant quantity (taxable income, AGI, NY AGI, NJ line 42, ...) lands on the target.
  *  - grid: structured grid, sampled to ~6,000.
  *  - fuzz: 6,000 random households with odd amounts, zeros and extremes.
- * Later rule additions (HSA, NJ no-tax threshold, NY 2026 gifts, health FSA) each append their own sets with their own
+ * Later rule additions (HSA, NJ no-tax threshold, NY 2026 gifts, health FSA, filing statuses, AMT and the 2026
+ * itemized limitation) each append their own sets with their own
  * seed, so earlier scenarios stay byte-identical. Tax years: 2025 and 2026 (2024 support was dropped; the random
  * draws the 2024 scenarios used are skipped with R.skip so every 2025/2026 scenario is unchanged).
  */
@@ -909,8 +910,8 @@ function hfsaNjLowFuzz(R, n, year) {
   });
 }
 
-// ---------------------------------------------------------------- filing statuses (draft spec-filing-statuses)
-// Single, head of household and married filing separately. Thresholds from docs/spec-filing-statuses-draft.md
+// ---------------------------------------------------------------- filing statuses (docs/spec.md)
+// Single, head of household and married filing separately. Thresholds from docs/spec.md
 // section 14 (research 14, 15, 16). Pins are set analytically from the inputs (no engine steering: the engine is
 // changing alongside this set); quantities that depend on state tax (federal taxable income, AMT income) are
 // labelled "approx". Appended after every earlier set with its own seed.
@@ -1160,6 +1161,182 @@ function fsSets() {
   return all;
 }
 
+// ---------------------------------------------------------------- AMT and the 2026 itemized limitation
+// docs/spec.md section 6 "AMT and the itemized limitation" (research 25): in 2026 an itemizer's Form 6251 line 3 is
+// minus R, the itemized limitation reduction, on every filing status. Targets: itemizers above the limitation start
+// with AMT in play (large long-term gains next to wages, property tax and mortgage so Schedule A itemizes and the
+// state and local tax line sits at its floor), AMT income at the exemption phase-out start and end, and the point
+// where AMT equals regular tax (under the new rule and, for 2026, under the draft-form rule without line 3).
+// 2025 runs the same households as a control (no limitation, line 3 = 0). Pins are placed with a small analytic
+// federal model below (no engine steering); the model assumes the state and local tax floor and rate-schedule tax, so
+// pins are labelled "approx". Own seed, appended after everything above.
+const AL_RATES = [0.10, 0.12, 0.22, 0.24, 0.32, 0.35, 0.37];
+const AL = {   // docs/spec.md section 14.1 (research 14 Tables 1, 3, 4, 9; research 01, 07 for joint)
+  2025: {
+    starts: { joint: [23850, 96950, 206700, 394600, 501050, 751600], ...FS[2025].fedStart },
+    std: { joint: 31500, ...FS[2025].std }, qd6: { joint: 96700, ...FS[2025].qd6 }, qd13: { joint: 600050, ...FS[2025].qd13 },
+    sec68: null, charityFloor: 0,
+    amtEx: { joint: 137000, single: 88100, hoh: 88100, separate: 68500 },
+    amtStart: { joint: 1252700, single: 626350, hoh: 626350, separate: 626350 }, amtRate: 0.25,
+    amtBreak: { joint: [239100, 4782], single: [239100, 4782], hoh: [239100, 4782], separate: [119550, 2391] },
+    amtZero: { separate: 900350 }
+  },
+  2026: {
+    starts: { joint: [24800, 100800, 211400, 403550, 512450, 768700], ...FS[2026].fedStart },
+    std: { joint: 32200, ...FS[2026].std }, qd6: { joint: 98900, ...FS[2026].qd6 }, qd13: { joint: 613700, ...FS[2026].qd13 },
+    sec68: { joint: 768700, ...FS[2026].sec68 }, charityFloor: 0.005,
+    amtEx: { joint: 140200, single: 90100, hoh: 90100, separate: 70100 },
+    amtStart: { joint: 1000000, single: 500000, hoh: 500000, separate: 500000 }, amtRate: 0.5,
+    amtBreak: { joint: [244500, 4890], single: [244500, 4890], hoh: [244500, 4890], separate: [122250, 2445] },
+    amtZero: { separate: 640200 }
+  }
+};
+const AL_STATUSES = ['joint', 'single', 'hoh', 'separate'];
+const AL_SEC68_2026 = AL[2026].sec68;
+
+function alOrdTax(C, st, x) {
+  const s = [0, ...C.starts[st]];
+  let t = 0;
+  for (let i = 0; i < AL_RATES.length; i++) {
+    const hi = i + 1 < s.length ? s[i + 1] : Infinity;
+    if (x > s[i]) t += (Math.min(x, hi) - s[i]) * AL_RATES[i];
+  }
+  return t;
+}
+function alAmt2628(C, st, x) {
+  const [brk, sub] = C.amtBreak[st];
+  return x <= brk ? x * 0.26 : x * 0.28 - sub;
+}
+// Federal regular tax and Form 6251 for an itemizing household with wages, long-term gains and qualified dividends.
+// h: { wages, ltg, qd, mortgage, donations }. lineThree: true = new rule (line 3 = -R), false = draft form literally.
+function alFed(year, st, h, lineThree) {
+  const C = AL[year];
+  const agi = h.wages + h.ltg + h.qd, cg = h.ltg + h.qd;
+  const salt = st === 'separate' ? 5000 : 10000;
+  const charity = C.charityFloor ? Math.max(0, Math.round(Math.round(h.donations) - agi * C.charityFloor)) : Math.round(h.donations);
+  const D = salt + h.mortgage + charity;
+  let l18 = D;
+  if (C.sec68) l18 = Math.round(D - Math.min(D, Math.max(0, agi - C.sec68[st])) * 0.054);
+  const R = D - l18;
+  const ti = Math.max(0, agi - l18), l5 = Math.max(0, ti - cg);
+  const q6 = C.qd6[st], q13 = C.qd13[st];
+  const l9 = Math.min(ti, q6) - Math.min(l5, Math.min(ti, q6)), l10 = Math.min(ti, cg);
+  const l17 = Math.min(l10 - l9, Math.max(0, Math.min(ti, q13) - (l5 + l9)));
+  const reg = Math.round(Math.min(0.15 * l17 + 0.20 * (l10 - l9 - l17) + alOrdTax(C, st, l5), alOrdTax(C, st, ti)));
+  let l4 = agi - l18 + salt - (lineThree ? R : 0);
+  const zp = C.amtZero[st];
+  if (zp && l4 > zp) l4 = Math.round(l4 + Math.min(C.amtRate * (l4 - zp), C.amtEx[st]));
+  const ex = Math.max(0, Math.round(C.amtEx[st] - Math.max(0, l4 - C.amtStart[st]) * C.amtRate));
+  const l6 = Math.max(0, l4 - ex);
+  let tmt = alAmt2628(C, st, l6);
+  if (cg > 0 && l6 > 0) {
+    const f22 = Math.min(l6, cg), f21 = Math.max(0, q6 - l5), f23 = Math.min(f21, f22);
+    const f30 = Math.min(f22 - f23, Math.max(0, q13 - (f21 + l5)));
+    tmt = Math.min(alAmt2628(C, st, l6 - f22) + 0.15 * f30 + 0.20 * (f22 - f23 - f30), tmt);
+  }
+  return { agi, R, amti: l4, reg, tmt, amt: Math.max(0, Math.round(tmt) - reg) };
+}
+// Long-term gain amounts (whole dollars) where tentative minimum tax minus regular tax changes sign.
+function alCrossings(year, st, h, lineThree) {
+  const g = L => { const r = alFed(year, st, Object.assign({}, h, { ltg: L }), lineThree); return r.tmt - r.reg > 0; };
+  const out = [];
+  let prevL = 0, prev = g(0);
+  for (let i = 1; i <= 240; i++) {
+    const L = Math.round(1000 * Math.pow(10000, i / 240));        // 1,000 to 10,000,000
+    const cur = g(L);
+    if (cur !== prev) {
+      let lo = prevL, hi = L;                                     // g(lo) = prev, g(hi) = cur
+      while (hi - lo > 1) { const m = Math.floor((lo + hi) / 2); if (g(m) === prev) lo = m; else hi = m; }
+      out.push({ L: hi, owes: cur });
+    }
+    prevL = L; prev = cur;
+  }
+  return out;
+}
+
+function alInput(year, st, h, extra) {
+  const sepAlloc = { investmentShareA: 1, propertyTaxShareA: 1, mortgageShareA: 1, donationShareA: 1, childcareSpouse: 0 };
+  const sps = [spouse('NJ', h.wages), spouse('none', 0)];
+  if (st !== 'single' && st !== 'hoh' && h.split && h.split < 1) {
+    const a = Math.round(h.wages * h.split);
+    sps[0] = spouse('NJ', a); sps[1] = spouse(st === 'separate' ? 'NJ' : 'NY', Math.round((h.wages - a) * 100) / 100);
+  }
+  const o = { ltGains: h.ltg, qualDividends: h.qd, ordDividends: h.qd, mortgageInterest: h.mortgage, donations: h.donations,
+    propertyTax: h.propertyTax == null ? 12000 : h.propertyTax, dependents: st === 'hoh' ? [kid(9)] : [] };
+  if (st === 'separate') o.allocation = h.alloc || sepAlloc;
+  return fsInput(year, st, sps, Object.assign(o, extra || {}));
+}
+
+// Pins where AMT equals regular tax (approx), each base household swept over long-term gains.
+function alCrossPins(year, st) {
+  const out = [];
+  for (const wages of [60000, 150000, 300000, 600000, 1200000]) for (const mortgage of [30000, 60000, 150000]) for (const donations of [0, 40000]) {
+    const h = { wages, ltg: 0, qd: 0, mortgage, donations };
+    const rules = year === 2026 ? [[true, 'AMT = regular tax'], [false, 'draft-form AMT = regular tax']] : [[true, 'AMT = regular tax']];
+    for (const [rule, what] of rules) {
+      alCrossings(year, st, h, rule).slice(0, 2).forEach(c => {
+        const offs = rule ? [-1000, -100, -1, 0, 1, 100, 1000] : [-1, 0, 1];
+        offs.forEach(d => {
+          const hh = Object.assign({}, h, { ltg: Math.max(0, c.L + d) });
+          const m = alFed(year, st, hh, true);
+          out.push({ set: 'amt-limit-cross', label: `${st} ${year} ${what} at gains ${c.L} ${d >= 0 ? '+' : ''}${d} (wages ${wages} mortgage ${mortgage} gifts ${donations}, R ${m.R}, approx)`,
+            input: alInput(year, st, hh) });
+        });
+      });
+    }
+  }
+  return out;
+}
+
+// Pins at the AMT exemption phase-out start and end. New rule: AMT income = AGI - (Schedule A before the limitation
+// - taxes) = AGI - mortgage with no gifts, so AGI = target + mortgage (2025: the same, no limitation).
+function alPhasePins(year, st) {
+  const out = [];
+  const C = AL[year];
+  const start = C.amtStart[st], end = start + C.amtEx[st] / C.amtRate;
+  for (const [what, T] of [['phase-out start', start], ['phase-out end', end]]) {
+    const m0 = Math.max(30000, AL_SEC68_2026[st] - T + 10000);     // itemizes; keeps R > 0 in 2026
+    for (const mortgage of [m0, m0 + 50000, m0 + 120000]) for (const share of [0, 0.5, 0.85]) for (const d of [-100, -1, 0, 1, 100]) {
+      const agi = T + d + mortgage, ltg = Math.round(share * agi);
+      const h = { wages: agi - ltg, ltg, qd: 0, mortgage, donations: 0 };
+      const m = alFed(year, st, h, true);
+      out.push({ set: 'amt-limit-phase', label: `${st} ${year} AMT income ${what} ${T} ${d >= 0 ? '+' : ''}${d} (mortgage ${mortgage} gains share ${share}, R ${m.R}, model AMT ${m.amt}, approx)`,
+        input: alInput(year, st, h) });
+    }
+  }
+  return out;
+}
+
+// Random itemizers above the 2026 limitation start (2025 the same draws), gains-heavy so AMT is often owed.
+function alFuzz(R, year, st, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const agi = R.logu(AL_SEC68_2026[st], 6000000);
+    const gshare = R.chance(0.15) ? 0 : R.odd(0.2, 0.97);
+    const gains = Math.round(agi * gshare * 100) / 100;
+    const qd = R.chance(0.4) ? Math.round(gains * R.odd(0, 0.5) * 100) / 100 : 0;
+    const h = { wages: Math.round((agi - gains) * 100) / 100, ltg: Math.round((gains - qd) * 100) / 100, qd,
+      mortgage: R.odd(5000, 250000), donations: R.chance(0.5) ? R.odd(0, agi * 0.3) : 0, propertyTax: R.odd(0, 45000),
+      split: R.pick([1, 1, 0.6, 0.5]) };
+    if (st === 'separate') {
+      const sh = () => R.pick([1, 1, 0.5, R.odd(0, 1)]);
+      h.alloc = { investmentShareA: sh(), propertyTaxShareA: sh(), mortgageShareA: sh(), donationShareA: sh(), childcareSpouse: 0 };
+    }
+    const extra = R.chance(0.3) ? { interest: R.logu(1, 200000) } : {};
+    out.push({ set: 'amt-limit-fuzz', label: `${st} ${year} AMT limitation fuzz #${i}`, input: alInput(year, st, h, extra) });
+  }
+  return out;
+}
+
+function amtLimitSets() {
+  const R = rng(20311209);
+  const all = [];
+  for (const year of [2026, 2025]) for (const st of AL_STATUSES) {
+    all.push(...alCrossPins(year, st), ...alPhasePins(year, st), ...alFuzz(R, year, st, year === 2026 ? 300 : 150));
+  }
+  return all;
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -1192,6 +1369,8 @@ function generate() {
   }
   // Filing statuses: appended after everything above, own seed.
   all.push(...fsSets());
+  // AMT and the 2026 itemized limitation: appended after everything above, own seed.
+  all.push(...amtLimitSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }
@@ -1208,5 +1387,5 @@ if (require.main === module) {
   const counts = {};
   all.forEach(s => { counts[s.set] = (counts[s.set] || 0) + 1; });
   console.log(`wrote ${all.length} contract inputs to ${file}`, counts,
-    'approx boundary pins:', all.filter(s => / approx\)/.test(s.label)).length);
+    'approx boundary pins:', all.filter(s => s.set === 'boundary' && / approx\)/.test(s.label)).length);
 }

@@ -5,7 +5,7 @@ Used by compare.py. Two kinds of rows:
     pair-rule choices of the household (draft spec section 6 and 8 pair rules).
   - tool rows (no engine needed): each tool vs the official tables and hand worksheets on that tool's own lines, and
     tool vs tool on the same inputs. They show the harness and the tools before the engine supports a status.
-Every status-dependent constant below is from the official schedules quoted in docs/spec-filing-statuses-draft.md
+Every status-dependent constant below is from the official schedules quoted in docs/spec.md section 14 (14.1 to 14.3)
 section 14 (research 14, 15, 16); the official table rows come from data/official_tables.json."""
 import glob, json, math, os
 

@@ -72,13 +72,14 @@ function changeText(n) {
   return r > 0 ? 'lowered by ' + money(r) : r < 0 ? 'raised by ' + money(-r) : 'no change';
 }
 // all: every engine value; with neither the property tax deduction nor a credit the page says "None".
-function expectedText(key, v, all) {
+// column: the cell sits under a "You", "Your spouse" or "Together" heading (filing separately), so a balance reads "Owes".
+function expectedText(key, v, all, column) {
   if (key === 'nj_uses_property_deduction' && !v && all && Math.round(all.nj_property_credit) === 0) return 'None';
   if (key in BOOL_TEXT) return v ? BOOL_TEXT[key][0] : BOOL_TEXT[key][1];
   if (key === 'effective_rate') return (v * 100).toFixed(1) + '%';
   if (key === 'ny_income_pct') return (v * 100).toFixed(2) + '%';
   if (BALANCE_KEYS.has(key)) {
-    if (Math.round(v) > 0) return 'You owe ' + money(v);
+    if (Math.round(v) > 0) return (column ? 'Owes ' : 'You owe ') + money(v);
     if (Math.round(v) < 0) return 'Refund of ' + money(-v);
     return '$0, nothing owed or refunded';
   }
@@ -457,6 +458,21 @@ test('owed balance shows "You owe"', () => {
   assert.ok(/data-key="fed_balance">You owe \$/.test(run.html));
 });
 
+test('filing separately: each column of the two-return tables reads "Owes" or "Refund of", never "You owe"', () => {
+  const p = loadPage(null, { storage: memoryStorage() });
+  p.set({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '200,000', 's1-salary': '150,000', 'wh-fed': '0', 'sp-wh-fed': '0', 'wh-nj': '0', 'sp-wh-nj': '0' });
+  p.type('filing-status', 'separate');
+  const run = p.recalc();
+  assert.ok(run.result.returns[1].values.fed_balance > 0, 'spouse owes federal');
+  for (const id of ['returns-summary', 'returns-balance', 'returns-full']) {
+    const t = run.html.match(new RegExp('<table class="returns" id="' + id + '">[^]*?</table>'));
+    assert.ok(t, id + ' shown');
+    assert.ok(!/You owe/.test(t[0]), id + ': no "You owe" in a column');
+    assert.ok(/data-label="Your spouse"><span data-return="1" data-r(key|copy)="fed_balance">Owes \$/.test(t[0]), id + ': spouse column says "Owes"');
+    assert.ok(/data-label="Together"><span[^>]*data-(key|same-as)="fed_balance">Owes \$/.test(t[0]), id + ': together column says "Owes"');
+  }
+});
+
 test('formatters: whole dollars, separators, negatives, rates', () => {
   const f = loadPage().ui;
   assert.strictEqual(f.fmtMoney(1234567.5), '$1,234,568');
@@ -468,6 +484,9 @@ test('formatters: whole dollars, separators, negatives, rates', () => {
   assert.strictEqual(f.fmtMoney(undefined), 'n/a');
   assert.strictEqual(f.fmtBalance(-2500).text, 'Refund of $2,500');
   assert.strictEqual(f.fmtBalance(2500).text, 'You owe $2,500');
+  // Under a "You", "Your spouse" or "Together" column a balance reads "Owes", so the spouse column does not say "You owe".
+  assert.deepStrictEqual([f.fmtBalance(2500, true).text, f.fmtBalance(-2500, true).text, f.fmtBalance(0, true).text],
+    ['Owes $2,500', 'Refund of $2,500', '$0, nothing owed or refunded']);
   assert.strictEqual(f.fmtPct(0.12345, 1), '12.3%');
 });
 
@@ -1252,6 +1271,33 @@ test('health FSA and HSA both entered: a note in plain words on the health FSA f
   assert.deepStrictEqual([c.level, c.field, c.text], ['caution', 's1-healthfsa', note]);
   p.set({ 's0-hsa': '' });
   assert.ok(!p.recalc().checks.some(x => x.kind === 'health-fsa-hsa'), 'gone without an HSA');
+});
+test('alternative minimum tax and the itemized limitation: plain words, a "Check this" note on the deductions, can be confirmed', () => {
+  const AMT_LIMIT = 'AMT left out the itemized deduction limitation of $1080, as the law says; the IRS draft 2026 Form 6251 has no line for this and would give a higher tax.';
+  const note = 'For 2026 the law says the new cut to itemized deductions for top-bracket income does not count toward the alternative minimum tax, ' +
+    'so it is left out here ($1,080). The current draft federal tax form has no line for this. ' +
+    'If the final form or your tax software keeps it in, your federal tax would be higher.';
+  const f = loadPage().ui;
+  assert.strictEqual(f.plainWarning(AMT_LIMIT), note);
+  assert.ok(!/AMT|IRS|Form|6251|—/.test(note), 'no abbreviation, form number or em dash');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(f.warningMeta(AMT_LIMIT))), { kind: 'amt-itemized-limit', field: 'property-tax' });
+  assert.ok(f.plainWarning(AMT_LIMIT.replace('$1080', '$16303')).includes('($16,303)'));
+  // The real engine with the warning added, so the note goes through the page as the engine will send it.
+  const real = loadPage().engine;
+  const wrapped = Object.assign({}, real, { computeTaxes: input => { const r = real.computeTaxes(input); r.warnings = r.warnings.concat([AMT_LIMIT]); return r; } });
+  const p = loadPage(wrapped, { storage: memoryStorage() });
+  p.set({ year: 2026 });
+  p.type('s0-work', 'NY'); p.type('s0-salary', '200,000'); p.type('lt-gains', '800,000'); p.type('property-tax', '15,000'); p.type('mortgage', '10,000');
+  const before = p.recalc();
+  const c = before.checks.find(x => x.kind === 'amt-itemized-limit');
+  assert.ok(c, JSON.stringify(before.checks));
+  assert.deepStrictEqual([c.level, c.field, c.text, c.confirmed], ['caution', 'property-tax', note, false]);
+  assert.strictEqual(before.sections['sec-home'].level, 'caution');
+  assert.ok(/class="msg lvl-caution"/.test(p.el('property-tax-msg').innerHTML) && /confirm-box/.test(p.el('property-tax-msg').innerHTML), 'note and box on the field');
+  const after = p.ui.setConfirmed(c.key, true);
+  assert.strictEqual(after.checks.find(x => x.kind === 'amt-itemized-limit').confirmed, true);
+  assert.strictEqual(after.sections['sec-home'].level, 'ok');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(after.result)), JSON.parse(JSON.stringify(before.result)), 'numbers unchanged');
 });
 test('deductions above salary: the reduce-order sentence names the health FSA only when one was entered', () => {
   const f = loadPage().ui;
@@ -2327,7 +2373,7 @@ function checkStatusDisplay(p, run) {
   for (const key of keys) {
     const count = (h.match(new RegExp('data-key="' + key + '"', 'g')) || []).length;
     assert.strictEqual(count, 1, `${status}: ${key} shown ${count} times`);
-    assert.strictEqual(shown[key], expectedText(key, v[key], v), `${status}: ${key}: shown "${shown[key]}", engine ${v[key]}`);
+    assert.strictEqual(shown[key], expectedText(key, v[key], v, status === 'separate'), `${status}: ${key}: shown "${shown[key]}", engine ${v[key]}`);
   }
   for (const key of ALL_KEYS.filter(k => !keys.includes(k))) assert.ok(!new RegExp('data-(key|same-as)="' + key + '"').test(h), `${status}: ${key} not shown`);
   const copyRe = /data-same-as="([a-z0-9_]+)">([^<]*)</g;
@@ -2347,7 +2393,7 @@ function checkStatusDisplay(p, run) {
         assert.ok(h.includes('data-no-return="' + i + '">No New York return<') || k === 'ny_income_pct', `return ${i}: says no New York return`);
         continue;
       }
-      const want = k === 'ny_income_pct' ? (run.result.returns[i].values[k] === null ? 'n/a' : expectedText(k, run.result.returns[i].values[k])) : expectedText(k, run.result.returns[i].values[k]);
+      const want = k === 'ny_income_pct' ? (run.result.returns[i].values[k] === null ? 'n/a' : expectedText(k, run.result.returns[i].values[k])) : expectedText(k, run.result.returns[i].values[k], null, true);
       assert.strictEqual(cells[i + ':' + k], want, `return ${i} ${k}: shown "${cells[i + ':' + k]}", engine ${run.result.returns[i].values[k]}`);
     }
     // The two returns add up to the household on every shown amount.

@@ -4,7 +4,7 @@ Checks the engine against tools and official tables this project did not write. 
 (per line: comparisons, exact matches, every mismatch with its diagnosis; unexplained differences first). Raw rows:
 `out/comparisons.csv` (engine against a tool, table or hand check) and `out/tool_comparisons.csv` (tool against tool and
 tool against the official tables, no engine). Tax years 2025 and 2026, filing statuses married filing jointly, single,
-head of household and married filing separately (`docs/spec-filing-statuses-draft.md`). 2024 results were removed when
+head of household and married filing separately (`docs/spec.md`; choices in `docs/decisions.md`, 2026-12-10 entries). 2024 results were removed when
 support for 2024 was dropped. Last full run 2026-12-10.
 
 ## Rerun

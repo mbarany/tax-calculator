@@ -495,8 +495,12 @@ check("09 IT-215 engine line15 = min(line38, household)", d215["l15"], min(res["
 v = ref.compute({"year": 2026, "spouses": [{"workState": "NJ", "salary": 900000}, {"workState": "none"}],
                  "mortgageInterest": 50000})
 check("09 6251 2026 itemizer line2a = Sch A line 7 (10,000)", v["detail"]["f6251_line2a"], 10000)
-check("09 6251 2026 itemizer AMTI = AGI - post-68 total + line 7",
-      v["detail"]["amti"], 900000 - v["values"]["fed_itemized_total"] + 10000)
+# Corrected for spec 6 "AMT and the itemized limitation" (research 25): Schedule A before the limitation
+# D = 10,000 + 50,000 = 60,000; R = 5.4% x min(60,000, 900,000 - 768,700) = 3,240; line 18 = 56,760.
+# Old AMTI 900,000 - 56,760 + 10,000 = 853,240; new AMTI = 853,240 - R = 850,000 = 900,000 - (60,000 - 10,000).
+check("09 6251 2026 itemizer AMTI = AGI - pre-68 total + line 7 (line 3 = -R)",
+      v["detail"]["amti"], 900000 - 60000 + 10000)
+check("09 6251 2026 itemizer line 3 = -R (-3,240)", v["detail"]["f6251_line3"], -3240)
 v = ref.compute({"year": 2026, "spouses": [{"workState": "NJ", "salary": 100000}, {"workState": "none"}],
                  "donations": 3000})
 check("09 6251 2026 non-itemizer line2a = 12e only", v["detail"]["f6251_line2a"], 32200)
@@ -1522,7 +1526,7 @@ check("health FSA spouse swap with health FSA: %d seeded households identical (f
       len(_swap_bad), 0)
 
 # =====================================================================================================
-# Filing statuses (docs/spec-filing-statuses-draft.md). Expected values are worked by hand from the forms
+# Filing statuses (docs/spec.md). Expected values are worked by hand from the forms
 # quoted in research 14 (federal), 15 (New Jersey), 16 (New York), 17 (separate split) and 22 (worked returns).
 # =====================================================================================================
 def _norm(x):
@@ -1700,7 +1704,7 @@ checkeq("QDCG 2025 hoh line 6 64,750: 20,000 at 0%", ref.qdcgt(2025, D(60000), D
 checkeq("QDCG 2026 single line 6 49,450", ref.qdcgt(2026, D(60000), D(20000), D(0), "single")[9], 9450)
 checkeq("QDCG 2026 hoh line 13 579,600", ref.qdcgt(2026, D(600000), D(100000), D(0), "hoh")[16], 79600)
 
-# ---------------- separate SALT worksheet across the phase-down (14 S9/S10, draft section 6) ----------------
+# ---------------- separate SALT worksheet across the phase-down (14 S9/S10, spec section 6) ----------------
 for y, d5, magi, want in (
         (2025, 4000, 900000, 4000),      # 5d at most 5,000: 5d as is
         (2025, 5000, 900000, 5000),
@@ -2087,7 +2091,7 @@ for y in Y2:
                         _bad.append((y, sal, ws, interest, k))
 checkeq("invariant 8: single = separate return A when Spouse 2 has nothing (first: %s)" % _bad[:2], len(_bad), 0)
 
-# ---------------- separate: New York return by work state alone (draft section 1 table, section 8) ----------------
+# ---------------- separate: New York return by work state alone (spec section 1 table, section 8) ----------------
 # A spouse with workState "NY" has a New York return whatever the pay; the pair rule applies whenever both are "NY".
 _NY_ZERO_KEYS = ("ny_source_income", "ny_deduction", "ny_exemptions", "ny_taxable_income", "ny_tax_before_credits",
                  "ny_credits", "ny_base_tax", "ny_income_pct", "ny_tax")
@@ -2161,6 +2165,126 @@ for y in Y2:
                 (a["ny_deduction"], a["ny_exemptions"], a["ny_taxable_income"]), (0, 0, 0))
         checkeq(tag + " with a dependent on A: B deduction computed",
                 b["ny_deduction"] > 8000 if itemizing else b["ny_deduction"] == 8000, True)
+
+
+# ---------------- AMT and the 2026 itemized limitation (spec section 6, research 25) ----------------
+# Itemizers in 2026: Form 6251 line 3 = -R, R = Schedule A total before the limitation (D) minus line 18.
+# Every household below has property tax 12,000, so SALT sits at the phased-down floor (10,000; 5,000 separate).
+# Part III uses QDCG line 5 (ordinary taxable income) for lines 20 and 27. Rates: 26% up to 244,500 (separate 122,250).
+AMT_R_WARN = ("AMT left out the itemized deduction limitation of $%s, as the law says; the IRS draft 2026 Form 6251 "
+              "has no line for this and would give a higher tax.")
+
+
+def amt_warnings(res):
+    return [w for w in res["warnings"] if w.startswith("AMT left out")]
+
+
+def amt_lines(res, r=None):
+    v = res["values"] if r is None else rv(res, r)
+    d = res["detail"] if r is None else res["detail"]["returns"][r]
+    return (v["fed_itemizes"], v["fed_itemized_total"], v["fed_taxable_income"], v["fed_regular_tax"],
+            d["f6251_line2a"], d["f6251_line3"], d["amti"], v["fed_amt"])
+
+
+# Research 25 worked example (single, AGI 1,000,000 wages, taxes 10,000, mortgage 30,000, gifts after floor 15,000):
+# D 55,000; R = 5.4% x min(55,000, 359,400) = 2,970; line 18 52,030; TI 947,970;
+# regular 947,970 x 37% - 44,042.75 = 306,706.15 -> 306,706.
+# AMTI 1,000,000 - 52,030 + 10,000 - 2,970 = 955,000 (draft literally: 957,970); exemption 0;
+# tentative min tax 955,000 x 28% - 4,890 = 262,510 (without line 3: 263,341.60, still below regular) -> AMT 0, no warning.
+_r = fs(2026, "single", [("NJ", 1000000)], donations=20000, mortgageInterest=30000, propertyTax=12000)
+checkeq("amtR research 25 worked example", amt_lines(_r), (True, 52030, 947970, 306706, 10000, -2970, 955000, 0))
+checkeq("amtR research 25 worked example: AMT 0 both ways, no warning", amt_warnings(_r), [])
+
+# Joint: salary 200,000, LTG 1,450,000, mortgage 60,000 -> AGI 1,650,000. D 70,000; R = 5.4% x 70,000 = 3,780;
+# line 18 66,220; TI 1,583,780; QDCG: line 5 133,780, 15% on 613,700 - 133,780 = 479,920 (71,988), 20% on 970,080
+# (194,016), tax on 133,780 = 133,780 x 22% - 10,576 = 18,855.60 -> regular 284,859.60 -> 284,860.
+# AMTI 1,650,000 - 66,220 + 10,000 - 3,780 = 1,590,000; exemption 140,200 - 50% x 590,000 < 0 -> 0; line 6 1,590,000.
+# Part III: line 17 = 1,590,000 - 1,450,000 = 140,000 x 26% = 36,400; + 71,988 + 194,016 = 302,404
+# (line 39 1,590,000 x 28% - 4,890 = 440,310); AMT 302,404 - 284,860 = 17,544.
+# Without line 3: AMTI 1,593,780, line 17 143,780 x 26% = 37,382.80 -> 37,383; 303,387 -> AMT 18,527 > 0: warning.
+_r = fs(2026, "joint", [("NJ", 200000), ("none", 0)], ltGains=1450000, mortgageInterest=60000, propertyTax=12000)
+checkeq("amtR 2026 joint AMT owed", amt_lines(_r), (True, 66220, 1583780, 284860, 10000, -3780, 1590000, 17544))
+checkeq("amtR 2026 joint warning", amt_warnings(_r), [AMT_R_WARN % "3,780"])
+
+# Single inside the exemption phase-out: salary 160,000, LTG 490,000, mortgage 40,000 -> AGI 650,000. D 50,000;
+# R = 5.4% x min(50,000, 650,000 - 640,600 = 9,400) = 507.60; line 18 = round(49,492.40) = 49,492, so R = 508.
+# TI 600,508; QDCG line 5 110,508: 15% on 545,500 - 110,508 = 434,992 (65,248.80), 20% on 55,008 (11,001.60),
+# 110,508 x 22% - 5,288 = 19,119.92 -> regular 95,370.32 -> 95,370.
+# AMTI 650,000 - 49,492 + 10,000 - 508 = 610,000; exemption 90,100 - 50% x 110,000 = 35,100; line 6 574,900.
+# Part III: line 17 84,900 x 26% = 22,074; 15% part 65,249; 20% part 11,002; line 38 98,325 (< line 39 156,082).
+# AMT 98,325 - 95,370 = 2,955. Without line 3: AMTI 610,508, exemption 34,846, line 17 85,662 -> 22,272, AMT 3,153
+# (the 508 cut is worth 508 x 26% x 1.5 = 198.12 inside the phase-out).
+_r = fs(2026, "single", [("NJ", 160000)], ltGains=490000, mortgageInterest=40000, propertyTax=12000)
+checkeq("amtR 2026 single in exemption phase-out", amt_lines(_r),
+        (True, 49492, 600508, 95370, 10000, -508, 610000, 2955))
+checkeq("amtR 2026 single phase-out exemption 35,100", ref.form6251(
+    2026, D(650000), D(49492), D(10000), True, ref.qdcgt(2026, D(600508), D(0), D(490000), "single"), D(95370),
+    "single", D(-508))["exemption"], 35100)
+checkeq("amtR 2026 single warning", amt_warnings(_r), [AMT_R_WARN % "508"])
+
+# Head of household (one dependent): salary 200,000, LTG 800,000, mortgage 45,000 -> AGI 1,000,000. D 55,000;
+# R = 2,970; line 18 52,030; TI 947,970; QDCG line 5 147,970: 15% on 579,600 - 147,970 = 431,630 (64,744.50),
+# 20% on 368,370 (73,674), 147,970 x 22% - 7,099 = 26,299.80 -> regular 164,718.30 -> 164,718.
+# AMTI 955,000; exemption 0; line 17 155,000 x 26% = 40,300 + 64,745 + 73,674 = 178,719 -> AMT 14,001.
+# Without line 3: line 17 157,970 x 26% = 41,072.20 -> 41,072; 179,491 -> AMT 14,773.
+_r = fs(2026, "hoh", [("NJ", 200000)], deps=[10], ltGains=800000, mortgageInterest=45000, propertyTax=12000)
+checkeq("amtR 2026 hoh AMT owed", amt_lines(_r), (True, 52030, 947970, 164718, 10000, -2970, 955000, 14001))
+checkeq("amtR 2026 hoh warning", amt_warnings(_r), [AMT_R_WARN % "2,970"])
+
+# Separate, past the line 4 add-back zero point (all shares on Spouse 1, Spouse 2 no income):
+# salary 200,000, LTG 700,000, mortgage 30,000 -> AGI 900,000. Line 5e = min(10,000 / 2, 5d) = 5,000; D 35,000;
+# R = 5.4% x min(35,000, 900,000 - 384,350) = 1,890; line 18 33,110; TI 866,890; QDCG line 5 166,890:
+# 15% on 306,850 - 166,890 = 139,960 (20,994), 20% on 560,040 (112,008), 166,890 x 24% - 7,402 = 32,651.60
+# -> regular 165,653.60 -> 165,654.
+# Line 4 before the add-back 900,000 - 33,110 + 5,000 - 1,890 = 870,000; add min(50% x (870,000 - 640,200),
+# 70,100) = 70,100 -> 940,100; exemption 0; line 17 240,100 x 28% - 2,445 = 64,783; + 20,994 + 112,008 = 197,785
+# -> AMT 32,131. Without line 3: 871,890 -> 941,990, line 17 241,990 -> 65,312.20 -> 65,312; AMT 32,660.
+_r = fs(2026, "separate", [("NJ", 200000), ("none", 0)], ltGains=700000, mortgageInterest=30000, propertyTax=12000,
+        allocation={"investmentShareA": 1, "propertyTaxShareA": 1, "mortgageShareA": 1, "donationShareA": 1})
+checkeq("amtR 2026 separate past add-back zero point", amt_lines(_r, 0),
+        (True, 33110, 866890, 165654, 5000, -1890, 940100, 32131))
+checkeq("amtR 2026 separate: pair choice itemize, Spouse 2 AMT 0, household AMT",
+        (_r["detail"]["pairChoice"]["federal"], rv(_r, 1)["fed_amt"], _r["values"]["fed_amt"]),
+        ("itemize", 0, 32131))
+checkeq("amtR 2026 separate warning once", amt_warnings(_r), [AMT_R_WARN % "1,890"])
+
+# Warning without AMT: single, salary 330,000, LTG 322,000, mortgage 40,000 -> AGI 652,000. D 50,000;
+# R = 5.4% x 11,400 = 615.60, line 18 = round(49,384.40) = 49,384, R = 616; TI 602,616; QDCG line 5 280,616:
+# 15% on 264,884 (39,732.60), 20% on 57,116 (11,423.20), 280,616 x 35% - 31,230.75 = 66,984.85 -> 118,140.65 -> 118,141.
+# AMTI 612,000; exemption 90,100 - 56,000 = 34,100; line 6 577,900; line 17 255,900 x 28% - 4,890 = 66,762;
+# + 39,733 + 11,423 = 117,918 < 118,141 -> AMT 0. Without line 3: AMTI 612,616, exemption 33,792, line 17 256,824
+# -> 67,020.72 -> 67,021; 118,177 > 118,141 -> AMT 36 under the draft form, so the warning shows.
+_r = fs(2026, "single", [("NJ", 330000)], ltGains=322000, mortgageInterest=40000, propertyTax=12000)
+checkeq("amtR 2026 single AMT 0 only with line 3", amt_lines(_r),
+        (True, 49384, 602616, 118141, 10000, -616, 612000, 0))
+checkeq("amtR 2026 single warning without AMT", amt_warnings(_r), [AMT_R_WARN % "616"])
+
+# Itemizer with R > 0 and AMT 0 both ways: the 09 6251 household above (joint 900,000 wages, mortgage 50,000).
+_r = fs(2026, "joint", [("NJ", 900000), ("none", 0)], mortgageInterest=50000)
+checkeq("amtR 2026 joint R 3,240, AMT 0 both ways, no warning",
+        (_r["detail"]["f6251_line3"], _r["values"]["fed_amt"], amt_warnings(_r)), (-3240, 0, []))
+
+# 2026 non-itemizer: single, salary 200,000, LTG 800,000, no Schedule A items besides SALT 10,000 < 16,100.
+# Line 3 = 0; line 2a = 16,100, AMTI = 1,000,000 - 16,100 + 16,100 = 1,000,000; TI 983,900; QDCG line 5 183,900:
+# 15% on 361,600 (54,240), 20% on 438,400 (87,680), 183,900 x 24% - 7,402 = 36,734 -> 178,654.
+# Line 17 200,000 x 26% = 52,000 + 54,240 + 87,680 = 193,920 -> AMT 15,266, no warning (no limitation).
+_r = fs(2026, "single", [("NJ", 200000)], ltGains=800000)
+checkeq("amtR 2026 non-itemizer unchanged", amt_lines(_r)[0:1] + amt_lines(_r)[2:],
+        (False, 983900, 178654, 16100, 0, 1000000, 15266))
+checkeq("amtR 2026 non-itemizer no warning", amt_warnings(_r), [])
+
+# 2025 control (no limitation, flag false): the joint household above in 2025. D = line 18 = 70,000; TI 1,580,000;
+# QDCG line 5 130,000: 15% on 600,050 - 130,000 = 470,050 (70,507.50), 20% on 979,950 (195,990),
+# 130,000 x 22% - 10,172 = 18,428 -> 284,925.50 -> 284,926. AMTI 1,580,000 + 10,000 = 1,590,000 (line 3 = 0);
+# exemption 137,000 - 25% x (1,590,000 - 1,252,700) = 52,675; line 6 1,537,325; line 17 87,325 x 26% = 22,704.50
+# -> 22,705; + 70,508 + 195,990 = 289,203 -> AMT 4,277.
+_r = fs(2025, "joint", [("NJ", 200000), ("none", 0)], ltGains=1450000, mortgageInterest=60000, propertyTax=12000)
+checkeq("amtR 2025 joint unchanged", amt_lines(_r), (True, 70000, 1580000, 284926, 10000, 0, 1590000, 4277))
+checkeq("amtR 2025 no warning", amt_warnings(_r), [])
+checkeq("amtR flag by year", (ref.PARAMS[2025]["amt_removes_itemized_limitation"],
+                              ref.PARAMS[2026]["amt_removes_itemized_limitation"]), (False, True))
+for _st in ("joint", "single", "hoh", "separate"):
+    checkeq("amtR flag 2026 %s" % _st, ref.SP(2026, _st)["fed"]["amt_removes_limit"], True)
 
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))

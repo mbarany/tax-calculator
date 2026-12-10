@@ -1604,7 +1604,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
-// ============================================================ filing statuses (docs/spec-filing-statuses-draft.md)
+// ============================================================ filing statuses (docs/spec.md sections 1 to 15, by-status rows)
 // Hand-computed from research/14 (federal), 15 (New Jersey), 16 (New York), 17 and 22 and the official
 // table columns in tests/oracle-data/*-status-*.json. Status parameters come from I.statusParams(year, status).
 {
@@ -1614,7 +1614,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   const r0 = res => res.returns[0].values, r1 = res => res.returns[1].values;
   const d0 = res => res.detail.returns[0], d1 = res => res.detail.returns[1];
 
-  // ---------------------------------------------------------- official table columns (draft section 15)
+  // ---------------------------------------------------------- official table columns (docs/spec.md section 15)
   // Federal Tax Table, every row of the single, MFJ, MFS and HoH columns (research/14 S4, S8; Pub 1040 2026).
   for (const y of [2025, 2026]) {
     const T = require(`./oracle-data/fed-table-status-${y}.json`);
@@ -1895,7 +1895,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   // single L16 = 485,050 > L12 351,650 -> 52,747.50 -> 52,748.
   check('FS QDCG line 13 separate 2025', I.qdcgtWorksheet(400000, 400000, 0, SP(2025, 'separate').fed)[25], 57748);
   check('FS QDCG line 13 single 2025', I.qdcgtWorksheet(400000, 400000, 0, SP(2025, 'single').fed)[25], 52748);
-  // SALT, separate across the phase-down (draft section 6, [OPEN 5]): L9 / 2, floor 5,000, rounded once.
+  // SALT, separate across the phase-down (docs/spec.md section 6, SALT row by status): L9 / 2, floor 5,000, rounded once.
   {
     const s25 = SP(2025, 'separate').fed, s26 = SP(2026, 'separate').fed;
     const rowsSalt = [
@@ -2013,14 +2013,14 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     const r = runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 60000 }, { workState: 'NY', salary: 60000 }], propertyTax: 9000, allocation: { propertyTaxShareA: 1 } });
     check('FS NY pair choice', r.detail.pairChoice.ny, 'standard');
     checkVals('FS NY pair spouse 1', { values: r0(r) }, { ny_itemizes: false, ny_deduction: 8000 });
-    // Draft section 1 table (ruling): a separate filer with workState "NY" has a NY return whatever the salary, so the
+    // docs/spec.md section 1 table: a separate filer with workState "NY" has a NY return whatever the salary, so the
     // pair rule applies. Spouse 2's NY tax is 0 either way, so both itemize (9,000 + 0) beats both standard: both true.
     const z = runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 60000 }, { workState: 'NY', salary: 0 }], propertyTax: 9000, allocation: { propertyTaxShareA: 1 } });
     check('FS NY pair applies when one NY spouse has no salary', z.detail.pairChoice.ny, 'itemize');
     checkVals('FS NY pair with no-salary spouse, spouse 1', { values: r0(z) }, { ny_itemizes: true });
     checkVals('FS NY pair with no-salary spouse, spouse 2', { values: r1(z) }, { ny_itemizes: true, ny_federal_agi: 0, ny_tax: 0 });
   }
-  // A NY return exists by work state, whatever the pay (draft section 1 table, section 8). Investment income split
+  // A NY return exists by work state, whatever the pay (docs/spec.md section 1 table, section 8). Investment income split
   // half and half: each return's AGI = 2,000 interest + 3,000 dividends + 12,500 long-term gains = 17,500.
   {
     const inv = { interest: 4000, ordDividends: 6000, qualDividends: 5000, ltGains: 25000 };
@@ -2084,7 +2084,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   {
     const r = runS(2025, 'separate', { interest: 15000, propertyTax: 2000, allocation: { investmentShareA: 1 } });
     checkVals('FS NJ separate $25 credit', { values: r0(r) }, { nj_property_deduction: 0, nj_tax_before_credits: 196, nj_property_credit: 25, nj_total_tax: 171 });
-    // Line 40a = round(7,001 / 2) = 3,501 on each return (draft section 5)
+    // Line 40a = round(7,001 / 2) = 3,501 on each return (docs/spec.md section 5)
     const h = runS(2025, 'separate', { interest: 100000, propertyTax: 7001 });
     check('FS NJ separate half rounds up, spouse 1', r0(h).nj_property_deduction, 3501);
     check('FS NJ separate half rounds up, spouse 2', r1(h).nj_property_deduction, 3501);
@@ -2142,7 +2142,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     check('FS one-person dcfsa.spouse ignored', runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: 50000 }], dcfsa: { amount: 2000, spouse: 1 }, dependents: kids(4), childcare: 3000 }).values.fed_wages, 48000);
   }
 
-  // ---------------------------------------------------------- invariants on random households (draft section 13)
+  // ---------------------------------------------------------- invariants on random households (docs/spec.md section 13)
   {
     let seed = 20261210;
     const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -2266,6 +2266,144 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     }
     check(`FS invariant single = one separate return (${eightN} households), mismatching keys`, eightBad, 0);
     check('FS invariant 8 exercised enough households', eightN >= 500, true);
+  }
+}
+
+// ============================================================ AMT and the 2026 itemized limitation
+// docs/spec.md section 6 row "AMT and the itemized limitation"; research/25 rule items 1 to 7 and worked example.
+// Hand-computed from the forms: R = worksheet line 1 - Schedule A line 18 (5.4% x min(D, AGI - status start));
+// Form 6251 line 4 = 1b + 2a - R (separate: then the line 4 add-back). "Old" = the draft form followed literally
+// (line 3 = 0), which is also the warning test. All wages are box 1 = salary (no pre-tax items); SALT is at its
+// 10,000 floor (5,000 halved on a separate return) because AGI is past the phase-down and property tax alone covers it.
+{
+  const W26 = R => `AMT left out the itemized deduction limitation of $${R}, as the law says; the IRS draft 2026 Form 6251 has no line for this and would give a higher tax.`;
+  const amtWarn = res => res.warnings.filter(w => w.startsWith('AMT left out')).length;
+  const m6251 = res => res.detail.federal.form6251;
+  const S1 = (salary, extra) => Object.assign({ workState: 'NJ', salary }, extra || {});
+
+  // research/25 worked example, single 2026: AGI 1,000,000 all wages; taxes 10,000 (SALT floor), mortgage 30,000,
+  // charity 20,000 - 0.5% x 1,000,000 = 15,000. D = 55,000; R = 5.4% x min(55,000, 1,000,000 - 640,600) = 2,970;
+  // line 18 = 52,030; 1b = 947,970; line 4 = 947,970 + 10,000 - 2,970 = 955,000 (= 1,000,000 - (55,000 - 10,000)).
+  // Exemption 90,100 - 50% x 455,000 < 0 -> 0. TMT = 28% x 955,000 - 4,890 = 262,510 (literal form: 957,970 ->
+  // 263,341.60 -> 263,342; 831.60 apart as research/25 says). Regular tax on 947,970 = 192,979.25 + 37% x 307,370
+  // = 306,706.15 -> 306,706 > both, so AMT 0 either way and no warning.
+  {
+    const r = run(2026, { filingStatus: 'single', spouses: [S1(1000000)], propertyTax: 10000, mortgageInterest: 30000, donations: 20000 });
+    const M = m6251(r), A = r.detail.federal.scheduleA;
+    check('AMT-R25 example itemized before limitation', A.total, 55000);
+    check('AMT-R25 example Schedule A line 18', A.itemized, 52030);
+    check('AMT-R25 example 6251 line 1b', M['1b'], 947970);
+    check('AMT-R25 example 6251 line 2a', M['2a'], 10000);
+    check('AMT-R25 example 6251 line 3 (-R)', M[3], -2970);
+    check('AMT-R25 example 6251 line 4', M[4], 955000);
+    check('AMT-R25 example 6251 line 5 exemption', M[5], 0);
+    check('AMT-R25 example tentative minimum tax', M[7], 262510);
+    checkVals('AMT-R25 example', r, { fed_itemizes: true, fed_regular_tax: 306706, fed_amt: 0 });
+    check('AMT-R25 example: R > 0 but AMT 0 both ways, no warning', amtWarn(r), 0);
+  }
+
+  // Single 2026, AMT owed, exemption fully phased out. Wages 60,000, LTCG 940,000, AGI 1,000,000; property 10,000,
+  // mortgage 40,000: D = 50,000, R = 5.4% x 50,000 = 2,700, line 18 = 47,300, TI = 952,700 (12,700 ordinary).
+  // Regular: QDCG 0% band 49,450 - 12,700 = 36,750; 15% on 545,500 - 49,450 = 496,050 -> 74,407.50; 20% on
+  // 940,000 - 36,750 - 496,050 = 407,200 -> 81,440; ordinary 12,700 by Tax Table (midpoint 12,725: 1,240 + 12% x 325
+  // = 1,279) -> 157,126.50 -> 157,127. AMT line 4 = 952,700 + 10,000 - 2,700 = 960,000; exemption 0; ordinary part
+  // 20,000 x 26% = 5,200; gains as regular (74,407.50 -> 74,408 and 81,440) -> TMT 161,048; AMT 3,921.
+  // Literal form: line 4 962,700, ordinary 22,700 x 26% = 5,902 -> TMT 161,750, AMT 4,623 (702 = 26% x 2,700).
+  {
+    const r = run(2026, { filingStatus: 'single', spouses: [S1(60000)], ltGains: 940000, propertyTax: 10000, mortgageInterest: 40000 });
+    const M = m6251(r);
+    check('AMT-single 6251 line 3', M[3], -2700);
+    check('AMT-single 6251 line 4', M[4], 960000);
+    check('AMT-single TMT', M[7], 161048);
+    checkVals('AMT-single', r, { fed_itemizes: true, fed_taxable_income: 952700, fed_regular_tax: 157127, fed_amt: 3921 });
+    check('AMT-single warning text', r.warnings.indexOf(W26('2,700')) >= 0, true);
+    check('AMT-single warning once', amtWarn(r), 1);
+  }
+
+  // Head of household 2026, same income. Regular: ordinary 12,700 at 10% (midpoint 12,725 -> 1,272.50 -> 1,273);
+  // 0% band 66,200 - 12,700 = 53,500; 15% on 579,600 - 66,200 = 513,400 -> 77,010; 20% on 940,000 - 53,500 - 513,400
+  // = 373,100 -> 74,620 -> 152,903. AMT: line 4 960,000, ordinary 20,000 x 26% = 5,200 + 77,010 + 74,620 = 156,830;
+  // AMT 3,927 (literal form 4,629, 702 apart).
+  {
+    const r = run(2026, { filingStatus: 'hoh', spouses: [S1(60000)], dependents: kids(10), ltGains: 940000, propertyTax: 10000, mortgageInterest: 40000 });
+    const M = m6251(r);
+    check('AMT-hoh 6251 line 3', M[3], -2700);
+    check('AMT-hoh 6251 line 4', M[4], 960000);
+    check('AMT-hoh TMT', M[7], 156830);
+    checkVals('AMT-hoh', r, { fed_itemizes: true, fed_regular_tax: 152903, fed_amt: 3927 });
+    check('AMT-hoh warning', r.warnings.indexOf(W26('2,700')) >= 0, true);
+  }
+
+  // Joint 2026 inside the exemption phase-out (effect 1.5 x 26%). Wages 30,000 + 30,000, LTCG 1,256,000, AGI 1,316,000;
+  // D = 50,000, R = 5.4% x min(50,000, 547,300) = 2,700, line 18 = 47,300, TI = 1,268,700 (12,700 ordinary).
+  // Regular: 12,700 by table (midpoint 12,725 x 10% -> 1,273); 0% band 98,900 - 12,700 = 86,200; 15% on 613,700 - 98,900
+  // = 514,800 -> 77,220; 20% on 1,256,000 - 86,200 - 514,800 = 655,000 -> 131,000; total 209,493.
+  // AMT: line 4 = 1,268,700 + 10,000 - 2,700 = 1,276,000; exemption 140,200 - 50% x 276,000 = 2,200; line 6 1,273,800;
+  // ordinary 17,800 x 26% = 4,628; TMT 4,628 + 77,220 + 131,000 = 212,848; AMT 3,355.
+  // Literal form: line 4 1,278,700, exemption 850, line 6 1,277,850, ordinary 21,850 -> 5,681; AMT 4,408.
+  // 4,408 - 3,355 = 1,053 = 26% x 1.5 x 2,700.
+  {
+    const r = run(2026, { spouses: [S1(30000), S1(30000)], ltGains: 1256000, propertyTax: 10000, mortgageInterest: 40000 });
+    const M = m6251(r);
+    check('AMT-joint 6251 line 3', M[3], -2700);
+    check('AMT-joint 6251 line 4', M[4], 1276000);
+    check('AMT-joint 6251 line 5 exemption (inside phase-out)', M[5], 2200);
+    check('AMT-joint 6251 line 6', M[6], 1273800);
+    check('AMT-joint TMT', M[7], 212848);
+    checkVals('AMT-joint', r, { fed_itemizes: true, fed_taxable_income: 1268700, fed_regular_tax: 209493, fed_amt: 3355 });
+    check('AMT-joint warning', r.warnings.indexOf(W26('2,700')) >= 0, true);
+  }
+
+  // Separate 2026, past the line 4 add-back zero point (640,200). Each spouse: wages 50,000, half of LTCG 1,300,000
+  // (650,000), half of property tax 20,000 and mortgage 80,000. Per return AGI 700,000; taxes 5,000 (halved floor),
+  // D = 45,000, R = 5.4% x min(45,000, 700,000 - 384,350) = 2,430; line 18 = 42,570; TI 657,430 (7,430 ordinary).
+  // Regular: 7,430 by table (midpoint 7,425 x 10% = 742.50 -> 743); 0% band 49,450 - 7,430 = 42,020; 15% on 306,850 -
+  // 49,450 = 257,400 -> 38,610; 20% on 650,000 - 42,020 - 257,400 = 350,580 -> 70,116; total 109,469.
+  // AMT: line 4 before add-back = 657,430 + 5,000 - 2,430 = 660,000; add-back min(50% x 19,800, 70,100) = 9,900 ->
+  // 669,900; exemption 0; ordinary 19,900 x 26% = 5,174; TMT 5,174 + 38,610 + 70,116 = 113,900; AMT 4,431 per return.
+  // Literal form: 662,430 + 11,115 = 673,545; ordinary 23,545 -> 6,121.70 -> 6,122; TMT 114,848; AMT 5,379.
+  // Line 4 moves by 1.5 x R (3,645). Both-standard pair: regular 117,843 + AMT 16,951 each, so both itemize.
+  {
+    const r = run(2026, { filingStatus: 'separate', spouses: [S1(50000), S1(50000)], ltGains: 1300000, propertyTax: 20000, mortgageInterest: 80000 });
+    for (const i of [0, 1]) {
+      const M = r.detail.returns[i].federal.form6251;
+      check(`AMT-separate return ${i} 6251 line 3`, M[3], -2430);
+      check(`AMT-separate return ${i} 6251 line 4 (after add-back)`, M[4], 669900);
+      check(`AMT-separate return ${i} TMT`, M[7], 113900);
+      checkVals(`AMT-separate return ${i}`, { values: r.returns[i].values }, { fed_itemizes: true, fed_regular_tax: 109469, fed_amt: 4431 });
+    }
+    check('AMT-separate household fed_amt', r.values.fed_amt, 8862);
+    check('AMT-separate warning', r.warnings.indexOf(W26('2,430')) >= 0, true);
+  }
+
+  // Non-itemizer, single 2026: no line 3. Wages 30,000, LTCG 970,000, standard 16,100, TI 983,900 (13,900 ordinary).
+  // Regular: 13,900 by table (midpoint 13,925: 1,240 + 12% x 1,525 = 1,423); 0% band 35,550; 15% on 496,050 -> 74,407.50;
+  // 20% on 438,400 -> 87,680; 163,510.50 -> 163,511. AMT line 4 = 983,900 + 16,100 = 1,000,000; ordinary 30,000 x 26%
+  // = 7,800 + 74,408 + 87,680 = 169,888; AMT 6,377. Same as before the rule.
+  {
+    const r = run(2026, { filingStatus: 'single', spouses: [S1(30000)], ltGains: 970000 });
+    const M = m6251(r);
+    check('AMT-non-itemizer no line 3', M[3], undefined);
+    check('AMT-non-itemizer 6251 line 4', M[4], 1000000);
+    checkVals('AMT-non-itemizer', r, { fed_itemizes: false, fed_regular_tax: 163511, fed_amt: 6377 });
+    check('AMT-non-itemizer no warning', amtWarn(r), 0);
+  }
+
+  // 2025 itemizer (flag false): the single household above in 2025. No limitation (line 18 = D = 50,000), TI 950,000
+  // (10,000 ordinary). Regular: 10,000 by table (midpoint 10,025 x 10% -> 1,003); 0% band 38,350; 15% on 485,050 ->
+  // 72,757.50; 20% on 416,600 -> 83,320; 157,080.50 -> 157,081. AMT line 4 = 950,000 + 10,000 = 960,000; exemption
+  // 88,100 - 25% x 333,650 = 4,687.50 -> 4,688; line 6 955,312; ordinary 15,312 x 26% = 3,981.12 -> 3,981; TMT
+  // 3,981 + 72,758 + 83,320 = 160,059; AMT 2,978. Unchanged by the 2026 rule.
+  {
+    const r = run(2025, { filingStatus: 'single', spouses: [S1(60000)], ltGains: 940000, propertyTax: 10000, mortgageInterest: 40000 });
+    const M = m6251(r);
+    check('AMT-2025 flag off', P[2025].fed.amtRemovesItemizedLimitation, false);
+    check('AMT-2026 flag on', P[2026].fed.amtRemovesItemizedLimitation, true);
+    check('AMT-2025 no line 3', M[3], undefined);
+    check('AMT-2025 6251 line 4', M[4], 960000);
+    check('AMT-2025 6251 line 5', M[5], 4688);
+    checkVals('AMT-2025', r, { fed_itemizes: true, fed_itemized_total: 50000, fed_regular_tax: 157081, fed_amt: 2978 });
+    check('AMT-2025 no warning', amtWarn(r), 0);
   }
 }
 

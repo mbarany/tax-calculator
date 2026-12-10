@@ -49,10 +49,10 @@ DIAG.setOrder(ORDER);
 const HOUSEHOLD_TOTALS = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax', 'take_home',
   'fed_balance', 'ny_balance', 'nj_balance', 'donation_savings'];
 
-// ---------------------------------------------------------------- filing statuses (docs/spec-filing-statuses-draft.md)
+// ---------------------------------------------------------------- filing statuses (docs/spec.md)
 const clone = x => JSON.parse(JSON.stringify(x));
 const STATUSES = ['joint', 'single', 'hoh', 'separate'];
-// draft section 2: missing or null -> joint; any other value that is not a known status -> joint (with a warning)
+// spec section 2: missing or null -> joint; any other value that is not a known status -> joint (with a warning)
 function statusOf(inp) {
   const v = inp.filingStatus;
   return typeof v === 'string' && STATUSES.includes(v) ? v : 'joint';
@@ -63,7 +63,7 @@ function statusGroup(inp) {
   if (v === undefined || v === null) return 'joint';
   return typeof v === 'string' && STATUSES.includes(v) ? v : 'unknown';
 }
-// draft section 11: household keys that are not returns[0] + returns[1]
+// spec section 11: household keys that are not returns[0] + returns[1]
 const SEPARATE_SPECIAL = new Set(['gross_income', 'total_tax', 'take_home', 'effective_rate', 'donation_savings',
   'fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction', 'ny_income_pct']);
 const swapAB = k => (k.endsWith('_a') ? k.slice(0, -2) + '_b' : k.endsWith('_b') ? k.slice(0, -2) + '_a' : k);
@@ -302,19 +302,20 @@ function main() {
     L.push(`Agreement on the tax totals only (total_tax, fed_total_tax, payroll_total, ny_tax, nj_total_tax): ${totAgree} of ${total} (${(100 * totAgree / total).toFixed(2)}%).`);
   }
   {
-    const pre = scen.filter(s => !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
-    const fsPre = scen.filter(s => !isFsSet(s.set)), fsPreAgree = fsPre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const pre = scen.filter(s => !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const fsPre = scen.filter(s => !isFsSet(s.set) && !isAmtLimitSet(s.set)), fsPreAgree = fsPre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before filing statuses were added (married filing jointly, inputs byte-identical to the previous run): ${fsPreAgree} of ${fsPre.length} agree.`);
     console.log(`pre-filing-status (joint) agree ${fsPreAgree}/${fsPre.length}`);
     const hs = scen.filter(s => isHsaSet(s.set)), hsAgree = hs.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before payroll HSA was added (no HSA input): ${preAgree} of ${pre.length} agree. Payroll HSA scenarios: ${hsAgree} of ${hs.length} agree (per year below).`);
     console.log(`pre-HSA scenarios agree ${preAgree}/${pre.length}; HSA scenarios agree ${hsAgree}/${hs.length}`);
-    const prior = scen.filter(s => !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const prior = scen.filter(s => !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const low = scen.filter(s => isNjLowSet(s.set)), lowAgree = low.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const n10 = scen.filter(s => isNy10Set(s.set) && !isHfsaSet(s.set)), n10Agree = n10.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before the NJ no-tax threshold was added (inputs byte-identical to the previous run): ${priorAgree} of ${prior.length} agree. NJ no-tax threshold scenarios: ${lowAgree} of ${low.length}. NY gift floor option-false scenarios: ${n10Agree} of ${n10.length}.`);
     console.log(`pre-NJ-low agree ${priorAgree}/${prior.length}; NJ-low ${lowAgree}/${low.length}; NY10 ${n10Agree}/${n10.length}`);
   }
+  L.push(amtLimitLine(scen, eng, ref, mismSet));
   L.push(`Mismatching scenarios: ${mism.length}. Root-cause groups: ${groupList.length}. Crashes / NaN / non-integer / missing keys: ${failures.length}.`, '');
   // Per tax year
   {
@@ -785,6 +786,27 @@ function runInvariants(scen, eng) {
   return { md, summary, json };
 }
 
+// ---------------------------------------------------------------- AMT and the 2026 itemized limitation
+// docs/spec.md section 6 "AMT and the itemized limitation": sets amt-limit-cross, amt-limit-phase, amt-limit-fuzz.
+const isAmtLimitSet = set => set.startsWith('amt-limit-');
+function amtLimitLine(scen, eng, ref, mismSet) {
+  const G = {};
+  scen.forEach((s, i) => {
+    if (!isAmtLimitSet(s.set)) return;
+    const k = `${s.set.replace('amt-limit-', '')} ${s.input.year}`;
+    const o = G[k] = G[k] || { n: 0, agree: 0, amt: 0, threw: 0 };
+    o.n++;
+    if (eng[i].error || ref[i].error) { o.threw++; return; }
+    if (!mismSet.has(s.id)) o.agree++;
+    if (eng[i].values.fed_amt > 0 || ref[i].values.fed_amt > 0) o.amt++;
+  });
+  const ks = Object.keys(G).sort();
+  const n = ks.reduce((a, k) => a + G[k].n, 0), ag = ks.reduce((a, k) => a + G[k].agree, 0);
+  const line = `AMT and the 2026 itemized limitation (sets amt-limit-cross, amt-limit-phase, amt-limit-fuzz; all four statuses, 2025 control): ${ag} of ${n} agree on every key. Per set and year (agree/total, AMT owed on either side, threw): ${ks.map(k => `${k} ${G[k].agree}/${G[k].n}, AMT ${G[k].amt}, threw ${G[k].threw}`).join('; ')}.`;
+  console.log(`AMT limitation sets agree ${ag}/${n}`);
+  return line;
+}
+
 // ---------------------------------------------------------------- filing statuses: report and invariants
 const isFsSet = set => set.startsWith('fs-');
 const TOT_KEYS = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax'];
@@ -940,7 +962,7 @@ function statusInvariants(scen, eng, ref) {
       if (b.error || !Array.isArray(b.returns) || b.returns.length !== 2) { note(side, 'sums', null, s.id); note(side, 'pair', null, s.id); return; }
       const [r0, r1] = b.returns.map(x => x.values);
       note(side, 'sums', ORDER.every(k => SEPARATE_SPECIAL.has(k) || b.values[k] === r0[k] + r1[k]), s.id);
-      // draft section 1: a separate spouse has a New York return exactly when workState is "NY", whatever the pay
+      // spec section 1: a separate spouse has a New York return exactly when workState is "NY", whatever the pay
       const sp = Array.isArray(s.input.spouses) ? s.input.spouses : [];
       const bothNy = [0, 1].every(j => sp[j] && sp[j].workState === 'NY');
       note(side, 'pair', r0.fed_itemizes === r1.fed_itemizes && (!bothNy || r0.ny_itemizes === r1.ny_itemizes), s.id);

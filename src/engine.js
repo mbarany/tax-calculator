@@ -61,6 +61,8 @@
                investmentLimit: 11950, band: 50 },
         // R07 sec 4 (RP24-40 sec 3.11; F6251-25; I6251-25); R14 Table 9: 25% for every status
         amt: { phaseoutRate: 0.25 },
+        // R25 rule item 7: no section 68 limitation in 2018-2025, so Form 6251 line 3 has nothing to remove.
+        amtRemovesItemizedLimitation: false,
         // R07 sec 3 / R01 sec 10 (IRC 1411)
         niitRate: 0.038,
         // R02 sec 2 (Form 8959; Pub 15); R14 Table 10: the 200,000 withholding trigger is the same for every status
@@ -497,6 +499,9 @@
                maxCredit: [664, 4427, 7316, 8231], earnedAmount: [8680, 13020, 18290, 18290],
                investmentLimit: 12200, band: 50 },
         amt: { phaseoutRate: 0.50 },  // R07 sec 4 (RP25-32 sec 4.10); R14 S3 sec 70107, S28, Table 9: every status
+        // R25 evidence 1 (IRC 56(b)(1)(E) "Section 68 shall not apply"), rule items 3-5: Form 6251 line 3 = -R
+        // for itemizers, every status. Provisional: the draft 2026 Form 6251 has no line for it (R25 evidence 4).
+        amtRemovesItemizedLimitation: true,
         niitRate: 0.038,              // R07 sec 3
         addlMedicareRate: 0.009, addlMedicareWithholdThreshold: 200000, // R02 sec 2; R14 Table 10
         byStatus: {
@@ -1676,35 +1681,46 @@
 
     // Form 6251 (R07 sec 4). Line 2a (R09 sec 5): Schedule A line 7 (post-SALT-cap, before the 2026
     // section 68 reduction) if itemizing, else Form 1040 line 12e only; line 12f (non-itemizer
-    // charity) is not added back. No line restores the rest of the section 68 cut (R09 UNVERIFIED 6).
-    var M = {}, AM = F.amt;
-    M['1b'] = agi - deduction;
-    M['2a'] = itemizes ? A[7] : F.stdDeduction;
-    M[4] = M['1b'] + M['2a'];
-    // Separate return line 4 add-back above the zero point, capped at the exemption (R14 S14, S15 line 4, S28 55(d)).
-    if (AM.addBackZeroPoint !== null && M[4] > AM.addBackZeroPoint) {
-      M.addBack = Math.min(AM.phaseoutRate * (M[4] - AM.addBackZeroPoint), AM.exemption);
-      M[4] = roundHalfUp(M[4] + M.addBack);
+    // charity) is not added back. Line 3 (R25 rule items 3-5, spec section 6 "AMT and the itemized
+    // limitation"): -R, the section 68 reduction of an itemizer, when amtRemovesItemizedLimitation.
+    var AM = F.amt;
+    var s68Cut = itemizes && F.amtRemovesItemizedLimitation ? max0(A.total - itemized) : 0;
+    function form6251(line3) {
+      var M = {};
+      M['1b'] = agi - deduction;
+      M['2a'] = itemizes ? A[7] : F.stdDeduction;
+      if (line3) M[3] = line3;                   // shown only when nonzero, so other returns keep the same detail
+      M[4] = M['1b'] + M['2a'] + line3;
+      // Separate return line 4 add-back above the zero point, capped at the exemption (R14 S14, S15 line 4, S28 55(d));
+      // applied to the line 4 that already includes line 3 (R25 rule item 5).
+      if (AM.addBackZeroPoint !== null && M[4] > AM.addBackZeroPoint) {
+        M.addBack = Math.min(AM.phaseoutRate * (M[4] - AM.addBackZeroPoint), AM.exemption);
+        M[4] = roundHalfUp(M[4] + M.addBack);
+      }
+      var ex = { 1: AM.exemption, 4: max0(M[4] - AM.phaseoutStart) }; ex[5] = ex[4] * AM.phaseoutRate; ex[6] = max0(ex[1] - ex[5]);
+      M[5] = roundHalfUp(ex[6]);
+      M[6] = max0(M[4] - M[5]);
+      if (M[6] === 0) { M[7] = 0; }
+      else if (useQ) {
+        var T = {};
+        T[12] = M[6]; T[13] = q[4]; T[14] = 0; T[15] = T[13]; T[16] = Math.min(T[12], T[15]); T[17] = T[12] - T[16];
+        T[18] = roundHalfUp(amt2628(T[17], AM)); T[19] = F.qdcgt.zeroMax; T[20] = q[5]; T[21] = max0(T[19] - T[20]);
+        T[22] = Math.min(T[12], T[13]); T[23] = Math.min(T[21], T[22]); T[24] = T[22] - T[23];
+        T[25] = F.qdcgt.fifteenMax; T[26] = T[21]; T[27] = q[5]; T[28] = T[26] + T[27]; T[29] = max0(T[25] - T[28]);
+        T[30] = Math.min(T[24], T[29]); T[31] = roundHalfUp(T[30] * 0.15); T[32] = T[23] + T[30];
+        T[34] = 0; if (T[32] !== T[12]) { T[33] = T[22] - T[32]; T[34] = roundHalfUp(T[33] * 0.20); }
+        T[38] = T[18] + T[31] + T[34]; T[39] = roundHalfUp(amt2628(T[12], AM)); T[40] = Math.min(T[38], T[39]);
+        M.partIII = T; M[7] = T[40];
+      } else {
+        M[7] = roundHalfUp(amt2628(M[6], AM));
+      }
+      M.exemptionWorksheet = ex;
+      M[9] = M[7]; M[10] = line16; M[11] = max0(M[9] - M[10]);
+      return M;
     }
-    var ex = { 1: AM.exemption, 4: max0(M[4] - AM.phaseoutStart) }; ex[5] = ex[4] * AM.phaseoutRate; ex[6] = max0(ex[1] - ex[5]);
-    M[5] = roundHalfUp(ex[6]);
-    M[6] = max0(M[4] - M[5]);
-    if (M[6] === 0) { M[7] = 0; }
-    else if (useQ) {
-      var T = {};
-      T[12] = M[6]; T[13] = q[4]; T[14] = 0; T[15] = T[13]; T[16] = Math.min(T[12], T[15]); T[17] = T[12] - T[16];
-      T[18] = roundHalfUp(amt2628(T[17], AM)); T[19] = F.qdcgt.zeroMax; T[20] = q[5]; T[21] = max0(T[19] - T[20]);
-      T[22] = Math.min(T[12], T[13]); T[23] = Math.min(T[21], T[22]); T[24] = T[22] - T[23];
-      T[25] = F.qdcgt.fifteenMax; T[26] = T[21]; T[27] = q[5]; T[28] = T[26] + T[27]; T[29] = max0(T[25] - T[28]);
-      T[30] = Math.min(T[24], T[29]); T[31] = roundHalfUp(T[30] * 0.15); T[32] = T[23] + T[30];
-      T[34] = 0; if (T[32] !== T[12]) { T[33] = T[22] - T[32]; T[34] = roundHalfUp(T[33] * 0.20); }
-      T[38] = T[18] + T[31] + T[34]; T[39] = roundHalfUp(amt2628(T[12], AM)); T[40] = Math.min(T[38], T[39]);
-      M.partIII = T; M[7] = T[40];
-    } else {
-      M[7] = roundHalfUp(amt2628(M[6], AM));
-    }
-    M.exemptionWorksheet = ex;
-    M[9] = M[7]; M[10] = line16; M[11] = max0(M[9] - M[10]);
+    var M = form6251(-s68Cut);
+    // Spec section 6 warning: the draft form, followed literally (line 3 = 0), gives a tentative minimum tax above regular tax.
+    var amtLimitationWarning = s68Cut > 0 && form6251(0)[9] > line16 ? s68Cut : null;
     d.form6251 = M;
     var amt = M[11];
     var line18 = line16 + amt;
@@ -1800,7 +1816,7 @@
     return {
       d: d, ti: ti, line16: line16, amt: amt, careAllowed: careAllowed, ctcUsed: ctcUsed, actc: actc,
       niit: Nn[17], addl: W[7], addlWithheld: W.withheld, total: total, itemizes: itemizes,
-      stdSide: stdSide, itemized: itemized, salt: A[7]
+      stdSide: stdSide, itemized: itemized, salt: A[7], amtLimitationWarning: amtLimitationWarning
     };
   }
 
@@ -1909,6 +1925,10 @@
     var pretax = R.sp.reduce(function (a, s) { return a + (s.k401 + s.health + s.healthFsa + s.hsa); }, 0) + R.dcfsa;
     v.take_home = roundHalfUp(v.gross_income - v.total_tax - pretax);
 
+    if (fed.amtLimitationWarning !== null) {                        // spec section 6 "AMT and the itemized limitation"
+      warn('AMT left out the itemized deduction limitation of $' + withThousands(roundHalfUp(fed.amtLimitationWarning)) +
+           ', as the law says; the IRS draft 2026 Form 6251 has no line for this and would give a higher tax.');
+    }
     // Draft spec section 6 "Warnings (separate)": Additional Medicare owed above what the employer withheld.
     if (R.separate && fed.addl > fed.addlWithheld) {
       warn(R.tag + ' owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $' +

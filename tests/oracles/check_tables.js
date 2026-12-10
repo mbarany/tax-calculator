@@ -25,7 +25,7 @@ function lookup(rows, x) { // rows sorted [lo, hi, tax]; "at least lo, less than
   return null;
 }
 // Joint parameters: PARAMS[year].<part> with its byStatus.joint entries merged in when the engine has moved status amounts
-// there (spec-filing-statuses-draft section 14: "The joint entries are today's values moved, unchanged").
+// there (docs/spec.md section 14: "The `joint` entries hold the joint values listed in the group table above").
 function jointParams(P, part) {
   const bj = P[part].byStatus && P[part].byStatus.joint;
   if (!bj) return P[part];
@@ -121,7 +121,7 @@ for (const r of sample(T.ny2025)) for (const ti of [r[0], r[1] - 1]) {
       { ti, engine_ti: v.ny_taxable_income, engine: v.ny_tax_before_credits, official: r[2] });
 }
 
-// 5. Filing statuses single, hoh, separate (contract: docs/spec-filing-statuses-draft.md sections 2, 6, 8, 9, 11, 14).
+// 5. Filing statuses single, hoh, separate (contract: docs/spec.md sections 2, 6, 8, 9, 11, 14).
 // Official columns: data/official_tables.json *_single / *_separate / *_hoh, oracle-data eic-<year>.json single_hoh_qss,
 // oracle-data ny-household-credit-2025.json. Until the engine returns result.filingStatus === status, every check is
 // recorded as { pending } (not a mismatch). Only the exported _internal names, PARAMS keys and computeTaxes results are used.

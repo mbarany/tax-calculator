@@ -31,9 +31,11 @@ Why the statute wins: the draft form is silent, not contrary; line 1b starts fro
 
 Rule in `docs/spec.md` (section 6 Federal rules table, row "AMT (Form 6251)"): "Line 2a = Schedule A line 7 before the 2026 limitation; the non-itemizer charity amount is not added back".
 
-Correct rule: add "When the return itemizes and the itemized limitation reduced Schedule A (line 17 minus line 18 above 0), add that reduction on line 3, so line 4 is figured from the itemized deductions before the limitation (IRC 56(b)(1)(E))." Applies to every status, before the separate-return line 4 add-back. Record in `docs/decisions.md`; recheck when the final 2026 Form 6251 is published.
+Correct rule: add "When the return itemizes and the itemized limitation reduced Schedule A (worksheet line 1 minus Schedule A line 18 above 0; corrected 2026-12-10, see the note below), add that reduction on line 3, so line 4 is figured from the itemized deductions before the limitation (IRC 56(b)(1)(E))." Applies to every status, before the separate-return line 4 add-back. Record in `docs/decisions.md`; recheck when the final 2026 Form 6251 is published.
 
 Dollar effect: AMT falls by 26% or 28% of the limitation, never below 0. SG124 -281, S47 -4,565. Joint is affected (S47). Only 2026 (no limitation in 2025). Only itemizers above the limitation start (taxable income plus itemized deductions over 768,700 joint, 640,600 single) who owe AMT.
+
+Correction, 2026-12-10 (from `research/25`): the reduction R is Itemized Deduction Worksheet line 1 (the total before the limitation) minus Schedule A line 18, not "line 17 minus line 18", and it goes on Form 6251 line 3 as minus R (line 2a stays the full Schedule A line 7). The size is 26% or 28% of R outside the exemption phase-out and 1.5 times that inside it. The draft form, followed line by line, keeps R in alternative minimum taxable income, so it is not only silent. The rule as adopted is `docs/spec.md` section 6, row "AMT and the itemized limitation", and `docs/decisions.md` 2026-12-10.
 
 ## Row 3 (B). Child tax credit split, Tax-Calculator
 

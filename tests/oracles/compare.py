@@ -276,7 +276,7 @@ md = ["# Engine vs external oracles: results", "",
       "`out/tool_comparisons.csv` and `out/tables.json`. A match is whole-dollar equality after rounding the oracle half-up (forms round",
       "every line to whole dollars).", "",
       f"Tax years {', '.join(map(str, YEARS))}. Filing statuses: married filing jointly, single, head of household, married filing",
-      f"separately (docs/spec-filing-statuses-draft.md). Last full run of the outside calculators: {LAST_FULL_RUN}. Tax year 2024",
+      f"separately (docs/spec.md). Last full run of the outside calculators: {LAST_FULL_RUN}. Tax year 2024",
       "results were removed when support for 2024 was dropped (the calculator covers 2025 and 2026 only).", ""]
 md += ["## 0. Unexplained differences (listed first)", ""]
 md += ["Engine against a tool, an official table or a hand check, with no explanation (class d):", ""]

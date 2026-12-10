@@ -1,6 +1,6 @@
 # 22. Hand-worked returns: single, head of household, married filing separately (tax year 2025)
 
-Prepared 2026-12-10 for the review of `docs/spec-filing-statuses-draft.md`.
+Prepared 2026-12-10 for the review of the filing-status rules, then a draft and now part of `docs/spec.md` (sections 1 to 14; choices in `docs/decisions.md`, 2026-12-10 entries).
 
 **These are hand-prepared returns, not official figures.** Every line was worked from the official form text quoted in `research/14` (federal), `research/15` (New Jersey), `research/16` (New York), `research/17` (separate-return split), `research/04` and `research/09` (form lines today's spec already uses). A short script was used only as a calculator; it is not part of the repo. The returns were worked from the forms first and then compared with the draft's rules (last section). Use them as test anchors for the filing-status work, never as a source for `PARAMS`.
 
@@ -125,7 +125,7 @@ Totals: Spouse 1 payroll 10,728 (8,382 + 1,960 + 31 + 355), `total_tax` = 14,239
 
 ## Comparison with the draft's rules
 
-Each household was then run through the rules in `docs/spec-filing-statuses-draft.md` (sections 2 to 11 and 14) by hand, line by line. Result: **no difference on any line** in any of the three households. The lines that exercise a status rule, and the draft rule that reproduces them:
+Each household was then run through the filing-status rules, now `docs/spec.md` sections 2 to 11 and 14, by hand, line by line. Result: **no difference on any line** in any of the three households. The lines that exercise a status rule, and the draft rule that reproduces them:
 
 | Household | Line | Draft rule |
 |---|---|---|
@@ -143,4 +143,4 @@ Each household was then run through the rules in `docs/spec-filing-statuses-draf
 
 Draft warnings these households should carry: household 3, the dependent care FSA above 2,500 warning for Spouse 1, the "Filing separately while living together" warning, and the Additional Medicare warning for Spouse 1 (92 owed, 0 withheld).
 
-Observation (not a draft error, recorded as open item 17 in `docs/spec-filing-statuses-questions.md`): in household 2 the New Jersey Worksheet I picks the property tax credit (difference 36 below 50), which leaves line 42 at 80,940 and loses the 200 NJ child tax credit that the deduction (line 42 = 71,340) would have kept. Taking the deduction would give `nj_total_tax` = 1,341 - 1,206 - 200 = -65 instead of 121.
+Observation (not a draft error, recorded as `docs/decisions.md` 2026-12-10 entry 17, "New Jersey property tax choice follows Worksheets H and I"): in household 2 the New Jersey Worksheet I picks the property tax credit (difference 36 below 50), which leaves line 42 at 80,940 and loses the 200 NJ child tax credit that the deduction (line 42 = 71,340) would have kept. Taking the deduction would give `nj_total_tax` = 1,341 - 1,206 - 200 = -65 instead of 121.

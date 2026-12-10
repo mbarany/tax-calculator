@@ -71,13 +71,34 @@ NY26_FLOOR = ("[new c] MODEL: 2026 NY gifts. The engine puts the full cash gifts
               "No 2026 IT-196 is published, so neither is confirmed")
 
 
-AMT68_D = ("[d] UNEXPLAINED / possible calculator error (research 24, row 6): IRC 56(b)(1)(E) 'Section 68 shall not apply', so "
-           "alternative minimum taxable income is figured from the itemized deductions before the 2026 limitation; the engine (and "
-           "Tax-Calculator) follow the draft 2026 Form 6251, which adds back only Schedule A line 7, so the limitation ({red}) stays in "
-           "line 4 and the tentative minimum tax is {rate} of it ({eff}) too high. PE removes the limitation and equals the hand Form 6251")
+AMT68_D = ("[d] ENGINE not yet on the spec rule (docs/spec.md section 6, row 'AMT and the itemized limitation'; decision 2026-12-10; "
+           "research 25): IRC 56(b)(1)(E) 'Section 68 shall not apply', so alternative minimum taxable income is figured from the itemized "
+           "deductions before the 2026 limitation (Form 6251 line 3 = minus the reduction). This engine run still follows the draft 2026 "
+           "Form 6251 literally, so the limitation ({red}) stays in line 4 and the tentative minimum tax is {rate} of it ({eff}) too high. "
+           "PE applies the rule and equals the hand Form 6251 (research 24, row 6)")
 TC_AMT68 = ("[new b] ORACLE: Tax-Calculator keeps the 2026 itemized limitation (c21060 - c04470 = {red:,.2f}) inside alternative minimum "
-            "taxable income; IRC 56(b)(1)(E): 'Section 68 shall not apply'. PE removes it, so its tentative minimum tax is {rate} x "
-            "{red:,.2f} lower (research 24, row 6, where the engine shares Tax-Calculator's rule)")
+            "taxable income (calcfunctions.py AMT block adds back SALT and undoes only the old Pease limit, research 25 section 7); IRC "
+            "56(b)(1)(E): 'Section 68 shall not apply'. PE removes it, so its tentative minimum tax is {rate} x {red:,.2f} lower")
+TC_AMT68_E = ("[new b] ORACLE: Tax-Calculator keeps the 2026 itemized limitation ({red}) inside alternative minimum taxable income "
+              "(calcfunctions.py AMT block adds back SALT and undoes only the old Pease limit; research 25 section 7). IRC 56(b)(1)(E) "
+              "'Section 68 shall not apply' takes it out, as docs/spec.md section 6 does (decision 2026-12-10), so Tax-Calculator's "
+              "tentative minimum tax is {rate} of it ({eff}) higher than the engine's")
+
+
+def amt68_rule(e, d, orc):
+    """2026 AMT and the itemized limitation: engine against PE (engine not yet on the rule) or Tax-Calculator (keeps the limitation).
+    The rate is 26% or 28%, times 1.5 inside the exemption phase-out (research 25, 'Size of the effect'). d = engine - oracle."""
+    v = e["values"]
+    lim = ((((e.get("detail") or {}).get("federal") or {}).get("scheduleA") or {}).get("limitation") or {})
+    red = lim.get("8") or 0
+    if not (v.get("fed_itemizes") and red > 0): return None
+    for rate in (0.26, 0.28, 0.39, 0.42):
+        eff = rate * red
+        if abs(abs(d) - eff) > max(1.5, 0.01 * eff): continue
+        fmt = dict(red=f"{red:,.0f}", rate=f"{rate:.0%}", eff=f"{eff:,.0f}")
+        if orc.startswith("TC") and d < 0: return TC_AMT68_E.format(**fmt)
+        if orc.startswith("PE") and d > 0: return AMT68_D.format(**fmt)
+    return None
 TC_CTC_BOTH = ("[new b] CONSEQ: Schedule 8812 Credit Limit Worksheet A line 1 is Form 1040 line 18 and line 2 subtracts the Form 2441 "
                "credit (Schedule 3 line 2), so both TC differences move this line: its formula regular tax ({rt:+}, known bug 1) and its "
                "care credit ({cc:+}, exact=0 fractional phase-down step, calcfunctions.py F2441). By hand: nonrefundable = min(credit, "
@@ -148,9 +169,11 @@ def diagnose(r, row):
     if line == "fed_care_credit" and orc == "TC" and inp["dcfsa"]["amount"] > 0:
         return "MODEL: TC has no dependent care benefit (FSA) input, so it skips Form 2441 Part III line 31; PE agrees with the engine"
     if line == "fed_niit" and orc in ("PE", "TC") and d < 0 and v["fed_itemizes"]: return NIIT
-    if line == "fed_amt" and sid == "S47" and y == 2026:
-        if orc == "TC": return "CONSEQ: TC taxable income is $16 higher (2/37 vs 5.4% itemized limitation); AMT within $1"
-        return AMT68_D.format(red="16,303", rate="28%", eff="4,565")
+    if line == "fed_amt" and y == 2026 and orc in ("PE", "TC"):
+        rule = amt68_rule(e, d, orc)
+        if rule: return rule
+        if sid == "S47" and orc == "TC" and abs(d) <= 1:
+            return "CONSEQ: TC taxable income is $16 higher (2/37 vs 5.4% itemized limitation); AMT within $1"
     if line == "ss_a+ss_b" and orc == "TC" and abs(d) <= 1:
         return "MODEL: rounding. Engine reports each spouse's W-2 social security tax in whole dollars; TC sums unrounded cents"
     # ---------------- New Jersey
@@ -318,12 +341,9 @@ def status_rules(r, idx):
                 return "CONSEQ: TC's itemized total is low on a return of this pair, so TC's pair comparison picks standard: " + o["diagnosis"][:200]
     if "ret" not in e: return None
     st, ret, v = e["status"], e["ret"], e["values"]
-    if line == "fed_amt" and orc == "PE" and v.get("fed_itemizes"):
-        lim = ((((e["detail"] or {}).get("federal") or {}).get("scheduleA") or {}).get("limitation") or {})
-        red = lim.get("8") or 0
-        for rate in (0.26, 0.28):
-            if red > 0 and abs(d - rate * red) <= 1.5:
-                return AMT68_D.format(red=f"{red:,.0f}", rate=f"{rate:.0%}", eff=f"{rate * red:,.0f}")
+    if line == "fed_amt" and y == 2026 and (orc.startswith("PE") or orc.startswith("TC")):
+        rule = amt68_rule(e, d, orc)
+        if rule: return rule
     if st == "separate" and orc.startswith("PE") and line in ("ny_deduction", "ny_taxable_income", "ny_tax_before_credits") \
             and ((e["detail"] or {}).get("ny") or {}).get("lines", {}).get("33") is not None:
         pe_ded = SC.g((ret.get("pe_ny") or {}).get("itm"), "ny_deductions")

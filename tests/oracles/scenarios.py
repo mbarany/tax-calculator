@@ -216,7 +216,7 @@ def extra(y):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Filing statuses (docs/spec-filing-statuses-draft.md): SG = single, HH = head of household, MS = married filing
+# Filing statuses (docs/spec.md sections 2, 6, 8, 9; decisions 2026-12-10): SG = single, HH = head of household, MS = married filing
 # separately. Joint households above are unchanged. Status constants below only place a household on a boundary
 # (draft section 14 / research 14 Table 3, 4, 10; research 15; research 16); the tools compute everything themselves.
 STD_ST = {"single": {2025: 15750, 2026: 16100}, "hoh": {2025: 23625, 2026: 24150}, "separate": {2025: 15750, 2026: 16100}}
