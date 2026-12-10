@@ -85,6 +85,24 @@ TC_AMT68_E = ("[new b] ORACLE: Tax-Calculator keeps the 2026 itemized limitation
               "tentative minimum tax is {rate} of it ({eff}) higher than the engine's")
 
 
+AMT_LINE10 = ("CONSEQ: Form 6251 line 10 (F6251-25: 'Add Form 1040 or 1040-SR, line 16 ... Subtract from the result Schedule 3 "
+              "(Form 1040), line 1'; line 11 'Subtract line 10 from line 9'). The tentative minimum tax (line 9) is the same in both "
+              "(AMT {eng:,} + regular tax {ert:,} = {tmt:,}); only the regular tax it is compared with differs ({rd:+} in the engine, "
+              "see fed_regular_tax for this scenario), so AMT moves by the opposite amount")
+
+
+def amt_line10_rule(r, other):
+    """AMT = line 9 - line 10: when both sides owe AMT and the AMT difference is exactly minus the same tool's regular-tax
+    difference (whole dollars, $1 for the tool's cents), the tentative minimum taxes agree and the cause is the regular tax."""
+    reg = other("fed_regular_tax", r["oracle"])
+    if not reg or reg["match"]: return None
+    try: eng_amt, orc_amt = float(r["engine"]), float(r["oracle_value"])
+    except (TypeError, ValueError): return None
+    if eng_amt <= 0 or orc_amt <= 0 or abs(r["diff"] + reg["diff"]) > 1: return None
+    ert = int(float(reg["engine"]))
+    return AMT_LINE10.format(eng=int(eng_amt), ert=ert, tmt=int(eng_amt) + ert, rd=reg["diff"])
+
+
 def amt68_rule(e, d, orc):
     """2026 AMT and the itemized limitation: engine against PE (engine not yet on the rule) or Tax-Calculator (keeps the limitation).
     The rate is 26% or 28%, times 1.5 inside the exemption phase-out (research 25, 'Size of the effect'). d = engine - oracle."""
@@ -170,7 +188,7 @@ def diagnose(r, row):
         return "MODEL: TC has no dependent care benefit (FSA) input, so it skips Form 2441 Part III line 31; PE agrees with the engine"
     if line == "fed_niit" and orc in ("PE", "TC") and d < 0 and v["fed_itemizes"]: return NIIT
     if line == "fed_amt" and y == 2026 and orc in ("PE", "TC"):
-        rule = amt68_rule(e, d, orc)
+        rule = amt68_rule(e, d, orc) or amt_line10_rule(r, other)
         if rule: return rule
         if sid == "S47" and orc == "TC" and abs(d) <= 1:
             return "CONSEQ: TC taxable income is $16 higher (2/37 vs 5.4% itemized limitation); AMT within $1"

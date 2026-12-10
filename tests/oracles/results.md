@@ -12,27 +12,26 @@ results were removed when support for 2024 was dropped (the calculator covers 20
 
 Engine against a tool, an official table or a hand check, with no explanation (class d):
 
-| Year | Status | Scenario | Line | Oracle | Engine | Oracle value | Diff | Diagnosis |
-|---|---|---|---|---|---|---|---|---|
-| 2026 | joint | S47 | fed_amt | PE | 4398 | 4393 | 5 | UNDIAGNOSED |
-| 2026 | joint | S47 | fed_total_tax | PE | 349175 | 349288 | -113 | CONSEQ: the same tool's component lines differ (fed_regular_tax, fed_amt, fed_niit; sum -113) [d] |
+None among the engine comparisons that ran (see section 0b for what did not run).
 
 Engine against the official tables (exhaustive checks, `check_tables.js`), mismatches not explained in `data/table_diagnoses.md`:
 
 - computeTaxes separate: NY household credit table 3 2025 (line 39 on each return, both spouses NY earners, combined AGI at every row edge, household size 2-9): 8 of 272 differ. Cells: combined_fagi 1, size 2, return 1, engine 0, official 53; combined_fagi 1, size 3, return 1, engine 0, official 60; combined_fagi 1, size 4, return 1, engine 0, official 68; combined_fagi 1, size 5, return 1, engine 0, official 75; combined_fagi 1, size 6, return 1, engine 0, official 83; combined_fagi 1, size 7, return 1, engine 0, official 90; combined_fagi 1, size 8, return 1, engine 0, official 98; combined_fagi 1, size 9, return 1, engine 0, official 106
 
-Household credit table 3 (separate), the 8 cells above: every one is combined federal AGI 1 split 1 / 0, so Spouse 2's
-return has federal AGI 0 and workState "NY". The engine puts 0 on IT-203 line 39 of that return; the draft spec (section 8,
-household credit row) gives each New York return the Table 3 amount by the combined AGI, and its review log says a separate
-filer has a New York return whenever workState is "NY", whatever the pay. Reproduced by hand: salaries 3,000 / 0 give line
-39 = 53 / 0, salaries 3,000 / 1 give 53 / 53, salaries 0 / 3,000 give 0 / 53. No tax changes here (line 40 caps the credit
-at line 38, which is 0 on that return), but line 39 does not follow the draft. Possible engine error, not explained.
+Household credit table 3 (separate), the 8 cells above: decided, not an engine error. Every cell is combined federal AGI 1
+split 1 / 0, so Spouse 2's return has federal AGI 0, workState "NY" and no pay. The engine puts 0 on IT-203 line 39 of that
+return because docs/spec.md section 8 (introduction and household credit row) says a New York return whose federal amount or
+New York source income is 0 or less reports 0 on every line but the income lines. The official table cell is the Table 3
+amount by the combined AGI. Tax effect 0: that return's New York source income is 0, so line 45 is 0 and the allocated tax
+(line 46) is 0 whatever line 39 is; the credit is not refundable (line 40) and IT-215 is 0 for a separate filer (no federal
+EIC). Research 24 row 2; docs/verification.md.
 
-Engine finding outside the tables: 2025 MS042 Spouse 2 (separate, both returns itemize New York). IT-196 line 40 is 20,580 and
-line 41 is 20,581 (both rounded from the Pease worksheet), so line 42, line 49 and IT-203 line 33 come out -1, and line 34
-(New York taxable income 392,001) is above federal AGI (392,000). A deduction should not be negative; the form lines suggest
-line 42 is floored at 0 or line 41 is capped at line 40. Effect on tax: about $1 of base tax. Possible engine rounding error,
-not explained.
+Engine finding outside the tables: 2025 MS042 Spouse 2 (separate, both returns itemize New York): decided, not an engine
+error. IT-196 line 40 is 20,580 and line 41 is 20,581 (line 41 uses the four-decimal ratio 0.2147 the worksheet requires), so
+line 42, line 49 and IT-203 line 33 come out -1 and New York taxable income is 392,001 against federal AGI 392,000. The
+engine follows the form: IT-196 and its instructions print no floor at 0 on line 42. Tax effect 0, checked by running the
+return both ways: IT-203 line 38 (worksheet 8) is 26,852 at taxable income 392,001 (line 10 26,852.17) and at 392,000
+(26,852.10), so the allocated tax (x 0.7653) is 20,550 either way. Research 24 row 1; docs/verification.md.
 
 Tool against tool or a tool against an official table, with no explanation (class d; no engine involved):
 
@@ -151,7 +150,7 @@ Households = scenarios (separate: returns) with at least one comparison from tha
 | 2025 | separate | TC | 450 | 3750 | 3364 | 89.7 | 310 | 74 | 2 | 0 |
 | 2025 | separate | OTS | 300 | 3372 | 3136 | 93.0 | 186 | 50 | 0 | 0 |
 | 2025 | separate | Official table / hand | 300 | 2603 | 2602 | 100.0 | 0 | 1 | 0 | 0 |
-| 2026 | joint | PE | 152 | 4778 | 4291 | 89.8 | 418 | 0 | 67 | 2 |
+| 2026 | joint | PE | 152 | 4778 | 4291 | 89.8 | 420 | 0 | 67 | 0 |
 | 2026 | joint | TC | 152 | 2003 | 1743 | 87.0 | 254 | 4 | 2 | 0 |
 | 2026 | joint | Official table / hand | 152 | 1144 | 1144 | 100.0 | 0 | 0 | 0 | 0 |
 | 2026 | single | PE | 151 | 4326 | 3911 | 90.4 | 379 | 12 | 24 | 0 |
@@ -4347,7 +4346,7 @@ Class: see section 2a.
 | 2026 | joint | S46 | ny_tax_before_credits | PE (resident) | 7074 | 7075 | -1 | a | ORACLE: known bug (file 06): PE computes NY tax from the unrounded rate formula (no table below $65k, no whole-dollar schedule bases); difference <= $2; 2026 has no official NY table or worksheet yet, so not independently confirmed |
 | 2026 | joint | S47 | fed_taxable_income | PE | 1334403 | 1334419 | -16 | a | MODEL: 2026 itemized limitation. Engine uses the IRS draft worksheet rate 5.4% (Sched A line 18 worksheet, spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111) |
 | 2026 | joint | S47 | fed_regular_tax | PE | 314580 | 314585 | -5 | a | CONSEQ: taxable income differs (see fed_taxable_income for this scenario) |
-| 2026 | joint | S47 | fed_amt | PE | 4398 | 4393 | 5 | d | UNDIAGNOSED |
+| 2026 | joint | S47 | fed_amt | PE | 4398 | 4393 | 5 | a | CONSEQ: Form 6251 line 10 (F6251-25: 'Add Form 1040 or 1040-SR, line 16 ... Subtract from the result Schedule 3 (Form 1040), line 1'; line 11 'Subtract line 10 from line 9'). The tentative minimum tax (line 9) is the same in both (AMT 4,398 + regular tax 314,580 = 318,978); only the regular tax it is compared with differs (-5 in the engine, see fed_regular_tax for this scenario), so AMT moves by the opposite amount |
 | 2026 | joint | S47 | fed_niit | PE | 23447 | 23560 | -113 | a | MODEL: Form 8960 line 9b. Engine deducts the allocated state income tax (SPEC option niitStateTaxAllocation=prorate, I8960 line 9b); PE and TC put 0 on line 9b |
 | 2026 | joint | S47 | fed_itemized_total | PE | 285597 | 285581 | 16 | a | MODEL: 2026 itemized limitation. Engine uses the IRS draft worksheet rate 5.4% (Sched A line 18 worksheet, spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111) |
 | 2026 | joint | S47 | fed_itemized_total | TC | 285597 | 285581 | 16 | a | MODEL: 2026 itemized limitation. Engine uses the IRS draft worksheet rate 5.4% (Sched A line 18 worksheet, spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111) |
@@ -4355,7 +4354,7 @@ Class: see section 2a.
 | 2026 | joint | S47 | fed_regular_tax | TC | 314580 | 314585 | -5 | a | CONSEQ: taxable income differs (see fed_taxable_income for this scenario) |
 | 2026 | joint | S47 | fed_amt | TC | 4398 | 8962 | -4564 | b | [new b] ORACLE: Tax-Calculator keeps the 2026 itemized limitation (16,303) inside alternative minimum taxable income (calcfunctions.py AMT block adds back SALT and undoes only the old Pease limit; research 25 section 7). IRC 56(b)(1)(E) 'Section 68 shall not apply' takes it out, as docs/spec.md section 6 does (decision 2026-12-10), so Tax-Calculator's tentative minimum tax is 28% of it (4,565) higher than the engine's |
 | 2026 | joint | S47 | fed_niit | TC | 23447 | 23560 | -113 | a | MODEL: Form 8960 line 9b. Engine deducts the allocated state income tax (SPEC option niitStateTaxAllocation=prorate, I8960 line 9b); PE and TC put 0 on line 9b |
-| 2026 | joint | S47 | fed_total_tax | PE | 349175 | 349288 | -113 | d | CONSEQ: the same tool's component lines differ (fed_regular_tax, fed_amt, fed_niit; sum -113) [d] |
+| 2026 | joint | S47 | fed_total_tax | PE | 349175 | 349288 | -113 | a | CONSEQ: the same tool's component lines differ (fed_regular_tax, fed_amt, fed_niit; sum -113) |
 | 2026 | joint | S47 | fed_total_tax | TC | 349175 | 353857 | -4682 | b | CONSEQ: the same tool's component lines differ (fed_regular_tax, fed_amt, fed_niit; sum -4682) [new b] |
 | 2026 | joint | S47 | ny_deduction | PE (resident) | 150000 | 145950 | 4050 | c | [new c] MODEL: 2026 IT-196 line 40 / line 41 threshold. PE 2.201.4 uprates the 2025 Table 1 amount by inflation (parameters/gov/states/ny/tax/income/deductions/itemized/phase_out/start.yaml, 'uprating: gov.irs.uprating'; 2026 value 418,350); the engine keeps the published 2025 amount 408,850 because no 2026 IT-196-I is published (spec section 14, draft [OPEN 10]). In 2025, where both use the published amount, PE equals the engine on every such household |
 | 2026 | joint | S47 | ny_taxable_income | PE (resident) | 1470000 | 1474050 | -4050 | c | CONSEQ: [new c] MODEL: 2026 IT-196 line 40 / line 41 threshold. PE 2.201.4 uprates the 2025 Table 1 amount by inflation (parameters/gov/states/ny/tax/income/deductions/itemized/phase_out/start.yaml, 'uprating: gov.irs.uprating'; 2026 value 418,350); the engine keeps the published 2025 amount 408,850 because no 2026 IT-196-I is published (spec section 14, draft [OPEN 10]). In 2025, where both use the published amount, PE equals the engine on every such household |
@@ -7540,7 +7539,7 @@ Class: see section 2a.
 
 | Class | Verdict | Count |
 |---|---|---|
-| (a) cause already in the previous results.md | CONSEQ | 2809 |
+| (a) cause already in the previous results.md | CONSEQ | 2811 |
 | (a) cause already in the previous results.md | MODEL | 431 |
 | (a) cause already in the previous results.md | ORACLE | 2814 |
 | (b) tool limitation or tool bug, new evidence | CONSEQ | 249 |
@@ -7549,8 +7548,6 @@ Class: see section 2a.
 | (c) documented SPEC choice, new | CONSEQ | 165 |
 | (c) documented SPEC choice, new | MODEL | 167 |
 | (c) documented SPEC choice, new | ORACLE | 2 |
-| (d) UNEXPLAINED / possible calculator error | CONSEQ | 1 |
-| (d) UNEXPLAINED / possible calculator error | UNDIAGNOSED | 1 |
 
 ## 5. Tools against each other and against the official tables (single, head of household, separate; no engine)
 
@@ -11810,7 +11807,9 @@ Oracle bugs found (beyond the three in research file 06):
 - PolicyEngine boundary errors at exact official row edges: NY worksheet 2/3 at taxable $323,200; NJ CTC at taxable $80,000
   (second round: also $40,000 and $50,000); IT-216 line 13 at NY AGI $50,000 / $65,000 / $150,000.
 - PolicyEngine omits IT-196 line 41 Worksheet 2 for FAGI above $408,850.
-- PolicyEngine's 2026 AMT in S47 (4,393) disagrees with Tax-Calculator and a hand Form 6251 (8,962 / 8,963).
+- First-round finding withdrawn: PolicyEngine's 2026 AMT in S47 (4,393) was right to leave the 2026 itemized limitation
+  out of AMT income (IRC 56(b)(1)(E), research 25). Tax-Calculator (8,962) keeps it in. The engine now follows the statute
+  (4,398); the 5 dollar difference to PE is Form 6251 line 10, the regular tax, 5 higher in PE (2/37 vs 5.4%).
 - Tax-Calculator does not round the CTC phase-out excess up to the next $1,000.
 - OpenTaxSolver NJ computes the 70,000-80,000 table rows from the 1,154.50 rate-schedule subtraction ($1 high).
 - OpenTaxSolver NY applies the IT-196 line 40 limitation from FAGI $338,850 instead of $408,850; OTS NJ-COJ keeps line 3

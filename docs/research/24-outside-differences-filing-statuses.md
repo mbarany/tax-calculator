@@ -8,6 +8,8 @@ Every row that `tests/oracles/results.md` listed as unexplained after the 2026-1
 
 After the rerun, `results.md` section 0 lists only the (A) rows (SG124 and S47, 4 rows) plus the two (C) findings, which `compare.py` prints as text.
 
+Update after the engine followed the (A) rule: section 0 lists no engine row. The last row, S47 `fed_amt` 4,398 against PE 4,393, is worked in "S47 after the fix" below; the two (C) notes now state the decision and a tax effect of 0.
+
 ## Row 6 (A). 2026 alternative minimum tax keeps the itemized limitation
 
 Households: 2026 SG124 (single; salary 200,000, long-term gain 800,000, property tax 15,000, mortgage interest 10,000) and 2026 S47 (joint; same cause, its earlier diagnosis "PE's AMT disagrees" was wrong). Tool-only rows HH136 and SG124 (PE against Tax-Calculator) have the same cause.
@@ -106,6 +108,19 @@ Cells: combined federal AGI 1, Spouse 2 workState "NY" with salary 0. The engine
 - Line 40 "Subtract line 39 from line 38 (if line 39 is more than line 38, enter 0)": the credit is not refundable.
 - Line 39 also reduces the IT-215 credit, but a separate filer has no federal EIC, so IT-215 is 0.
 Checked by running the engine with Spouse 2 workState "NY" and "none" (salary 0; interest 0, 5,000 and 40,000 on Spouse 2): every `ny_`, `nj_`, `fed_` total and `total_tax` is identical. Verdict (C): no tax effect; the engine differs from the spec wording on a line that changes nothing. If line 39 is displayed, the spec text wins for display only.
+
+## S47 after the fix: AMT 4,398 against PolicyEngine-US 4,393 (B, the 5 dollars is the regular tax)
+
+2026 joint, Form 6251 by hand (amounts from `research/07`, RP25-32 sec. 4.03 and 4.10, and `docs/spec.md` section 14: exemption 140,200, phase-out from 1,000,000 at 50%, 28% over 244,500 less 4,890; Part III line 19 98,900, line 25 613,700):
+- AGI 1,620,000. Schedule A line 7 = 10,000 (SALT floor), gifts 300,000 - 0.5% x 1,620,000 = 291,900, worksheet line 1 = 301,900. Limitation R = 5.4% x 301,900 = 16,302.60; line 18 = 285,597.40, so 285,597; taxable income 1,334,403.
+- Line 1b 1,334,403; line 2a +10,000; line 3 -16,302.60; line 4 = 1,328,100.40, whole dollars 1,328,100 (= 1,620,000 - (301,900 - 10,000) exactly, so the rounding of R cannot move it).
+- Exemption: 140,200 - 50% x (1,328,100 - 1,000,000) = 140,200 - 164,050, below 0, so 0. Line 6 = 1,328,100.
+- Part III: line 13 = 600,000 (qualified dividends 100,000 + long-term gain 500,000); line 17 = 728,100; line 18 = 28% x 728,100 - 4,890 = 198,978; line 21 = max(0, 98,900 - 734,403) = 0; line 29 = max(0, 613,700 - 734,403) = 0, so lines 30 and 31 = 0; line 33 = 600,000, line 34 = 20% = 120,000. Line 38 = 318,978; line 39 = 28% x 1,328,100 - 4,890 = 366,978; line 40 = line 7 = line 9 = 318,978.
+- Line 10 (F6251-25: "Add Form 1040 or 1040-SR, line 16 ... Subtract from the result Schedule 3 (Form 1040), line 1"; `research/07`) = regular tax. Engine: Qualified Dividends and Capital Gain Tax Worksheet line 22 = 194,579.55 on 734,403, line 23 = 314,579.55, line 25 = 314,580. AMT = 318,978 - 314,580 = 4,398, the engine.
+
+PolicyEngine-US 2.201.4 (same inputs, Schedule A line 5a 137,923): `itemized_taxable_income_deductions_reduction` 16,318.92 (2/37), `taxable_income` 1,334,418.88, `amt_income` 1,328,100, `amt_exemption` 0, `amt_base_tax` 366,978, `amt_tax_including_cg` 318,978, `regular_tax_before_credits` 314,585.13, `alternative_minimum_tax` 4,392.88. Its tentative minimum tax equals the hand form to the dollar; the whole 5 dollars is line 10, PE's regular tax 5.13 higher because its limitation uses the statutory 2/37 instead of the IRS worksheet 5.4% (the documented rate choice, row `fed_taxable_income`). Done the form's way with 2/37, taxable income is 1,334,419 and line 25 = 314,579.55 + 35% x 16 = 314,585.15, so 314,585 and AMT 4,393: PE's cents do not matter here. Verdict: not an engine error; the engine is right under the spec's 5.4% rule.
+
+Federal total -113 (engine 349,175, PE 349,288) = regular tax -5 (rate choice) + AMT +5 (this row) + Form 8960 line 9b -113 (spec option `niitStateTaxAllocation` prorate, NIIT 23,447 against 23,560). Diagnosis added: `AMT_LINE10` (`amt_line10_rule`: both owe AMT and the AMT difference is minus the same tool's regular-tax difference within 1 dollar).
 
 ## Diagnoses added or changed (`tests/oracles/diagnoses.py`)
 
