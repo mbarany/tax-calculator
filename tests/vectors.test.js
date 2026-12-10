@@ -1604,6 +1604,671 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
+// ============================================================ filing statuses (docs/spec-filing-statuses-draft.md)
+// Hand-computed from research/14 (federal), 15 (New Jersey), 16 (New York), 17 and 22 and the official
+// table columns in tests/oracle-data/*-status-*.json. Status parameters come from I.statusParams(year, status).
+{
+  const SP = (y, st) => I.statusParams(y, st);
+  const runS = (year, status, o) => run(year, Object.assign({ filingStatus: status }, o));
+  const hasW = (res, w) => res.warnings.indexOf(w) >= 0;
+  const r0 = res => res.returns[0].values, r1 = res => res.returns[1].values;
+  const d0 = res => res.detail.returns[0], d1 = res => res.detail.returns[1];
+
+  // ---------------------------------------------------------- official table columns (draft section 15)
+  // Federal Tax Table, every row of the single, MFJ, MFS and HoH columns (research/14 S4, S8; Pub 1040 2026).
+  for (const y of [2025, 2026]) {
+    const T = require(`./oracle-data/fed-table-status-${y}.json`);
+    const cols = { single: 2, joint: 3, separate: 4, hoh: 5 };
+    for (const st of Object.keys(cols)) {
+      const F = SP(y, st).fed; let n = 0, bad = 0;
+      for (const r of T.rows) {
+        for (const ti of [r[0], (r[0] + r[1]) / 2, r[1] - 1, r[1] - 0.01]) {
+          n++; const got = I.fedTax(ti, F);
+          if (got !== r[cols[st]]) { bad++; if (bad <= 3) check(`FS fed table ${y} ${st} TI ${ti}`, got, r[cols[st]]); }
+        }
+      }
+      check(`FS fed table ${y} ${st}: ${n} lookups (${T.rows.length} rows), mismatches`, bad, 0);
+    }
+  }
+  // NJ Tax Table: column "1 or 3" (single, separate) and "2, 4, or 5" (joint, hoh), both years (research/15 C1).
+  for (const y of [2025, 2026]) {
+    const T = require(`./oracle-data/nj-table-status-${y}.json`);
+    const cols = { single: 2, separate: 2, joint: 3, hoh: 3 };
+    for (const st of Object.keys(cols)) {
+      const J = SP(y, st).nj; let n = 0, bad = 0;
+      for (const r of T.rows) {
+        for (const x of [r[0], r[0] + 25, r[1] - 1, r[1] - 0.01]) {
+          n++; const got = I.njTax(x, J);
+          if (got !== r[cols[st]]) { bad++; if (bad <= 3) check(`FS NJ table ${y} ${st} ${x}`, got, r[cols[st]]); }
+        }
+      }
+      check(`FS NJ table ${y} ${st}: ${n} lookups (${T.rows.length} rows), mismatches`, bad, 0);
+    }
+  }
+  // NY 2025 Tax Table: single and separate share one column; hoh; joint (research/16 S3).
+  {
+    const T = require('./oracle-data/ny-table-status-2025.json');
+    const cols = { single: 2, separate: 2, joint: 3, hoh: 4 };
+    for (const st of Object.keys(cols)) {
+      const N = SP(2025, st).ny; let n = 0, bad = 0;
+      for (const r of T.rows) {
+        for (const ti of [r[0], r[1] - 1]) {
+          n++; const got = I.nyLine38(ti, 100000, N);
+          if (got.tax !== r[cols[st]] || got.method !== 'table') { bad++; if (bad <= 3) check(`FS NY table 2025 ${st} ${ti}`, got.tax, r[cols[st]]); }
+        }
+      }
+      check(`FS NY table 2025 ${st}: ${n} lookups (${T.rows.length} rows), mismatches`, bad, 0);
+    }
+  }
+  // Federal EIC Table, single / hoh column, every cell (research/14 S4, Table 8): single and hoh use it.
+  for (const y of [2025, 2026]) {
+    const oracle = require(`./oracle-data/eic-${y}.json`);
+    for (const st of ['single', 'hoh']) {
+      const E = SP(y, st).fed.eic; let cells = 0, bad = 0;
+      const eq = (amt, n, want) => { cells++; const got = I.eicTable(amt, n, E); if (got !== want) { bad++; if (bad <= 3) check(`FS EIC ${y} ${st} ${n} kids ${amt}`, got, want); } };
+      for (const row of oracle.rows) {
+        row.single_hoh_qss.forEach((cell, n) => {
+          if (typeof cell === 'object') {
+            eq(row.at_least, n, cell.credit_below_split); eq(cell.split_at - 1, n, cell.credit_below_split);
+            eq(cell.split_at, n, cell.credit_at_or_above_split); eq(row.less_than - 1, n, cell.credit_at_or_above_split);
+          } else { eq(row.at_least, n, cell); eq(row.less_than - 1, n, cell); }
+        });
+      }
+      check(`FS EIC ${y} ${st}: ${cells} lookups, mismatches`, bad, 0);
+    }
+  }
+  // NY household credit tables 1 (single), 2 (hoh) and 3 (separate) at every row edge, sizes 1 to 9 (research/16 sec 4).
+  {
+    const H = require('./oracle-data/ny-household-credit-2025.json');
+    for (const y of [2025, 2026]) {
+      let n = 0, bad = 0;
+      const eq = (st, agi, size, want) => { n++; const got = I.nyHouseholdCredit(agi, size, SP(y, st).ny); if (got !== want) { bad++; if (bad <= 3) check(`FS NY household ${y} ${st} ${agi} size ${size}`, got, want); } };
+      for (const r of H.table1_single.rows) {
+        for (const size of [1, 3, 9]) { eq('single', r.not_over, size, r.credit); if (r.over !== null) eq('single', r.over + 1, size, r.credit); }
+      }
+      eq('single', -500, 1, 75); eq('single', 28001, 1, 0);
+      for (const [st, tab] of [['hoh', H.table2_mfj_hoh_qss], ['separate', H.table3_mfs]]) {
+        for (const r of tab.rows) {
+          for (let size = 1; size <= 9; size++) {
+            const want = size <= 7 ? r.by_household_size[size - 1] : r.by_household_size[6] + r.each_additional_over_7 * (size - 7);
+            eq(st, r.not_over, size, want); if (r.over !== null) eq(st, r.over + 1, size, want);
+          }
+        }
+        eq(st, 32001, 3, 0);
+      }
+      check(`FS NY household credit tables ${y}: ${n} lookups, mismatches`, bad, 0);
+    }
+  }
+
+  // ---------------------------------------------------------- research/14 worked examples 1 to 13
+  // 1: 2025 single, TI 60,000, qualified dividends 20,000: L22 4,565 + L18 1,747.50 = 6,312.50 -> 6,313
+  check('R14 ex1 QDCG line 25', I.qdcgtWorksheet(60000, 20000, 0, SP(2025, 'single').fed)[25], 6313);
+  // 2: 2025 HoH TI 50,020: midpoint 50,025: 1,700 + 12% x 33,025 = 5,663
+  check('R14 ex2 HoH table 50,020', I.fedTax(50020, SP(2025, 'hoh').fed), 5663);
+  // 3 to 6: SALT worksheet
+  check('R14 ex3 2025 MFS SALT MAGI 300,000', I.saltLimit(30000, 300000, SP(2025, 'separate').fed), 12500);
+  check('R14 ex4 2026 MFS SALT MAGI 300,000', I.saltLimit(30000, 300000, SP(2026, 'separate').fed), 13075);
+  check('R14 ex5 2025 MFS SALT MAGI 400,000', I.saltLimit(30000, 400000, SP(2025, 'separate').fed), 5000);
+  check('R14 ex6 2025 single SALT MAGI 550,000', I.saltLimit(45000, 550000, SP(2025, 'single').fed), 25000);
+  // 7: 2026 MFS AGI 500,000, itemized 40,000 (SALT 5,000 at the halved floor + mortgage 35,000): line 18 = 40,000 - 5.4% x 40,000 = 37,840
+  {
+    const r = runS(2026, 'separate', { interest: 500000, mortgageInterest: 35000, allocation: { investmentShareA: 1, mortgageShareA: 1 } });
+    check('R14 ex7 Schedule A line 7', d0(r).federal.scheduleA[7], 5000);
+    check('R14 ex7 Schedule A total', d0(r).federal.scheduleA.total, 40000);
+    check('R14 ex7 line 18 after the 2026 limitation', d0(r).federal.scheduleA.itemized, 37840);
+    // Review log item 2: Form 8960 line 9b uses this return's own line 18 reduction (start 384,350):
+    // 5,000 x 500,000 / 500,000 = 5,000; ratio 5,000 / 40,000 = 0.125; 2,160 x 0.125 = 270; line 9b = 4,730.
+    check('R14 ex7 pair itemize', r.detail.pairChoice.federal, 'itemize');
+    check('R14 ex7 limitation start', d0(r).federal.scheduleA.limitation[5], 384350);
+    check('R14 ex7 Form 8960 line 9b', d0(r).federal.form8960['9b'], 4730);
+  }
+  // 8: 2026 MFS AMTI 700,000 (interest, standard deduction): add-back 29,900, line 4 729,900, exemption 0, line 7 201,927
+  {
+    const r = runS(2026, 'separate', { interest: 700000, allocation: { investmentShareA: 1 } });
+    const M = d0(r).federal.form6251;
+    check('R14 ex8 pair standard', r.detail.pairChoice.federal, 'standard');
+    check('R14 ex8 add-back', M.addBack, 29900); check('R14 ex8 line 4', M[4], 729900);
+    check('R14 ex8 line 5', M[5], 0); check('R14 ex8 line 7', M[7], 201927);
+  }
+  // 9: 2026 single AMTI 600,000: exemption 90,100 - 50% x 100,000 = 40,100; line 6 559,900; line 7 151,882
+  {
+    const M = runS(2026, 'single', { interest: 600000 }).detail.federal.form6251;
+    check('R14 ex9 line 4', M[4], 600000); check('R14 ex9 line 5', M[5], 40100);
+    check('R14 ex9 line 6', M[6], 559900); check('R14 ex9 line 7', M[7], 151882);
+  }
+  // 10: 2025 Medicare wages 210,000: withheld 90 both; liability MFS 765, single 90
+  {
+    const r = runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 210000 }] });
+    check('R14 ex10 MFS liability', r0(r).fed_addl_medicare, 765);
+    check('R14 ex10 MFS withheld', r0(r).fed_addl_medicare_withheld, 90);
+    check('R14 ex10 MFS warning', hasW(r, 'Spouse 1 owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $125,000).'), true);
+    const s = runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: 210000 }] });
+    checkVals('R14 ex10 single', s, { fed_addl_medicare: 90, fed_addl_medicare_withheld: 90 });
+    check('R14 ex10 single no separate warning', s.warnings.some(w => /owes Additional Medicare/.test(w)), false);
+    const s26 = runS(2026, 'single', { spouses: [{ workState: 'NJ', salary: 210000 }] });
+    check('FS 2026 single Additional Medicare 210,000', s26.values.fed_addl_medicare, 90);
+  }
+  // 11: 2025 single AGI 230,000, two children: 4,400 - 5% x 30,000 = 2,900; MFJ same AGI: 4,400
+  check('R14 ex11 single 8812 line 12', runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: 230000 }], dependents: kids(5, 6) }).detail.federal.schedule8812[12], 2900);
+  check('R14 ex11 joint 8812 line 12', run(2025, { spouses: [{ workState: 'NJ', salary: 230000 }], dependents: kids(5, 6) }).detail.federal.schedule8812[12], 4400);
+  // 12: AGI 90,000, two children, expenses 6,000: 2026 HoH 27% = 1,620, MFJ 35% = 2,100; 2025 both 20% = 1,200
+  {
+    const hoh = y => runS(y, 'hoh', { spouses: [{ workState: 'NJ', salary: 90000 }], dependents: kids(3, 5), childcare: 6000 });
+    const mfj = y => run(y, { spouses: [{ workState: 'NJ', salary: 60000 }, { workState: 'NJ', salary: 30000 }], dependents: kids(3, 5), childcare: 6000 });
+    check('R14 ex12 2026 HoH care credit', hoh(2026).values.fed_care_credit, 1620);
+    check('R14 ex12 2026 MFJ care credit', mfj(2026).values.fed_care_credit, 2100);
+    check('R14 ex12 2025 HoH care credit', hoh(2025).values.fed_care_credit, 1200);
+    check('R14 ex12 2025 MFJ care credit', mfj(2025).values.fed_care_credit, 1200);
+  }
+  // 13: 2025 HoH one child, earned = AGI 30,020: 4,328 - 15.98% x 6,675 = 3,261.33 -> 3,261; NJ EITC 40% = 1,304.40 -> 1,304
+  checkVals('R14 ex13 HoH EIC', runS(2025, 'hoh', { spouses: [{ workState: 'NJ', salary: 30020 }], dependents: kids(5) }), { fed_eitc: 3261, nj_eitc: 1304 });
+
+  // ---------------------------------------------------------- research/15 test cases 1 to 14 (line 29 = interest only)
+  for (const y of [2025, 2026]) {
+    const t = (name, st, o, exp, who) => { const r = runS(y, st, o); checkVals(`R15 ${name} ${y}`, who ? { values: who(r) } : r, exp); return r; };
+    const A1 = { investmentShareA: 1 };
+    t('TC1 single 46,000', 'single', { interest: 46000 }, { nj_taxable_income: 45000, nj_tax_before_credits: 995 });
+    t('TC2 hoh 47,500', 'hoh', { interest: 47500, dependents: kids(8) }, { nj_exemptions: 2500, nj_taxable_income: 45000, nj_tax_before_credits: 718 });
+    t('TC3 MFS 10,000', 'separate', { interest: 10000, allocation: A1 }, { nj_tax_before_credits: 0, nj_total_tax: 0 }, r0);
+    t('TC4 MFS 10,001', 'separate', { interest: 10001, allocation: A1 }, { nj_taxable_income: 9001, nj_tax_before_credits: 126 }, r0);
+    t('TC5 single 18,000', 'single', { interest: 18000 }, { nj_taxable_income: 17000, nj_tax_before_credits: 238 });
+    t('TC6 hoh 18,000', 'hoh', { interest: 18000, dependents: kids(8) }, { nj_taxable_income: 15500, nj_tax_before_credits: 0 });
+    t('TC7 single property 3,000', 'single', { interest: 12000, propertyTax: 3000 },
+      { nj_property_deduction: 0, nj_taxable_income: 11000, nj_tax_before_credits: 154, nj_property_credit: 50, nj_total_tax: 104 });
+    // TC8: propertyTaxShareA 0 shows New Jersey ignores the share: line 40a is half of 6,000 on each return.
+    const tc8 = t('TC8 MFS property 6,000', 'separate', { interest: 12000, propertyTax: 6000, allocation: { investmentShareA: 1, propertyTaxShareA: 0 } },
+      { nj_property_deduction: 3000, nj_taxable_income: 8000, nj_tax_before_credits: 112, nj_property_credit: 0 }, r0);
+    checkVals(`R15 TC8 spouse 2 not eligible ${y}`, { values: r1(tc8) }, { nj_property_deduction: 0, nj_property_credit: 0 });
+    t('TC9 MFS property 20,000', 'separate', { interest: 81000, propertyTax: 20000, allocation: A1 },
+      { nj_property_deduction: 7500, nj_taxable_income: 72500, nj_tax_before_credits: 2515 }, r0);
+    t('TC10 hoh property 20,000', 'hoh', { interest: 82500, propertyTax: 20000, dependents: kids(8) },
+      { nj_property_deduction: 15000, nj_taxable_income: 65000, nj_tax_before_credits: 1173 });
+    t('TC11 MFS two children age 3', 'separate', { interest: 29000, dependents: [{ age: 3, claimedBy: 0 }, { age: 3, claimedBy: 0 }], allocation: A1 },
+      { nj_taxable_income: 25000, nj_ctc: 0 }, r0);
+    t('TC12 single child age 3', 'single', { interest: 27500, dependents: kids(3) }, { nj_taxable_income: 25000, nj_ctc: y === 2026 ? 1250 : 1000 });
+    t('TC13 hoh child age 4', 'hoh', { interest: 82500, dependents: kids(4) }, { nj_taxable_income: 80000, nj_ctc: y === 2026 ? 250 : 200 });
+  }
+  // TC14 (2026): MFS with no qualifying child meets the other EIC tests: no federal or NJ EIC. Single same wages:
+  // row 15,000-15,050, midpoint 15,025: 664 - 7.65% x 4,165 = 345.38 -> 345; NJ 40% = 138.
+  checkVals('R15 TC14 MFS 2026', { values: r0(runS(2026, 'separate', { spouses: [{ workState: 'NJ', salary: 15000 }] })) }, { fed_eitc: 0, nj_eitc: 0 });
+  checkVals('R15 TC14 single comparison 2026', runS(2026, 'single', { spouses: [{ workState: 'NJ', salary: 15000 }] }), { fed_eitc: 345, nj_eitc: 138 });
+
+  // ---------------------------------------------------------- research/16 worked numbers (2026 rows pin the derived method)
+  {
+    const ny = (y, st, ti, agi) => I.nyLine38(ti, agi, SP(y, st).ny);
+    const rows = [
+      ['single', 30000, 40000, 1487, 1457, 'table'], ['separate', 30000, 40000, 1487, 1457, 'table'],
+      ['hoh', 60000, 70000, 3053, 2992, 'table'],
+      ['single', 92000, 100000, 4952, 4861, 'rate schedule'], ['separate', 92000, 100000, 4952, 4861, 'rate schedule'],
+      ['hoh', 78800, 90000, 4086, 4006, 'rate schedule'],
+      ['single', 122000, 130000, 7006, 6884, 'worksheet 7'], ['separate', 122000, 130000, 7006, 6884, 'worksheet 7'],
+      ['single', 162000, 170000, 9720, 9558, 'worksheet 7'],
+      ['single', 242000, 250000, 16013, 15947, 'worksheet 8'], ['separate', 242000, 250000, 16013, 15947, 'worksheet 8'],
+      ['hoh', 108800, 120000, 5935, 5826, 'worksheet 12'], ['hoh', 188800, 200000, 11328, 11139, 'worksheet 12'],
+      ['hoh', 288800, 300000, 18899, 18795, 'worksheet 13'],
+      // NYAGI over 25,000,000: TI x 10.9% (WS11 / WS16)
+      ['single', 30000000, 30000000, 3270000, 3270000, 'worksheet 11'], ['hoh', 30000000, 30000000, 3270000, 3270000, 'worksheet 16']
+    ];
+    for (const [st, ti, agi, t25, t26, method] of rows) {
+      check(`R16 ${st} TI ${ti} NYAGI ${agi} 2025`, ny(2025, st, ti, agi).tax, t25);
+      check(`R16 ${st} TI ${ti} NYAGI ${agi} 2026`, ny(2026, st, ti, agi).tax, t26);
+      check(`R16 ${st} TI ${ti} method`, ny(2025, st, ti, agi).method, method);
+    }
+    check('R16 MFS household credit, combined AGI 21,000, size 3', I.nyHouseholdCredit(21000, 3, SP(2025, 'separate').ny), 40);
+    // Boundaries: TI 65,000 leaves the table (single 600 + 5.5% x 51,100 = 3,410.50 -> 3,411; hoh 901 + 5.5% x 44,100 = 3,326.50 -> 3,327;
+    // 2026 586 + 5.4% x 51,100 = 3,345.40; 879 + 5.4% x 44,100 = 3,260.40). NYAGI 107,651 enters WS7: L7 = 0.0000, same tax 5,432.
+    check('FS NY single TI 65,000 2025', ny(2025, 'single', 65000, 100000).tax, 3411);
+    check('FS NY hoh TI 65,000 2025', ny(2025, 'hoh', 65000, 100000).tax, 3327);
+    check('FS NY single TI 65,000 2026', ny(2026, 'single', 65000, 100000).tax, 3345);
+    check('FS NY hoh TI 65,000 2026', ny(2026, 'hoh', 65000, 100000).tax, 3260);
+    check('FS NY single NYAGI 107,650 schedule', ny(2025, 'single', 100000, 107650).tax, 5432);
+    check('FS NY single NYAGI 107,651 WS7', ny(2025, 'single', 100000, 107651).tax, 5432);
+    check('FS NY single NYAGI 107,651 method', ny(2025, 'single', 100000, 107651).method, 'worksheet 7');
+  }
+
+  // ---------------------------------------------------------- research/22 hand-worked households (2025)
+  {
+    const h1 = runS(2025, 'single', { spouses: [{ workState: 'NY', salary: 95000, k401: 9000, healthPremiums: 2400 }],
+      interest: 1250.40, ordDividends: 3000, qualDividends: 2000, stGains: 500, ltGains: 4000, propertyTax: 8500, mortgageInterest: 9800, donations: 2500 });
+    checkVals('R22 H1 single', h1, { ny_federal_agi: 92350, ny_source_income: 83600, ny_deduction: 20800, ny_taxable_income: 71550,
+      ny_tax_before_credits: 3771, ny_income_pct: 0.9053, ny_tax: 3414, nj_gross_income: 94750, nj_property_deduction: 8500,
+      nj_taxable_income: 85250, nj_tax_before_credits: 3306, nj_coj_credit: 2917, nj_property_credit: 0, nj_total_tax: 389,
+      fed_agi: 92350, fed_salt_deduction: 12689, fed_itemized_total: 24989, fed_itemizes: true, fed_taxable_income: 67361,
+      fed_regular_tax: 9317, fed_amt: 0, fed_total_tax: 9317, payroll_total: 7470, total_tax: 20590 });
+    check('R22 H1 no warnings', h1.warnings.length, 0);
+    const h2 = runS(2025, 'hoh', { spouses: [{ workState: 'NY', salary: 88000, k401: 8000, healthPremiums: 3600 }],
+      interest: 640, ordDividends: 1800, qualDividends: 1200, ltGains: 2500, propertyTax: 9600, mortgageInterest: 11000, donations: 1500, dependents: kids(4, 10) });
+    checkVals('R22 H2 hoh', h2, { ny_federal_agi: 81340, ny_deduction: 22100, ny_exemptions: 2000, ny_taxable_income: 57240,
+      ny_tax_before_credits: 2899, ny_tax: 2723, nj_gross_income: 84940, nj_exemptions: 4000, nj_uses_property_deduction: false,
+      nj_taxable_income: 80940, nj_tax_before_credits: 1696, nj_coj_credit: 1525, nj_property_credit: 50, nj_ctc: 0, nj_total_tax: 121,
+      fed_salt_deduction: 12817, fed_itemized_total: 25317, fed_itemizes: true, fed_taxable_income: 56023, fed_regular_tax: 5939,
+      fed_ctc_nonrefundable: 4400, fed_actc: 0, fed_eitc: 0, fed_total_tax: 1539, payroll_total: 6829, total_tax: 11212 });
+    check('R22 H2 NY household credit 0 (AGI over 32,000)', h2.detail.ny.lines[39], 0);
+    const h3 = runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 145000, k401: 20000, healthPremiums: 4800 }, { workState: 'NJ', salary: 62000, k401: 4000 }],
+      dcfsa: { amount: 5000, spouse: 0 }, dependents: [{ age: 6, claimedBy: 0 }], childcare: 9000, allocation: { childcareSpouse: 0 },
+      interest: 2400, ordDividends: 5000, qualDividends: 4000, stGains: 1000, ltGains: 8000, propertyTax: 14000, mortgageInterest: 20000, donations: 6000 });
+    checkVals('R22 H3 spouse 1', { values: r0(h3) }, { fed_wages: 117700, fed_agi: 125900, ny_federal_agi: 125900, ny_source_income: 117700,
+      ny_deduction: 17410, ny_itemizes: true, ny_exemptions: 1000, ny_taxable_income: 107490, ny_tax_before_credits: 6089,
+      ny_income_pct: 0.9349, ny_tax: 5693, nj_gross_income: 133200, nj_exemptions: 2500, nj_property_deduction: 7000,
+      nj_taxable_income: 123700, nj_tax_before_credits: 5753, nj_coj_credit: 5084, nj_total_tax: 669, fed_std_deduction: 0,
+      fed_salt_deduction: 13748, fed_itemized_total: 26748, fed_itemizes: true, fed_taxable_income: 99152, fed_regular_tax: 16313,
+      fed_ctc_nonrefundable: 2200, fed_niit: 34, fed_addl_medicare: 92, fed_addl_medicare_withheld: 0, fed_care_credit: 0,
+      fed_eitc: 0, fed_total_tax: 14239, payroll_total: 10728, total_tax: 31329 });
+    checkVals('R22 H3 spouse 2', { values: r1(h3) }, { fed_wages: 58000, fed_agi: 66200, ny_tax: 0, ny_itemizes: false,
+      nj_gross_income: 66200, nj_exemptions: 1000, nj_property_deduction: 7000, nj_taxable_income: 58200, nj_tax_before_credits: 1724,
+      nj_total_tax: 1724, fed_salt_deduction: 9255, fed_itemized_total: 22255, fed_taxable_income: 43945, fed_regular_tax: 4313,
+      fed_total_tax: 4313, payroll_total: 5275, total_tax: 11312 });
+    checkVals('R22 H3 household', h3, { total_tax: 42641, fed_total_tax: 18552, ny_tax: 5693, nj_total_tax: 2393, ny_income_pct: null, fed_itemizes: true });
+    const p3 = d0(h3).federal.form2441PartIII;
+    check('R22 H3 2441 line 19 other spouse', p3[19], 58000); check('R22 H3 2441 line 21', p3[21], 2500); check('R22 H3 2441 line 26', p3[26], 2500);
+    check('R22 H3 6251 line 7', d0(h3).federal.form6251[7], 10884);
+    check('R22 H3 NIIT line 9b', d0(h3).federal.form8960['9b'], 440);
+    check('R22 H3 NY household credit (Table 3, AGI 192,100)', d0(h3).ny.lines[39], 0);
+    check('R22 H3 NY worksheet', d0(h3).ny.line38Method, 'worksheet 7');
+    check('R22 H3 pair federal', h3.detail.pairChoice.federal, 'itemize'); check('R22 H3 pair NY', h3.detail.pairChoice.ny, null);
+    check('R22 H3 spouse 2 has no NY return', d1(h3).ny.applicable, false);
+    for (const w of ["Dependent care FSA above $2,500 is taxable when filing separately; the excess is added to Spouse 1's wages.",
+      'Filing separately while living together: no earned income credit, no child and dependent care credit, and no New Jersey child tax credit.',
+      'Spouse 1 owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $125,000).']) check(`R22 H3 warning: ${w}`, hasW(h3, w), true);
+    check('R22 H3 filingStatus', h3.filingStatus, 'separate');
+    check('R22 H3 returns spouse ids', h3.returns.map(r => r.spouse).join(','), '0,1');
+  }
+
+  // ---------------------------------------------------------- federal boundaries per status
+  // Tax Table to Tax Computation Worksheet at 100,000 (R14 Table 2): 22% x 100,000 - subtraction
+  for (const [y, st, want] of [[2025, 'single', 16914], [2025, 'hoh', 15175], [2025, 'separate', 16914],
+                               [2026, 'single', 16712], [2026, 'hoh', 14901], [2026, 'separate', 16712]]) {
+    check(`FS fed TCW 100,000 ${y} ${st}`, I.fedTax(100000, SP(y, st).fed), want);
+  }
+  // 37%: 700,000 x 37% - 42,979.75 / 44,718 / 37,968.75 (2025)
+  check('FS fed TCW 700,000 2025 single', I.fedTax(700000, SP(2025, 'single').fed), 216020);
+  check('FS fed TCW 700,000 2025 hoh', I.fedTax(700000, SP(2025, 'hoh').fed), 214282);
+  check('FS fed TCW 700,000 2025 separate', I.fedTax(700000, SP(2025, 'separate').fed), 221031);
+  // TCW equals the schedule base at the 37% start: separate 2025 375,800 -> 101,077.25 -> 101,077
+  check('FS fed TCW separate 375,800 = schedule base', I.fedTax(375800, SP(2025, 'separate').fed), 101077);
+  // QDCG line 6 and line 13 (R14 Table 4): 1,000 of qualified dividends above the 0% top costs 150.
+  for (const [y, st, z] of [[2025, 'single', 48350], [2025, 'hoh', 64750], [2025, 'separate', 48350], [2026, 'single', 49450], [2026, 'hoh', 66200], [2026, 'separate', 49450]]) {
+    check(`FS QDCG line 6 ${y} ${st} at the top`, I.qdcgtWorksheet(z, z, 0, SP(y, st).fed)[25], 0);
+    check(`FS QDCG line 6 ${y} ${st} 1,000 over`, I.qdcgtWorksheet(z + 1000, z + 1000, 0, SP(y, st).fed)[25], 150);
+  }
+  // TI 400,000 all qualified, 2025: separate L16 = 300,000 - 48,350 = 251,650 at 15% = 37,747.50, 100,000 at 20% = 20,000 -> 57,748;
+  // single L16 = 485,050 > L12 351,650 -> 52,747.50 -> 52,748.
+  check('FS QDCG line 13 separate 2025', I.qdcgtWorksheet(400000, 400000, 0, SP(2025, 'separate').fed)[25], 57748);
+  check('FS QDCG line 13 single 2025', I.qdcgtWorksheet(400000, 400000, 0, SP(2025, 'single').fed)[25], 52748);
+  // SALT, separate across the phase-down (draft section 6, [OPEN 5]): L9 / 2, floor 5,000, rounded once.
+  {
+    const s25 = SP(2025, 'separate').fed, s26 = SP(2026, 'separate').fed;
+    const rowsSalt = [
+      [s25, 4999, 1e6, 4999], [s25, 5000, 1e6, 5000], [s25, 5001, 1e6, 5000],
+      [s25, 30000, 250000, 20000], [s25, 30000, 250001, 20000], [s25, 30000, 260000, 18500],
+      [s25, 30000, 350000, 5000], [s25, 30000, 349999, 5000], [s25, 30000, 340000, 6500],
+      [s26, 30000, 252500, 20200], [s26, 30000, 253333, 20075], [s26, 30000, 252510, 20199],
+      [s26, 30000, 353833, 5000], [s26, 30000, 353834, 5000], [s26, 12000, 300000, 12000]
+    ];
+    for (const [F, d5, magi, want] of rowsSalt) check(`FS SALT separate ${F === s25 ? 2025 : 2026} 5d ${d5} MAGI ${magi}`, I.saltLimit(d5, magi, F), want);
+    check('FS SALT single 2025 below floor', I.saltLimit(12000, 1e6, SP(2025, 'single').fed), 10000);
+    check('FS SALT hoh 2026 threshold', I.saltLimit(50000, 505000, SP(2026, 'hoh').fed), 40400);
+  }
+  // Child tax credit phase-out, single 2025, one child: line 10 rounds up to the next 1,000.
+  for (const [sal, want] of [[200000, 2200], [200001, 2150], [201000, 2150], [201001, 2100]]) {
+    check(`FS CTC single 2025 AGI ${sal}`, runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: sal }], dependents: kids(5) }).detail.federal.schedule8812[12], want);
+  }
+  check('FS CTC separate 2025 AGI 200,001', d0(runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 200001 }], dependents: [{ age: 5, claimedBy: 0 }] })).federal.schedule8812[12], 2150);
+  // EIC phase-in, plateau, phase-out (single 2025, no child): 5,000 -> table 384 (NJ 153.60 -> 154); 9,000 -> 649 (NJ 260);
+  // 15,000 -> 649 - 7.65% x 4,405 = 312.02 -> 312 (NJ 124.80 -> 125). HoH one child 40,000: 4,328 - 15.98% x 16,675 = 1,663.34 -> 1,663.
+  for (const [sal, fedE, njE] of [[5000, 384, 154], [9000, 649, 260], [15000, 312, 125]]) {
+    checkVals(`FS EIC single 2025 ${sal}`, runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: sal }] }), { fed_eitc: fedE, nj_eitc: njE });
+    checkVals(`FS EIC separate 2025 ${sal} barred`, { values: r0(runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: sal }] })) }, { fed_eitc: 0, nj_eitc: 0 });
+  }
+  check('FS EIC hoh 2025 one child 40,000', runS(2025, 'hoh', { spouses: [{ workState: 'NJ', salary: 40000 }], dependents: kids(5) }).values.fed_eitc, 1663);
+  // Child and dependent care credit. 2025 single 40,000, one child, 4,000 expenses: 3,000 x (35 - 13)% = 660; NJ line 42 37,500 -> 40% = 264.
+  checkVals('FS care single 2025', runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: 40000 }], dependents: kids(4), childcare: 4000 }), { fed_care_credit: 660, nj_care_credit: 264 });
+  // 2026 AGI 80,000, one child, 3,000: non-joint 50 - 15 - ceil(5,000 / 2,000) = 32% = 960; joint 35% = 1,050.
+  check('FS care single 2026 80,000', runS(2026, 'single', { spouses: [{ workState: 'NJ', salary: 80000 }], dependents: kids(4), childcare: 3000 }).values.fed_care_credit, 960);
+  check('FS care hoh 2026 80,000', runS(2026, 'hoh', { spouses: [{ workState: 'NJ', salary: 80000 }], dependents: kids(4), childcare: 3000 }).values.fed_care_credit, 960);
+  check('FS care joint 2026 80,000', run(2026, { spouses: [{ workState: 'NJ', salary: 50000 }, { workState: 'NJ', salary: 30000 }], dependents: kids(4), childcare: 3000 }).values.fed_care_credit, 1050);
+  check('FS care rate single 2026 AGI 103,000', I.careRatePoints(103000, SP(2026, 'single').fed.care), 21);
+  check('FS care rate single 2026 AGI 103,001', I.careRatePoints(103001, SP(2026, 'single').fed.care), 20);
+  // Dependent care FSA, one person 2025: FSA 5,000, childcare 3,000: 2,000 forfeited; lines 18 and 19 own box 1 45,000; nothing taxable; credit 0.
+  {
+    const r = runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: 50000 }], dcfsa: { amount: 5000, spouse: 1 }, dependents: kids(4), childcare: 3000 });
+    const p = r.detail.federal.form2441PartIII;
+    check('FS FSA single forfeited', p[14], 2000); check('FS FSA single line 18', p[18], 45000); check('FS FSA single line 19 own', p[19], 45000);
+    check('FS FSA single line 21', p[21], 5000); check('FS FSA single line 26', p[26], 0);
+    checkVals('FS FSA single', r, { fed_wages: 45000, fed_care_credit: 0 });
+    check('FS FSA single forfeited warning', hasW(r, 'Dependent care FSA above your childcare costs is treated as forfeited'), true);
+  }
+  // Separate 2026: FSA 7,500 on Spouse 1 with the child; line 19 = Spouse 2 box 1 3,000, line 21 3,750: excluded 3,000, taxable 4,500.
+  {
+    const r = runS(2026, 'separate', { spouses: [{ workState: 'NJ', salary: 80000 }, { workState: 'NJ', salary: 3000 }],
+      dcfsa: { amount: 7500, spouse: 0 }, dependents: [{ age: 4, claimedBy: 0 }], childcare: 10000, allocation: { childcareSpouse: 0 } });
+    const p = d0(r).federal.form2441PartIII;
+    check('FS FSA separate 2026 line 18', p[18], 72500); check('FS FSA separate 2026 line 19', p[19], 3000);
+    check('FS FSA separate 2026 line 21', p[21], 3750); check('FS FSA separate 2026 line 25', p[25], 3000); check('FS FSA separate 2026 line 26', p[26], 4500);
+    checkVals('FS FSA separate 2026', { values: r0(r) }, { fed_wages: 77000, fed_care_credit: 0, nj_care_credit: 0 });
+    check('FS FSA separate 2026 spouse 2 no Part III', d1(r).federal.form2441PartIII, null);
+    check('FS FSA separate 2026 warning', hasW(r, "Dependent care FSA above $3,750 is taxable when filing separately; the excess is added to Spouse 1's wages."), true);
+    check('FS FSA separate 2026 line 26 warning', hasW(r, 'Part of the dependent care FSA ($4500) is not excludable and is added to wages (Form 2441 line 26).'), true);
+  }
+  // Separate 2025: FSA on Spouse 2, the child and the childcare on Spouse 1: Spouse 2 line 16 = 0, all 5,000 taxable.
+  {
+    const r = runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 100000 }, { workState: 'NJ', salary: 60000 }],
+      dcfsa: { amount: 5000, spouse: 1 }, dependents: [{ age: 4, claimedBy: 0 }], childcare: 9000, allocation: { childcareSpouse: 0 } });
+    const p = d1(r).federal.form2441PartIII;
+    check('FS FSA separate 2025 spouse 2 line 14', p[14], 0); check('FS FSA separate 2025 spouse 2 line 16', p[16], 0);
+    check('FS FSA separate 2025 spouse 2 line 19', p[19], 100000); check('FS FSA separate 2025 spouse 2 line 26', p[26], 5000);
+    check('FS FSA separate 2025 spouse 2 wages', r1(r).fed_wages, 60000);
+    check('FS FSA separate 2025 no-child warning', hasW(r, "Spouse 2 claims no child under 13, so the dependent care FSA is taxable on Spouse 2's separate return."), true);
+    check('FS FSA separate 2025 limit warning', hasW(r, "Dependent care FSA above $2,500 is taxable when filing separately; the excess is added to Spouse 2's wages."), true);
+  }
+  // AMT separate 2025 add-back: interest 1,000,000: min(25% x 99,650, 68,500) = 24,912.50; line 4 1,024,913 (half up);
+  // exemption 0; line 7 = 28% x 1,024,913 - 2,391 = 284,584.64 -> 284,585; regular tax 37% x 984,250 - 37,968.75 = 326,204 -> AMT 0.
+  {
+    const r = runS(2025, 'separate', { interest: 1000000, allocation: { investmentShareA: 1 } });
+    const M = d0(r).federal.form6251;
+    check('FS AMT separate 2025 line 4', M[4], 1024913); check('FS AMT separate 2025 line 5', M[5], 0); check('FS AMT separate 2025 line 7', M[7], 284585);
+    checkVals('FS AMT separate 2025', { values: r0(r) }, { fed_regular_tax: 326204, fed_amt: 0 });
+    check('FS AMT separate below zero point: no add-back', d0(runS(2025, 'separate', { interest: 900000, allocation: { investmentShareA: 1 } })).federal.form6251.addBack, undefined);
+    // Single 2025 interest 700,000: exemption 88,100 - 25% x 73,650 = 69,687.50 -> 69,688; line 6 630,312; 28% x 630,312 - 4,782 = 171,705.36 -> 171,705
+    const S = runS(2025, 'single', { interest: 700000 }).detail.federal.form6251;
+    check('FS AMT single 2025 line 5', S[5], 69688); check('FS AMT single 2025 line 7', S[7], 171705);
+  }
+  // NIIT thresholds: interest 205,000 single / hoh -> 3.8% x 5,000 = 190; separate interest 130,000 -> 190; joint 205,000 -> 0.
+  check('FS NIIT single 205,000', runS(2025, 'single', { interest: 205000 }).values.fed_niit, 190);
+  check('FS NIIT hoh 205,000', runS(2026, 'hoh', { interest: 205000, dependents: kids(10) }).values.fed_niit, 190);
+  check('FS NIIT separate 130,000', r0(runS(2025, 'separate', { interest: 130000, allocation: { investmentShareA: 1 } })).fed_niit, 190);
+  check('FS NIIT joint 205,000', run(2025, { interest: 205000 }).values.fed_niit, 0);
+
+  // ---------------------------------------------------------- one-person HSA and health FSA
+  {
+    const tail = ' The excess is not counted.';
+    const a = runS(2025, 'single', { hsaCoverage: 'self', spouses: [{ workState: 'NJ', salary: 100000, hsa: 5000 }, { workState: 'NY', salary: 50000, hsa: 3000 }] });
+    checkVals('FS HSA single self', a, { hsa_a: 4300, hsa_b: 0, hsa_total: 4300, ss_b: 0, fed_wages_b: 0, nj_wages_b: 0 });
+    check('FS HSA single self warning', a.warnings.some(w => w.startsWith('Spouse 1 HSA above the 2025 self-only limit of $4300; reduced to $4300.' + tail)), true);
+    const b = runS(2025, 'hoh', { hsaCoverage: 'family', dependents: kids(9), spouses: [{ workState: 'NJ', salary: 100000, hsa: 10000, age55: true }] });
+    check('FS HSA hoh family age 55', b.values.hsa_a, 9550);
+    check('FS HSA hoh family warning', b.warnings.some(w => w.startsWith('Spouse 1 HSA above the 2025 family limit of $9550 ($8550 plus the $1000 age 55 catch-up); reduced to $9550.')), true);
+    check('FS HSA hoh family under limit', runS(2026, 'hoh', { hsaCoverage: 'family', dependents: kids(9), spouses: [{ workState: 'NJ', salary: 100000, hsa: 8750 }] }).values.hsa_a, 8750);
+    const c = runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: 100000, hsa: 1000, healthFsa: 3000 }] });
+    checkVals('FS health FSA single', c, { health_fsa_a: 3000, health_fsa_b: 0, health_fsa_total: 3000, fed_wages: 96000 });
+    check('FS health FSA + HSA one-person warning', hasW(c, 'Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA contributions; only a limited-purpose FSA allows both.'), true);
+  }
+
+  // ---------------------------------------------------------- NY household credit per status, one or two NY returns
+  // Single NY 10,000: Table 1 7,000-20,000 = 45. HoH NY 20,000, two children (size 3): Table 2 = 90.
+  check('FS NY household single 2025', runS(2025, 'single', { spouses: [{ workState: 'NY', salary: 10000 }] }).detail.ny.lines[39], 45);
+  check('FS NY household single 2026', runS(2026, 'single', { spouses: [{ workState: 'NY', salary: 10000 }] }).detail.ny.lines[39], 45);
+  check('FS NY household hoh 2025', runS(2025, 'hoh', { spouses: [{ workState: 'NY', salary: 20000 }], dependents: kids(3, 5) }).detail.ny.lines[39], 90);
+  // Separate: Spouse 1 NY 12,000, Spouse 2 NJ 9,000 with the child: combined AGI 21,000, size 1 + 2 = 3: Table 3 = 40 on Spouse 1's return.
+  check('FS NY household separate one NY return', d0(runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 12000 }, { workState: 'NJ', salary: 9000 }], dependents: [{ age: 7, claimedBy: 1 }] })).ny.lines[39], 40);
+  // Both NY 15,000 + 14,000 = 29,000, size 2: Table 3 28,000-32,000 = 13 on each return.
+  {
+    const r = runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 15000 }, { workState: 'NY', salary: 14000 }] });
+    check('FS NY household separate both NY, spouse 1', d0(r).ny.lines[39], 13);
+    check('FS NY household separate both NY, spouse 2', d1(r).ny.lines[39], 13);
+  }
+  // NY pair rule: Spouse 1 holds all property tax 9,000 (IT-196 9,000 > 8,000 alone), Spouse 2 none: both standard (16,000) beats
+  // both itemize (9,000 + 0), so Spouse 1 takes 8,000 though alone it would itemize.
+  {
+    const r = runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 60000 }, { workState: 'NY', salary: 60000 }], propertyTax: 9000, allocation: { propertyTaxShareA: 1 } });
+    check('FS NY pair choice', r.detail.pairChoice.ny, 'standard');
+    checkVals('FS NY pair spouse 1', { values: r0(r) }, { ny_itemizes: false, ny_deduction: 8000 });
+    // Draft section 1 table (ruling): a separate filer with workState "NY" has a NY return whatever the salary, so the
+    // pair rule applies. Spouse 2's NY tax is 0 either way, so both itemize (9,000 + 0) beats both standard: both true.
+    const z = runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 60000 }, { workState: 'NY', salary: 0 }], propertyTax: 9000, allocation: { propertyTaxShareA: 1 } });
+    check('FS NY pair applies when one NY spouse has no salary', z.detail.pairChoice.ny, 'itemize');
+    checkVals('FS NY pair with no-salary spouse, spouse 1', { values: r0(z) }, { ny_itemizes: true });
+    checkVals('FS NY pair with no-salary spouse, spouse 2', { values: r1(z) }, { ny_itemizes: true, ny_federal_agi: 0, ny_tax: 0 });
+  }
+  // A NY return exists by work state, whatever the pay (draft section 1 table, section 8). Investment income split
+  // half and half: each return's AGI = 2,000 interest + 3,000 dividends + 12,500 long-term gains = 17,500.
+  {
+    const inv = { interest: 4000, ordDividends: 6000, qualDividends: 5000, ltGains: 25000 };
+    const zeroNy = { ny_source_income: 0, ny_deduction: 0, ny_taxable_income: 0, ny_tax_before_credits: 0, ny_income_pct: 0, ny_tax: 0, ny_itemizes: false };
+    const noNy = { ny_federal_agi: 0, ny_source_income: 0, ny_deduction: 0, ny_tax: 0, ny_withheld: 0, ny_balance: 0, ny_itemizes: false };
+    // NY salary 0 next to "none": spouse 1 has a NY return with NY column 0; spouse 2 has none; no pair.
+    const a = runS(2025, 'separate', Object.assign({ spouses: [{ workState: 'NY', salary: 0 }, { workState: 'none', salary: 0 }] }, inv));
+    checkVals('FS NY salary 0 next to none, spouse 1', { values: r0(a) }, Object.assign({ ny_federal_agi: 17500 }, zeroNy));
+    checkVals('FS NY salary 0 next to none, spouse 2', { values: r1(a) }, noNy);
+    check('FS NY salary 0 next to none: no pair', a.detail.pairChoice.ny, null);
+    // NY salary 0 next to NJ with pay: spouse 2 (NJ) still has no NY return.
+    const b = runS(2025, 'separate', Object.assign({ spouses: [{ workState: 'NY', salary: 0 }, { workState: 'NJ', salary: 50000 }] }, inv));
+    checkVals('FS NY salary 0 next to NJ with pay, spouse 1', { values: r0(b) }, Object.assign({ ny_federal_agi: 17500 }, zeroNy));
+    checkVals('FS NY salary 0 next to NJ with pay, spouse 2', { values: r1(b) }, noNy);
+    check('FS NY salary 0 next to NJ with pay: no pair', b.detail.pairChoice.ny, null);
+    // NY salary 0 next to NY with pay 60,000: pair applies. Spouse 2: AGI 77,500, TI 77,500 - 8,000 = 69,500 (65,000 or more:
+    // schedule) 600 + 5.5% x (69,500 - 13,900) = 3,658; household credit 0 (combined AGI 95,000 over 32,000); income
+    // percentage 60,000 / 77,500 = 0.7742; tax round(3,658 x 0.7742) = 2,832. IT-196 = state taxes paid only, under 8,000,
+    // so both standard.
+    const c = runS(2025, 'separate', Object.assign({ spouses: [{ workState: 'NY', salary: 0 }, { workState: 'NY', salary: 60000 }] }, inv));
+    check('FS NY salary 0 next to NY with pay: pair choice', c.detail.pairChoice.ny, 'standard');
+    checkVals('FS NY salary 0 next to NY with pay, spouse 1', { values: r0(c) }, Object.assign({ ny_federal_agi: 17500 }, zeroNy));
+    checkVals('FS NY salary 0 next to NY with pay, spouse 2', { values: r1(c) }, {
+      ny_federal_agi: 77500, ny_source_income: 60000, ny_deduction: 8000, ny_itemizes: false, ny_taxable_income: 69500,
+      ny_tax_before_credits: 3658, ny_credits: 0, ny_base_tax: 3658, ny_income_pct: 0.7742, ny_tax: 2832 });
+    // Both NY with salary 0: both have a NY return with tax 0; the pair tie goes to both standard.
+    const d = runS(2025, 'separate', Object.assign({ spouses: [{ workState: 'NY', salary: 0 }, { workState: 'NY', salary: 0 }] }, inv));
+    check('FS NY both salary 0: pair choice', d.detail.pairChoice.ny, 'standard');
+    checkVals('FS NY both salary 0, spouse 1', { values: r0(d) }, Object.assign({ ny_federal_agi: 17500 }, zeroNy));
+    checkVals('FS NY both salary 0, spouse 2', { values: r1(d) }, Object.assign({ ny_federal_agi: 17500 }, zeroNy));
+    // Both work in NY; spouse 1's 401(k) equals the salary (20,000), so NY wages 0. Spouse 2 holds all property tax
+    // 9,000 (IT-196 above 8,000 alone); spouse 1's NY tax is 0 either way, so both itemize. Invariant 6: same ny_itemizes.
+    const e = runS(2025, 'separate', { spouses: [{ workState: 'NY', salary: 20000, k401: 20000 }, { workState: 'NY', salary: 60000 }],
+                                       interest: 4000, propertyTax: 9000, allocation: { propertyTaxShareA: 0 } });
+    check('FS NY wages 0 by 401(k): pair choice', e.detail.pairChoice.ny, 'itemize');
+    checkVals('FS NY wages 0 by 401(k), spouse 1', { values: r0(e) }, { ny_federal_agi: 2000, ny_source_income: 0, ny_tax: 0, ny_itemizes: true });
+    checkVals('FS NY wages 0 by 401(k), spouse 2', { values: r1(e) }, { ny_federal_agi: 62000, ny_source_income: 60000, ny_itemizes: true });
+    check('FS NY wages 0 by 401(k): invariant 6 same ny_itemizes', r0(e).ny_itemizes === r1(e).ny_itemizes, true);
+  }
+  // Federal pair rule: Spouse 1 itemized just above 15,750 alone, Spouse 2 small: both standard wins.
+  {
+    const o = { spouses: [{ workState: 'NJ', salary: 60000 }, { workState: 'NJ', salary: 60000 }], mortgageInterest: 16000, allocation: { mortgageShareA: 1 } };
+    const r = runS(2025, 'separate', o);
+    check('FS fed pair choice', r.detail.pairChoice.federal, 'standard');
+    checkVals('FS fed pair spouse 1', { values: r0(r) }, { fed_itemizes: false, fed_std_deduction: 15750 });
+    check('FS fed pair: alone it would itemize', runS(2025, 'single', { spouses: [o.spouses[0]], mortgageInterest: 16000 }).values.fed_itemizes, true);
+  }
+
+  // ---------------------------------------------------------- New Jersey per status
+  checkVals('FS NJ single 10,000 no tax', runS(2025, 'single', { interest: 10000 }), { nj_tax_before_credits: 0 });
+  checkVals('FS NJ single 10,001', runS(2025, 'single', { interest: 10001 }), { nj_taxable_income: 9001, nj_tax_before_credits: 126 });
+  checkVals('FS NJ hoh 20,000 no tax', runS(2025, 'hoh', { interest: 20000, dependents: kids(8) }), { nj_tax_before_credits: 0 });
+  // HoH 20,001: line 42 17,501, Table B midpoint 17,525 x 1.4% = 245.35 -> 245
+  checkVals('FS NJ hoh 20,001', runS(2025, 'hoh', { interest: 20001, dependents: kids(8) }), { nj_taxable_income: 17501, nj_tax_before_credits: 245 });
+  checkVals('FS NJ joint 20,000 no tax', run(2025, { interest: 20000 }), { nj_tax_before_credits: 0 });
+  // NJ 100,000 boundary: Table A 6.37% x 100,000 - 2,126.25 = 4,243.75 -> 4,244; Table B 5.525% x 100,000 - 2,775 = 2,750
+  check('FS NJ single 100,000', I.njTax(100000, SP(2025, 'single').nj), 4244);
+  check('FS NJ separate 100,000', I.njTax(100000, SP(2026, 'separate').nj), 4244);
+  check('FS NJ hoh 100,000', I.njTax(100000, SP(2025, 'hoh').nj), 2750);
+  // Separate $25 credit: line 29 15,000, half of 2,000 = 1,000; tax(13,000) 182 vs tax(14,000) 196: 14 < 25 -> credit 25.
+  {
+    const r = runS(2025, 'separate', { interest: 15000, propertyTax: 2000, allocation: { investmentShareA: 1 } });
+    checkVals('FS NJ separate $25 credit', { values: r0(r) }, { nj_property_deduction: 0, nj_tax_before_credits: 196, nj_property_credit: 25, nj_total_tax: 171 });
+    // Line 40a = round(7,001 / 2) = 3,501 on each return (draft section 5)
+    const h = runS(2025, 'separate', { interest: 100000, propertyTax: 7001 });
+    check('FS NJ separate half rounds up, spouse 1', r0(h).nj_property_deduction, 3501);
+    check('FS NJ separate half rounds up, spouse 2', r1(h).nj_property_deduction, 3501);
+  }
+
+  // ---------------------------------------------------------- inputs, defaults and warnings
+  {
+    const base = { spouses: [{ workState: 'NJ', salary: 70000 }, { workState: 'NJ', salary: 40000 }], interest: 1000 };
+    for (const bad of ['married', 5, '']) {
+      const r = runS(2025, bad, base);
+      check(`FS unknown status ${JSON.stringify(bad)} warning`, hasW(r, `Unknown filing status "${bad}"; married filing jointly used.`), true);
+      check(`FS unknown status ${JSON.stringify(bad)} computes joint`, r.values.total_tax, run(2025, base).values.total_tax);
+      check(`FS unknown status ${JSON.stringify(bad)} reports joint`, r.filingStatus, 'joint');
+    }
+    check('FS null status is joint without warning', runS(2025, null, base).warnings.length, 0);
+    check('FS missing status reports joint', run(2025, base).filingStatus, 'joint');
+    const hw = runS(2025, 'hoh', base);
+    check('FS hoh with no dependents warning', hasW(hw, 'Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway.'), true);
+    check('FS hoh with no dependents uses hoh amounts', hw.values.fed_std_deduction, 23625);
+    // Allocation shares: below 0 and above 1 clamp with a warning; strings and true / false are missing (0.5), no warning.
+    const al = runS(2025, 'separate', Object.assign({}, base, { interest: 1000, mortgageInterest: 4000, donations: 2000, propertyTax: 3000,
+      allocation: { investmentShareA: -0.2, mortgageShareA: 1.5, donationShareA: '0.1', propertyTaxShareA: true } }));
+    check('FS allocation below 0 warning', hasW(al, 'allocation.investmentShareA must be between 0 and 1; set to 0.'), true);
+    check('FS allocation above 1 warning', hasW(al, 'allocation.mortgageShareA must be between 0 and 1; set to 1.'), true);
+    check('FS allocation string / boolean: no warning', al.warnings.filter(w => /^allocation\./.test(w)).length, 2);
+    check('FS allocation interest on spouse 2', r1(al).investment_income, 1000);
+    check('FS allocation mortgage on spouse 1', d0(al).federal.scheduleA[10], 4000);
+    check('FS allocation string donation share = 0.5', d0(al).federal.donationsAllowed, 1000);
+    check('FS allocation boolean property share = 0.5', d0(al).federal.scheduleA['5b'], 1500);
+    // Default claimant: higher preliminary AGI (Spouse 2); equal: Spouse 1; invalid claimedBy warns and uses the default.
+    const dc = runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 50000 }, { workState: 'NJ', salary: 80000 }], dependents: kids(10) });
+    check('FS default claimant spouse 2', r1(dc).nj_exemptions, 2500); check('FS default claimant spouse 1 none', r0(dc).nj_exemptions, 1000);
+    const tie = runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 50000 }, { workState: 'NJ', salary: 50000 }], dependents: kids(10) });
+    check('FS default claimant tie spouse 1', r0(tie).nj_exemptions, 2500);
+    const inv = runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 50000 }, { workState: 'NJ', salary: 80000 }], dependents: [{ age: 10, claimedBy: 2 }, { age: 9, claimedBy: '0' }, { age: 8, claimedBy: null }] });
+    check('FS invalid claimedBy warning', hasW(inv, 'Dependent 1 has no valid claimant; claimed by Spouse 2.'), true);
+    check('FS string claimedBy warning', hasW(inv, 'Dependent 2 has no valid claimant; claimed by Spouse 2.'), true);
+    check('FS null claimedBy: no warning', inv.warnings.some(w => /^Dependent 3 /.test(w)), false);
+    check('FS invalid claimedBy claimant', r1(inv).nj_exemptions, 1000 + 3 * 1500);
+    check('FS living-together warning', hasW(inv, 'Filing separately while living together: no earned income credit, no child and dependent care credit, and no New Jersey child tax credit.'), true);
+    check('FS no living-together warning without children or childcare', runS(2025, 'separate', base).warnings.length, 0);
+    // Default childcare spouse: more children under 13 (Spouse 2); FSA on Spouse 1 then has no expenses (line 16 = 0).
+    const cc = runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 50000 }, { workState: 'NJ', salary: 50000 }], childcare: 5000,
+      dcfsa: { amount: 5000, spouse: 0 }, dependents: [{ age: 3, claimedBy: 1 }, { age: 5, claimedBy: 1 }, { age: 7, claimedBy: 0 }], allocation: { childcareSpouse: 'x' } });
+    check('FS default childcare spouse: more children', d0(cc).federal.form2441PartIII[16], 0);
+    check('FS invalid childcareSpouse: no warning', cc.warnings.some(w => /childcareSpouse/.test(w)), false);
+    // Equal counts: the FSA spouse holds the childcare.
+    const eqc = runS(2025, 'separate', { spouses: [{ workState: 'NJ', salary: 50000 }, { workState: 'NJ', salary: 50000 }], childcare: 5000,
+      dcfsa: { amount: 5000, spouse: 1 }, dependents: [{ age: 3, claimedBy: 1 }, { age: 7, claimedBy: 0 }] });
+    check('FS default childcare spouse: tie goes to the FSA spouse', d1(eqc).federal.form2441PartIII[16], 5000);
+    // Donations per return: 60% of own AGI, warning names the spouse.
+    const don = runS(2025, 'separate', { interest: 10000, donations: 10000, allocation: { investmentShareA: 1, donationShareA: 1 } });
+    check('FS donation clamp per return', hasW(don, 'Spouse 1 donations above 60% of federal AGI; clamped to $6000 (carryovers not modelled).'), true);
+    // One-person: dcfsa.spouse is read as 0 whatever it holds.
+    check('FS one-person dcfsa.spouse ignored', runS(2025, 'single', { spouses: [{ workState: 'NJ', salary: 50000 }], dcfsa: { amount: 2000, spouse: 1 }, dependents: kids(4), childcare: 3000 }).values.fed_wages, 48000);
+  }
+
+  // ---------------------------------------------------------- invariants on random households (draft section 13)
+  {
+    let seed = 20261210;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const pick = a => a[Math.floor(rnd() * a.length)];
+    const money = max => Math.round(rnd() * max * 100) / 100;
+    const maybe = (p, v) => (rnd() < p ? v : 0);
+    const SHARES = [0, 0.125, 0.25, 0.5, 0.625, 0.75, 1];
+    function spouse() {
+      const ws = pick(['NY', 'NJ', 'NJ', 'none']);
+      const salary = ws === 'none' ? 0 : pick([money(40000), money(150000), money(400000)]);
+      return { workState: ws, salary, k401: maybe(0.5, money(24000)), healthPremiums: maybe(0.5, money(6000)), hsa: maybe(0.3, money(5000)),
+        healthFsa: maybe(0.2, money(3000)), age55: rnd() < 0.2,
+        withheld: { fed: rnd() < 0.3 ? money(60000) : null, ny: rnd() < 0.2 ? money(20000) : null, nj: rnd() < 0.2 ? money(10000) : null } };
+    }
+    function household(year) {
+      const nd = pick([0, 0, 1, 2, 3]);
+      const deps = []; for (let k = 0; k < nd; k++) deps.push({ age: Math.floor(rnd() * 23), student: rnd() < 0.2, claimedBy: pick([0, 1]) });
+      const ord = maybe(0.6, money(30000));
+      return { year, spouses: [spouse(), spouse()], dependents: deps, hsaCoverage: pick(['self', 'family']),
+        dcfsa: { amount: maybe(0.3, money(8000)), spouse: pick([0, 1]) }, childcare: maybe(0.4, money(15000)),
+        interest: maybe(0.6, money(20000)), ordDividends: ord, qualDividends: Math.round(ord * rnd() * 100) / 100,
+        stGains: maybe(0.3, money(20000)), ltGains: maybe(0.4, pick([money(20000), money(600000)])),
+        donations: maybe(0.4, money(20000)), propertyTax: maybe(0.6, money(25000)), mortgageInterest: maybe(0.5, money(40000)),
+        allocation: { investmentShareA: pick(SHARES), propertyTaxShareA: pick(SHARES), mortgageShareA: pick(SHARES), donationShareA: pick(SHARES), childcareSpouse: pick([0, 1]) } };
+    }
+    const COUNT = 600;
+    const swapKey = k => k.replace(/_(a|b)$/, (m, s) => (s === 'a' ? '_b' : '_a'));
+    const SUMMED_EXCEPT = ['gross_income', 'total_tax', 'take_home', 'effective_rate', 'donation_savings', 'fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction', 'ny_income_pct'];
+    const PAYROLL = /^(ss|medicare|ny_sdi|ny_pfl|nj_ui|nj_tdi|nj_fli)_(a|b)$|^payroll_total$/;
+    let swapBad = 0, sumBad = 0, jointBad = 0, pairBad = 0, nyPairs = 0, oneBad = 0, idBad = 0, defaultBad = 0, totalBad = 0;
+    for (let n = 0; n < COUNT; n++) {
+      const y = n % 2 ? 2026 : 2025, inp = household(y);
+      // 1. joint unchanged: missing filingStatus and "joint" give identical results
+      const jm = E.computeTaxes(inp), jj = E.computeTaxes(Object.assign({}, inp, { filingStatus: 'joint' }));
+      if (JSON.stringify([jm.values, jm.warnings, jm.detail]) !== JSON.stringify([jj.values, jj.warnings, jj.detail])) defaultBad++;
+      // 2. one-person ignores Spouse 2, dcfsa.spouse, allocation and claimedBy
+      for (const st of ['single', 'hoh']) {
+        const a = E.computeTaxes(Object.assign({}, inp, { filingStatus: st }));
+        const b = E.computeTaxes(Object.assign({}, inp, { filingStatus: st, spouses: [inp.spouses[0], { salary: 'junk', workState: 'NY', hsa: -5 }],
+          dcfsa: { amount: inp.dcfsa.amount, spouse: 1 - inp.dcfsa.spouse }, allocation: { investmentShareA: 7 },
+          dependents: inp.dependents.map(d => Object.assign({}, d, { claimedBy: 9 })) }));
+        if (JSON.stringify([a.values, a.warnings]) !== JSON.stringify([b.values, b.warnings])) oneBad++;
+        for (const k of ['ss_b', 'medicare_b', 'fed_wages_b', 'nj_wages_b', 'hsa_b', 'health_fsa_b']) if (a.values[k] !== 0) oneBad++;
+      }
+      // 3 to 6. separate
+      const s = E.computeTaxes(Object.assign({}, inp, { filingStatus: 'separate' }));
+      const al = inp.allocation;
+      const sw = E.computeTaxes(Object.assign({}, inp, { filingStatus: 'separate', spouses: [inp.spouses[1], inp.spouses[0]],
+        dcfsa: { amount: inp.dcfsa.amount, spouse: 1 - inp.dcfsa.spouse },
+        dependents: inp.dependents.map(d => Object.assign({}, d, { claimedBy: 1 - d.claimedBy })),
+        allocation: { investmentShareA: 1 - al.investmentShareA, propertyTaxShareA: 1 - al.propertyTaxShareA, mortgageShareA: 1 - al.mortgageShareA,
+                      donationShareA: 1 - al.donationShareA, childcareSpouse: 1 - al.childcareSpouse } }));
+      for (const [i, j] of [[0, 1], [1, 0]]) {
+        const A = s.returns[i].values, B = sw.returns[j].values;
+        for (const k of Object.keys(A)) if (A[k] !== B[swapKey(k)]) { swapBad++; if (swapBad <= 3) check(`FS swap ${n} return ${i} ${k}`, B[swapKey(k)], A[k]); }
+      }
+      for (const k of Object.keys(s.values)) if (s.values[k] !== sw.values[swapKey(k)]) { swapBad++; if (swapBad <= 3) check(`FS swap ${n} household ${k}`, sw.values[swapKey(k)], s.values[k]); }
+      const v0 = s.returns[0].values, v1 = s.returns[1].values;
+      for (const k of Object.keys(s.values)) {
+        if (SUMMED_EXCEPT.indexOf(k) >= 0 || typeof s.values[k] !== 'number') continue;
+        if (s.values[k] !== v0[k] + v1[k]) { sumBad++; if (sumBad <= 3) check(`FS sums ${n} ${k}`, s.values[k], v0[k] + v1[k]); }
+      }
+      if (s.values.gross_income !== jm.values.gross_income) jointBad++;
+      for (const k of Object.keys(jm.values)) if (PAYROLL.test(k) && s.values[k] !== jm.values[k]) jointBad++;
+      if (v0.fed_itemizes !== v1.fed_itemizes) pairBad++;
+      if (s.detail.pairChoice.ny !== null) { nyPairs++; if (v0.ny_itemizes !== v1.ny_itemizes) pairBad++; }
+      for (const v of [v0, v1, s.values]) if (v.total_tax !== v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax) totalBad++;
+      if (s.values.ny_income_pct !== null) totalBad++;
+    }
+    check(`FS invariant joint = missing status (${COUNT} households), mismatches`, defaultBad, 0);
+    check(`FS invariant one-person ignores Spouse 2 (${2 * COUNT} results), mismatches`, oneBad, 0);
+    check(`FS invariant separate swap symmetry (${COUNT} households), mismatching keys`, swapBad, 0);
+    check(`FS invariant separate household sums (${COUNT}), mismatches`, sumBad, 0);
+    check(`FS invariant separate gross income and payroll = joint (${COUNT}), mismatches`, jointBad, 0);
+    check(`FS invariant separate pair rule (${COUNT}; ${nyPairs} with two NY returns), mismatches`, pairBad, 0);
+    check('FS invariant random set exercised two NY returns', nyPairs > 20, true);
+    check(`FS invariant total_tax identity per return (${COUNT}), mismatches`, totalBad, 0);
+
+    // 7. rate identities (unit level, every year)
+    for (const y of [2025, 2026]) {
+      const sg = SP(y, 'single'), sp = SP(y, 'separate'), hh = SP(y, 'hoh'), jt = SP(y, 'joint');
+      const top37 = sp.fed.brackets[sp.fed.brackets.length - 1].over, line13 = sp.fed.qdcgt.fifteenMax;
+      for (let n = 0; n < COUNT; n++) {
+        const ti = money(top37 - 1);
+        if (I.fedTax(ti, sg.fed) !== I.fedTax(ti, sp.fed)) idBad++;
+        const qi = money(line13), qd = Math.round(qi * rnd() * 100) / 100;
+        if (I.qdcgtWorksheet(qi, qd, 0, sg.fed)[25] !== I.qdcgtWorksheet(qi, qd, 0, sp.fed)[25]) idBad++;
+        const x = money(pick([90000, 2000000]));
+        if (I.njTax(x, sg.nj) !== I.njTax(x, sp.nj)) idBad++;
+        if (I.njTax(x, hh.nj) !== I.njTax(x, jt.nj)) idBad++;
+        const agi = money(pick([100000, 400000, 30000000])), t = money(agi);
+        const a = I.nyLine38(t, agi, sg.ny), b = I.nyLine38(t, agi, sp.ny);
+        if (a.tax !== b.tax || a.method !== b.method) idBad++;
+      }
+      check(`FS separate 37% start ${y}`, top37, y === 2025 ? 375800 : 384350);
+    }
+    check(`FS invariant rate identities (${2 * COUNT * 5} comparisons), mismatches`, idBad, 0);
+
+    // 8. single equals one separate return (Spouse 2 none, all shares 1, no dependents / FSA / childcare / property tax,
+    // Medicare wages and AGI at most 125,000, earned income above the single no-child EIC end, both standard).
+    let eightBad = 0, eightN = 0;
+    for (let n = 0; n < COUNT; n++) {
+      const y = n % 2 ? 2026 : 2025;
+      const sal = 25000 + money(90000), k401 = maybe(0.5, money(Math.min(10000, sal - 24000)));
+      const s1 = { workState: pick(['NY', 'NJ']), salary: sal, k401, healthPremiums: maybe(0.5, money(3000)), withheld: { fed: null, ny: null, nj: null } };
+      const o = { year: y, spouses: [s1, { workState: 'none', salary: 0, withheld: { fed: null, ny: null, nj: null } }], dependents: [],
+        interest: maybe(0.5, money(3000)), ordDividends: 0, qualDividends: 0, stGains: 0, ltGains: maybe(0.5, money(3000)),
+        donations: maybe(0.3, money(800)), propertyTax: 0, mortgageInterest: 0,
+        allocation: { investmentShareA: 1, propertyTaxShareA: 1, mortgageShareA: 1, donationShareA: 1 } };
+      const single = E.computeTaxes(Object.assign({}, o, { filingStatus: 'single' }));
+      const sep = E.computeTaxes(Object.assign({}, o, { filingStatus: 'separate' }));
+      const a = sep.returns[0].values;
+      // The New York household credit flows into the computed NY tax, and from there into federal Schedule A line 5a and
+      // the NJ credit for tax paid to NY, so a NY worker needs AGI over 32,000 (both credits 0) for any key to match.
+      if (a.fed_agi > 125000 || single.values.fed_itemizes || single.values.ny_itemizes || (s1.workState === 'NY' && a.fed_agi <= 32000)) continue;
+      eightN++;
+      for (const k of Object.keys(single.values)) {
+        if (!(k.startsWith('fed_') || k.startsWith('nj_') || k.startsWith('ny_') || PAYROLL.test(k))) continue;
+        if (single.values[k] !== a[k]) { eightBad++; if (eightBad <= 3) check(`FS single = separate return ${n} ${k}`, a[k], single.values[k]); }
+      }
+    }
+    check(`FS invariant single = one separate return (${eightN} households), mismatching keys`, eightBad, 0);
+    check('FS invariant 8 exercised enough households', eightN >= 500, true);
+  }
+}
+
 // ============================================================ structural checks (contract)
 {
   const r = run(2025, { spouses: [{ workState: 'NJ', salary: 100000 }] });

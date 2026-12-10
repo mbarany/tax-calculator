@@ -38,53 +38,178 @@
   var PARAMS = {
     2025: {
       fed: {
-        // R01 sec 1 table (RP24-40 sec 2.01 Table 1), MFJ rate schedule.
-        brackets: [
-          { over: 0, base: 0, rate: 0.10 },
-          { over: 23850, base: 2385, rate: 0.12 },
-          { over: 96950, base: 11157, rate: 0.22 },
-          { over: 206700, base: 35302, rate: 0.24 },
-          { over: 394600, base: 80398, rate: 0.32 },
-          { over: 501050, base: 114462, rate: 0.35 },
-          { over: 751600, base: 202154.50, rate: 0.37 }
-        ],
-        // R01 sec 1 "TCW MFJ (2025)" (I1040-25 p.80): TI x rate minus subtraction.
-        tcw: [
-          { upTo: 206700, rate: 0.22, sub: 10172.00 },
-          { upTo: 394600, rate: 0.24, sub: 14306.00 },
-          { upTo: 501050, rate: 0.32, sub: 45874.00 },
-          { upTo: 751600, rate: 0.35, sub: 60905.50 },
-          { upTo: Infinity, rate: 0.37, sub: 75937.50 }
-        ],
-        tableLimit: 100000,          // R01 sec 1 "Which method" (I1040-25 line 16)
-        stdDeduction: 31500,         // R01 sec 2 (RP25-32 sec 3.01, OBBBA)
-        // R01 sec 3 (Schedule 8812 2025)
+        tableLimit: 100000,          // R01 sec 1 "Which method" (I1040-25 line 16); R14 S4, Table 2: same for every status
+        // R01 sec 3 (Schedule 8812 2025); R14 Table 6: same for every status
         ctcPerChild: 2200, ctcAgeLimit: 17, odcPerDependent: 500,
-        ctcPhaseoutThreshold: 400000, ctcPhaseoutStep: 1000, ctcPhaseoutRate: 0.05,
+        ctcPhaseoutStep: 1000, ctcPhaseoutRate: 0.05,
         actcMaxPerChild: 1700, actcEarnedFloor: 2500, actcEarnedRate: 0.15, actcPartIIBThreshold: 5100,
-        // R01 sec 4 and R08 Part 2 item 2 (IRC 164(b)(7))
-        saltCap: 40000, saltThreshold: 500000, saltPhaseRate: 0.30, saltFloor: 10000,
-        // R05 F1 (60% cash limit), F2 (no non-itemizer deduction in 2025), F3 (no floor in 2025)
-        charityPctLimit: 0.60, charityFloorRate: 0, nonItemizerCharityMax: 0,
-        itemizedLimitation: null,    // R01 sec 5 / R05 F4: IRC 68 applies only after 2025
+        // R01 sec 4 and R08 Part 2 item 2 (IRC 164(b)(7)); R14 Table 5: 30% for every status
+        saltPhaseRate: 0.30,
+        // R05 F1 (60% cash limit), F3 (no floor in 2025); R14 Table 5: 60% of own AGI for every status
+        charityPctLimit: 0.60, charityFloorRate: 0,
+        itemizedLimitation: null,    // R01 sec 5 / R05 F4: IRC 68 applies only after 2025 (R14 Table 5)
         // R08 1a (Form 2441 2025): 35% minus 1 point per $2,000 (or part) over $15,000, floor 20%
+        // (R14 S12, Table 7: one table for every status). Second step by status in byStatus.care.
         care: { expenseCap1: 3000, expenseCap2: 6000, childAgeLimit: 13,
-                basePoints: 35, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15,
-                s2Start: null, s2Width: null, s2MaxPoints: 0 },
-        dcfsaLimit: 5000,            // R09 sec 10 line 21 (I2441-25: "Enter $5,000")
-        // R09 sec 1a (RP24-40 sec .06; IRC 32(b)(1) statutory percentages), index = qualifying children 0..3
+                basePoints: 35, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15 },
+        // R09 sec 10 line 21 (I2441-25: "Enter $5,000"): plan clamp (spec check 2), every status (R14 Table 7)
+        dcfsaLimit: 5000,
+        // R09 sec 1a (RP24-40 sec .06; IRC 32(b)(1) statutory percentages), index = qualifying children 0..3.
+        // R14 Table 8: rates, amounts and investment limit are the same for every status; phase-outs in byStatus.
         eic: { creditPct: [0.0765, 0.34, 0.40, 0.45], phaseoutPct: [0.0765, 0.1598, 0.2106, 0.2106],
                maxCredit: [649, 4328, 7152, 8046], earnedAmount: [8490, 12730, 17880, 17880],
-               phaseoutStart: [17730, 30470, 30470, 30470], phaseoutEnd: [26214, 57554, 64430, 68675],
                investmentLimit: 11950, band: 50 },
-        // R07 sec 4 (RP24-40 sec 3.11; F6251-25; I6251-25)
-        amt: { exemption: 137000, phaseoutStart: 1252700, phaseoutRate: 0.25, breakpoint: 239100, sub28: 4782 },
-        // R07 sec 1 (RP24-40 sec 3.03; QDCGT lines 6 and 13)
-        qdcgt: { zeroMax: 96700, fifteenMax: 600050 },
+        // R07 sec 4 (RP24-40 sec 3.11; F6251-25; I6251-25); R14 Table 9: 25% for every status
+        amt: { phaseoutRate: 0.25 },
         // R07 sec 3 / R01 sec 10 (IRC 1411)
-        niitRate: 0.038, niitThreshold: 250000,
-        // R02 sec 2 (Form 8959; Pub 15)
-        addlMedicareRate: 0.009, addlMedicareThreshold: 250000, addlMedicareWithholdThreshold: 200000
+        niitRate: 0.038,
+        // R02 sec 2 (Form 8959; Pub 15); R14 Table 10: the 200,000 withholding trigger is the same for every status
+        addlMedicareRate: 0.009, addlMedicareWithholdThreshold: 200000,
+        // Filing-status amounts and rule flags (draft spec sections 6, 14.1). The group-level joint
+        // aliases (PARAMS[y].fed.brackets, ...) are set from byStatus.joint below the PARAMS literal.
+        byStatus: {
+          joint: {
+            // R01 sec 1 table (RP24-40 sec 2.01 Table 1), MFJ rate schedule.
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 23850, base: 2385, rate: 0.12 },
+              { over: 96950, base: 11157, rate: 0.22 },
+              { over: 206700, base: 35302, rate: 0.24 },
+              { over: 394600, base: 80398, rate: 0.32 },
+              { over: 501050, base: 114462, rate: 0.35 },
+              { over: 751600, base: 202154.50, rate: 0.37 }
+            ],
+            // R01 sec 1 "TCW MFJ (2025)" (I1040-25 p.80): TI x rate minus subtraction.
+            tcw: [
+              { upTo: 206700, rate: 0.22, sub: 10172.00 },
+              { upTo: 394600, rate: 0.24, sub: 14306.00 },
+              { upTo: 501050, rate: 0.32, sub: 45874.00 },
+              { upTo: 751600, rate: 0.35, sub: 60905.50 },
+              { upTo: Infinity, rate: 0.37, sub: 75937.50 }
+            ],
+            stdDeduction: 31500,         // R01 sec 2 (RP25-32 sec 3.01, OBBBA)
+            ctcPhaseoutThreshold: 400000, // R01 sec 3 (Schedule 8812 2025)
+            // R01 sec 4 and R08 Part 2 item 2 (IRC 164(b)(7))
+            saltCap: 40000, saltThreshold: 500000, saltFloor: 10000, saltHalveAfterWorksheet: false,
+            nonItemizerCharityMax: 0,    // R05 F2 (no non-itemizer deduction in 2025)
+            care: { s2Start: null, s2Width: null, s2MaxPoints: 0 },   // R08 1a: no second step in 2025
+            // R08 1a, R09 sec 10: credit allowed; Part II line 5 and Part III line 19 = spouse's earned income
+            careCreditAllowed: true, form2441Line5: 'spouse', form2441Line19: 'spouse',
+            dcfsaExclusion: 5000,        // R09 sec 10 line 21 (I2441-25: "Enter $5,000")
+            // R09 sec 1a (RP24-40 sec .06), MFJ phase-out amounts
+            eicAllowed: true,
+            eic: { phaseoutStart: [17730, 30470, 30470, 30470], phaseoutEnd: [26214, 57554, 64430, 68675] },
+            // R07 sec 4 (RP24-40 sec 3.11; F6251-25; I6251-25)
+            amt: { exemption: 137000, phaseoutStart: 1252700, breakpoint: 239100, sub28: 4782, addBackZeroPoint: null },
+            // R07 sec 1 (RP24-40 sec 3.03; QDCGT lines 6 and 13)
+            qdcgt: { zeroMax: 96700, fifteenMax: 600050 },
+            niitThreshold: 250000,           // R07 sec 3 / R01 sec 10 (IRC 1411)
+            addlMedicareThreshold: 250000    // R02 sec 2 (Form 8959)
+          },
+          single: {
+            // R14 S1 Table 3 (RP24-40 sec 2.01), Table 1; bases at each start per R14 Table 1 note
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 11925, base: 1192.50, rate: 0.12 },
+              { over: 48475, base: 5578.50, rate: 0.22 },
+              { over: 103350, base: 17651, rate: 0.24 },
+              { over: 197300, base: 40199, rate: 0.32 },
+              { over: 250525, base: 57231, rate: 0.35 },
+              { over: 626350, base: 188769.75, rate: 0.37 }
+            ],
+            // R14 S4 Tax Computation Worksheet section A, Table 2
+            tcw: [
+              { upTo: 103350, rate: 0.22, sub: 5086.00 },
+              { upTo: 197300, rate: 0.24, sub: 7153.00 },
+              { upTo: 250525, rate: 0.32, sub: 22937.00 },
+              { upTo: 626350, rate: 0.35, sub: 30452.75 },
+              { upTo: Infinity, rate: 0.37, sub: 42979.75 }
+            ],
+            stdDeduction: 15750,             // R14 S2 sec 3.01, Table 3
+            ctcPhaseoutThreshold: 200000,    // R14 S11 line 9, S26, Table 6
+            saltCap: 40000, saltThreshold: 500000, saltFloor: 10000, saltHalveAfterWorksheet: false, // R14 S9, S30, Table 5
+            nonItemizerCharityMax: 0,        // R05 F2: none in 2025
+            care: { s2Start: null, s2Width: null, s2MaxPoints: 0 },   // R14 S12, Table 7: one 2025 table
+            careCreditAllowed: true, form2441Line5: 'own', form2441Line19: 'own',   // R14 S12 form line 5, Table 7
+            dcfsaExclusion: 5000,            // R14 S12, Table 7
+            eicAllowed: true,                // R14 S27, Table 8
+            eic: { phaseoutStart: [10620, 23350, 23350, 23350], phaseoutEnd: [19104, 50434, 57310, 61555] }, // R14 S1 2.06, Table 8
+            amt: { exemption: 88100, phaseoutStart: 626350, breakpoint: 239100, sub28: 4782, addBackZeroPoint: null }, // R14 S1 2.11, S14, Table 9
+            qdcgt: { zeroMax: 48350, fifteenMax: 533400 },   // R14 S1 2.03, S4, Table 4
+            niitThreshold: 200000,           // R14 S17, S32 1411(b), Table 10
+            addlMedicareThreshold: 200000    // R14 S16, S32 3101(b)(2), Table 10
+          },
+          hoh: {
+            // R14 S1 Table 2 (RP24-40 sec 2.01), Table 1
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 17000, base: 1700, rate: 0.12 },
+              { over: 64850, base: 7442, rate: 0.22 },
+              { over: 103350, base: 15912, rate: 0.24 },
+              { over: 197300, base: 38460, rate: 0.32 },
+              { over: 250500, base: 55484, rate: 0.35 },
+              { over: 626350, base: 187031.50, rate: 0.37 }
+            ],
+            // R14 S4 Tax Computation Worksheet section D, Table 2
+            tcw: [
+              { upTo: 103350, rate: 0.22, sub: 6825.00 },
+              { upTo: 197300, rate: 0.24, sub: 8892.00 },
+              { upTo: 250500, rate: 0.32, sub: 24676.00 },
+              { upTo: 626350, rate: 0.35, sub: 32191.00 },
+              { upTo: Infinity, rate: 0.37, sub: 44718.00 }
+            ],
+            stdDeduction: 23625,             // R14 S2 sec 3.01, Table 3
+            ctcPhaseoutThreshold: 200000,    // R14 S11, Table 6
+            saltCap: 40000, saltThreshold: 500000, saltFloor: 10000, saltHalveAfterWorksheet: false, // R14 S9, Table 5
+            nonItemizerCharityMax: 0,        // R05 F2
+            care: { s2Start: null, s2Width: null, s2MaxPoints: 0 },   // R14 S12, Table 7
+            careCreditAllowed: true, form2441Line5: 'own', form2441Line19: 'own',   // R14 S12, Table 7
+            dcfsaExclusion: 5000,            // R14 S12, Table 7
+            eicAllowed: true,                // R14 S27, Table 8
+            eic: { phaseoutStart: [10620, 23350, 23350, 23350], phaseoutEnd: [19104, 50434, 57310, 61555] }, // R14 Table 8 (single column)
+            // R14 S1 2.11, S14, Table 9: single values; Part III lines 19 / 25 use the hoh qdcgt amounts below
+            amt: { exemption: 88100, phaseoutStart: 626350, breakpoint: 239100, sub28: 4782, addBackZeroPoint: null },
+            qdcgt: { zeroMax: 64750, fifteenMax: 566700 },   // R14 S1 2.03, S4, S14, Table 4
+            niitThreshold: 200000,           // R14 S17, Table 10
+            addlMedicareThreshold: 200000    // R14 S16, Table 10
+          },
+          separate: {
+            // R14 S1 Table 4 (RP24-40 sec 2.01), Table 1
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 11925, base: 1192.50, rate: 0.12 },
+              { over: 48475, base: 5578.50, rate: 0.22 },
+              { over: 103350, base: 17651, rate: 0.24 },
+              { over: 197300, base: 40199, rate: 0.32 },
+              { over: 250525, base: 57231, rate: 0.35 },
+              { over: 375800, base: 101077.25, rate: 0.37 }
+            ],
+            // R14 S4 Tax Computation Worksheet section C, Table 2
+            tcw: [
+              { upTo: 103350, rate: 0.22, sub: 5086.00 },
+              { upTo: 197300, rate: 0.24, sub: 7153.00 },
+              { upTo: 250525, rate: 0.32, sub: 22937.00 },
+              { upTo: 375800, rate: 0.35, sub: 30452.75 },
+              { upTo: Infinity, rate: 0.37, sub: 37968.75 }
+            ],
+            stdDeduction: 15750,             // R14 S2 sec 3.01, Table 3 (0 when both itemize: pair rule, S29 63(c)(6))
+            ctcPhaseoutThreshold: 200000,    // R14 S11, Table 6
+            // R14 S9, S30 164(b)(6)-(7), Table 5: worksheet with the full cap and floor, half threshold, then halved
+            saltCap: 40000, saltThreshold: 250000, saltFloor: 10000, saltHalveAfterWorksheet: true,
+            nonItemizerCharityMax: 0,        // R05 F2
+            care: { s2Start: null, s2Width: null, s2MaxPoints: 0 },
+            // R14 S12, S25 21(e), Table 7: no credit (lived together); Part III line 19 = other spouse's earned income
+            careCreditAllowed: false, form2441Line5: 'own', form2441Line19: 'otherSpouse',
+            dcfsaExclusion: 2500,            // R14 S12, S25 129, Table 7
+            eicAllowed: false,               // R14 S27 32(d), Table 8 (lived together)
+            eic: { phaseoutStart: [10620, 23350, 23350, 23350], phaseoutEnd: [19104, 50434, 57310, 61555] }, // unused (eicAllowed false)
+            // R14 S1 2.11, S14 line 4, S28 55(d), Table 9: add-back above the zero point, capped at the exemption
+            amt: { exemption: 68500, phaseoutStart: 626350, breakpoint: 119550, sub28: 2391, addBackZeroPoint: 900350 },
+            qdcgt: { zeroMax: 48350, fifteenMax: 300000 },   // R14 S1 2.03, S4, Table 4
+            niitThreshold: 125000,           // R14 S17, S32 1411(b), Table 10
+            addlMedicareThreshold: 125000    // R14 S16, S32 3101(b)(2), Table 10
+          }
+        }
       },
       payroll: {
         // R02 sec 1, 2
@@ -96,43 +221,10 @@
         njTdiRate: 0.0023, njFliRate: 0.0033, njTdiFliBase: 165400
       },
       ny: {
-        // R03 sec 2 (IT-203-I 2025 p.40): published MFJ schedule, whole-dollar bases
-        schedule: [
-          { over: 0, base: 0, rate: 0.04 },
-          { over: 17150, base: 686, rate: 0.045 },
-          { over: 23600, base: 976, rate: 0.0525 },
-          { over: 27900, base: 1202, rate: 0.055 },
-          { over: 161550, base: 8553, rate: 0.06 },
-          { over: 323200, base: 18252, rate: 0.0685 },
-          { over: 2155350, base: 143754, rate: 0.0965 },
-          { over: 5000000, base: 418263, rate: 0.103 },
-          { over: 25000000, base: 2478263, rate: 0.109 }
-        ],
-        tableTiLimit: 65000, worksheetAgi: 107650,   // R03 2.1 (IT-203-I p.39)
-        // R03 3.1 (IT-203-I pp.41-42), MFJ worksheets
-        ws1: { flatRate: 0.055, start: 107650, stop: 157650, tiMax: 161550 },
-        wsHigh: [
-          { tiOver: 161550, agiOver: 161550, rb: 333, ib: 807 },
-          { tiOver: 323200, agiOver: 323200, rb: 1140, ib: 2747 },
-          { tiOver: 2155350, agiOver: 2155350, rb: 3887, ib: 60350 },
-          { tiOver: 5000000, agiOver: 5000000, rb: 64237, ib: 32500 }
-        ],
-        phaseInWidth: 50000, ws6Agi: 25000000, ws6Rate: 0.109,
-        stdDeduction: 16050, dependentExemption: 1000,   // R03 sec 4
-        eicRate: 0.30,                                   // R09 sec 3 IT-215 line 11
-        // R09 sec 3 household credit table 2 (IT-203-I p.20, MFJ), keyed on FAGI "over / but not over";
-        // sizes 1..7 then +extra per person over 7; over $32,000 no credit
-
-        householdCredit: [
-          { upTo: 5000, vals: [90, 105, 120, 135, 150, 165, 180], extra: 15 },
-          { upTo: 6000, vals: [75, 90, 105, 120, 135, 150, 165], extra: 15 },
-          { upTo: 7000, vals: [65, 80, 95, 110, 125, 140, 155], extra: 15 },
-          { upTo: 20000, vals: [60, 75, 90, 105, 120, 135, 150], extra: 15 },
-          { upTo: 22000, vals: [60, 70, 80, 90, 100, 110, 120], extra: 10 },
-          { upTo: 25000, vals: [50, 60, 70, 80, 90, 100, 110], extra: 10 },
-          { upTo: 28000, vals: [40, 45, 50, 55, 60, 65, 70], extra: 5 },
-          { upTo: 32000, vals: [20, 25, 30, 35, 40, 45, 50], extra: 5 }
-        ],
+        tableTiLimit: 65000, worksheetAgi: 107650,   // R03 2.1 (IT-203-I p.39); R16 sec 2.1: every status
+        phaseInWidth: 50000, ws6Agi: 25000000, ws6Rate: 0.109,   // R03 3.1; R16 sec 2.3: every status
+        dependentExemption: 1000,                        // R03 sec 4; R16 sec 3: every status
+        eicRate: 0.30,                                   // R09 sec 3 IT-215 line 11; R16 sec 5: every status
         // R09 sec 2: IT-216 (2025), nonresidents allowed. Tables verbatim from IT-216-I (2025) pp.5, 7
         // (tests/oracle-data/it216-2025.json). Rows are [but not over, decimal]; "over" = previous row.
         care: { caps: [3000, 6000, 7500, 8500, 9000], childAgeLimit: 13, worksheet1PlanMax: 5000,
@@ -169,30 +261,144 @@
                   [63600, 0.650], [63800, 0.625], [64000, 0.601], [64200, 0.576], [64400, 0.550], [64600, 0.527],
                   [64800, 0.502], [65000, 0.476], [150000, 0.600], [Infinity, 0.200]
                 ] },
-        // R03 sec 5 (IT-196-I 2025 p.18-21)
-        itemized: { peaseThreshold: 408850, peaseRate: 0.03, peaseMaxShare: 0.80,
-                    ws3Threshold: 200000 },
+        // R03 sec 5 (IT-196-I 2025 p.18-21); R16 sec 3: rate and share are the same for every status
+        itemized: { peaseRate: 0.03, peaseMaxShare: 0.80 },
         giftsFollowFederalFloorOption: false,            // R08 Part 2 item 3b applies to 2026 only
-        provisional: false
+        provisional: false,
+        // Filing-status amounts and rule flags (draft spec sections 8, 14.2); joint aliases set below PARAMS.
+        byStatus: {
+          joint: {
+            // R03 sec 2 (IT-203-I 2025 p.40): published MFJ schedule, whole-dollar bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.04 },
+              { over: 17150, base: 686, rate: 0.045 },
+              { over: 23600, base: 976, rate: 0.0525 },
+              { over: 27900, base: 1202, rate: 0.055 },
+              { over: 161550, base: 8553, rate: 0.06 },
+              { over: 323200, base: 18252, rate: 0.0685 },
+              { over: 2155350, base: 143754, rate: 0.0965 },
+              { over: 5000000, base: 418263, rate: 0.103 },
+              { over: 25000000, base: 2478263, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: false,              // R03 3.3: MFJ table cells use unrounded running sums
+            // R03 3.1 (IT-203-I pp.41-42), MFJ worksheets 1 to 6
+            wsFirstNumber: 1,
+            ws1: { flatRate: 0.055, start: 107650, stop: 157650, tiMax: 161550 },
+            wsHigh: [
+              { tiOver: 161550, agiOver: 161550, rb: 333, ib: 807 },
+              { tiOver: 323200, agiOver: 323200, rb: 1140, ib: 2747 },
+              { tiOver: 2155350, agiOver: 2155350, rb: 3887, ib: 60350 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 64237, ib: 32500 }
+            ],
+            stdDeduction: 16050,                         // R03 sec 4
+            // R09 sec 3 household credit table 2 (IT-203-I p.20, MFJ), keyed on FAGI "over / but not over";
+            // sizes 1..7 then +extra per person over 7; over $32,000 no credit
+            householdCredit: [
+              { upTo: 5000, vals: [90, 105, 120, 135, 150, 165, 180], extra: 15 },
+              { upTo: 6000, vals: [75, 90, 105, 120, 135, 150, 165], extra: 15 },
+              { upTo: 7000, vals: [65, 80, 95, 110, 125, 140, 155], extra: 15 },
+              { upTo: 20000, vals: [60, 75, 90, 105, 120, 135, 150], extra: 15 },
+              { upTo: 22000, vals: [60, 70, 80, 90, 100, 110, 120], extra: 10 },
+              { upTo: 25000, vals: [50, 60, 70, 80, 90, 100, 110], extra: 10 },
+              { upTo: 28000, vals: [40, 45, 50, 55, 60, 65, 70], extra: 5 },
+              { upTo: 32000, vals: [20, 25, 30, 35, 40, 45, 50], extra: 5 }
+            ],
+            householdSizePlus: 2, householdCreditUsesBothSpouses: false,   // R09 sec 3: dependents + 2, joint AGI
+            itemized: { peaseThreshold: 408850, ws3Threshold: 200000 },    // R03 sec 5 (IT-196-I 2025 p.18-21)
+            it216Allowed: true, it216Line7: 'spouse'     // R09 sec 2: IT-216 line 7 = spouse's earned income
+          },
+          single: {
+            // R16 sec 2.2 (S1 p.40, S9): single and separate schedule, published bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.04 },
+              { over: 8500, base: 340, rate: 0.045 },
+              { over: 11700, base: 484, rate: 0.0525 },
+              { over: 13900, base: 600, rate: 0.055 },
+              { over: 80650, base: 4271, rate: 0.06 },
+              { over: 215400, base: 12356, rate: 0.0685 },
+              { over: 1077550, base: 71413, rate: 0.0965 },
+              { over: 5000000, base: 449929, rate: 0.103 },
+              { over: 25000000, base: 2509929, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: true,               // R16 S3: all 1,302 rows reproduced with the published bases
+            // R16 sec 2.3 (S1 pp.43-44, S12 (d-4)): worksheets 7 to 11
+            wsFirstNumber: 7,
+            ws1: { flatRate: 0.06, start: 107650, stop: 157650, tiMax: 215400 },
+            wsHigh: [
+              { tiOver: 215400, agiOver: 215400, rb: 568, ib: 1831 },
+              { tiOver: 1077550, agiOver: 1077550, rb: 2399, ib: 30172 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 32571, ib: 32500 }
+            ],
+            stdDeduction: 8000,                          // R16 sec 3 (S1 p.19)
+            // R16 sec 4 (S1 p.20 table 1, S16 606(b)(2)(A)): flat amounts, no household size; over $28,000 no credit
+            householdCredit: [
+              { upTo: 5000, vals: [75, 75, 75, 75, 75, 75, 75], extra: 0 },
+              { upTo: 6000, vals: [60, 60, 60, 60, 60, 60, 60], extra: 0 },
+              { upTo: 7000, vals: [50, 50, 50, 50, 50, 50, 50], extra: 0 },
+              { upTo: 20000, vals: [45, 45, 45, 45, 45, 45, 45], extra: 0 },
+              { upTo: 25000, vals: [40, 40, 40, 40, 40, 40, 40], extra: 0 },
+              { upTo: 28000, vals: [20, 20, 20, 20, 20, 20, 20], extra: 0 }
+            ],
+            householdSizePlus: 1, householdCreditUsesBothSpouses: false,
+            itemized: { peaseThreshold: 340700, ws3Threshold: 100000 },    // R16 sec 3 (S4 pp.18-20)
+            it216Allowed: true, it216Line7: 'own'        // R16 sec 5 (S6): line 7 = own earned income again
+          },
+          hoh: {
+            // R16 sec 2.2 (S1 p.40, S9 601(b)): head of household schedule, published bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.04 },
+              { over: 12800, base: 512, rate: 0.045 },
+              { over: 17650, base: 730, rate: 0.0525 },
+              { over: 20900, base: 901, rate: 0.055 },
+              { over: 107650, base: 5672, rate: 0.06 },
+              { over: 269300, base: 15371, rate: 0.0685 },
+              { over: 1616450, base: 107651, rate: 0.0965 },
+              { over: 5000000, base: 434163, rate: 0.103 },
+              { over: 25000000, base: 2494163, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: true,               // R16 S3
+            // R16 sec 2.3 (S1 pp.45-46, S12 (d-4)): worksheets 12 to 16
+            wsFirstNumber: 12,
+            ws1: { flatRate: 0.06, start: 107650, stop: 157650, tiMax: 269300 },
+            wsHigh: [
+              { tiOver: 269300, agiOver: 269300, rb: 787, ib: 2289 },
+              { tiOver: 1616450, agiOver: 1616450, rb: 3076, ib: 45261 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 48337, ib: 32500 }
+            ],
+            stdDeduction: 11200,                         // R16 sec 3 (S1 p.19)
+            householdCredit: null,                       // R16 sec 4: table 2, the joint table (set below PARAMS)
+            householdSizePlus: 1, householdCreditUsesBothSpouses: false,   // R16 sec 4: dependents + 1
+            itemized: { peaseThreshold: 374800, ws3Threshold: 150000 },    // R16 sec 3 (S4 pp.18-20)
+            it216Allowed: true, it216Line7: 'own'        // R16 sec 5 (S6)
+          },
+          separate: {
+            schedule: null,                              // R16 sec 2.2: the single schedule (set below PARAMS)
+            tableUsesPublishedBases: true,               // R16 S3: single and separate share one column
+            wsFirstNumber: 7,                            // R16 sec 2.3: single and separate share worksheets 7 to 11
+            ws1: null, wsHigh: null,                     // set below PARAMS from single
+            stdDeduction: 8000,                          // R16 sec 3 (S1 p.19)
+            // R16 sec 4 (S1 p.20 table 3, notes 3 and 4; S16 606(b)): printed table, combined federal AGI of
+            // both spouses, household size = dependents on both returns + 2; over $32,000 no credit
+            householdCredit: [
+              { upTo: 5000, vals: [45, 53, 60, 68, 75, 83, 90], extra: 8 },
+              { upTo: 6000, vals: [38, 45, 53, 60, 68, 75, 83], extra: 8 },
+              { upTo: 7000, vals: [33, 40, 48, 55, 63, 70, 78], extra: 8 },
+              { upTo: 20000, vals: [30, 38, 45, 53, 60, 68, 75], extra: 8 },
+              { upTo: 22000, vals: [30, 35, 40, 45, 50, 55, 60], extra: 5 },
+              { upTo: 25000, vals: [25, 30, 35, 40, 45, 50, 55], extra: 5 },
+              { upTo: 28000, vals: [20, 23, 25, 28, 30, 33, 35], extra: 3 },
+              { upTo: 32000, vals: [10, 13, 15, 18, 20, 23, 25], extra: 3 }
+            ],
+            householdSizePlus: 2, householdCreditUsesBothSpouses: true,
+            itemized: { peaseThreshold: 204400, ws3Threshold: 100000 },    // R16 sec 3 (S4 pp.18-20)
+            it216Allowed: false, it216Line7: 'own'       // R16 sec 5 (S6): not "considered unmarried"
+          }
+        }
       },
       nj: {
-        // R04 sec 2 Table B (MFJ), identical 2025/2026
-        schedule: [
-          { over: 0, rate: 0.014, sub: 0 },
-          { over: 20000, rate: 0.0175, sub: 70.00 },
-          { over: 50000, rate: 0.0245, sub: 420.00 },
-          { over: 70000, rate: 0.035, sub: 1154.50 },
-          { over: 80000, rate: 0.05525, sub: 2775.00 },
-          { over: 150000, rate: 0.0637, sub: 4042.50 },
-          { over: 500000, rate: 0.0897, sub: 17042.50 },
-          { over: 1000000, rate: 0.1075, sub: 34842.50 }
-        ],
-        tableLimit: 100000, tableBand: 50,               // R04 sec 2
-        personalExemption: 1000, dependentExemption: 1500, collegeExemption: 1000, collegeAgeLimit: 22, // R04 sec 3
-        propertyTaxMax: 15000, propertyTaxCredit: 50, filingThreshold: 20000, propertyBenefitMin: 50,
-        // R13 S1 (N.J.S.A. 54A:2-4 b(5), MFJ "$20,000 or less"), S2, S3: line 29 at or below this means line 43 = 0 (spec "New Jersey resident rules")
-        noTaxGrossThreshold: 20000,   // R04 sec 4, 7a
-        // R04 sec 6: NJ CTC 2025, children age 5 or younger, line 42 <= 80,000
+        tableLimit: 100000, tableBand: 50,               // R04 sec 2; R15 sec 2: every status
+        personalExemption: 1000, dependentExemption: 1500, collegeExemption: 1000, collegeAgeLimit: 22, // R04 sec 3; R15 sec 4
+        // R04 sec 6: NJ CTC 2025, children age 5 or younger, line 42 <= 80,000 (R15 sec 7: every status)
         ctcMaxAge: 5,
         ctcTiers: [ { upTo: 30000, amt: 1000 }, { upTo: 40000, amt: 800 }, { upTo: 50000, amt: 600 },
                     { upTo: 60000, amt: 400 }, { upTo: 80000, amt: 200 } ],
@@ -200,7 +406,66 @@
         // R04 sec 6 / R08 1d Worksheet J tiers on line 42
         careTiers: [ { upTo: 30000, pct: 0.50 }, { upTo: 60000, pct: 0.40 }, { upTo: 90000, pct: 0.30 },
                      { upTo: 120000, pct: 0.20 }, { upTo: 150000, pct: 0.10 } ],
-        cojDecimals: 7                                   // R04 7a line 3
+        cojDecimals: 7,                                  // R04 7a line 3
+        // Filing-status amounts and rule flags (draft spec sections 9, 14.3), identical 2025/2026 (R15 answer 9,
+        // S2 diff). The Tax Table below $100,000 is the bracket sum at the row midpoint (njTax); for Table A that
+        // equals the printed schedule, so it needs no 70,000-80,000 correction (R15 C1, all 2,000 rows "1 or 3").
+        byStatus: {
+          joint: {
+            // R04 sec 2 Table B (MFJ), identical 2025/2026
+            schedule: [
+              { over: 0, rate: 0.014, sub: 0 },
+              { over: 20000, rate: 0.0175, sub: 70.00 },
+              { over: 50000, rate: 0.0245, sub: 420.00 },
+              { over: 70000, rate: 0.035, sub: 1154.50 },
+              { over: 80000, rate: 0.05525, sub: 2775.00 },
+              { over: 150000, rate: 0.0637, sub: 4042.50 },
+              { over: 500000, rate: 0.0897, sub: 17042.50 },
+              { over: 1000000, rate: 0.1075, sub: 34842.50 }
+            ],
+            // R13 S1 (N.J.S.A. 54A:2-4 b(5), MFJ "$20,000 or less"), S2, S3: line 29 at or below this means line 43 = 0 (spec "New Jersey resident rules")
+            noTaxGrossThreshold: 20000,   // R04 sec 4, 7a
+            filingThreshold: 20000,       // R04 sec 4 / R09 sec 9: property tax benefit needs line 29 more than this
+            spouseExemption: true,        // R04 sec 3: $1,000 for the spouse
+            propertyTaxFraction: 1, propertyTaxMax: 15000, propertyTaxCredit: 50, propertyBenefitMin: 50,   // R04 sec 4, 7a
+            ctcAllowed: true              // R04 sec 6
+          },
+          single: {
+            // R15 S1 p.63, S13 54A:2-1 b.: Table A
+            schedule: [
+              { over: 0, rate: 0.014, sub: 0 },
+              { over: 20000, rate: 0.0175, sub: 70.00 },
+              { over: 35000, rate: 0.035, sub: 682.50 },
+              { over: 40000, rate: 0.05525, sub: 1492.50 },
+              { over: 75000, rate: 0.0637, sub: 2126.25 },
+              { over: 500000, rate: 0.0897, sub: 15126.25 },
+              { over: 1000000, rate: 0.1075, sub: 32926.25 }
+            ],
+            noTaxGrossThreshold: 10000,   // R15 S13 54A:2-4 a., S7, sec 3
+            filingThreshold: 10000,       // R15 S1 p.25, S8, sec 5
+            spouseExemption: false,       // R15 S1 line 6, S16, sec 4
+            propertyTaxFraction: 1, propertyTaxMax: 15000, propertyTaxCredit: 50, propertyBenefitMin: 50,   // R15 S1 pp.28-29, 34, sec 5
+            ctcAllowed: true              // R15 S9, S11, sec 7
+          },
+          hoh: {
+            schedule: null,               // R15 S1 p.63, S13 54A:2-1 a.: Table B, the joint schedule (set below PARAMS)
+            noTaxGrossThreshold: 20000,   // R15 S13 54A:2-4, S7, sec 3
+            filingThreshold: 20000,       // R15 S1 p.25, S8, sec 5
+            spouseExemption: false,       // R15 S1 line 6, sec 4
+            propertyTaxFraction: 1, propertyTaxMax: 15000, propertyTaxCredit: 50, propertyBenefitMin: 50,   // R15 sec 5
+            ctcAllowed: true              // R15 sec 7
+          },
+          separate: {
+            schedule: null,               // R15 S1 p.63, S13 54A:2-1 b.: Table A (set below PARAMS)
+            noTaxGrossThreshold: 10000,   // R15 S13 54A:2-4 c., S7, sec 3
+            filingThreshold: 10000,       // R15 S1 p.25, S8, sec 5
+            spouseExemption: false,       // R15 S1 line 6, S16, sec 4
+            // R15 S1 pp.26, 28, 29, 34, S15 54A:3A-20 b., sec 5 (spouses who maintained the same main home):
+            // line 40a is one-half of the property tax, deduction cap $7,500, credit and compare amount $25
+            propertyTaxFraction: 0.5, propertyTaxMax: 7500, propertyTaxCredit: 25, propertyBenefitMin: 25,
+            ctcAllowed: false             // R15 S1 line 65, S9, S11, sec 7
+          }
+        }
       },
       // R08 Part 2 items 7a, 8e (validation warnings only)
       limits: { k401: 23500, dcfsa: 5000 },
@@ -212,51 +477,169 @@
 
     2026: {
       fed: {
-        // R01 sec 1 (RP25-32 sec 4.01 Table 1)
-        brackets: [
-          { over: 0, base: 0, rate: 0.10 },
-          { over: 24800, base: 2480, rate: 0.12 },
-          { over: 100800, base: 11600, rate: 0.22 },
-          { over: 211400, base: 35932, rate: 0.24 },
-          { over: 403550, base: 82048, rate: 0.32 },
-          { over: 512450, base: 116896, rate: 0.35 },
-          { over: 768700, base: 206583.50, rate: 0.37 }
-        ],
-        // R01 sec 1 "TCW MFJ (2026)" (P1040-26 p.14)
-        tcw: [
-          { upTo: 100800, rate: 0.12, sub: 496.00 },
-          { upTo: 211400, rate: 0.22, sub: 10576.00 },
-          { upTo: 403550, rate: 0.24, sub: 14804.00 },
-          { upTo: 512450, rate: 0.32, sub: 47088.00 },
-          { upTo: 768700, rate: 0.35, sub: 62461.50 },
-          { upTo: Infinity, rate: 0.37, sub: 77835.50 }
-        ],
-        tableLimit: 100000,          // R01 sec 1
-        stdDeduction: 32200,         // R01 sec 2 (RP25-32 sec 4.14)
-        ctcPerChild: 2200, ctcAgeLimit: 17, odcPerDependent: 500,           // R01 sec 3 (RP25-32 4.05; S8812-26)
-        ctcPhaseoutThreshold: 400000, ctcPhaseoutStep: 1000, ctcPhaseoutRate: 0.05,
+        tableLimit: 100000,          // R01 sec 1; R14 S7, S8, Table 2: same for every status
+        ctcPerChild: 2200, ctcAgeLimit: 17, odcPerDependent: 500,           // R01 sec 3 (RP25-32 4.05; S8812-26); R14 Table 6
+        ctcPhaseoutStep: 1000, ctcPhaseoutRate: 0.05,
         actcMaxPerChild: 1700, actcEarnedFloor: 2500, actcEarnedRate: 0.15, actcPartIIBThreshold: 5100,
-        saltCap: 40400, saltThreshold: 505000, saltPhaseRate: 0.30, saltFloor: 10000, // R01 sec 4; R08 Part 2 item 2
-        // R05 F1 (60%), F2 (170(p) $2,000 MFJ), F3 (0.5% floor)
-        charityPctLimit: 0.60, charityFloorRate: 0.005, nonItemizerCharityMax: 2000,
-        // R01 sec 5 / R05 F4: IRS worksheet 5.4% over $768,700 (SPEC fidelity rule 5)
-        itemizedLimitation: { threshold: 768700, rate: 0.054 },
-        // R08 1a: 2026 statute and IRS draft table: 50% minus 1 pt per $2,000 over 15,000 (floor 35%),
-        // minus 1 pt per $4,000 (joint) over 150,000 (floor 20%)
+        saltPhaseRate: 0.30,         // R01 sec 4; R08 Part 2 item 2; R14 Table 5
+        // R05 F1 (60%), F3 (0.5% floor); R14 Table 5: own AGI for every status
+        charityPctLimit: 0.60, charityFloorRate: 0.005,
+        // R01 sec 5 / R05 F4: IRS worksheet 5.4% (SPEC fidelity rule 5); R14 S3, S10, Table 5: 5.4% for every
+        // status. The start is by status (byStatus.itemizedLimitation).
+        itemizedLimitation: { rate: 0.054 },
+        // R08 1a: 2026 statute and IRS draft table: 50% minus 1 pt per $2,000 over 15,000 (floor 35%); the
+        // second step is by status (byStatus.care; R14 S3 sec 70405, S13 draft, Table 7)
         care: { expenseCap1: 3000, expenseCap2: 6000, childAgeLimit: 13,
-                basePoints: 50, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15,
-                s2Start: 150000, s2Width: 4000, s2MaxPoints: 15 },
-        dcfsaLimit: 7500,            // R09 sec 10 line 21 (I2441-26D: "Enter $7,500")
-        // R09 sec 1a (RP25-32 sec .06; IRC 32(b)(1) statutory percentages)
+                basePoints: 50, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15 },
+        dcfsaLimit: 7500,            // R09 sec 10 line 21 (I2441-26D: "Enter $7,500"): plan clamp, every status (R14 Table 7)
+        // R09 sec 1a (RP25-32 sec .06; IRC 32(b)(1) statutory percentages); R14 Table 8: same for every status
         eic: { creditPct: [0.0765, 0.34, 0.40, 0.45], phaseoutPct: [0.0765, 0.1598, 0.2106, 0.2106],
                maxCredit: [664, 4427, 7316, 8231], earnedAmount: [8680, 13020, 18290, 18290],
-               phaseoutStart: [18140, 31160, 31160, 31160], phaseoutEnd: [26820, 58863, 65899, 70244],
                investmentLimit: 12200, band: 50 },
-        // R07 sec 4 (RP25-32 sec 4.10; F6251-26D; I6251-26D)
-        amt: { exemption: 140200, phaseoutStart: 1000000, phaseoutRate: 0.50, breakpoint: 244500, sub28: 4890 },
-        qdcgt: { zeroMax: 98900, fifteenMax: 613700 },     // R07 sec 1 (RP25-32 sec 4.03)
-        niitRate: 0.038, niitThreshold: 250000,           // R07 sec 3
-        addlMedicareRate: 0.009, addlMedicareThreshold: 250000, addlMedicareWithholdThreshold: 200000 // R02 sec 2
+        amt: { phaseoutRate: 0.50 },  // R07 sec 4 (RP25-32 sec 4.10); R14 S3 sec 70107, S28, Table 9: every status
+        niitRate: 0.038,              // R07 sec 3
+        addlMedicareRate: 0.009, addlMedicareWithholdThreshold: 200000, // R02 sec 2; R14 Table 10
+        byStatus: {
+          joint: {
+            // R01 sec 1 (RP25-32 sec 4.01 Table 1)
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 24800, base: 2480, rate: 0.12 },
+              { over: 100800, base: 11600, rate: 0.22 },
+              { over: 211400, base: 35932, rate: 0.24 },
+              { over: 403550, base: 82048, rate: 0.32 },
+              { over: 512450, base: 116896, rate: 0.35 },
+              { over: 768700, base: 206583.50, rate: 0.37 }
+            ],
+            // R01 sec 1 "TCW MFJ (2026)" (P1040-26 p.14)
+            tcw: [
+              { upTo: 100800, rate: 0.12, sub: 496.00 },
+              { upTo: 211400, rate: 0.22, sub: 10576.00 },
+              { upTo: 403550, rate: 0.24, sub: 14804.00 },
+              { upTo: 512450, rate: 0.32, sub: 47088.00 },
+              { upTo: 768700, rate: 0.35, sub: 62461.50 },
+              { upTo: Infinity, rate: 0.37, sub: 77835.50 }
+            ],
+            stdDeduction: 32200,         // R01 sec 2 (RP25-32 sec 4.14)
+            ctcPhaseoutThreshold: 400000, // R01 sec 3
+            saltCap: 40400, saltThreshold: 505000, saltFloor: 10000, saltHalveAfterWorksheet: false, // R01 sec 4; R08 Part 2 item 2
+            nonItemizerCharityMax: 2000, // R05 F2 (170(p) $2,000 MFJ)
+            itemizedLimitation: { threshold: 768700 },   // R01 sec 5 / R05 F4: over $768,700
+            care: { s2Start: 150000, s2Width: 4000, s2MaxPoints: 15 },   // R08 1a: minus 1 pt per $4,000 (joint) over 150,000, floor 20%
+            careCreditAllowed: true, form2441Line5: 'spouse', form2441Line19: 'spouse',
+            dcfsaExclusion: 7500,        // R09 sec 10 line 21 (I2441-26D: "Enter $7,500")
+            eicAllowed: true,
+            eic: { phaseoutStart: [18140, 31160, 31160, 31160], phaseoutEnd: [26820, 58863, 65899, 70244] }, // R09 sec 1a (RP25-32 sec .06)
+            // R07 sec 4 (RP25-32 sec 4.10; F6251-26D; I6251-26D)
+            amt: { exemption: 140200, phaseoutStart: 1000000, breakpoint: 244500, sub28: 4890, addBackZeroPoint: null },
+            qdcgt: { zeroMax: 98900, fifteenMax: 613700 },     // R07 sec 1 (RP25-32 sec 4.03)
+            niitThreshold: 250000,           // R07 sec 3
+            addlMedicareThreshold: 250000    // R02 sec 2
+          },
+          single: {
+            // R14 S2 sec 4.01 Table 3, Table 1
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 12400, base: 1240, rate: 0.12 },
+              { over: 50400, base: 5800, rate: 0.22 },
+              { over: 105700, base: 17966, rate: 0.24 },
+              { over: 201775, base: 41024, rate: 0.32 },
+              { over: 256225, base: 58448, rate: 0.35 },
+              { over: 640600, base: 192979.25, rate: 0.37 }
+            ],
+            // R14 S8 Tax Computation Worksheet section A, Table 2
+            tcw: [
+              { upTo: 105700, rate: 0.22, sub: 5288.00 },
+              { upTo: 201775, rate: 0.24, sub: 7402.00 },
+              { upTo: 256225, rate: 0.32, sub: 23544.00 },
+              { upTo: 640600, rate: 0.35, sub: 31230.75 },
+              { upTo: Infinity, rate: 0.37, sub: 44042.75 }
+            ],
+            stdDeduction: 16100,             // R14 S2 sec 4.14, Table 3
+            ctcPhaseoutThreshold: 200000,    // R14 S11, S26, Table 6
+            saltCap: 40400, saltThreshold: 505000, saltFloor: 10000, saltHalveAfterWorksheet: false, // R14 S10 (draft), S30, Table 5
+            nonItemizerCharityMax: 1000,     // R14 S3 sec 70424, S30 170(p), Table 5
+            itemizedLimitation: { threshold: 640600 },   // R14 S10 (draft), S3, Table 5
+            care: { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 },   // R14 S3 sec 70405, S13 (draft), Table 7: non-joint column
+            careCreditAllowed: true, form2441Line5: 'own', form2441Line19: 'own',
+            dcfsaExclusion: 7500,            // R14 S13, Table 7
+            eicAllowed: true,
+            eic: { phaseoutStart: [10860, 23890, 23890, 23890], phaseoutEnd: [19540, 51593, 58629, 62974] }, // R14 S2 4.06, Table 8
+            amt: { exemption: 90100, phaseoutStart: 500000, breakpoint: 244500, sub28: 4890, addBackZeroPoint: null }, // R14 S2 4.10, S15, Table 9
+            qdcgt: { zeroMax: 49450, fifteenMax: 545500 },   // R14 S2 4.03, Table 4
+            niitThreshold: 200000,           // R14 S17, Table 10
+            addlMedicareThreshold: 200000    // R14 S16, Table 10
+          },
+          hoh: {
+            // R14 S2 sec 4.01 Table 2, Table 1
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 17700, base: 1770, rate: 0.12 },
+              { over: 67450, base: 7740, rate: 0.22 },
+              { over: 105700, base: 16155, rate: 0.24 },
+              { over: 201750, base: 39207, rate: 0.32 },
+              { over: 256200, base: 56631, rate: 0.35 },
+              { over: 640600, base: 191171, rate: 0.37 }
+            ],
+            // R14 S8 Tax Computation Worksheet section D, Table 2
+            tcw: [
+              { upTo: 105700, rate: 0.22, sub: 7099.00 },
+              { upTo: 201750, rate: 0.24, sub: 9213.00 },
+              { upTo: 256200, rate: 0.32, sub: 25353.00 },
+              { upTo: 640600, rate: 0.35, sub: 33039.00 },
+              { upTo: Infinity, rate: 0.37, sub: 45851.00 }
+            ],
+            stdDeduction: 24150,             // R14 S2 sec 4.14, Table 3
+            ctcPhaseoutThreshold: 200000,    // R14 S11, Table 6
+            saltCap: 40400, saltThreshold: 505000, saltFloor: 10000, saltHalveAfterWorksheet: false, // R14 S10, Table 5
+            nonItemizerCharityMax: 1000,     // R14 S3 sec 70424, Table 5
+            itemizedLimitation: { threshold: 640600 },   // R14 S10, Table 5
+            care: { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 },   // R14 S13, Table 7
+            careCreditAllowed: true, form2441Line5: 'own', form2441Line19: 'own',
+            dcfsaExclusion: 7500,            // R14 S13, Table 7
+            eicAllowed: true,
+            eic: { phaseoutStart: [10860, 23890, 23890, 23890], phaseoutEnd: [19540, 51593, 58629, 62974] }, // R14 Table 8
+            amt: { exemption: 90100, phaseoutStart: 500000, breakpoint: 244500, sub28: 4890, addBackZeroPoint: null }, // R14 S15, Table 9
+            qdcgt: { zeroMax: 66200, fifteenMax: 579600 },   // R14 S2 4.03, Table 4
+            niitThreshold: 200000,
+            addlMedicareThreshold: 200000
+          },
+          separate: {
+            // R14 S2 sec 4.01 Table 4, Table 1
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 12400, base: 1240, rate: 0.12 },
+              { over: 50400, base: 5800, rate: 0.22 },
+              { over: 105700, base: 17966, rate: 0.24 },
+              { over: 201775, base: 41024, rate: 0.32 },
+              { over: 256225, base: 58448, rate: 0.35 },
+              { over: 384350, base: 103291.75, rate: 0.37 }
+            ],
+            // R14 S8 Tax Computation Worksheet section C, Table 2
+            tcw: [
+              { upTo: 105700, rate: 0.22, sub: 5288.00 },
+              { upTo: 201775, rate: 0.24, sub: 7402.00 },
+              { upTo: 256225, rate: 0.32, sub: 23544.00 },
+              { upTo: 384350, rate: 0.35, sub: 31230.75 },
+              { upTo: Infinity, rate: 0.37, sub: 38917.75 }
+            ],
+            stdDeduction: 16100,             // R14 S2 sec 4.14, Table 3
+            ctcPhaseoutThreshold: 200000,    // R14 S11, Table 6
+            saltCap: 40400, saltThreshold: 252500, saltFloor: 10000, saltHalveAfterWorksheet: true, // R14 S10 (draft), S30, Table 5
+            nonItemizerCharityMax: 1000,     // R14 S3 sec 70424, Table 5
+            itemizedLimitation: { threshold: 384350 },   // R14 S10 (draft), S3, Table 5
+            care: { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 },   // unused (careCreditAllowed false)
+            careCreditAllowed: false, form2441Line5: 'own', form2441Line19: 'otherSpouse',   // R14 S13, S25, Table 7
+            dcfsaExclusion: 3750,            // R14 S13, S25 129, Table 7
+            eicAllowed: false,               // R14 S27 32(d), Table 8
+            eic: { phaseoutStart: [10860, 23890, 23890, 23890], phaseoutEnd: [19540, 51593, 58629, 62974] }, // unused
+            // R14 S15 (draft) line 4, S28, Table 9: zero point 640,200 (500,000 + 70,100 / 0.5)
+            amt: { exemption: 70100, phaseoutStart: 500000, breakpoint: 122250, sub28: 2445, addBackZeroPoint: 640200 },
+            qdcgt: { zeroMax: 49450, fifteenMax: 306850 },   // R14 S2 4.03, Table 4
+            niitThreshold: 125000,           // R14 S17, Table 10
+            addlMedicareThreshold: 125000    // R14 S16, Table 10
+          }
+        }
       },
       payroll: {
         ssRate: 0.062, ssBase: 184500, medicareRate: 0.0145,            // R02 sec 1, 2
@@ -265,47 +648,118 @@
         njTdiRate: 0.0019, njFliRate: 0.0023, njTdiFliBase: 171100
       },
       ny: {
-        // R03 sec 2: Tax Law 601(a)(1)(B)(vii) as amended by Ch. 59 L.2025 Part B sec 1
-        schedule: [
-          { over: 0, base: 0, rate: 0.039 },
-          { over: 17150, base: 669, rate: 0.044 },
-          { over: 23600, base: 953, rate: 0.0515 },
-          { over: 27900, base: 1174, rate: 0.054 },
-          { over: 161550, base: 8391, rate: 0.059 },
-          { over: 323200, base: 17928, rate: 0.0685 },
-          { over: 2155350, base: 143430, rate: 0.0965 },
-          { over: 5000000, base: 417939, rate: 0.103 },
-          { over: 25000000, base: 2477939, rate: 0.109 }
-        ],
-        tableTiLimit: 65000, worksheetAgi: 107650,   // R03 2.1 (assumed to carry over, R03 UNVERIFIED 1)
-        // R03 3.2: Tax Law 601(d-5)(1) constants mapped onto the 2025 worksheet layout (derived)
-        ws1: { flatRate: 0.054, start: 107650, stop: 157650, tiMax: 161550 },
-        wsHigh: [
-          { tiOver: 161550, agiOver: 161550, rb: 333, ib: 807 },
-          { tiOver: 323200, agiOver: 323200, rb: 1140, ib: 3071 },
-          { tiOver: 2155350, agiOver: 2155350, rb: 4211, ib: 60350 },
-          { tiOver: 5000000, agiOver: 5000000, rb: 64561, ib: 32500 }
-        ],
-        phaseInWidth: 50000, ws6Agi: 25000000, ws6Rate: 0.109,
-        stdDeduction: 16050, dependentExemption: 1000,   // R03 sec 4 (statute 614, 616 unchanged)
-        eicRate: 0.30,                                   // R03 sec 6; 2026 not re-verified (R03 UNVERIFIED 4)
-        householdCredit: null,                           // filled below from 2025 (R03 UNVERIFIED 4)
-        care: null,                                      // R08 1c: no NY credit for nonresidents in 2026
-        // R05 ambiguity 6: use 2025 NY itemized mechanics and thresholds, provisional (R03 UNVERIFIED 3)
-        itemized: { peaseThreshold: 408850, peaseRate: 0.03, peaseMaxShare: 0.80,
-                    ws3Threshold: 200000 },
+        tableTiLimit: 65000, worksheetAgi: 107650,   // R03 2.1 (assumed to carry over, R03 UNVERIFIED 1); R16 sec 2.1
+        phaseInWidth: 50000, ws6Agi: 25000000, ws6Rate: 0.109,   // R16 sec 2.3 (S8)
+        dependentExemption: 1000,                        // R03 sec 4 (statute 616 unchanged); R16 sec 3
+        eicRate: 0.30,                                   // R03 sec 6; 2026 not re-verified (R03 UNVERIFIED 4); R16 sec 5 (S16 606(d)(1))
+        care: null,                                      // R08 1c: no NY credit for nonresidents in 2026 (R16 sec 5)
+        // R05 ambiguity 6: use 2025 NY itemized mechanics, provisional (R03 UNVERIFIED 3)
+        itemized: { peaseRate: 0.03, peaseMaxShare: 0.80 },
         // R08 Part 2 item 3b / spec "Options": NY gifts follow the federal 0.5% floor only when the
         // option is explicitly true (2026 only); by default IT-196 line 16 is the cash gift with no floor (R05 NY)
         giftsFollowFederalFloorOption: true,
-        provisional: true
+        provisional: true,
+        byStatus: {
+          joint: {
+            // R03 sec 2: Tax Law 601(a)(1)(B)(vii) as amended by Ch. 59 L.2025 Part B sec 1
+            schedule: [
+              { over: 0, base: 0, rate: 0.039 },
+              { over: 17150, base: 669, rate: 0.044 },
+              { over: 23600, base: 953, rate: 0.0515 },
+              { over: 27900, base: 1174, rate: 0.054 },
+              { over: 161550, base: 8391, rate: 0.059 },
+              { over: 323200, base: 17928, rate: 0.0685 },
+              { over: 2155350, base: 143430, rate: 0.0965 },
+              { over: 5000000, base: 417939, rate: 0.103 },
+              { over: 25000000, base: 2477939, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: false,
+            // R03 3.2: Tax Law 601(d-5)(1) constants mapped onto the 2025 worksheet layout (derived); R16 sec 2.3 (S8) confirms
+            wsFirstNumber: 1,
+            ws1: { flatRate: 0.054, start: 107650, stop: 157650, tiMax: 161550 },
+            wsHigh: [
+              { tiOver: 161550, agiOver: 161550, rb: 333, ib: 807 },
+              { tiOver: 323200, agiOver: 323200, rb: 1140, ib: 3071 },
+              { tiOver: 2155350, agiOver: 2155350, rb: 4211, ib: 60350 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 64561, ib: 32500 }
+            ],
+            stdDeduction: 16050,                         // R03 sec 4 (statute 614 unchanged)
+            householdCredit: null,                       // filled below from 2025 (R03 UNVERIFIED 4)
+            householdSizePlus: 2, householdCreditUsesBothSpouses: false,
+            itemized: { peaseThreshold: 408850, ws3Threshold: 200000 },    // R05 ambiguity 6 (R03 UNVERIFIED 3)
+            it216Allowed: true, it216Line7: 'spouse'     // no effect in 2026 (care null)
+          },
+          single: {
+            // R16 sec 2.2 (S8 p.10, S9 601(c)(1)(B)(vii)): 2026 single and separate schedule, published bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.039 },
+              { over: 8500, base: 332, rate: 0.044 },
+              { over: 11700, base: 473, rate: 0.0515 },
+              { over: 13900, base: 586, rate: 0.054 },
+              { over: 80650, base: 4191, rate: 0.059 },
+              { over: 215400, base: 12141, rate: 0.0685 },
+              { over: 1077550, base: 71198, rate: 0.0965 },
+              { over: 5000000, base: 449714, rate: 0.103 },
+              { over: 25000000, base: 2509714, rate: 0.109 }
+            ],
+            // R16 S3, open question 1: 2026 table unpublished; the 2025 method for this column (draft [OPEN 8])
+            tableUsesPublishedBases: true,
+            // R16 sec 2.3 (S8 p.4, S12 (d-5)): flat 5.90% per the published worksheet (draft [OPEN 9])
+            wsFirstNumber: 7,
+            ws1: { flatRate: 0.059, start: 107650, stop: 157650, tiMax: 215400 },
+            wsHigh: [
+              { tiOver: 215400, agiOver: 215400, rb: 567, ib: 2047 },
+              { tiOver: 1077550, agiOver: 1077550, rb: 2614, ib: 30172 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 32786, ib: 32500 }
+            ],
+            stdDeduction: 8000,                          // R16 sec 3 (S8 p.2)
+            householdCredit: null,                       // R16 sec 4: statute unchanged, 2025 table 1 (set below PARAMS)
+            householdSizePlus: 1, householdCreditUsesBothSpouses: false,
+            itemized: { peaseThreshold: 340700, ws3Threshold: 100000 },    // R16 sec 3: 2026 not published (draft [OPEN 10])
+            it216Allowed: true, it216Line7: 'own'        // no effect in 2026 (care null)
+          },
+          hoh: {
+            // R16 sec 2.2 (S8 p.10, S9 601(b)(vii)): 2026 head of household schedule, published bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.039 },
+              { over: 12800, base: 499, rate: 0.044 },
+              { over: 17650, base: 712, rate: 0.0515 },
+              { over: 20900, base: 879, rate: 0.054 },
+              { over: 107650, base: 5564, rate: 0.059 },
+              { over: 269300, base: 15101, rate: 0.0685 },
+              { over: 1616450, base: 107381, rate: 0.0965 },
+              { over: 5000000, base: 433894, rate: 0.103 },
+              { over: 25000000, base: 2493894, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: true,               // draft [OPEN 8]
+            // R16 sec 2.3 (S8 p.6, S12 (d-5)(2)): worksheets 12 to 16 (draft [OPEN 9])
+            wsFirstNumber: 12,
+            ws1: { flatRate: 0.059, start: 107650, stop: 157650, tiMax: 269300 },
+            wsHigh: [
+              { tiOver: 269300, agiOver: 269300, rb: 787, ib: 2559 },
+              { tiOver: 1616450, agiOver: 1616450, rb: 3346, ib: 45260 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 48606, ib: 32500 }
+            ],
+            stdDeduction: 11200,                         // R16 sec 3 (S8 p.2)
+            householdCredit: null,                       // R16 sec 4: table 2, the joint table (set below PARAMS)
+            householdSizePlus: 1, householdCreditUsesBothSpouses: false,
+            itemized: { peaseThreshold: 374800, ws3Threshold: 150000 },    // draft [OPEN 10]
+            it216Allowed: true, it216Line7: 'own'
+          },
+          separate: {
+            schedule: null, tableUsesPublishedBases: true, wsFirstNumber: 7, ws1: null, wsHigh: null,   // single (set below PARAMS)
+            stdDeduction: 8000,                          // R16 sec 3 (S8 p.2)
+            householdCredit: null,                       // R16 sec 4: statute unchanged, 2025 table 3 (set below PARAMS)
+            householdSizePlus: 2, householdCreditUsesBothSpouses: true,
+            itemized: { peaseThreshold: 204400, ws3Threshold: 100000 },    // draft [OPEN 10]
+            it216Allowed: false, it216Line7: 'own'
+          }
+        }
       },
       nj: {
-        schedule: null,                                  // R04 sec 2: identical to 2025 (filled below)
         tableLimit: 100000, tableBand: 50,
         personalExemption: 1000, dependentExemption: 1500, collegeExemption: 1000, collegeAgeLimit: 22,
-        propertyTaxMax: 15000, propertyTaxCredit: 50, filingThreshold: 20000, propertyBenefitMin: 50,
-        // R13 S1 (N.J.S.A. 54A:2-4 b(5), MFJ "$20,000 or less"), S2, S3: line 29 at or below this means line 43 = 0 (spec "New Jersey resident rules")
-        noTaxGrossThreshold: 20000,
+        byStatus: null,                                  // R15 answer 9, S2 diff: identical to 2025 (filled below)
         ctcMaxAge: 5,
         // R04 sec 6: 2026 NJ CTC amounts (I-2026 p.44)
         ctcTiers: [ { upTo: 30000, amt: 1250 }, { upTo: 40000, amt: 1000 }, { upTo: 50000, amt: 750 },
@@ -321,9 +775,70 @@
       healthFsaLimit: 3400
     }
   };
-  PARAMS[2026].ny.householdCredit = PARAMS[2025].ny.householdCredit;
-  PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule;
-  PARAMS[2026].nj.careTiers = PARAMS[2025].nj.careTiers;
+  (function () {
+    var Y25 = PARAMS[2025], Y26 = PARAMS[2026];
+    // R16 sec 2.2, 2.3: single and separate share one schedule, one tax table column and worksheets 7 to 11.
+    [Y25, Y26].forEach(function (Y) {
+      var s = Y.ny.byStatus.single, m = Y.ny.byStatus.separate;
+      m.schedule = s.schedule; m.ws1 = s.ws1; m.wsHigh = s.wsHigh;
+    });
+    // R16 sec 4: head of household uses table 2 (the joint table); R09 sec 3 / R03 UNVERIFIED 4 and R16 sec 4
+    // (S16 unamended): the 2026 household credit tables are the 2025 tables.
+    Y25.ny.byStatus.hoh.householdCredit = Y25.ny.byStatus.joint.householdCredit;
+    ['joint', 'single', 'hoh', 'separate'].forEach(function (st) {
+      Y26.ny.byStatus[st].householdCredit = Y25.ny.byStatus[st].householdCredit;
+    });
+    // R15 S1 p.63, S13 54A:2-1: head of household uses Table B (joint), separate uses Table A (single).
+    Y25.nj.byStatus.hoh.schedule = Y25.nj.byStatus.joint.schedule;
+    Y25.nj.byStatus.separate.schedule = Y25.nj.byStatus.single.schedule;
+    Y26.nj.byStatus = Y25.nj.byStatus;                // R15 answer 9, S2 diff: same in 2025 and 2026
+    Y26.nj.careTiers = Y25.nj.careTiers;
+  })();
+
+  // ---------------------------------------------------------------------------
+  // FILING STATUS
+  // ---------------------------------------------------------------------------
+  // Draft spec sections 1 and 2: the returns each status builds. This is the only place the code looks at the
+  // status itself (how many returns, who is on each, whether the both-itemize-or-neither pair rule applies);
+  // every amount and rule flag is read from PARAMS[year].<group>.byStatus[status].
+  var STATUS_LAYOUT = {
+    joint: { returns: [[0, 1]], dropsSpouse2: false, pairRule: false, needsQualifyingPerson: false },
+    single: { returns: [[0]], dropsSpouse2: true, pairRule: false, needsQualifyingPerson: false },
+    hoh: { returns: [[0]], dropsSpouse2: true, pairRule: false, needsQualifyingPerson: true },
+    separate: { returns: [[0], [1]], dropsSpouse2: false, pairRule: true, needsQualifyingPerson: false }
+  };
+  var STATUS_GROUPS = ['fed', 'ny', 'nj'];
+
+  // One status's view of a year: each group's common values overlaid with byStatus[status]; an object value
+  // that both define (eic, amt, qdcgt, care, itemized, itemizedLimitation) is merged one level deep.
+  function overlayStatus(group, status) {
+    var out = {}, st = group.byStatus[status], k;
+    for (k in group) if (k !== 'byStatus') out[k] = group[k];
+    for (k in st) {
+      var a = out[k], b = st[k];
+      var bothObjects = a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b);
+      out[k] = bothObjects ? Object.assign({}, a, b) : b;
+    }
+    return out;
+  }
+  var statusCache = {};
+  function statusParams(year, status) {
+    var key = year + '|' + status;
+    if (!statusCache[key]) {
+      var Y = PARAMS[year], view = {};
+      for (var g in Y) view[g] = STATUS_GROUPS.indexOf(g) >= 0 ? overlayStatus(Y[g], status) : Y[g];
+      statusCache[key] = view;
+    }
+    return statusCache[key];
+  }
+  // Joint aliases at group level (PARAMS[y].fed.brackets, PARAMS[y].nj.noTaxGrossThreshold, ...) for callers
+  // written before filing statuses (the page's njNoTaxLine, table checks, tests); the engine reads statusParams.
+  [2025, 2026].forEach(function (y) {
+    STATUS_GROUPS.forEach(function (g) {
+      var joint = overlayStatus(PARAMS[y][g], 'joint');
+      for (var k in joint) PARAMS[y][g][k] = joint[k];
+    });
+  });
 
   // R09 sec 1c (IRC 152(c)(3)(A)): EIC qualifying child is under 19, or a student under 24.
   var EIC_CHILD_AGE_LIMIT = 19, EIC_STUDENT_AGE_LIMIT = 24;
@@ -371,12 +886,14 @@
     return L;
   }
 
-  // R01 sec 4 / R08 Part 2 item 2: Schedule A SALT worksheet, no internal rounding.
+  // R01 sec 4 / R08 Part 2 item 2: Schedule A SALT worksheet, no internal rounding. A separate return halves
+  // line 9 before comparing with line 5d (R14 S9 line 10, S30 164(b)(7); draft [OPEN 5]: line 5e rounded once).
   function saltLimit(line5d, magi, F) {
-    if (line5d <= F.saltFloor) return roundHalfUp(line5d);
+    var div = F.saltHalveAfterWorksheet ? 2 : 1;
+    if (line5d <= F.saltFloor / div) return roundHalfUp(line5d);
     var l8 = F.saltCap - F.saltPhaseRate * max0(magi - F.saltThreshold);
     var l9 = Math.max(l8, F.saltFloor);
-    return roundHalfUp(Math.min(l9, line5d));
+    return roundHalfUp(Math.min(l9 / div, line5d));
   }
 
   // R08 1a: applicable percentage in integer points (also the 2025 table used by NY IT-216 line 10).
@@ -437,7 +954,11 @@
     if (ti < 100) return 75;
     return Math.floor(ti / 50) * 50 + 25;
   }
-  function nyTableTax(ti, N) { return roundHalfUp(nyScheduleExact(nyTableMidpoint(ti), N)); }
+  // R16 S3: the single / separate and head of household columns use the published bases at the midpoint.
+  function nyTableTax(ti, N) {
+    var m = nyTableMidpoint(ti);
+    return roundHalfUp(N.tableUsesPublishedBases ? nySchedulePublished(m, N) : nyScheduleExact(m, N));
+  }
 
   // R03 2.1 and sec 3: IT-203 line 38 (full-year-resident basis), returns {tax, method, lines}.
   function nyLine38(ti, nyagi, N) {
@@ -445,7 +966,7 @@
       if (ti < N.tableTiLimit) return { tax: nyTableTax(ti, N), method: 'table' };
       return { tax: roundHalfUp(nySchedulePublished(ti, N)), method: 'rate schedule' };
     }
-    if (nyagi > N.ws6Agi) return { tax: roundHalfUp(ti * N.ws6Rate), method: 'worksheet 6' };
+    if (nyagi > N.ws6Agi) return { tax: roundHalfUp(ti * N.ws6Rate), method: 'worksheet ' + (N.wsFirstNumber + N.wsHigh.length + 1) };
     var L = {};
     if (ti <= N.ws1.tiMax) {
       L[1] = nyagi; L[2] = ti; L[3] = ti * N.ws1.flatRate;
@@ -454,17 +975,18 @@
         L[4] = nySchedulePublished(ti, N); L[5] = L[3] - L[4]; L[6] = nyagi - N.ws1.start;
         L[7] = r4(L[6] / N.phaseInWidth); L[8] = L[5] * L[7]; L[9] = L[4] + L[8];
       }
-      return { tax: roundHalfUp(L[9]), method: 'worksheet 1', lines: L };
+      return { tax: roundHalfUp(L[9]), method: 'worksheet ' + N.wsFirstNumber, lines: L };
     }
     var ws = null, idx = 0;
-    for (var i = 0; i < N.wsHigh.length; i++) if (ti > N.wsHigh[i].tiOver) { ws = N.wsHigh[i]; idx = i + 2; }
+    for (var i = 0; i < N.wsHigh.length; i++) if (ti > N.wsHigh[i].tiOver) { ws = N.wsHigh[i]; idx = N.wsFirstNumber + i + 1; }
     L[1] = nyagi; L[2] = ti; L[3] = nySchedulePublished(ti, N); L[4] = ws.rb; L[5] = ws.ib;
     L[6] = nyagi - ws.agiOver; L[7] = Math.min(L[6], N.phaseInWidth); L[8] = r4(L[7] / N.phaseInWidth);
     L[9] = L[5] * L[8]; L[10] = L[3] + L[4] + L[9];
     return { tax: roundHalfUp(L[10]), method: 'worksheet ' + idx, lines: L };
   }
 
-  // R09 sec 3 household credit table 2 (MFJ), keyed on federal AGI and household size.
+  // R09 sec 3 household credit table 2 (MFJ), keyed on federal AGI and household size; R16 sec 4 tables 1 and 3
+  // for the other statuses (N.householdCredit is the status table).
   function nyHouseholdCredit(fagi, size, N) {
     var rows = N.householdCredit;
     for (var i = 0; i < rows.length; i++) {
@@ -573,7 +1095,8 @@
     return L;
   }
 
-  // R04 4 (Worksheet H) and 7a (Worksheet I): property tax deduction vs $50 credit with COJ.
+  // R04 4 (Worksheet H) and 7a (Worksheet I): property tax deduction vs $50 credit with COJ. J is the status view
+  // (R15 sec 5: cap, credit and compare amount by status); a.propertyTax is this return's line 40a before rounding.
   function njPropertyAndCoj(a, J) {
     var eligible = a.propertyTax > 0 && a.line29 > J.filingThreshold;
     var ded = eligible ? Math.min(roundHalfUp(a.propertyTax), J.propertyTaxMax) : 0;
@@ -612,7 +1135,8 @@
   // ---------------------------------------------------------------------------
   // spec "Validation and clamps" (R12 sec 1b): legal limit for payroll (cafeteria-plan) HSA contributions.
   // c_i = entered hsa (0 for a spouse with no work state or no salary), k_i = catch-up part, b_i = c_i - k_i.
-  function hsaLegalClamp(input, P, year, num, warn) {
+  // A one-person status has one person, so no family split (draft spec section 3, R14 Table 11, S18; R12 Table A).
+  function hsaLegalClamp(input, P, year, num, warn, onePerson) {
     var H = P.hsa;
     var coverage = input.hsaCoverage === 'self' ? 'self' : 'family';
     function quietNum(v) {                       // num() without warnings (salary warnings come later, in order)
@@ -622,7 +1146,7 @@
     }
     var sps = [0, 1].map(function (i) {
       var s = (input.spouses && input.spouses[i]) || {};
-      var tag = i === 0 ? 'Spouse 1' : 'Spouse 2';
+      var tag = spouseTag(i);
       var ws = s.workState === 'NY' || s.workState === 'NJ' ? s.workState : 'none';
       var salary = ws === 'none' ? 0 : quietNum(s.salary);
       var entered = num(s.hsa, tag + ' HSA');
@@ -637,7 +1161,16 @@
     });
     var tail = ' The excess is not counted. An excess left in the account is taxable and owes a 6% excise tax (not computed). ' +
                'The limit also counts employer HSA contributions, which this calculator does not include.';
-    if (coverage === 'self') {
+    if (onePerson) {
+      var x = sps[0], base = coverage === 'self' ? H.selfOnly : H.family, label = coverage === 'self' ? 'self-only' : 'family';
+      var lim1 = base + (x.age55 ? H.catchUp : 0);
+      x.allowed = Math.min(x.c, lim1);
+      if (x.allowed < x.c) {
+        warn(x.tag + ' HSA above the ' + year + ' ' + label + ' limit of $' + lim1 +
+             (x.age55 ? ' ($' + base + ' plus the $' + H.catchUp + ' age 55 catch-up)' : '') + '; reduced to $' + lim1 + '.' + tail);
+      }
+      sps[1].allowed = 0;
+    } else if (coverage === 'self') {
       sps.forEach(function (x) {
         var lim = H.selfOnly + (x.age55 ? H.catchUp : 0);
         x.allowed = Math.min(x.c, lim);
@@ -668,11 +1201,24 @@
              anyEntered: sps[0].entered > 0 || sps[1].entered > 0 };
   }
 
+  function spouseTag(i) { return i === 0 ? 'Spouse 1' : 'Spouse 2'; }
+  function withThousands(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  // Draft spec section 2: claimedBy and childcareSpouse accept the numbers 0 or 1 only.
+  function zeroOrOne(v) { return v === 0 || v === 1 ? v : null; }
+
   function prepare(input, warn) {
     input = input || {};
     var year = Number(input.year);
     if (!Object.prototype.hasOwnProperty.call(PARAMS, year)) throw new Error('year must be 2025 or 2026');
-    var P = PARAMS[year];
+    // Draft spec section 3 check 0: filing status first; a one-person status drops spouses[1] before any other check.
+    var status = 'joint', fsIn = input.filingStatus;
+    if (fsIn !== undefined && fsIn !== null) {
+      if (typeof fsIn === 'string' && Object.prototype.hasOwnProperty.call(STATUS_LAYOUT, fsIn)) status = fsIn;
+      else warn('Unknown filing status "' + String(fsIn) + '"; married filing jointly used.');
+    }
+    var layout = STATUS_LAYOUT[status], onePerson = layout.dropsSpouse2;
+    if (onePerson) input = Object.assign({}, input, { spouses: [(input.spouses && input.spouses[0]) || {}] });
+    var P = statusParams(year, status);
     var optIn = input.options || {};
     var opt = {
       // spec "Options": only an explicit true applies the federal floor to NY gifts; missing means false.
@@ -691,19 +1237,19 @@
       return num(v, label);
     }
     var dcIn = input.dcfsa || {};
-    var dcSpouse = Number(dcIn.spouse) === 1 ? 1 : 0;
+    var dcSpouse = !onePerson && Number(dcIn.spouse) === 1 ? 1 : 0;   // draft spec section 2: one-person reads 0
     var dcfsa = num(dcIn.amount, 'Dependent care FSA');
-    // spec "Validation and clamps" / R09 sec 10 line 21: clamp to the statutory exclusion limit.
+    // spec "Validation and clamps" / R09 sec 10 line 21: clamp to the statutory exclusion limit (the plan limit, every status).
     if (dcfsa > P.fed.dcfsaLimit) {
       warn('Dependent care FSA above the ' + year + ' limit of $' + P.fed.dcfsaLimit + '; clamped to the limit.');
       dcfsa = P.fed.dcfsaLimit;
     }
     // spec "Validation and clamps": payroll HSA legal-limit clamp, run before the salary clamp.
-    var hsaInfo = hsaLegalClamp(input, P, year, num, warn);
+    var hsaInfo = hsaLegalClamp(input, P, year, num, warn, onePerson);
     var spouses = [];
     for (var i = 0; i < 2; i++) {
       var s = (input.spouses && input.spouses[i]) || {};
-      var tag = i === 0 ? 'Spouse 1' : 'Spouse 2';
+      var tag = spouseTag(i);
       var ws = s.workState === 'NY' || s.workState === 'NJ' ? s.workState : 'none';
       var salary = num(s.salary, tag + ' salary');
       if (ws === 'none' && salary > 0) { warn(tag + ' has no work state; salary ignored.'); salary = 0; }
@@ -736,471 +1282,546 @@
       });
     }
     dcfsa = spouses[0].dcfsa + spouses[1].dcfsa;
-    // spec "Validation and clamps" check 9: one household warning, numbers unchanged.
+    // spec "Validation and clamps" check 9: one household warning, numbers unchanged (draft spec section 3: one-person wording).
     if (spouses[0].healthFsa + spouses[1].healthFsa > 0 && spouses[0].hsa + spouses[1].hsa > 0) {
-      warn('Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA contributions for both spouses; only a limited-purpose FSA allows both.');
+      warn(onePerson
+        ? 'Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA contributions; only a limited-purpose FSA allows both.'
+        : 'Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA contributions for both spouses; only a limited-purpose FSA allows both.');
     }
-    var deps = (input.dependents || []).map(function (d, k) {
+    var depsIn = input.dependents || [];
+    var deps = depsIn.map(function (d, k) {
       var age = Math.floor(num(d && d.age, 'Dependent ' + (k + 1) + ' age'));
       return { age: age, student: !!(d && d.student) };
     });
     var ordDiv = num(input.ordDividends, 'Ordinary dividends');
     var qualDiv = num(input.qualDividends, 'Qualified dividends');
     if (qualDiv > ordDiv) { warn('Qualified dividends exceed ordinary dividends; clamped.'); qualDiv = ordDiv; }
-    return {
-      year: year, P: P, opt: opt, spouses: spouses, dcfsa: dcfsa, dcSpouse: dcSpouse, deps: deps, hsaInfo: hsaInfo,
+    var h = {
+      year: year, P: P, status: status, layout: layout, opt: opt, spouses: spouses, dcfsa: dcfsa, dcSpouse: dcSpouse, deps: deps, hsaInfo: hsaInfo,
       childcare: num(input.childcare, 'Childcare'), interest: num(input.interest, 'Interest'),
       ordDiv: ordDiv, qualDiv: qualDiv, st: num(input.stGains, 'Short-term gains'), lt: num(input.ltGains, 'Long-term gains'),
       donations: num(input.donations, 'Donations'), propertyTax: num(input.propertyTax, 'Property tax'),
       mortgage: num(input.mortgageInterest, 'Mortgage interest')
     };
+    if (layout.returns.length > 1) prepareSeparate(h, input, depsIn, warn);
+    // Draft spec section 3 check 16: the engine trusts the chosen status.
+    if (layout.needsQualifyingPerson && deps.length === 0) {
+      warn('Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway.');
+    }
+    return h;
+  }
+
+  // Draft spec sections 2 and 3 checks 13 to 15, Allocation, default claimants: splits household amounts over the
+  // two separate returns. Each share rounds to the cent on its own [OPEN 12].
+  function prepareSeparate(h, input, depsIn, warn) {
+    var al = input.allocation && typeof input.allocation === 'object' ? input.allocation : {};
+    function share(key) {
+      var v = al[key];
+      if (typeof v !== 'number' || isNaN(v)) return 0.5;    // missing or not a number (strings, true / false too)
+      if (v < 0 || v > 1) {
+        var to = v < 0 ? 0 : 1;
+        warn('allocation.' + key + ' must be between 0 and 1; set to ' + to + '.');
+        return to;
+      }
+      return v;
+    }
+    var inv = share('investmentShareA'), prop = share('propertyTaxShareA'), mort = share('mortgageShareA'), don = share('donationShareA');
+    function split(x, s) { return [cents(x * s), cents(x * (1 - s))]; }
+    h.alloc = {
+      shares: { investmentShareA: inv, propertyTaxShareA: prop, mortgageShareA: mort, donationShareA: don },
+      interest: split(h.interest, inv), ordDiv: split(h.ordDiv, inv), qualDiv: split(h.qualDiv, inv),
+      st: split(h.st, inv), lt: split(h.lt, inv),
+      propertyTax: split(h.propertyTax, prop), mortgage: split(h.mortgage, mort), donations: split(h.donations, don)
+    };
+    // Draft spec section 2 "Default claimant": higher preliminary AGI (box 1 after clamps + allocated investment income).
+    var prelim = h.spouses.map(function (s, i) {
+      return roundHalfUp(s.salary - s.k401 - s.health - s.healthFsa - s.hsa - s.dcfsa +
+                         h.alloc.interest[i] + h.alloc.ordDiv[i] + h.alloc.st[i] + h.alloc.lt[i]);
+    });
+    var defaultClaimant = prelim[1] > prelim[0] ? 1 : 0;
+    h.deps.forEach(function (d, k) {
+      var raw = depsIn[k] && depsIn[k].claimedBy, v = zeroOrOne(raw);
+      if (v !== null) { d.claimedBy = v; return; }
+      d.claimedBy = defaultClaimant;
+      if (raw !== undefined && raw !== null) warn('Dependent ' + (k + 1) + ' has no valid claimant; claimed by ' + spouseTag(defaultClaimant) + '.');
+    });
+    var under13 = [0, 0];
+    h.deps.forEach(function (d) { if (d.age < h.P.fed.care.childAgeLimit) under13[d.claimedBy]++; });
+    var ccs = zeroOrOne(al.childcareSpouse);
+    h.childcareSpouse = ccs !== null ? ccs : (under13[0] !== under13[1] ? (under13[1] > under13[0] ? 1 : 0) : h.dcSpouse);
+    if (h.deps.length > 0 || h.childcare > 0) {
+      warn('Filing separately while living together: no earned income credit, no child and dependent care credit, and no New Jersey child tax credit.');
+    }
   }
 
   // ---------------------------------------------------------------------------
-  // CORE
+  // ONE RETURN: the people on it and its amounts (draft spec sections 1, 4, 5)
   // ---------------------------------------------------------------------------
-  function computeCore(input) {
-    var warnings = [];
-    function warn(m) { if (warnings.indexOf(m) < 0) warnings.push(m); }
-    var c = prepare(input, warn);
-    var P = c.P, F = P.fed, PR = P.payroll, N = P.ny, J = P.nj, year = c.year;
-    var sp = c.spouses;
+  function payrollFor(s, PR, F) {
+    var p = {};
+    p.ss = cents(PR.ssRate * Math.min(s.ssWages, PR.ssBase));
+    p.medicare = cents(PR.medicareRate * s.ssWages);
+    p.addlWithheld = cents(F.addlMedicareRate * max0(s.ssWages - F.addlMedicareWithholdThreshold));
+    p.ny_sdi = 0; p.ny_pfl = 0; p.nj_ui = 0; p.nj_wf = 0; p.nj_tdi = 0; p.nj_fli = 0;
+    // State contributions use gross salary: NJ wages include 401(k), section 125 and dependent care
+    // salary reductions (R09 sec 4, NJ-EH); NY PFL "gross wages" (R09 sec 4, UNVERIFIED 4); NY DBL is
+    // 0.5% capped at $0.60/week, which binds at $120/week (R09 sec 4).
+    if (s.workState === 'NY') {
+      p.ny_sdi = Math.min(cents(PR.nyDblRate * s.salary), PR.nyDblAnnualMax);
+      p.ny_pfl = Math.min(cents(PR.nyPflRate * s.salary), PR.nyPflMax);
+    } else if (s.workState === 'NJ') {
+      p.nj_ui = cents(PR.njUiRate * Math.min(s.salary, PR.njUiBase));
+      p.nj_wf = cents(PR.njWfRate * Math.min(s.salary, PR.njUiBase));
+      p.nj_tdi = cents(PR.njTdiRate * Math.min(s.salary, PR.njTdiFliBase));
+      p.nj_fli = cents(PR.njFliRate * Math.min(s.salary, PR.njTdiFliBase));
+    }
+    p.stateContribs = cents(p.ny_sdi + p.ny_pfl + p.nj_ui + p.nj_wf + p.nj_tdi + p.nj_fli);
+    p.totalWithheldCents = cents(p.ss + p.medicare + p.addlWithheld + p.stateContribs);
+    return p;
+  }
 
-    // ---- Wages (spec "Wage definitions": HSA and health FSA after both clamps) ----
-    sp.forEach(function (s) {
-      s.box1 = s.salary - s.k401 - s.health - s.healthFsa - s.hsa - s.dcfsa;  // R01 sec 7; R12 Table B (box 1 reduces)
-      s.ssWages = s.salary - s.health - s.healthFsa - s.hsa - s.dcfsa;         // W-2 boxes 3/5 (R02 sec 2 note; R12 sec 3)
-      s.njWages = s.salary - s.k401;  // R04 1a, R08 Part 2 1a-1b; R12 sec 4: HSA stays in; TB-39(R) ex. 2: health FSA stays in
-    });
+  // h = prepared household, people = spouse indexes on this return (joint [0, 1], one-person [0], separate [i]).
+  function buildReturn(h, people, warn) {
+    var P = h.P, F = P.fed, sp = h.spouses, me = people[0];
+    var separate = h.layout.returns.length > 1;
+    var R = { people: people, sp: people.map(function (i) { return sp[i]; }), P: P, opt: h.opt, tag: spouseTag(me), separate: separate };
+    function amount(key) { return separate ? h.alloc[key][me] : h[key]; }
+    R.interest = amount('interest'); R.ordDiv = amount('ordDiv'); R.qualDiv = amount('qualDiv');
+    R.st = amount('st'); R.lt = amount('lt'); R.donationsIn = amount('donations');
+    R.propertyTax = amount('propertyTax'); R.mortgage = amount('mortgage');
+    R.njPropertyTax = h.propertyTax * P.nj.propertyTaxFraction;     // draft spec section 9 line 40a: shares ignored
+    R.deps = separate ? h.deps.filter(function (d) { return d.claimedBy === me; }) : h.deps;
+    R.holdsChildcare = separate ? h.childcareSpouse === me : true;
+    R.dcfsa = R.sp.reduce(function (a, s) { return a + s.dcfsa; }, 0);
 
-    // ---- Form 2441 Part III: dependent care benefits (R09 sec 10) ----
-    var careKids = c.deps.filter(function (d) { return d.age < F.care.childAgeLimit; }).length;
+    // ---- Form 2441 Part III: dependent care benefits (R09 sec 10; draft spec section 6) ----
+    function under13(d) { return d.age < F.care.childAgeLimit; }
+    R.careKids = R.deps.filter(under13).length;
+    var householdCareKids = h.deps.filter(under13).length;
     var earnedBox1 = sp.map(function (s) { return roundHalfUp(s.box1); });
-    var qualifiedCare = careKids > 0 ? roundHalfUp(c.childcare) : 0;   // expenses count only for a qualifying person
-    var p3 = null, excludedBenefits = 0, taxableBenefits = 0;
-    if (c.dcfsa > 0) {
+    // Expenses count only for a qualifying person on the return holding the childcare costs.
+    R.qualifiedCare = R.holdsChildcare && R.careKids > 0 ? roundHalfUp(h.childcare) : 0;
+    var householdQualifiedCare = householdCareKids > 0 ? roundHalfUp(h.childcare) : 0;
+    var p3 = null, taxableBenefits = 0;
+    if (R.dcfsa > 0) {
       p3 = {};
-      p3[12] = roundHalfUp(c.dcfsa);     // W-2 box 10 (clamped to the limit, so nothing is in box 1)
+      p3[12] = roundHalfUp(R.dcfsa);     // W-2 box 10 (clamped to the limit, so nothing is in box 1)
       p3[13] = 0;                        // grace-period carryover: no input (R09 sec 10 line 13)
-      // spec "Validation and clamps" check 11: FSA above qualified expenses (all of it with no child under 13) is forfeited.
-      p3[14] = max0(p3[12] + p3[13] - qualifiedCare);
+      // spec "Validation and clamps" check 11 (household level): FSA above qualified expenses is forfeited.
+      p3[14] = max0(p3[12] + p3[13] - householdQualifiedCare);
       if (p3[14] > 0) warn('Dependent care FSA above your childcare costs is treated as forfeited');
       p3[15] = p3[12] + p3[13] - p3[14];
-      p3[16] = qualifiedCare;
+      p3[16] = R.qualifiedCare;
       p3[17] = Math.min(p3[15], p3[16]);
-      p3[18] = earnedBox1[0]; p3[19] = earnedBox1[1];
+      p3[18] = earnedBox1[me];
+      p3[19] = F.form2441Line19 === 'spouse' ? earnedBox1[people[1]]
+             : F.form2441Line19 === 'otherSpouse' ? earnedBox1[1 - me] : p3[18];
       p3[20] = max0(Math.min(p3[17], p3[18], p3[19]));
-      p3[21] = F.dcfsaLimit;
+      p3[21] = F.dcfsaExclusion;
       p3[22] = 0;                        // no sole proprietorship / partnership benefits
       p3[23] = p3[15] - p3[22];
       p3[24] = 0;                        // deductible benefits: min(20, 21, 22) = 0 for W-2 employees
       p3[25] = Math.min(p3[20], p3[21]); // excluded benefits (line 22 "No")
       p3[26] = max0(p3[23] - p3[25]);    // taxable benefits -> Form 1040 line 1e
-      excludedBenefits = p3[25]; taxableBenefits = p3[26];
+      taxableBenefits = p3[26];
       if (taxableBenefits > 0) warn('Part of the dependent care FSA ($' + taxableBenefits + ') is not excludable and is added to wages (Form 2441 line 26).');
-      if (careKids === 0) warn('Dependent care FSA entered but no dependent under 13.');
+      if (householdCareKids === 0) warn('Dependent care FSA entered but no dependent under 13.');
+      if (separate) {                    // draft spec section 6 "Warnings (separate)"
+        if (p3[15] > p3[21]) {
+          warn('Dependent care FSA above $' + withThousands(p3[21]) + ' is taxable when filing separately; the excess is added to ' + R.tag + '\'s wages.');
+        }
+        if (R.careKids === 0) warn(R.tag + ' claims no child under 13, so the dependent care FSA is taxable on ' + R.tag + '\'s separate return.');
+      }
     }
-    sp.forEach(function (s, i) { s.taxableBenefits = i === c.dcSpouse ? taxableBenefits : 0; });
+    R.p3 = p3;
+    people.forEach(function (i) {
+      sp[i].taxableBenefits = i === h.dcSpouse ? taxableBenefits : 0;
+      sp[i].fedWagesRaw = sp[i].box1 + sp[i].taxableBenefits;
+    });
+    // Each person's share of Form 1040 line 1z (Form 2441 lines 4 and 5, IT-216 lines 6 and 7), in people order.
+    R.ownWages = people.map(function (i) { return roundHalfUp(sp[i].fedWagesRaw); });
 
-    // spec "General rounding rules": each wage form line rounds the raw (cents) sum of its amounts once; per-spouse
-    // figures are round(own raw amount), display only. Line 26 taxable benefits belong to the FSA spouse.
-    sp.forEach(function (s) { s.fedWagesRaw = s.box1 + s.taxableBenefits; });
+    // spec "General rounding rules": each wage form line rounds the raw (cents) sum of its amounts once.
     function rawSumOf(field, pred) {
-      return sp.reduce(function (acc, s) { return pred(s) ? acc + s[field] : acc; }, 0);
+      return R.sp.reduce(function (acc, s) { return pred(s) ? acc + s[field] : acc; }, 0);
     }
     function isNY(s) { return s.workState === 'NY'; }
-    function anySpouse() { return true; }
-    var fedWagesTotal = roundHalfUp(sp[0].box1 + sp[1].box1 + taxableBenefits);   // Form 1040 line 1z
-    var nyColumnWages = roundHalfUp(rawSumOf('fedWagesRaw', isNY));               // IT-203 line 1 NY column
-    var njWagesTotal = roundHalfUp(rawSumOf('njWages', anySpouse));                     // NJ-1040 line 15
-    var njWagesOfNyWorkers = roundHalfUp(rawSumOf('njWages', isNY));              // NJ-COJ line 1 cap
-    var fedWagesEach = sp.map(function (s) { return roundHalfUp(s.fedWagesRaw); });
-
-    // ---- Payroll (R02) ----
-    var payroll = sp.map(function (s) {
-      var p = {};
-      p.ss = cents(PR.ssRate * Math.min(s.ssWages, PR.ssBase));
-      p.medicare = cents(PR.medicareRate * s.ssWages);
-      p.addlWithheld = cents(F.addlMedicareRate * max0(s.ssWages - F.addlMedicareWithholdThreshold));
-      p.ny_sdi = 0; p.ny_pfl = 0; p.nj_ui = 0; p.nj_wf = 0; p.nj_tdi = 0; p.nj_fli = 0;
-      // State contributions use gross salary: NJ wages include 401(k), section 125 and dependent care
-      // salary reductions (R09 sec 4, NJ-EH); NY PFL "gross wages" (R09 sec 4, UNVERIFIED 4); NY DBL is
-      // 0.5% capped at $0.60/week, which binds at $120/week (R09 sec 4).
-      if (s.workState === 'NY') {
-        p.ny_sdi = Math.min(cents(PR.nyDblRate * s.salary), PR.nyDblAnnualMax);
-        p.ny_pfl = Math.min(cents(PR.nyPflRate * s.salary), PR.nyPflMax);
-      } else if (s.workState === 'NJ') {
-        p.nj_ui = cents(PR.njUiRate * Math.min(s.salary, PR.njUiBase));
-        p.nj_wf = cents(PR.njWfRate * Math.min(s.salary, PR.njUiBase));
-        p.nj_tdi = cents(PR.njTdiRate * Math.min(s.salary, PR.njTdiFliBase));
-        p.nj_fli = cents(PR.njFliRate * Math.min(s.salary, PR.njTdiFliBase));
-      }
-      p.stateContribs = cents(p.ny_sdi + p.ny_pfl + p.nj_ui + p.nj_wf + p.nj_tdi + p.nj_fli);
-      p.totalWithheldCents = cents(p.ss + p.medicare + p.addlWithheld + p.stateContribs);
-      return p;
-    });
-    var stateContribs = cents(payroll[0].stateContribs + payroll[1].stateContribs);
+    function anyone() { return true; }
+    R.line1a = roundHalfUp(rawSumOf('box1', anyone));
+    R.line1z = roundHalfUp(rawSumOf('box1', anyone) + taxableBenefits);   // Form 1040 line 1z
+    R.nyColumnWages = roundHalfUp(rawSumOf('fedWagesRaw', isNY));          // IT-203 line 1 NY column
+    R.njWagesTotal = roundHalfUp(rawSumOf('njWages', anyone));             // NJ-1040 line 15
+    R.njWagesOfNyWorkers = roundHalfUp(rawSumOf('njWages', isNY));         // NJ-COJ line 1 cap
+    R.payroll = people.map(function (i) { return h.payroll[i]; });
+    R.stateContribs = cents(R.payroll.reduce(function (a, p) { return a + p.stateContribs; }, 0));
+    // A return has a NY return exactly when one of its people has workState "NY", whatever the pay (draft spec section 1 table).
+    R.anyNY = R.sp.some(isNY);
 
     // ---- Federal income (Form 1040 lines 1-11) ----
-    var line1a = roundHalfUp(sp[0].box1 + sp[1].box1);
-    var line1z = fedWagesTotal;                      // = line 1a + line 1e (line 26 is whole dollars)
-    var line2b = roundHalfUp(c.interest), line3a = roundHalfUp(c.qualDiv), line3b = roundHalfUp(c.ordDiv);
-    var schD7 = roundHalfUp(c.st), schD15 = roundHalfUp(c.lt), schD16 = schD7 + schD15;
-    var line7 = schD16;
-    var agi = line1z + line2b + line3b + line7;
+    R.line2b = roundHalfUp(R.interest); R.line3a = roundHalfUp(R.qualDiv); R.line3b = roundHalfUp(R.ordDiv);
+    R.schD7 = roundHalfUp(R.st); R.schD15 = roundHalfUp(R.lt); R.schD16 = R.schD7 + R.schD15;
+    R.line7 = R.schD16;
+    R.agi = R.line1z + R.line2b + R.line3b + R.line7;
     // spec "General rounding rules": totals round the raw sum once.
-    var investmentIncome = roundHalfUp(c.interest + c.ordDiv + c.st + c.lt);
-    var njLine19 = roundHalfUp(c.st + c.lt);
+    R.investmentIncome = roundHalfUp(R.interest + R.ordDiv + R.st + R.lt);
+    R.njLine19 = roundHalfUp(R.st + R.lt);
 
-    // Donation clamp: 60% of AGI (SPEC validation; R05 F1).
-    var donationLimit = roundHalfUp(F.charityPctLimit * agi);
-    var donations = roundHalfUp(c.donations);
-    if (donations > donationLimit) { warn('Donations above 60% of federal AGI; clamped to $' + donationLimit + ' (carryovers not modelled).'); donations = donationLimit; }
-
+    // Donation clamp: 60% of this return's AGI (SPEC validation; R05 F1; draft spec section 3 check 12).
+    var donationLimit = roundHalfUp(F.charityPctLimit * R.agi);
+    var donations = roundHalfUp(R.donationsIn);
+    if (donations > donationLimit) {
+      warn((separate ? R.tag + ' donations' : 'Donations') + ' above 60% of federal AGI; clamped to $' + donationLimit + ' (carryovers not modelled).');
+      donations = donationLimit;
+    }
+    R.donations = donations;
     // Schedule A gifts (independent of state taxes): R05 F1, F3.
-    var giftWs = { 4: donations, 5: agi, 6: agi * F.charityFloorRate };
+    var giftWs = { 4: donations, 5: R.agi, 6: R.agi * F.charityFloorRate };
     giftWs[7] = roundHalfUp(max0(giftWs[4] - giftWs[6]));
-    var fedGifts = giftWs[7];
-    var nonItemizerCharity = Math.min(donations, F.nonItemizerCharityMax); // R05 F2
+    R.giftWs = giftWs; R.fedGifts = giftWs[7];
+    R.nonItemizerCharity = Math.min(donations, F.nonItemizerCharityMax); // R05 F2
 
     // ---- EIC (R09 sec 1; R07 sec 5 investment income). Qualifying child (R09 sec 1c, IRC 152(c)(3)):
     // under 19, or under 24 and a full-time student. Spouses assumed 25-64 (spec "Scope and what is not covered"),
-    // so the no-child credit applies. ----
-    var eicKidsAll = c.deps.filter(function (d) { return d.age < EIC_CHILD_AGE_LIMIT || (d.student && d.age < EIC_STUDENT_AGE_LIMIT); }).length;
-    var eicKids = Math.min(3, eicKidsAll);
-    var eicInvest = line2b + line3b + max0(line7);
-    var fedEic = 0, eicWs = null;
-    if (eicInvest <= F.eic.investmentLimit && line1z > 0) {
-      eicWs = eicWorksheetA(line1z, agi, eicKids, F.eic);
-      fedEic = eicWs[6];
+    // so the no-child credit applies. Not allowed on a separate return (R14 S27 32(d)). ----
+    R.eicKidsAll = R.deps.filter(function (d) { return d.age < EIC_CHILD_AGE_LIMIT || (d.student && d.age < EIC_STUDENT_AGE_LIMIT); }).length;
+    R.eicKids = Math.min(3, R.eicKidsAll);
+    R.eicInvest = R.line2b + R.line3b + max0(R.line7);
+    R.fedEic = 0; R.eicWs = null;
+    if (F.eicAllowed && R.eicInvest <= F.eic.investmentLimit && R.line1z > 0) {
+      R.eicWs = eicWorksheetA(R.line1z, R.agi, R.eicKids, F.eic);
+      R.fedEic = R.eicWs[6];
     }
+    R.ctcKids = R.deps.filter(function (d) { return d.age < F.ctcAgeLimit; }).length;
+    R.odcDeps = R.deps.length - R.ctcKids;
 
-    var ctcKids = c.deps.filter(function (d) { return d.age < F.ctcAgeLimit; }).length;
-    var odcDeps = c.deps.length - ctcKids;
-
-    // ---- Withholding / state income tax paid ----
+    // ---- Withholding of the people on the return (spec "Withholding and balances"; draft spec section 10) ----
     function rawWithheld(key) {
-      var v0 = sp[0].withheld[key], v1 = sp[1].withheld[key];
-      if (v0 === null && v1 === null) return null;              // spec "Withholding and balances"
-      return (v0 || 0) + (v1 || 0);
+      if (R.sp.every(function (s) { return s.withheld[key] === null; })) return null;
+      return R.sp.reduce(function (a, s) { return a + (s.withheld[key] || 0); }, 0);
     }
     function rounded(x) { return x === null ? null : roundHalfUp(x); }
-    var rawNy = rawWithheld('ny'), rawNj = rawWithheld('nj');
-    var whFed = rounded(rawWithheld('fed')), whNy = rounded(rawNy), whNj = rounded(rawNj);
-    // Schedule A line 5a: one total of state income tax paid (raw cents) + state payroll contributions,
-    // rounded once (spec "Withholding and balances"). Blank withholding is replaced by the computed tax.
-    function statePaid(nyTax, njTax) {
-      var nyP = rawNy === null ? max0(nyTax) : rawNy;
-      var njP = rawNj === null ? max0(njTax) : rawNj;
-      return { ny: nyP, nj: njP, line5a: roundHalfUp(nyP + njP + stateContribs) };
+    R.rawNy = rawWithheld('ny'); R.rawNj = rawWithheld('nj');
+    R.whFed = rounded(rawWithheld('fed')); R.whNy = rounded(R.rawNy); R.whNj = rounded(R.rawNj);
+    return R;
+  }
+
+  // Schedule A line 5a: one total of this return's state income tax paid (raw cents) + its people's state payroll
+  // contributions, rounded once (spec "Withholding and balances"). Blank withholding is replaced by the computed tax.
+  function statePaid(R, nyTax, njTax) {
+    var nyP = R.rawNy === null ? max0(nyTax) : R.rawNy;
+    var njP = R.rawNj === null ? max0(njTax) : R.rawNj;
+    return { ny: nyP, nj: njP, line5a: roundHalfUp(nyP + njP + R.stateContribs) };
+  }
+
+  // ------------------------------------------------------------------ NY (IT-203 for one return)
+  // mode: 'auto' = larger of standard and itemized; 'standard' / 'itemize' = the separate pair rule (draft spec section 8).
+  function nyReturn(R, line5a, mode) {
+    var N = R.P.ny, d = { applicable: R.anyNY };
+    if (!R.anyNY) return { d: d, tax: 0 };
+    var L = {}, agi = R.agi;
+    L['31F'] = agi; L['31NY'] = R.nyColumnWages;
+    var skip = L['31F'] <= 0 || L['31NY'] <= 0;
+    var nyGifts = R.donations;
+    if (N.giftsFollowFederalFloorOption && R.opt.ny2026CharityUsesFederalFloor) nyGifts = R.fedGifts; // R08 Part 2 item 3b
+    // IT-196 line 5 = federal Schedule A line 5a, before the federal cap (R09 sec 7).
+    var it196 = nyItemized({ fagi: agi, nyagi: agi, incomeTaxes: line5a, realEstate: roundHalfUp(R.propertyTax),
+                             mortgage: roundHalfUp(R.mortgage), gifts: nyGifts }, N);
+    d.it196 = it196;
+    if (skip) {
+      L[38] = L[39] = L[40] = L[41] = L[42] = L[43] = L[44] = 0; L[45] = 0; L[46] = 0;
+      L[32] = L[33] = L[35] = L[37] = 0;
+      if (mode === 'itemize') d.itemizes = true;      // the separate pair choice holds on a return with no NY income too
+    } else {
+      L[32] = L['31F'];
+      if (mode === 'standard') { L[33] = N.stdDeduction; d.itemizes = false; }
+      else if (mode === 'itemize') { L[33] = it196.deduction; d.itemizes = true; }
+      else { L[33] = Math.max(N.stdDeduction, it196.deduction); d.itemizes = it196.deduction > N.stdDeduction; }
+      L[34] = max0(L[32] - L[33]);
+      L[35] = R.deps.length * N.dependentExemption;
+      L[37] = max0(L[34] - L[35]);
+      var t = nyLine38(L[37], L[32], N); d.line38Method = t.method; d.worksheet = t.lines;
+      L[38] = t.tax;
+      // R09 sec 3; R16 sec 4: status table, income and household size set by the caller (nyHousehold).
+      L[39] = nyHouseholdCredit(R.nyHousehold.income, R.nyHousehold.size, N);
+      L[40] = max0(L[38] - L[39]);
+      // IT-216 (R09 sec 2: 2025; R08 1c: 0 for nonresidents in 2026, N.care null; R16 S6: not on a separate return)
+      var care = { 14: 0 };
+      if (N.care && N.it216Allowed && R.careKids > 0) {
+        var NC = N.care, cap = NC.caps[Math.min(R.careKids, 5) - 1];
+        // Earned income: IT-203 line 1 Federal column per spouse, incl. Form 1040 line 1e (spec "New York nonresident rules",
+        // IT-216); line 7 is the filer's own again for a one-person return (R16 sec 5).
+        var nyEarned = [R.ownWages[0], N.it216Line7 === 'spouse' ? R.ownWages[1] : R.ownWages[0]];
+        care['3a'] = R.qualifiedCare;
+        if (R.dcfsa > 0) {                               // Worksheet 1 (benefits received)
+          var w1 = {};
+          w1[7] = Math.min(roundHalfUp(R.dcfsa), R.qualifiedCare);
+          w1[8] = nyEarned[0]; w1[9] = nyEarned[1];
+          w1[10] = Math.min(w1[7], w1[8], w1[9]);
+          w1[11] = NC.worksheet1PlanMax;
+          w1[12] = cap;
+          w1[13] = Math.min(w1[10], w1[11]);
+          w1[14] = w1[12] - w1[13];
+          w1[15] = max0(R.qualifiedCare - w1[13]);
+          w1[16] = w1[14] > 0 ? Math.min(w1[14], w1[15]) : 0;
+          care.worksheet1 = w1; care['3b'] = w1[16];
+        }
+        care[5] = Math.min(care['3a'], cap, care['3b'] === undefined ? Infinity : care['3b']);
+        care[6] = nyEarned[0]; care[7] = nyEarned[1];
+        care[8] = max0(Math.min(care[5], care[6], care[7]));
+        care[9] = agi;
+        care[10] = nyCareLine10(care[9], NC);
+        care[11] = roundHalfUp(care[8] * care[10]); care[12] = care[11];
+        care[13] = nyCareDecimal(L[32], NC);
+        care[14] = roundHalfUp(care[12] * care[13]);
+      }
+      d.it216 = care;
+      L[41] = care[14];
+      L[42] = max0(L[40] - L[41]);
+      // IT-215 for a full-year nonresident (R09 sec 3): line 12 = 30% x federal EIC (whole dollars);
+      // Worksheet B line 5 = IT-203 line 38 (no resident / accumulation credits); line 14 = household
+      // credit; line 16 = line 12 - min(line 13, line 14), floored at 0 (R09 UNVERIFIED 7).
+      var t215 = { 10: R.fedEic, 11: N.eicRate };
+      t215[12] = roundHalfUp(t215[10] * t215[11]);
+      t215.wsB = { 1: L[38], 2: 0, 3: 0 }; t215.wsB[4] = 0; t215.wsB[5] = max0(t215.wsB[1] - t215.wsB[4]);
+      t215[13] = t215.wsB[5]; t215[14] = L[39];
+      t215[15] = Math.min(t215[13], t215[14]);
+      t215[16] = max0(t215[12] - t215[15]);
+      d.it215 = t215;
+      L[43] = t215[16];
+      L[44] = max0(L[42] - L[43]);
+      L[45] = nyIncomePct(L['31NY'], L['31F']);
+      L[46] = roundHalfUp(L[44] * L[45]);
     }
+    d.lines = L;
+    return { d: d, tax: L[46], L: L };
+  }
 
-    var anyNY = sp.some(function (s) { return s.workState === 'NY'; });
+  // ------------------------------------------------------------------ NJ (NJ-1040 and NJ-COJ for one return)
+  function njReturn(R, ny, fedCareAllowed) {
+    var J = R.P.nj, L = {}, d = {};
+    L[6] = J.personalExemption * (J.spouseExemption ? 2 : 1);      // R04 sec 3; R15 sec 4: no spouse exemption off joint
+    L[10] = R.deps.length * J.dependentExemption;                  // lines 10 + 11 (both $1,500)
+    var college = R.deps.filter(function (x) { return x.student && x.age < J.collegeAgeLimit; }).length;
+    L[12] = college * J.collegeExemption;
+    L[13] = L[6] + L[10] + L[12];
+    L[15] = R.njWagesTotal;                                        // one total, rounded once
+    L['16a'] = R.line2b; L[17] = R.line3b; L[19] = R.njLine19;       // R07 sec 7; spec "General rounding rules"
+    L[27] = L[15] + L['16a'] + L[17] + L[19];
+    L[29] = L[27];
+    L[30] = L[13]; L[38] = L[30];
+    L[39] = max0(L[29] - L[38]);
+    // COJ line 1 (spec "General rounding rules"): NY-column wages, capped at the NJ wages of the NY workers.
+    var cojs = [], line1 = 0;
+    if (R.anyNY && ny.L && ny.L['31NY'] > 0) {
+      line1 = Math.min(ny.L['31NY'], R.njWagesOfNyWorkers);
+      cojs.push({ line1: line1, box9a: ny.tax, incomeTaxedThere: ny.L['31NY'] });
+    }
+    d.cojInputs = cojs;
+    var pc = njPropertyAndCoj({ line29: L[29], line39: L[39], propertyTax: R.njPropertyTax, cojs: cojs }, J);
+    d.propertyAndCoj = pc;
+    L[41] = pc.line41; L[42] = pc.line42; L[43] = pc.line43; L[44] = pc.line44;
+    L[45] = L[43] - L[44];
+    L[50] = max0(L[45]);
+    L[54] = L[50];
+    L[56] = pc.line56;
+    // spec "New Jersey resident rules": 40% of the federal EIC. The flat no-child amount is only for filers who
+    // fail the federal age test, which spouses aged 25 to 64 never do.
+    L[58] = roundHalfUp(J.eitcRate * R.fedEic);
+    var careTier = tierLookup(L[42], J.careTiers, 'pct');
+    L[64] = roundHalfUp(careTier * fedCareAllowed);
+    var njKids = R.deps.filter(function (x) { return x.age <= J.ctcMaxAge; }).length;
+    L[65] = J.ctcAllowed ? njKids * tierLookup(L[42], J.ctcTiers, 'amt') : 0;   // R15 sec 7: none on a separate return
+    d.lines = L; d.cojLine1 = Math.min(line1, L[29]);
+    var total = L[54] - L[56] - L[58] - L[64] - L[65];
+    return { d: d, L: L, total: total };
+  }
 
-    // ------------------------------------------------------------------ NY
-    function computeNY(line5a) {
-      var d = { applicable: anyNY };
-      if (!anyNY) return { d: d, tax: 0 };
-      var L = {};
-      L['31F'] = agi; L['31NY'] = nyColumnWages;
-      var skip = L['31F'] <= 0 || L['31NY'] <= 0;
-      var nyGifts = donations;
-      if (N.giftsFollowFederalFloorOption && c.opt.ny2026CharityUsesFederalFloor) nyGifts = fedGifts; // R08 Part 2 item 3b
-      // IT-196 line 5 = federal Schedule A line 5a, before the federal cap (R09 sec 7).
-      var it196 = nyItemized({ fagi: agi, nyagi: agi, incomeTaxes: line5a, realEstate: roundHalfUp(c.propertyTax),
-                               mortgage: roundHalfUp(c.mortgage), gifts: nyGifts }, N);
-      d.it196 = it196;
-      if (skip) {
-        L[38] = L[39] = L[40] = L[41] = L[42] = L[43] = L[44] = 0; L[45] = 0; L[46] = 0;
-        L[32] = L[33] = L[35] = L[37] = 0;
+  // ------------------------------------------------------------------ Federal (Form 1040 for one return)
+  // mode: 'auto' = itemize only when strictly larger; 'standard' / 'itemize' = the separate pair rule (draft spec section 6).
+  function fedReturn(R, paid, mode) {
+    var F = R.P.fed, d = {}, A = {}, agi = R.agi;
+    // Schedule A
+    A['5a'] = paid.line5a; A['5b'] = roundHalfUp(R.propertyTax); A['5d'] = A['5a'] + A['5b'];
+    A['5e'] = saltLimit(A['5d'], agi, F); A[7] = A['5e'];
+    A[10] = roundHalfUp(R.mortgage);
+    A.gifts = R.fedGifts; A.giftWorksheet = R.giftWs;
+    A.total = A[7] + A[10] + A.gifts;
+    var itemized = A.total, lim = null;
+    if (F.itemizedLimitation) {                                     // R01 sec 5 line 18 worksheet
+      lim = { 1: A.total, 2: agi, 3: 0 }; lim[4] = lim[2] - lim[3]; lim[5] = F.itemizedLimitation.threshold;
+      lim[6] = lim[4] - lim[5];
+      if (lim[6] > 0) {
+        lim[7] = Math.min(lim[1], lim[6]); lim[8] = lim[7] * F.itemizedLimitation.rate;
+        lim[9] = roundHalfUp(lim[1] - lim[8]); itemized = lim[9];
+      }
+    }
+    A.limitation = lim; A.itemized = itemized;
+    // Both itemize: each return's standard deduction is 0 (R14 S29 63(c)(6)).
+    var stdSide = mode === 'itemize' ? 0 : F.stdDeduction + R.nonItemizerCharity;
+    var itemizes = mode === 'auto' ? itemized > stdSide : mode === 'itemize';
+    var deduction = itemizes ? itemized : stdSide;
+    var ti = max0(agi - deduction);
+    d.scheduleA = A; d.itemizes = itemizes; d.stdSide = stdSide; d.deduction = deduction; d.ti = ti;
+
+    // Line 16
+    var useQ = R.line3a > 0 || (R.schD15 > 0 && R.schD16 > 0);
+    var q = null, line16;
+    if (useQ) {
+      var schDLine3 = (R.schD15 > 0 && R.schD16 > 0) ? Math.min(R.schD15, R.schD16) : 0;
+      q = qdcgtWorksheet(ti, R.line3a, schDLine3, F); line16 = q[25];
+    } else {
+      line16 = fedTax(ti, F);
+    }
+    d.qdcgt = q; d.line16 = line16;
+
+    // Form 6251 (R07 sec 4). Line 2a (R09 sec 5): Schedule A line 7 (post-SALT-cap, before the 2026
+    // section 68 reduction) if itemizing, else Form 1040 line 12e only; line 12f (non-itemizer
+    // charity) is not added back. No line restores the rest of the section 68 cut (R09 UNVERIFIED 6).
+    var M = {}, AM = F.amt;
+    M['1b'] = agi - deduction;
+    M['2a'] = itemizes ? A[7] : F.stdDeduction;
+    M[4] = M['1b'] + M['2a'];
+    // Separate return line 4 add-back above the zero point, capped at the exemption (R14 S14, S15 line 4, S28 55(d)).
+    if (AM.addBackZeroPoint !== null && M[4] > AM.addBackZeroPoint) {
+      M.addBack = Math.min(AM.phaseoutRate * (M[4] - AM.addBackZeroPoint), AM.exemption);
+      M[4] = roundHalfUp(M[4] + M.addBack);
+    }
+    var ex = { 1: AM.exemption, 4: max0(M[4] - AM.phaseoutStart) }; ex[5] = ex[4] * AM.phaseoutRate; ex[6] = max0(ex[1] - ex[5]);
+    M[5] = roundHalfUp(ex[6]);
+    M[6] = max0(M[4] - M[5]);
+    if (M[6] === 0) { M[7] = 0; }
+    else if (useQ) {
+      var T = {};
+      T[12] = M[6]; T[13] = q[4]; T[14] = 0; T[15] = T[13]; T[16] = Math.min(T[12], T[15]); T[17] = T[12] - T[16];
+      T[18] = roundHalfUp(amt2628(T[17], AM)); T[19] = F.qdcgt.zeroMax; T[20] = q[5]; T[21] = max0(T[19] - T[20]);
+      T[22] = Math.min(T[12], T[13]); T[23] = Math.min(T[21], T[22]); T[24] = T[22] - T[23];
+      T[25] = F.qdcgt.fifteenMax; T[26] = T[21]; T[27] = q[5]; T[28] = T[26] + T[27]; T[29] = max0(T[25] - T[28]);
+      T[30] = Math.min(T[24], T[29]); T[31] = roundHalfUp(T[30] * 0.15); T[32] = T[23] + T[30];
+      T[34] = 0; if (T[32] !== T[12]) { T[33] = T[22] - T[32]; T[34] = roundHalfUp(T[33] * 0.20); }
+      T[38] = T[18] + T[31] + T[34]; T[39] = roundHalfUp(amt2628(T[12], AM)); T[40] = Math.min(T[38], T[39]);
+      M.partIII = T; M[7] = T[40];
+    } else {
+      M[7] = roundHalfUp(amt2628(M[6], AM));
+    }
+    M.exemptionWorksheet = ex;
+    M[9] = M[7]; M[10] = line16; M[11] = max0(M[9] - M[10]);
+    d.form6251 = M;
+    var amt = M[11];
+    var line18 = line16 + amt;
+
+    // Form 2441 (R08 1a); not allowed on a separate return (R14 S12, S25 21(e)).
+    var C = {}, careAllowed = 0, p3 = R.p3;
+    if (F.careCreditAllowed && R.careKids > 0) {
+      var cap = R.careKids >= 2 ? F.care.expenseCap2 : F.care.expenseCap1;
+      if (p3) {                                           // R09 sec 10 lines 27-31
+        p3[27] = cap; p3[28] = p3[24] + p3[25]; p3[29] = p3[27] - p3[28];
+        p3[30] = max0(R.qualifiedCare - p3[28]);
+        p3[31] = p3[29] > 0 ? Math.min(p3[29], p3[30]) : 0;
+        C[3] = p3[31];
       } else {
-        L[32] = L['31F'];
-        L[33] = Math.max(N.stdDeduction, it196.deduction);
-        d.itemizes = it196.deduction > N.stdDeduction;
-        L[34] = max0(L[32] - L[33]);
-        L[35] = c.deps.length * N.dependentExemption;
-        L[37] = max0(L[34] - L[35]);
-        var t = nyLine38(L[37], L[32], N); d.line38Method = t.method; d.worksheet = t.lines;
-        L[38] = t.tax;
-        L[39] = nyHouseholdCredit(agi, c.deps.length + 2, N);
-        L[40] = max0(L[38] - L[39]);
-        // IT-216 (R09 sec 2: 2025; R08 1c: 0 for nonresidents in 2026, N.care null)
-        var care = { 14: 0 };
-        if (N.care && careKids > 0) {
-          var NC = N.care, cap = NC.caps[Math.min(careKids, 5) - 1];
-          // Earned income: IT-203 line 1 Federal column per spouse, incl. Form 1040 line 1e (spec "New York nonresident rules", IT-216).
-          var nyEarned = fedWagesEach;
-          care['3a'] = qualifiedCare;
-          if (c.dcfsa > 0) {                               // Worksheet 1 (benefits received)
-            var w1 = {};
-            w1[7] = Math.min(roundHalfUp(c.dcfsa), qualifiedCare);
-            w1[8] = nyEarned[0]; w1[9] = nyEarned[1];
-            w1[10] = Math.min(w1[7], w1[8], w1[9]);
-            w1[11] = NC.worksheet1PlanMax;
-            w1[12] = cap;
-            w1[13] = Math.min(w1[10], w1[11]);
-            w1[14] = w1[12] - w1[13];
-            w1[15] = max0(qualifiedCare - w1[13]);
-            w1[16] = w1[14] > 0 ? Math.min(w1[14], w1[15]) : 0;
-            care.worksheet1 = w1; care['3b'] = w1[16];
-          }
-          care[5] = Math.min(care['3a'], cap, care['3b'] === undefined ? Infinity : care['3b']);
-          care[6] = nyEarned[0]; care[7] = nyEarned[1];
-          care[8] = max0(Math.min(care[5], care[6], care[7]));
-          care[9] = agi;
-          care[10] = nyCareLine10(care[9], NC);
-          care[11] = roundHalfUp(care[8] * care[10]); care[12] = care[11];
-          care[13] = nyCareDecimal(L[32], NC);
-          care[14] = roundHalfUp(care[12] * care[13]);
-        }
-        d.it216 = care;
-        L[41] = care[14];
-        L[42] = max0(L[40] - L[41]);
-        // IT-215 for a full-year nonresident (R09 sec 3): line 12 = 30% x federal EIC (whole dollars);
-        // Worksheet B line 5 = IT-203 line 38 (no resident / accumulation credits); line 14 = household
-        // credit; line 16 = line 12 - min(line 13, line 14), floored at 0 (R09 UNVERIFIED 7).
-        var t215 = { 10: fedEic, 11: N.eicRate };
-        t215[12] = roundHalfUp(t215[10] * t215[11]);
-        t215.wsB = { 1: L[38], 2: 0, 3: 0 }; t215.wsB[4] = 0; t215.wsB[5] = max0(t215.wsB[1] - t215.wsB[4]);
-        t215[13] = t215.wsB[5]; t215[14] = L[39];
-        t215[15] = Math.min(t215[13], t215[14]);
-        t215[16] = max0(t215[12] - t215[15]);
-        d.it215 = t215;
-        L[43] = t215[16];
-        L[44] = max0(L[42] - L[43]);
-        L[45] = nyIncomePct(L['31NY'], L['31F']);
-        L[46] = roundHalfUp(L[44] * L[45]);
+        C[3] = Math.min(R.qualifiedCare, cap);
       }
-      d.lines = L;
-      if (N.provisional) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
-      return { d: d, tax: L[46], L: L };
+      // spec "Federal rules", Form 2441 Part II: each spouse's share of Form 1040 line 1z (box 1 plus line 26 benefits);
+      // line 5 is the filer's own again on a one-person return (R14 S12).
+      C[4] = R.ownWages[0];
+      C[5] = F.form2441Line5 === 'spouse' ? R.ownWages[1] : R.ownWages[0];
+      C[6] = Math.min(C[3], C[4], C[5]); C[7] = agi;
+      C[8] = careRatePoints(agi, F.care) / 100;
+      C[9] = roundHalfUp(C[6] * C[8]); C[10] = line18;
+      C[11] = Math.min(C[9], C[10]); careAllowed = C[11];
     }
+    d.form2441 = C; d.form2441PartIII = p3;
 
-    // ------------------------------------------------------------------ NJ
-    function computeNJ(ny, fedCareAllowed) {
-      var L = {}, d = {};
-      L[6] = 2 * J.personalExemption;
-      L[10] = c.deps.length * J.dependentExemption;                  // lines 10 + 11 (both $1,500)
-      var college = c.deps.filter(function (x) { return x.student && x.age < J.collegeAgeLimit; }).length;
-      L[12] = college * J.collegeExemption;
-      L[13] = L[6] + L[10] + L[12];
-      L[15] = njWagesTotal;                                          // one total, rounded once
-      L['16a'] = line2b; L[17] = line3b; L[19] = njLine19;             // R07 sec 7; spec "General rounding rules"
-      L[27] = L[15] + L['16a'] + L[17] + L[19];
-      L[29] = L[27];
-      L[30] = L[13]; L[38] = L[30];
-      L[39] = max0(L[29] - L[38]);
-      // COJ line 1 (spec "General rounding rules"): NY-column wages, capped at the NJ wages of the NY workers.
-      var cojs = [], line1 = 0;
-      if (anyNY && ny.L && ny.L['31NY'] > 0) {
-        line1 = Math.min(ny.L['31NY'], njWagesOfNyWorkers);
-        cojs.push({ line1: line1, box9a: ny.tax, incomeTaxedThere: ny.L['31NY'] });
+    // Form 8959 (R02 sec 2); line 7 also feeds Schedule 8812 line 21.
+    var W = {}; W[1] = roundHalfUp(R.sp.reduce(function (a, s) { return a + s.ssWages; }, 0)); W[4] = W[1]; W[5] = F.addlMedicareThreshold;
+    W[6] = max0(W[4] - W[5]); W[7] = roundHalfUp(W[6] * F.addlMedicareRate);
+    W.withheld = roundHalfUp(R.payroll.reduce(function (a, p) { return a + p.addlWithheld; }, 0));
+    d.form8959 = W;
+
+    // Schedule 8812 (R01 sec 3)
+    var S = {};
+    S[3] = agi; S[4] = R.ctcKids; S[5] = S[4] * F.ctcPerChild; S[6] = R.odcDeps; S[7] = S[6] * F.odcPerDependent;
+    S[8] = S[5] + S[7]; S[9] = F.ctcPhaseoutThreshold;
+    S[10] = max0(S[3] - S[9]); if (S[10] > 0) S[10] = Math.ceil(S[10] / F.ctcPhaseoutStep) * F.ctcPhaseoutStep;
+    S[11] = S[10] * F.ctcPhaseoutRate; S[12] = max0(S[8] - S[11]);
+    S[13] = max0(line18 - careAllowed);
+    S[14] = Math.min(S[12], S[13]);
+    var actc = 0;
+    S['16a'] = S[12] - S[14]; S['16b'] = S[4] * F.actcMaxPerChild;
+    if (S['16a'] > 0 && S['16b'] > 0) {
+      S[17] = Math.min(S['16a'], S['16b']); S['18a'] = R.line1z;
+      S[19] = max0(S['18a'] - F.actcEarnedFloor); S[20] = roundHalfUp(S[19] * F.actcEarnedRate);
+      if (S['16b'] < F.actcPartIIBThreshold || S[20] >= S[17]) { S[27] = Math.min(S[17], S[20]); }
+      else {
+        // spec "Federal rules", Schedule 8812 Part II-B: I8812 Additional Medicare Tax and RRTA Tax Worksheet. Box 6 includes the
+        // Additional Medicare withheld (line 2); add Form 8959 line 7 (line 3), subtract line 22 (line 5).
+        // spec "Federal rules", Schedule 8812 line 21: W-2 cent amounts per spouse; only the line 21 total is rounded to dollars.
+        var amw = {};
+        amw[1] = cents(R.payroll.reduce(function (a, p) { return a + p.ss; }, 0));
+        amw[2] = cents(R.payroll.reduce(function (a, p) { return a + p.medicare + p.addlWithheld; }, 0));
+        amw[3] = W[7]; amw[5] = cents(R.payroll.reduce(function (a, p) { return a + p.addlWithheld; }, 0));
+        amw[4] = cents(amw[1] + amw[2] + amw[3]); amw[6] = cents(amw[4] - amw[5]);
+        S.addlMedicareWorksheet = amw;
+        S[21] = roundHalfUp(amw[6]);
+        S[22] = 0; S[23] = S[21] + S[22]; S[24] = R.fedEic; S[25] = max0(S[23] - S[24]);
+        S[26] = Math.max(S[20], S[25]); S[27] = Math.min(S[17], S[26]);
       }
-      d.cojInputs = cojs;
-      var pc = njPropertyAndCoj({ line29: L[29], line39: L[39], propertyTax: c.propertyTax, cojs: cojs }, J);
-      d.propertyAndCoj = pc;
-      L[41] = pc.line41; L[42] = pc.line42; L[43] = pc.line43; L[44] = pc.line44;
-      L[45] = L[43] - L[44];
-      L[50] = max0(L[45]);
-      L[54] = L[50];
-      L[56] = pc.line56;
-      // spec "New Jersey resident rules": 40% of the federal EIC. The flat no-child amount is only for filers who
-      // fail the federal age test, which spouses aged 25 to 64 never do.
-      L[58] = roundHalfUp(J.eitcRate * fedEic);
-      var careTier = tierLookup(L[42], J.careTiers, 'pct');
-      L[64] = roundHalfUp(careTier * fedCareAllowed);
-      var njKids = c.deps.filter(function (x) { return x.age <= J.ctcMaxAge; }).length;
-      L[65] = njKids * tierLookup(L[42], J.ctcTiers, 'amt');
-      d.lines = L; d.cojLine1 = Math.min(line1, L[29]);
-      var total = L[54] - L[56] - L[58] - L[64] - L[65];
-      return { d: d, L: L, total: total };
+      actc = S[27];
     }
+    d.schedule8812 = S;
+    var ctcUsed = S[14];
 
-    // ------------------------------------------------------------------ Federal
-    function computeFed(paid) {
-      var d = {}, A = {};
-      // Schedule A
-      A['5a'] = paid.line5a; A['5b'] = roundHalfUp(c.propertyTax); A['5d'] = A['5a'] + A['5b'];
-      A['5e'] = saltLimit(A['5d'], agi, F); A[7] = A['5e'];
-      A[10] = roundHalfUp(c.mortgage);
-      A.gifts = fedGifts; A.giftWorksheet = giftWs;
-      A.total = A[7] + A[10] + A.gifts;
-      var itemized = A.total, lim = null;
-      if (F.itemizedLimitation) {                                     // R01 sec 5 line 18 worksheet
-        lim = { 1: A.total, 2: agi, 3: 0 }; lim[4] = lim[2] - lim[3]; lim[5] = F.itemizedLimitation.threshold;
-        lim[6] = lim[4] - lim[5];
-        if (lim[6] > 0) {
-          lim[7] = Math.min(lim[1], lim[6]); lim[8] = lim[7] * F.itemizedLimitation.rate;
-          lim[9] = roundHalfUp(lim[1] - lim[8]); itemized = lim[9];
-        }
+    // Form 8960 (R07 sec 3)
+    var Nn = { 1: R.line2b, 2: R.line3b, '5a': R.line7 }; Nn[8] = Nn[1] + Nn[2] + Nn['5a'];
+    // Line 9b (R09 sec 8): state income tax "properly deducted" = the income-tax share of the capped
+    // SALT deduction (Schedule A line 7 x 5a / 5d), allocated by NII / AGI; non-itemizers 0. 2026: the
+    // Lines 9 and 10 Section 68 Limitation Worksheet removes its share of this return's own section 68
+    // reduction (draft spec section 6 NIIT row: the status limitation start).
+    Nn['9b'] = 0;
+    if (itemizes && R.opt.niitStateTaxAllocation === 'prorate' && agi > 0 && A['5d'] > 0) {
+      var deductedIncomeTax = A[7] * (A['5a'] / A['5d']);
+      var allocable = deductedIncomeTax * Nn[8] / agi;
+      if (lim && lim[8] > 0) {
+        var s68 = { 6: allocable, 7: A.total, 9: lim[8] };
+        s68[10] = roundHalfUp(s68[6] / s68[7], 3);       // "rounded to at least three places"
+        s68[11] = s68[9] * s68[10];
+        s68[12] = s68[6] - s68[11];
+        Nn.section68Worksheet = s68; allocable = s68[12];
       }
-      A.limitation = lim; A.itemized = itemized;
-      var stdSide = F.stdDeduction + nonItemizerCharity;
-      var itemizes = itemized > stdSide;
-      var deduction = itemizes ? itemized : stdSide;
-      var ti = max0(agi - deduction);
-      d.scheduleA = A; d.itemizes = itemizes; d.stdSide = stdSide; d.deduction = deduction; d.ti = ti;
-
-      // Line 16
-      var useQ = line3a > 0 || (schD15 > 0 && schD16 > 0);
-      var q = null, line16;
-      if (useQ) {
-        var schDLine3 = (schD15 > 0 && schD16 > 0) ? Math.min(schD15, schD16) : 0;
-        q = qdcgtWorksheet(ti, line3a, schDLine3, F); line16 = q[25];
-      } else {
-        line16 = fedTax(ti, F);
-      }
-      d.qdcgt = q; d.line16 = line16;
-
-      // Form 6251 (R07 sec 4). Line 2a (R09 sec 5): Schedule A line 7 (post-SALT-cap, before the 2026
-      // section 68 reduction) if itemizing, else Form 1040 line 12e only; line 12f (non-itemizer
-      // charity) is not added back. No line restores the rest of the section 68 cut (R09 UNVERIFIED 6).
-      var M = {}, AM = F.amt;
-      M['1b'] = agi - deduction;
-      M['2a'] = itemizes ? A[7] : F.stdDeduction;
-      M[4] = M['1b'] + M['2a'];
-      var ex = { 1: AM.exemption, 4: max0(M[4] - AM.phaseoutStart) }; ex[5] = ex[4] * AM.phaseoutRate; ex[6] = max0(ex[1] - ex[5]);
-      M[5] = roundHalfUp(ex[6]);
-      M[6] = max0(M[4] - M[5]);
-      if (M[6] === 0) { M[7] = 0; }
-      else if (useQ) {
-        var T = {};
-        T[12] = M[6]; T[13] = q[4]; T[14] = 0; T[15] = T[13]; T[16] = Math.min(T[12], T[15]); T[17] = T[12] - T[16];
-        T[18] = roundHalfUp(amt2628(T[17], AM)); T[19] = F.qdcgt.zeroMax; T[20] = q[5]; T[21] = max0(T[19] - T[20]);
-        T[22] = Math.min(T[12], T[13]); T[23] = Math.min(T[21], T[22]); T[24] = T[22] - T[23];
-        T[25] = F.qdcgt.fifteenMax; T[26] = T[21]; T[27] = q[5]; T[28] = T[26] + T[27]; T[29] = max0(T[25] - T[28]);
-        T[30] = Math.min(T[24], T[29]); T[31] = roundHalfUp(T[30] * 0.15); T[32] = T[23] + T[30];
-        T[34] = 0; if (T[32] !== T[12]) { T[33] = T[22] - T[32]; T[34] = roundHalfUp(T[33] * 0.20); }
-        T[38] = T[18] + T[31] + T[34]; T[39] = roundHalfUp(amt2628(T[12], AM)); T[40] = Math.min(T[38], T[39]);
-        M.partIII = T; M[7] = T[40];
-      } else {
-        M[7] = roundHalfUp(amt2628(M[6], AM));
-      }
-      M.exemptionWorksheet = ex;
-      M[9] = M[7]; M[10] = line16; M[11] = max0(M[9] - M[10]);
-      d.form6251 = M;
-      var amt = M[11];
-      var line18 = line16 + amt;
-
-      // Form 2441 (R08 1a)
-      var C = {}, careAllowed = 0;
-      if (careKids > 0) {
-        var cap = careKids >= 2 ? F.care.expenseCap2 : F.care.expenseCap1;
-        if (p3) {                                           // R09 sec 10 lines 27-31
-          p3[27] = cap; p3[28] = p3[24] + p3[25]; p3[29] = p3[27] - p3[28];
-          p3[30] = max0(qualifiedCare - p3[28]);
-          p3[31] = p3[29] > 0 ? Math.min(p3[29], p3[30]) : 0;
-          C[3] = p3[31];
-        } else {
-          C[3] = Math.min(qualifiedCare, cap);
-        }
-        // spec "Federal rules", Form 2441 Part II: each spouse's share of Form 1040 line 1z (box 1 plus line 26 benefits).
-        C[4] = fedWagesEach[0];
-        C[5] = fedWagesEach[1];
-        C[6] = Math.min(C[3], C[4], C[5]); C[7] = agi;
-        C[8] = careRatePoints(agi, F.care) / 100;
-        C[9] = roundHalfUp(C[6] * C[8]); C[10] = line18;
-        C[11] = Math.min(C[9], C[10]); careAllowed = C[11];
-      }
-      d.form2441 = C; d.form2441PartIII = p3;
-
-      // Form 8959 (R02 sec 2); line 7 also feeds Schedule 8812 line 21.
-      var W = {}; W[1] = roundHalfUp(sp[0].ssWages + sp[1].ssWages); W[4] = W[1]; W[5] = F.addlMedicareThreshold;
-      W[6] = max0(W[4] - W[5]); W[7] = roundHalfUp(W[6] * F.addlMedicareRate);
-      W.withheld = roundHalfUp(payroll[0].addlWithheld + payroll[1].addlWithheld);
-      d.form8959 = W;
-
-      // Schedule 8812 (R01 sec 3)
-      var S = {};
-      S[3] = agi; S[4] = ctcKids; S[5] = S[4] * F.ctcPerChild; S[6] = odcDeps; S[7] = S[6] * F.odcPerDependent;
-      S[8] = S[5] + S[7]; S[9] = F.ctcPhaseoutThreshold;
-      S[10] = max0(S[3] - S[9]); if (S[10] > 0) S[10] = Math.ceil(S[10] / F.ctcPhaseoutStep) * F.ctcPhaseoutStep;
-      S[11] = S[10] * F.ctcPhaseoutRate; S[12] = max0(S[8] - S[11]);
-      S[13] = max0(line18 - careAllowed);
-      S[14] = Math.min(S[12], S[13]);
-      var actc = 0;
-      S['16a'] = S[12] - S[14]; S['16b'] = S[4] * F.actcMaxPerChild;
-      if (S['16a'] > 0 && S['16b'] > 0) {
-        S[17] = Math.min(S['16a'], S['16b']); S['18a'] = line1z;
-        S[19] = max0(S['18a'] - F.actcEarnedFloor); S[20] = roundHalfUp(S[19] * F.actcEarnedRate);
-        if (S['16b'] < F.actcPartIIBThreshold || S[20] >= S[17]) { S[27] = Math.min(S[17], S[20]); }
-        else {
-          // spec "Federal rules", Schedule 8812 Part II-B: I8812 Additional Medicare Tax and RRTA Tax Worksheet. Box 6 includes the
-          // Additional Medicare withheld (line 2); add Form 8959 line 7 (line 3), subtract line 22 (line 5).
-          // spec "Federal rules", Schedule 8812 line 21: W-2 cent amounts per spouse; only the line 21 total is rounded to dollars.
-          var amw = {};
-          amw[1] = cents(payroll[0].ss + payroll[1].ss);
-          amw[2] = cents(payroll[0].medicare + payroll[0].addlWithheld + payroll[1].medicare + payroll[1].addlWithheld);
-          amw[3] = W[7]; amw[5] = cents(payroll[0].addlWithheld + payroll[1].addlWithheld);
-          amw[4] = cents(amw[1] + amw[2] + amw[3]); amw[6] = cents(amw[4] - amw[5]);
-          S.addlMedicareWorksheet = amw;
-          S[21] = roundHalfUp(amw[6]);
-          S[22] = 0; S[23] = S[21] + S[22]; S[24] = fedEic; S[25] = max0(S[23] - S[24]);
-          S[26] = Math.max(S[20], S[25]); S[27] = Math.min(S[17], S[26]);
-        }
-        actc = S[27];
-      }
-      d.schedule8812 = S;
-      var ctcUsed = S[14];
-
-      // Form 8960 (R07 sec 3)
-      var Nn = { 1: line2b, 2: line3b, '5a': line7 }; Nn[8] = Nn[1] + Nn[2] + Nn['5a'];
-      // Line 9b (R09 sec 8): state income tax "properly deducted" = the income-tax share of the capped
-      // SALT deduction (Schedule A line 7 x 5a / 5d), allocated by NII / AGI; non-itemizers 0. 2026: the
-      // Lines 9 and 10 Section 68 Limitation Worksheet removes its share of the section 68 reduction.
-      Nn['9b'] = 0;
-      if (itemizes && c.opt.niitStateTaxAllocation === 'prorate' && agi > 0 && A['5d'] > 0) {
-        var deductedIncomeTax = A[7] * (A['5a'] / A['5d']);
-        var allocable = deductedIncomeTax * Nn[8] / agi;
-        if (lim && lim[8] > 0) {
-          var s68 = { 6: allocable, 7: A.total, 9: lim[8] };
-          s68[10] = roundHalfUp(s68[6] / s68[7], 3);       // "rounded to at least three places"
-          s68[11] = s68[9] * s68[10];
-          s68[12] = s68[6] - s68[11];
-          Nn.section68Worksheet = s68; allocable = s68[12];
-        }
-        Nn['9b'] = max0(roundHalfUp(allocable));
-      }
-      Nn[11] = Nn['9b']; Nn[12] = max0(Nn[8] - Nn[11]); Nn[13] = agi; Nn[14] = F.niitThreshold;
-      Nn[15] = max0(Nn[13] - Nn[14]); Nn[16] = Math.min(Nn[12], Nn[15]); Nn[17] = roundHalfUp(Nn[16] * F.niitRate);
-      d.form8960 = Nn;
-
-      var line22 = max0(line18 - careAllowed - ctcUsed);
-      var total = line22 + Nn[17] + W[7] - actc - fedEic;
-      d.line18 = line18; d.line22 = line22;
-      return {
-        d: d, ti: ti, line16: line16, amt: amt, careAllowed: careAllowed, ctcUsed: ctcUsed, actc: actc,
-        niit: Nn[17], addl: W[7], addlWithheld: W.withheld, total: total, itemizes: itemizes,
-        stdSide: stdSide, itemized: itemized, salt: A[7]
-      };
+      Nn['9b'] = max0(roundHalfUp(allocable));
     }
+    Nn[11] = Nn['9b']; Nn[12] = max0(Nn[8] - Nn[11]); Nn[13] = agi; Nn[14] = F.niitThreshold;
+    Nn[15] = max0(Nn[13] - Nn[14]); Nn[16] = Math.min(Nn[12], Nn[15]); Nn[17] = roundHalfUp(Nn[16] * F.niitRate);
+    d.form8960 = Nn;
 
-    // ---- Fixed-point iteration: federal SALT depends on state tax; NJ care credit depends on
-    // the federal credit allowed; NY IT-196 line 5 depends on state tax paid. ----
-    var ny = null, nj = null, fed = null, prevKey = null, iterations = 0;
-    var careGuess = 0;
-    var paid = statePaid(0, 0);
-    for (var it = 0; it < 50; it++) {
-      iterations = it + 1;
-      ny = computeNY(paid.line5a);
-      nj = computeNJ(ny, careGuess);
-      paid = statePaid(ny.tax, nj.total);
-      fed = computeFed(paid);
-      careGuess = fed.careAllowed;
-      var key = [ny.tax, nj.total, fed.total, fed.careAllowed, paid.line5a].join('|');
-      if (key === prevKey) break;
-      prevKey = key;
-      if (it === 49) warn('Federal / state interaction did not converge.');
-    }
+    var line22 = max0(line18 - careAllowed - ctcUsed);
+    var total = line22 + Nn[17] + W[7] - actc - R.fedEic;
+    d.line18 = line18; d.line22 = line22;
+    return {
+      d: d, ti: ti, line16: line16, amt: amt, careAllowed: careAllowed, ctcUsed: ctcUsed, actc: actc,
+      niit: Nn[17], addl: W[7], addlWithheld: W.withheld, total: total, itemizes: itemizes,
+      stdSide: stdSide, itemized: itemized, salt: A[7]
+    };
+  }
 
-    // ---- Assemble values ----
+  // Draft spec sections 6 and 8 pair rule: both returns standard, then both itemize; the lower sum wins, a tie is standard.
+  function pairChoose(runAll, taxOf) {
+    function sum(list) { return list.reduce(function (a, x) { return a + taxOf(x); }, 0); }
+    var std = runAll('standard'), itm = runAll('itemize');
+    return sum(itm) < sum(std) ? { results: itm, choice: 'itemize' } : { results: std, choice: 'standard' };
+  }
+
+  // ---- Values of one return (spec "Outputs"; draft spec section 11). Per-spouse keys of people not on it are 0. ----
+  function returnValues(R, h, ny, nj, fed, warn) {
+    var sp = h.spouses, F = R.P.fed;
+    function on(i) { return R.people.indexOf(i) >= 0; }
     var v = {};
-    v.fed_wages = line1z;
-    v.fed_agi = agi;
+    v.fed_wages = R.line1z;
+    v.fed_agi = R.agi;
     v.fed_std_deduction = fed.stdSide;
     v.fed_salt_deduction = fed.salt;
     // spec "Outputs" (fed_charity_deduction): the donation amount actually deducted.
-    v.fed_charity_deduction = fed.itemizes ? fedGifts : nonItemizerCharity;
+    v.fed_charity_deduction = fed.itemizes ? R.fedGifts : R.nonItemizerCharity;
     v.fed_itemized_total = fed.itemized;
     v.fed_itemizes = fed.itemizes;
     v.fed_taxable_income = fed.ti;
@@ -1209,24 +1830,24 @@
     v.fed_care_credit = fed.careAllowed;
     v.fed_ctc_nonrefundable = fed.ctcUsed;
     v.fed_actc = fed.actc;
-    v.fed_eitc = fedEic;
+    v.fed_eitc = R.fedEic;
     v.fed_niit = fed.niit;
     v.fed_addl_medicare = fed.addl;
     v.fed_addl_medicare_withheld = fed.addlWithheld;
     v.fed_total_tax = fed.total;
-    v.fed_withheld = whFed === null ? max0(fed.total - fed.addlWithheld) : whFed;
+    v.fed_withheld = R.whFed === null ? max0(fed.total - fed.addlWithheld) : R.whFed;
     v.fed_balance = v.fed_total_tax - v.fed_withheld - v.fed_addl_medicare_withheld;
 
     var sfx = ['_a', '_b'], ptotal = 0;
-    payroll.forEach(function (p, i) {
+    h.payroll.forEach(function (p, i) {
       var items = { ss: p.ss, medicare: p.medicare, ny_sdi: p.ny_sdi, ny_pfl: p.ny_pfl,
                     nj_ui: cents(p.nj_ui + p.nj_wf), nj_tdi: p.nj_tdi, nj_fli: p.nj_fli };
-      Object.keys(items).forEach(function (k) { var r = roundHalfUp(items[k]); v[k + sfx[i]] = r; ptotal += r; });
+      Object.keys(items).forEach(function (k) { var r = on(i) ? roundHalfUp(items[k]) : 0; v[k + sfx[i]] = r; ptotal += r; });
     });
     v.payroll_total = ptotal;
 
     var NL = ny.L || {};
-    if (anyNY) {
+    if (R.anyNY) {
       v.ny_federal_agi = NL['31F'];
       v.ny_source_income = NL['31NY'];
       v.ny_deduction = NL[33];
@@ -1238,13 +1859,13 @@
       v.ny_base_tax = NL[44];
       v.ny_income_pct = NL[45];
       v.ny_tax = NL[46];
-      v.ny_withheld = whNy === null ? max0(v.ny_tax) : whNy;
+      v.ny_withheld = R.whNy === null ? max0(v.ny_tax) : R.whNy;
       v.ny_balance = v.ny_tax - v.ny_withheld;
     } else {
       ['ny_federal_agi', 'ny_source_income', 'ny_deduction', 'ny_exemptions', 'ny_taxable_income', 'ny_tax_before_credits',
        'ny_credits', 'ny_base_tax', 'ny_income_pct', 'ny_tax', 'ny_withheld', 'ny_balance'].forEach(function (k) { v[k] = 0; });
       v.ny_itemizes = false;
-      if (whNy !== null && whNy > 0) warn('NY withholding entered but neither spouse works in NY; NY amounts shown as 0.');
+      if (R.whNy !== null && R.whNy > 0) warn('NY withholding entered but neither spouse works in NY; NY amounts shown as 0.');
     }
 
     var JL = nj.L;
@@ -1260,63 +1881,190 @@
     v.nj_eitc = JL[58];
     v.nj_care_credit = JL[64];
     v.nj_total_tax = nj.total;
-    v.nj_withheld = whNj === null ? max0(nj.total) : whNj;
+    v.nj_withheld = R.whNj === null ? max0(nj.total) : R.whNj;
     v.nj_balance = v.nj_total_tax - v.nj_withheld;
 
-    // spec "Outputs": income tagged by state
-    // spec "Outputs": display only, each round(own raw amount).
+    // spec "Outputs": income tagged by state; display only, each round(own raw amount).
     sp.forEach(function (s, i) {
-      v['fed_wages' + sfx[i]] = fedWagesEach[i];
-      v['ny_source_wages' + sfx[i]] = isNY(s) ? fedWagesEach[i] : 0;
-      v['nj_wages' + sfx[i]] = roundHalfUp(s.njWages);
+      var fw = on(i) ? roundHalfUp(s.fedWagesRaw) : 0;
+      v['fed_wages' + sfx[i]] = fw;
+      v['ny_source_wages' + sfx[i]] = on(i) && s.workState === 'NY' ? fw : 0;
+      v['nj_wages' + sfx[i]] = on(i) ? roundHalfUp(s.njWages) : 0;
     });
-    v.investment_income = investmentIncome;
+    v.investment_income = R.investmentIncome;
     v.nj_income_taxed_by_ny = nj.d.cojInputs.length ? nj.d.cojLine1 : 0;
     // spec "Outputs": counted payroll HSA after both clamps; per spouse display only, total = round(raw sum).
-    v.hsa_a = roundHalfUp(sp[0].hsa);
-    v.hsa_b = roundHalfUp(sp[1].hsa);
-    v.hsa_total = roundHalfUp(sp[0].hsa + sp[1].hsa);
+    v.hsa_a = on(0) ? roundHalfUp(sp[0].hsa) : 0;
+    v.hsa_b = on(1) ? roundHalfUp(sp[1].hsa) : 0;
+    v.hsa_total = roundHalfUp(R.sp.reduce(function (a, s) { return a + s.hsa; }, 0));
     // spec "Outputs": counted health FSA after the salary clamp, mirroring the HSA keys.
-    v.health_fsa_a = roundHalfUp(sp[0].healthFsa);
-    v.health_fsa_b = roundHalfUp(sp[1].healthFsa);
-    v.health_fsa_total = roundHalfUp(sp[0].healthFsa + sp[1].healthFsa);
+    v.health_fsa_a = on(0) ? roundHalfUp(sp[0].healthFsa) : 0;
+    v.health_fsa_b = on(1) ? roundHalfUp(sp[1].healthFsa) : 0;
+    v.health_fsa_total = roundHalfUp(R.sp.reduce(function (a, s) { return a + s.healthFsa; }, 0));
 
     v.total_tax = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
-    v.gross_income = roundHalfUp(sp[0].salary + sp[1].salary + c.interest + c.ordDiv + c.st + c.lt);
+    v.gross_income = roundHalfUp(R.sp.reduce(function (a, s) { return a + s.salary; }, 0) + R.interest + R.ordDiv + R.st + R.lt);
     v.effective_rate = v.gross_income > 0 ? r4(v.total_tax / v.gross_income) : 0;
     // Grouped per spouse so the float sum is the same when the spouses are swapped (spec "Invariants").
-    var pretax = (sp[0].k401 + sp[0].health + sp[0].healthFsa + sp[0].hsa) +
-                 (sp[1].k401 + sp[1].health + sp[1].healthFsa + sp[1].hsa) + c.dcfsa;
+    var pretax = R.sp.reduce(function (a, s) { return a + (s.k401 + s.health + s.healthFsa + s.hsa); }, 0) + R.dcfsa;
     v.take_home = roundHalfUp(v.gross_income - v.total_tax - pretax);
 
-    var detail = {
-      year: year, iterations: iterations,
-      wages: sp.map(function (s) { return { workState: s.workState, salary: s.salary, box1: s.box1, ssMedicareWages: s.ssWages, njWages: s.njWages, taxableDcfsa: s.taxableBenefits }; }),
-      payroll: payroll,
-      federal: Object.assign({ line1z: line1z, line2b: line2b, line3a: line3a, line3b: line3b, line7: line7, agi: agi,
-                               donationsAllowed: donations, eic: { kids: eicKids, qualifyingChildren: eicKidsAll, investmentIncome: eicInvest, worksheetA: eicWs, credit: fedEic } }, fed.d),
+    // Draft spec section 6 "Warnings (separate)": Additional Medicare owed above what the employer withheld.
+    if (R.separate && fed.addl > fed.addlWithheld) {
+      warn(R.tag + ' owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $' +
+           withThousands(F.addlMedicareThreshold) + ').');
+    }
+    return v;
+  }
+
+  function returnDetail(R, ny, nj, fed, paid) {
+    return {
+      wages: R.sp.map(function (s) { return { workState: s.workState, salary: s.salary, box1: s.box1, ssMedicareWages: s.ssWages, njWages: s.njWages, taxableDcfsa: s.taxableBenefits }; }),
+      payroll: R.payroll,
+      federal: Object.assign({ line1z: R.line1z, line2b: R.line2b, line3a: R.line3a, line3b: R.line3b, line7: R.line7, agi: R.agi,
+                               donationsAllowed: R.donations, eic: { kids: R.eicKids, qualifyingChildren: R.eicKidsAll, investmentIncome: R.eicInvest, worksheetA: R.eicWs, credit: R.fedEic } }, fed.d),
       stateIncomeTaxPaid: paid,
       ny: ny.d, nj: nj.d
     };
+  }
+
+  // Draft spec section 11: household values of a separate pair.
+  var NOT_SUMMED = ['gross_income', 'total_tax', 'take_home', 'effective_rate', 'donation_savings',
+                    'fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction', 'ny_income_pct'];
+  function householdValues(rv, h) {
+    var sp = h.spouses, v = {};
+    Object.keys(rv[0]).forEach(function (k) {
+      v[k] = NOT_SUMMED.indexOf(k) < 0 && typeof rv[0][k] === 'number' ? rv[0][k] + rv[1][k] : rv[0][k];
+    });
+    v.fed_itemizes = rv[0].fed_itemizes;
+    v.ny_itemizes = rv[0].ny_itemizes || rv[1].ny_itemizes;
+    v.nj_uses_property_deduction = rv[0].nj_uses_property_deduction || rv[1].nj_uses_property_deduction;
+    v.ny_income_pct = null;                                         // [OPEN 16]
+    v.total_tax = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
+    v.gross_income = roundHalfUp(sp[0].salary + sp[1].salary + h.interest + h.ordDiv + h.st + h.lt);
+    v.effective_rate = v.gross_income > 0 ? r4(v.total_tax / v.gross_income) : 0;
+    var pretax = (sp[0].k401 + sp[0].health + sp[0].healthFsa + sp[0].hsa) +
+                 (sp[1].k401 + sp[1].health + sp[1].healthFsa + sp[1].hsa) + h.dcfsa;
+    v.take_home = roundHalfUp(v.gross_income - v.total_tax - pretax);
+    return v;
+  }
+
+  // ---------------------------------------------------------------------------
+  // CORE
+  // ---------------------------------------------------------------------------
+  function computeCore(input) {
+    var warnings = [];
+    function warn(m) { if (warnings.indexOf(m) < 0) warnings.push(m); }
+    var h = prepare(input, warn);
+    var P = h.P, sp = h.spouses, N = P.ny;
+
+    // ---- Wages (spec "Wage definitions": HSA and health FSA after both clamps) ----
+    sp.forEach(function (s) {
+      s.box1 = s.salary - s.k401 - s.health - s.healthFsa - s.hsa - s.dcfsa;  // R01 sec 7; R12 Table B (box 1 reduces)
+      s.ssWages = s.salary - s.health - s.healthFsa - s.hsa - s.dcfsa;         // W-2 boxes 3/5 (R02 sec 2 note; R12 sec 3)
+      s.njWages = s.salary - s.k401;  // R04 1a, R08 Part 2 1a-1b; R12 sec 4: HSA stays in; TB-39(R) ex. 2: health FSA stays in
+    });
+    // ---- Payroll (R02), per person, never by status (draft spec section 7) ----
+    h.payroll = sp.map(function (s) { return payrollFor(s, P.payroll, P.fed); });
+
+    var returns = h.layout.returns.map(function (people) { return buildReturn(h, people, warn); });
+    // NY household credit (R09 sec 3; R16 sec 4): a separate return uses both spouses' federal AGI and every dependent.
+    var bothAgi = returns.reduce(function (a, R) { return a + R.agi; }, 0);
+    returns.forEach(function (R) {
+      R.nyHousehold = N.householdCreditUsesBothSpouses
+        ? { income: bothAgi, size: h.deps.length + N.householdSizePlus }
+        : { income: R.agi, size: R.deps.length + N.householdSizePlus };
+    });
+
+    // ---- Fixed-point iteration: federal SALT depends on state tax; NJ care credit depends on the federal
+    // credit allowed; NY IT-196 line 5 depends on state tax paid. Separate: both returns in one loop. ----
+    var pairRule = h.layout.pairRule;
+    var nyPair = pairRule && returns.every(function (R) { return R.anyNY; });
+    var ny = null, nj = null, fed = null, prevKey = null, iterations = 0;
+    var careGuess = returns.map(function () { return 0; });
+    // Written where the first NY return is computed, as before filing statuses (warning order).
+    if (N.provisional && returns.some(function (R) { return R.anyNY; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
+    var paid = returns.map(function (R) { return statePaid(R, 0, 0); });
+    var choice = { federal: null, ny: null };
+    // One pass over every return. fixed: reuse the pair choices of the previous pass instead of choosing again.
+    function runPass(fixed) {
+      if (nyPair && fixed) {
+        ny = returns.map(function (R, i) { return nyReturn(R, paid[i].line5a, choice.ny); });
+      } else if (nyPair) {
+        var nyc = pairChoose(function (m) { return returns.map(function (R, i) { return nyReturn(R, paid[i].line5a, m); }); },
+                             function (x) { return x.tax; });
+        ny = nyc.results; choice.ny = nyc.choice;
+      } else {
+        ny = returns.map(function (R, i) { return nyReturn(R, paid[i].line5a, 'auto'); });
+      }
+      nj = returns.map(function (R, i) { return njReturn(R, ny[i], careGuess[i]); });
+      paid = returns.map(function (R, i) { return statePaid(R, ny[i].tax, nj[i].total); });
+      if (pairRule && fixed) {
+        fed = returns.map(function (R, i) { return fedReturn(R, paid[i], choice.federal); });
+      } else if (pairRule) {
+        var fc = pairChoose(function (m) { return returns.map(function (R, i) { return fedReturn(R, paid[i], m); }); },
+                            function (x) { return x.total; });
+        fed = fc.results; choice.federal = fc.choice;
+      } else {
+        fed = returns.map(function (R, i) { return fedReturn(R, paid[i], 'auto'); });
+      }
+      careGuess = fed.map(function (f) { return f.careAllowed; });
+    }
+    var converged = false;
+    for (var it = 0; it < 50; it++) {
+      iterations = it + 1;
+      runPass(false);
+      var key = returns.map(function (R, i) {
+        return [ny[i].tax, nj[i].total, fed[i].total, fed[i].careAllowed, paid[i].line5a].join('|');
+      }).join('/') + '/' + choice.federal + '/' + choice.ny;
+      if (key === prevKey) { converged = true; break; }
+      prevKey = key;
+    }
+    if (!converged) {
+      warn('Federal / state interaction did not converge.');
+      // Draft spec section 1 step 3: a separate pair that does not settle gets one more pass with both pair
+      // choices fixed as the last pass made them; that pass is reported. Joint and one-person returns keep today's rule.
+      if (pairRule) { runPass(true); iterations++; }
+    }
+
+    var rv = returns.map(function (R, i) { return returnValues(R, h, ny[i], nj[i], fed[i], warn); });
+    var rd = returns.map(function (R, i) { return returnDetail(R, ny[i], nj[i], fed[i], paid[i]); });
+    var donations = returns.reduce(function (a, R) { return a + R.donations; }, 0);
+    var out = { filingStatus: h.status, values: null, warnings: warnings, detail: null };
+    if (returns.length === 1) {
+      out.values = rv[0];
+      out.detail = Object.assign({ year: h.year, iterations: iterations }, rd[0]);
+    } else {
+      out.values = householdValues(rv, h);
+      out.detail = { year: h.year, iterations: iterations, returns: rd, pairChoice: choice };
+      out.returns = returns.map(function (R, i) { return { spouse: R.people[0], values: rv[i] }; });
+    }
     // Present only when an HSA was entered, so households without one keep the same detail as before HSA was added.
-    if (c.hsaInfo.anyEntered) {
-      detail.hsa = { coverage: c.hsaInfo.coverage, limits: c.hsaInfo.limits, spouses: c.hsaInfo.spouses.map(function (x) {
+    if (h.hsaInfo.anyEntered) {
+      out.detail.hsa = { coverage: h.hsaInfo.coverage, limits: h.hsaInfo.limits, spouses: h.hsaInfo.spouses.map(function (x) {
         return { entered: x.entered, age55: x.age55, afterNoSalaryRule: x.c, catchUpPart: x.k, basePart: x.b,
                  afterLegalLimit: x.allowed, afterSalaryClamp: x.afterSalaryClamp };
       }) };
     }
-    return { values: v, warnings: warnings, detail: detail, _donations: donations };
+    out._donations = donations;
+    return out;
   }
 
   function computeTaxes(input) {
     var res = computeCore(input);
-    var saving = 0;
+    var saving = 0, rerun = null;
     if (res._donations > 0) {
       var copy = JSON.parse(JSON.stringify(input));
       copy.donations = 0;
-      saving = computeCore(copy).values.total_tax - res.values.total_tax;
+      rerun = computeCore(copy);
+      saving = rerun.values.total_tax - res.values.total_tax;
     }
     res.values.donation_savings = saving;
+    if (res.returns) {
+      res.returns.forEach(function (r, i) {
+        r.values.donation_savings = rerun ? rerun.returns[i].values.total_tax - r.values.total_tax : 0;
+      });
+    }
     delete res._donations;
     return res;
   }
@@ -1329,7 +2077,8 @@
       saltLimit: saltLimit, careRatePoints: careRatePoints, eicTable: eicTable, eicWorksheetA: eicWorksheetA,
       nyTableTax: nyTableTax, nyLine38: nyLine38, nyHouseholdCredit: nyHouseholdCredit, nyIncomePct: nyIncomePct,
       nyItemized: nyItemized, nyCareDecimal: nyCareDecimal, nyCareLine10: nyCareLine10,
-      njTax: njTax, njCojSchedule: njCojSchedule, njPropertyAndCoj: njPropertyAndCoj, tierLookup: tierLookup
+      njTax: njTax, njCojSchedule: njCojSchedule, njPropertyAndCoj: njPropertyAndCoj, tierLookup: tierLookup,
+      statusParams: statusParams, STATUS_LAYOUT: STATUS_LAYOUT
     }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

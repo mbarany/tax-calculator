@@ -1521,6 +1521,648 @@ for _n in range(N_HFSA_SWAP):
 check("health FSA spouse swap with health FSA: %d seeded households identical (first: %s)" % (N_HFSA_SWAP, _swap_bad[:1]),
       len(_swap_bad), 0)
 
+# =====================================================================================================
+# Filing statuses (docs/spec-filing-statuses-draft.md). Expected values are worked by hand from the forms
+# quoted in research 14 (federal), 15 (New Jersey), 16 (New York), 17 (separate split) and 22 (worked returns).
+# =====================================================================================================
+def _norm(x):
+    if isinstance(x, bool) or x is None:
+        return ("b", x)
+    if isinstance(x, str):
+        return ("s", x)
+    if isinstance(x, dict):
+        return ("d", tuple(sorted((k, _norm(v)) for k, v in x.items())))
+    if isinstance(x, (list, tuple)):
+        return ("l", tuple(_norm(v) for v in x))
+    return ("n", D(str(x)).normalize())
+
+
+def checkeq(name, got, want):
+    """check() for structures: numbers compare as decimals, booleans, None and strings exactly."""
+    if _norm(got) == _norm(want):
+        PASS.append(name)
+    else:
+        FAIL.append("%s: got %s, want %s" % (name, got, want))
+
+
+def fs(year, status, spouses, deps=(), **kw):
+    """Full result for a household with a filing status. spouses: list of (workState, salary[, extra dict])."""
+    sp = []
+    for s in spouses:
+        d = {"workState": s[0], "salary": s[1]}
+        if len(s) > 2:
+            d.update(s[2])
+        sp.append(d)
+    inp = {"year": year, "spouses": sp, "dependents": [x if isinstance(x, dict) else {"age": x} for x in deps]}
+    if status is not None:
+        inp["filingStatus"] = status
+    inp.update(kw)
+    return ref.compute(inp)
+
+
+def rv(res, r):
+    return res["returns"][r]["values"]
+
+
+Y2 = (2025, 2026)
+
+# ---------------- research 22: three hand-worked 2025 returns ----------------
+_h1 = fs(2025, "single", [("NY", 95000, {"k401": 9000, "healthPremiums": 2400})], interest=1250.40, ordDividends=3000,
+         qualDividends=2000, stGains=500, ltGains=4000, propertyTax=8500, mortgageInterest=9800, donations=2500)
+for k, want in (("fed_agi", 92350), ("fed_itemized_total", 24989), ("fed_taxable_income", 67361), ("fed_regular_tax", 9317),
+                ("fed_amt", 0), ("fed_total_tax", 9317), ("ny_deduction", 20800), ("ny_taxable_income", 71550),
+                ("ny_tax_before_credits", 3771), ("ny_income_pct", 0.9053), ("ny_tax", 3414), ("nj_gross_income", 94750),
+                ("nj_exemptions", 1000), ("nj_property_deduction", 8500), ("nj_taxable_income", 85250),
+                ("nj_tax_before_credits", 3306), ("nj_coj_credit", 2917), ("nj_property_credit", 0), ("nj_total_tax", 389),
+                ("payroll_total", 7470), ("total_tax", 20590)):
+    checkeq("22 household 1 (single 2025) " + k, _h1["values"][k], want)
+checkeq("22 household 1 no warnings", _h1["warnings"], [])
+
+_h2 = fs(2025, "hoh", [("NY", 88000, {"k401": 8000, "healthPremiums": 3600})], deps=(4, 10), interest=640,
+         ordDividends=1800, qualDividends=1200, ltGains=2500, propertyTax=9600, mortgageInterest=11000, donations=1500)
+for k, want in (("fed_agi", 81340), ("fed_itemized_total", 25317), ("fed_itemizes", True), ("fed_taxable_income", 56023),
+                ("fed_regular_tax", 5939), ("fed_ctc_nonrefundable", 4400), ("fed_actc", 0), ("fed_eitc", 0),
+                ("fed_total_tax", 1539), ("ny_deduction", 22100), ("ny_exemptions", 2000), ("ny_taxable_income", 57240),
+                ("ny_tax_before_credits", 2899), ("ny_tax", 2723), ("nj_gross_income", 84940), ("nj_exemptions", 4000),
+                ("nj_uses_property_deduction", False), ("nj_taxable_income", 80940), ("nj_tax_before_credits", 1696),
+                ("nj_coj_credit", 1525), ("nj_property_credit", 50), ("nj_ctc", 0), ("nj_total_tax", 121),
+                ("payroll_total", 6829), ("total_tax", 11212)):
+    checkeq("22 household 2 (head of household 2025) " + k, _h2["values"][k], want)
+
+_h3 = fs(2025, "separate", [("NY", 145000, {"k401": 20000, "healthPremiums": 4800}), ("NJ", 62000, {"k401": 4000})],
+         deps=({"age": 6, "claimedBy": 0},), childcare=9000, dcfsa={"amount": 5000, "spouse": 0}, interest=2400,
+         ordDividends=5000, qualDividends=4000, stGains=1000, ltGains=8000, propertyTax=14000, mortgageInterest=20000,
+         donations=6000)
+for r, rows in ((0, (("fed_wages", 117700), ("fed_agi", 125900), ("fed_salt_deduction", 6748 + 7000),
+                     ("fed_itemized_total", 26748), ("fed_itemizes", True), ("fed_std_deduction", 0),
+                     ("fed_taxable_income", 99152), ("fed_regular_tax", 16313), ("fed_amt", 0), ("fed_care_credit", 0),
+                     ("fed_ctc_nonrefundable", 2200), ("fed_niit", 34), ("fed_addl_medicare", 92),
+                     ("fed_addl_medicare_withheld", 0), ("fed_eitc", 0), ("fed_total_tax", 14239),
+                     ("ny_deduction", 17410), ("ny_itemizes", True), ("ny_taxable_income", 107490),
+                     ("ny_tax_before_credits", 6089), ("ny_income_pct", 0.9349), ("ny_tax", 5693),
+                     ("nj_gross_income", 133200), ("nj_exemptions", 2500), ("nj_property_deduction", 7000),
+                     ("nj_taxable_income", 123700), ("nj_tax_before_credits", 5753), ("nj_coj_credit", 5084),
+                     ("nj_ctc", 0), ("nj_care_credit", 0), ("nj_total_tax", 669), ("payroll_total", 10728),
+                     ("total_tax", 31329), ("fed_wages_b", 0), ("nj_wages_b", 0))),
+                (1, (("fed_agi", 66200), ("fed_itemized_total", 22255), ("fed_taxable_income", 43945),
+                     ("fed_regular_tax", 4313), ("fed_total_tax", 4313), ("ny_tax", 0), ("ny_taxable_income", 0),
+                     ("nj_gross_income", 66200), ("nj_exemptions", 1000), ("nj_property_deduction", 7000),
+                     ("nj_taxable_income", 58200), ("nj_tax_before_credits", 1724), ("nj_total_tax", 1724),
+                     ("payroll_total", 5275), ("total_tax", 11312), ("fed_wages_a", 0), ("fed_wages_b", 58000)))):
+    for k, want in rows:
+        checkeq("22 household 3 (separate 2025) return %s %s" % ("AB"[r], k), rv(_h3, r)[k], want)
+checkeq("22 household 3 household total_tax", _h3["values"]["total_tax"], 42641)
+checkeq("22 household 3 pair choice", _h3["detail"]["pairChoice"], {"federal": "itemize", "ny": None})
+checkeq("22 household 3 warnings", sorted(_h3["warnings"]), sorted([
+    "Spouse 1 owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $125,000).",
+    "Dependent care FSA above $2,500 is taxable when filing separately; the excess is added to Spouse 1's wages.",
+    "Filing separately while living together: no earned income credit, no child and dependent care credit, and no "
+    "New Jersey child tax credit."]))
+checkeq("22 household 3 ny_income_pct household is null", _h3["values"]["ny_income_pct"], None)
+checkeq("22 household 3 Form 2441 line 19 = Spouse 2 box 1, line 26",
+      (_h3["detail"]["returns"][0]["form2441_part3"][19], _h3["detail"]["returns"][0]["form2441_part3"][26]),
+      (58000, 2500))
+checkeq("22 household 3 return B has no Form 2441", _h3["detail"]["returns"][1]["form2441_part3"], None)
+
+# ---------------- research 14 worked examples 1 to 13 ----------------
+_q = ref.qdcgt(2025, D(60000), D(20000), D(0), "single")
+checkeq("14 ex1 2025 single QDCG L9, L18, L22, L24, L25", (_q[9], _q[18], _q[22], _q[24], _q[25]),
+      (8350, D("1747.50"), 4565, 8120, 6313))
+checkeq("14 ex2 2025 hoh Tax Table 50,020", ref.fed_tax(2025, 50020, status="hoh"), 5663)
+checkeq("14 ex3 2025 separate SALT MAGI 300,000 paid 30,000", ref.salt_limit(2025, D(30000), D(300000), "separate"), 12500)
+checkeq("14 ex4 2026 separate SALT MAGI 300,000 paid 30,000", ref.salt_limit(2026, D(30000), D(300000), "separate"), 13075)
+checkeq("14 ex5 2025 separate SALT MAGI 400,000 floor", ref.salt_limit(2025, D(30000), D(400000), "separate"), 5000)
+checkeq("14 ex6 2025 single SALT MAGI 550,000 paid 45,000", ref.salt_limit(2025, D(45000), D(550000), "single"), 25000)
+checkeq("14 ex7 2026 separate IRC 68 AGI 500,000 itemized 40,000",
+      ref.schedule_a(2026, D(500000), D(20000), D(20000), D(0), "separate")["total"], 37840)
+_a = ref.form6251(2026, D(700000), D(0), D(0), False, None, D(0), "separate")
+checkeq("14 ex8 2026 separate AMT add-back: line 4, exemption, line 7", (_a["amti"], _a["exemption"], _a["l7"]),
+      (729900, 0, 201927))
+_a = ref.form6251(2026, D(600000), D(0), D(0), False, None, D(0), "single")
+checkeq("14 ex9 2026 single AMT: exemption, line 7", (_a["exemption"], _a["l7"]), (40100, 151882))
+for st, owed in (("separate", 765), ("single", 90)):
+    _r = fs(2025, st, [("NJ", 210000)])
+    v = rv(_r, 0) if st == "separate" else _r["values"]
+    checkeq("14 ex10 2025 %s Medicare wages 210,000: Form 8959 line 7, withheld" % st,
+          (v["fed_addl_medicare"], v["fed_addl_medicare_withheld"]), (owed, 90))
+_r = fs(2025, "single", [("NJ", 230000)], deps=(5, 8))
+checkeq("14 ex11 2025 single AGI 230,000 two children: credit 2,900", _r["values"]["fed_ctc_nonrefundable"], 2900)
+_r = fs(2025, "joint", [("NJ", 230000)], deps=(5, 8))
+checkeq("14 ex11 joint same AGI: no reduction", _r["values"]["fed_ctc_nonrefundable"], 4400)
+checkeq("14 ex12 2026 hoh AGI 90,000 rate 27%", ref.care_rate(2026, D(90000), "hoh"), D("0.27"))
+checkeq("14 ex12 2026 joint AGI 90,000 rate 35%", ref.care_rate(2026, D(90000), "joint"), D("0.35"))
+checkeq("14 ex12 2025 hoh and joint 20%", (ref.care_rate(2025, D(90000), "hoh"), ref.care_rate(2025, D(90000))),
+      (D("0.20"), D("0.20")))
+checkeq("14 ex12 2026 hoh credit 1,620",
+      ref.form2441_credit(2026, D(90000), 2, D(6000), D(90000), D(90000), D(0), status="hoh")[0], 1620)
+checkeq("14 ex13 2025 hoh one child EIC 30,020", ref.eic_amount(2025, 1, D(30020), D(30020), D(0), "hoh"), 3261)
+# 2026 non-joint care rate across the 75,000 step (14 S13: 50 - 15 - ceil((AGI - 75,000) / 2,000), floor 20)
+for agi, pct in ((75000, "0.35"), (75001, "0.34"), (77000, "0.34"), (77001, "0.33"), (103000, "0.21"),
+                 (103001, "0.20"), (250000, "0.20"), (15000, "0.50"), (15001, "0.49")):
+    checkeq("2026 single care rate at AGI %d" % agi, ref.care_rate(2026, D(agi), "single"), D(pct))
+
+# ---------------- federal Tax Table / worksheet boundary and rate identities ----------------
+# below 100,000: status schedule at the row midpoint; at 100,000: Tax Computation Worksheet section
+for y, st, ti, want in (
+        (2025, "single", 99999, 16909),      # midpoint 99,975: 1,192.50 + 4,386 + 22% x 51,500 = 16,908.50
+        (2025, "single", 100000, 16914),     # 22% x 100,000 - 5,086
+        (2025, "hoh", 99999, 15170),         # 1,700 + 5,742 + 22% x 35,125 = 15,169.50
+        (2025, "hoh", 100000, 15175),        # 22,000 - 6,825
+        (2025, "separate", 100000, 16914),
+        (2025, "separate", 400000, 110031),  # 37% x 400,000 - 37,968.75
+        (2025, "single", 400000, 109547),    # 35% x 400,000 - 30,452.75
+        (2026, "single", 100000, 16712),     # 22,000 - 5,288
+        (2026, "hoh", 100000, 14901),        # 22,000 - 7,099
+        (2026, "separate", 400000, 109082),  # 37% x 400,000 - 38,917.75 = 109,082.25
+        (2026, "single", 400000, 108769)):   # 35% x 400,000 - 31,230.75 = 108,769.25
+    checkeq("federal tax %d %s TI %d" % (y, st, ti), ref.fed_tax(y, ti, status=st), want)
+_bad = []
+for y, top in ((2025, 375800), (2026, 384350)):
+    for ti in list(range(0, 100000, 997)) + list(range(100000, top, 7919)) + [top - 1, top]:
+        if ref.fed_tax(y, ti, status="single") != ref.fed_tax(y, ti, status="separate"):
+            _bad.append((y, ti))
+checkeq("invariant 7: federal tax single = separate below the separate 37% start", _bad, [])
+_bad = []
+for y, top in ((2025, 300000), (2026, 306850)):
+    for ti in range(1000, top + 1, 9973):
+        for qd in (0, 5000, 50000):
+            a = ref.qdcgt(y, D(ti), D(min(qd, ti)), D(0), "single")[25]
+            b = ref.qdcgt(y, D(ti), D(min(qd, ti)), D(0), "separate")[25]
+            if a != b:
+                _bad.append((y, ti, qd))
+checkeq("invariant 7: QDCG line 25 single = separate up to the separate line 13 amount", _bad, [])
+# above line 13 they differ (draft Review log item 1): separate taxes part of the gain at 20%
+_qs = ref.qdcgt(2025, D(310000), D(100000), D(0), "separate")
+_q1 = ref.qdcgt(2025, D(310000), D(100000), D(0), "single")
+checkeq("QDCG 2025 TI 310,000 gains 100,000: separate L17 90,000, L21 2,000; single L17 100,000",
+      (_qs[17], _qs[21], _q1[17], _q1[21]), (90000, D(2000), 100000, D(0)))
+checkeq("QDCG 2025 hoh line 6 64,750: 20,000 at 0%", ref.qdcgt(2025, D(60000), D(20000), D(0), "hoh")[9], 20000)
+checkeq("QDCG 2026 single line 6 49,450", ref.qdcgt(2026, D(60000), D(20000), D(0), "single")[9], 9450)
+checkeq("QDCG 2026 hoh line 13 579,600", ref.qdcgt(2026, D(600000), D(100000), D(0), "hoh")[16], 79600)
+
+# ---------------- separate SALT worksheet across the phase-down (14 S9/S10, draft section 6) ----------------
+for y, d5, magi, want in (
+        (2025, 4000, 900000, 4000),      # 5d at most 5,000: 5d as is
+        (2025, 5000, 900000, 5000),
+        (2025, 6000, 100000, 6000),      # L9 40,000 / 2 = 20,000 > 5d
+        (2025, 30000, 250000, 20000),    # at the threshold: no reduction
+        (2025, 30000, 260000, 18500),    # (40,000 - 3,000) / 2
+        (2025, 30000, 350000, 5000),     # (40,000 - 30,000) / 2
+        (2025, 30000, 500000, 5000),     # floor 10,000 / 2
+        (2026, 30000, 252500, 20200),
+        (2026, 30000, 260001, 19075),    # (40,400 - 30% x 7,501) / 2 = 19,074.85
+        (2026, 30000, 360000, 5000)):
+    checkeq("separate SALT %d 5d %d MAGI %d" % (y, d5, magi), ref.salt_limit(y, D(d5), D(magi), "separate"), want)
+for y, magi, want in ((2025, 500000, 40000), (2025, 600000, 10000), (2026, 505000, 40400)):
+    checkeq("single and hoh SALT %d MAGI %d" % (y, magi),
+          (ref.salt_limit(y, D(50000), D(magi), "single"), ref.salt_limit(y, D(50000), D(magi), "hoh")), (want, want))
+
+# ---------------- AMT per status (14 S14/S15, Table 9) ----------------
+for y, st, amti, ex, l7 in (
+        (2025, "hoh", 300000, 88100, 55094),        # 26% x 211,900
+        (2025, "single", 300000, 88100, 55094),
+        (2025, "separate", 300000, 68500, 62429),   # 28% x 231,500 - 2,391
+        (2026, "separate", 300000, 70100, 61927),   # 28% x 229,900 - 2,445 = 64,372 - 2,445
+        (2026, "hoh", 300000, 90100, 54574)):       # 26% x 209,900
+    a = ref.form6251(y, D(amti), D(0), D(0), False, None, D(0), st)
+    checkeq("AMT %d %s AMTI %d: exemption, line 7" % (y, st, amti), (a["exemption"], a["l7"]), (ex, l7))
+# 2025 separate add-back: 1,000,000 > 900,350: + min(25% x 99,650, 68,500) = 24,912.50, line 4 1,024,913
+a = ref.form6251(2025, D(1000000), D(0), D(0), False, None, D(0), "separate")
+checkeq("AMT 2025 separate add-back line 4, exemption, line 7", (a["amti"], a["exemption"], a["l7"]),
+      (1024913, 0, 284585))
+a = ref.form6251(2025, D(900350), D(0), D(0), False, None, D(0), "separate")
+checkeq("AMT 2025 separate at the zero point: no add-back", a["amti"], 900350)
+a = ref.form6251(2025, D(1000000), D(0), D(0), False, None, D(0), "single")
+checkeq("AMT 2025 single: no add-back", a["amti"], 1000000)
+
+# ---------------- EIC (14 Table 8, S4 Table) ----------------
+# 2025 no child single: max 649, phase-out from 10,620 at 7.65%; earned 15,000 row midpoint 15,025
+checkeq("EIC 2025 single no child 15,000", ref.eic_amount(2025, 0, D(15000), D(15000), D(0), "single"),
+      int(ref.rhu(D(649) - D("0.0765") * (15025 - 10620))))
+checkeq("EIC 2025 joint no child 15,000 (joint start 17,730 shows more)",
+      ref.eic_amount(2025, 0, D(15000), D(15000), D(0)) > ref.eic_amount(2025, 0, D(15000), D(15000), D(0), "single"), True)
+checkeq("EIC 2025 single no child at the 19,104 end", ref.eic_amount(2025, 0, D(19104), D(19104), D(0), "single"), 0)
+checkeq("EIC 2026 hoh two children at the 58,629 end", ref.eic_amount(2026, 2, D(58629), D(58629), D(0), "hoh"), 0)
+checkeq("EIC 2026 hoh two children 58,600 (positive)",
+      ref.eic_amount(2026, 2, D(58600), D(58600), D(0), "hoh") > 0, True)
+checkeq("EIC separate barred", ref.eic_amount(2025, 1, D(20000), D(20000), D(0), "separate"), 0)
+for y in Y2:
+    _r = fs(y, "separate", [("NJ", 15000), ("none", 0)], deps=({"age": 3, "claimedBy": 0},))
+    checkeq("%d separate: federal and NJ EIC 0 (15 case 14)" % y, (rv(_r, 0)["fed_eitc"], rv(_r, 0)["nj_eitc"]), (0, 0))
+    _r = fs(y, "single", [("NJ", 15000)], deps=(3,))
+    checkeq("%d single one child: NJ EIC = 40%% of federal" % y, _r["values"]["nj_eitc"],
+          int(ref.rhu(D(_r["values"]["fed_eitc"]) * D("0.40"))))
+
+# ---------------- NIIT and Additional Medicare thresholds (14 Table 10) ----------------
+for y in Y2:
+    _r = fs(y, "single", [("NJ", 150000)], interest=80000)
+    checkeq("%d single NIIT: 3.8%% x (230,000 - 200,000)" % y, _r["values"]["fed_niit"], 1140)
+    _r = fs(y, "hoh", [("NJ", 150000)], deps=(5,), interest=80000)
+    checkeq("%d hoh NIIT threshold 200,000" % y, _r["values"]["fed_niit"], 1140)
+    _r = fs(y, "separate", [("NJ", 150000), ("none", 0)], interest=80000, allocation={"investmentShareA": 1})
+    checkeq("%d separate NIIT threshold 125,000: 3.8%% x 80,000" % y, rv(_r, 0)["fed_niit"], 3040)
+    _r = fs(y, "separate", [("NJ", 130000), ("NJ", 130000)])
+    checkeq("%d separate Additional Medicare per return 0.9%% x 5,000" % y,
+          (rv(_r, 0)["fed_addl_medicare"], rv(_r, 1)["fed_addl_medicare"], _r["values"]["fed_addl_medicare"]),
+          (45, 45, 90))
+    _r = fs(y, "single", [("NJ", 205000)])
+    checkeq("%d single Additional Medicare = withheld 45" % y,
+          (_r["values"]["fed_addl_medicare"], _r["values"]["fed_addl_medicare_withheld"]), (45, 45))
+
+# ---------------- standard deductions and the separate pair rule ----------------
+for y, std in ((2025, (15750, 23625, 15750)), (2026, (16100, 24150, 16100))):
+    for st, want in zip(("single", "hoh", "separate"), std):
+        _r = fs(y, st, [("NJ", 60000), ("NJ", 60000)])
+        v = rv(_r, 0) if st == "separate" else _r["values"]
+        checkeq("%d %s federal standard deduction" % (y, st), v["fed_std_deduction"], want)
+# both itemize: return B with little itemized still itemizes (standard 0), never mixes
+_r = fs(2025, "separate", [("NJ", 200000), ("NJ", 30000)], propertyTax=12000, mortgageInterest=30000,
+        allocation={"propertyTaxShareA": 1, "mortgageShareA": 1})
+checkeq("separate pair: same fed_itemizes on both returns", (rv(_r, 0)["fed_itemizes"], rv(_r, 1)["fed_itemizes"]),
+      (True, True))
+checkeq("separate pair: return B itemizes with standard deduction 0", rv(_r, 1)["fed_std_deduction"], 0)
+_r = fs(2026, "separate", [("NJ", 60000), ("NJ", 60000)], donations=1500)
+checkeq("2026 separate both standard: line 12f 750 each (cap 1,000)",
+      (rv(_r, 0)["fed_charity_deduction"], rv(_r, 1)["fed_charity_deduction"]), (750, 750))
+_r = fs(2026, "single", [("NJ", 60000)], donations=1500)
+checkeq("2026 single non-itemizer gifts capped at 1,000", _r["values"]["fed_charity_deduction"], 1000)
+
+# ---------------- New York (research 16 worked numbers, both years) ----------------
+for st, nyagi, ti, w25, w26 in (
+        ("single", 30000, 30000, 1487, 1457), ("separate", 30000, 30000, 1487, 1457), ("hoh", 60000, 60000, 3053, 2992),
+        ("single", 100000, 92000, 4952, 4861), ("hoh", 90000, 78800, 4086, 4006),
+        ("single", 130000, 122000, 7006, 6884), ("separate", 130000, 122000, 7006, 6884),
+        ("single", 170000, 162000, 9720, 9558), ("single", 250000, 242000, 16013, 15947),
+        ("hoh", 120000, 108800, 5935, 5826), ("hoh", 200000, 188800, 11328, 11139),
+        ("hoh", 300000, 288800, 18899, 18795)):
+    for y, want in ((2025, w25), (2026, w26)):
+        checkeq("16 worked: %d %s NYAGI %d TI %d" % (y, st, nyagi, ti), ref.ny_line38(y, D(nyagi), D(ti), st), want)
+_bad = []
+for y in Y2:
+    for nyagi in (20000, 107650, 120000, 160000, 300000, 1200000, 6000000):
+        for ti in (100, 13000, 64999, 65000, 80650, 200000, 215400, 1000000, 5500000):
+            if ti <= nyagi and ref.ny_line38(y, D(nyagi), D(ti), "single") != ref.ny_line38(y, D(nyagi), D(ti), "separate"):
+                _bad.append((y, nyagi, ti))
+checkeq("invariant 7: New York tax single = separate", _bad, [])
+checkeq("16 household credit table 3: combined AGI 21,000, size 3", ref.ny_household_credit(D(21000), 3, "separate", 2025), 40)
+checkeq("16 household credit table 1: AGI 6,500 single", ref.ny_household_credit(D(6500), 1, "single", 2025), 50)
+checkeq("16 household credit table 1: AGI 28,000 single", ref.ny_household_credit(D(28000), 1, "single", 2026), 20)
+checkeq("16 household credit table 1: AGI 28,001 single", ref.ny_household_credit(D(28001), 1, "single", 2025), 0)
+checkeq("16 household credit table 3: AGI 32,001", ref.ny_household_credit(D(32001), 2, "separate", 2025), 0)
+checkeq("16 household credit hoh uses table 2",
+      ref.ny_household_credit(D(15000), 3, "hoh", 2025), ref.ny_household_credit(D(15000), 3, "joint", 2025))
+for y in Y2:
+    # single NY 20,000: TI 12,000 Tax Table midpoint 12,025; table 1 credit 45
+    _r = fs(y, "single", [("NY", 20000)])
+    l38 = int(ref.rhu(D(484 if y == 2025 else 473) + D("0.0525" if y == 2025 else "0.0515") * (12025 - 11700)))
+    checkeq("%d single NY 20,000: deduction 8,000, line 38, household credit 45" % y,
+          (_r["values"]["ny_deduction"], _r["values"]["ny_tax_before_credits"], _r["values"]["ny_credits"]),
+          (8000, l38, 45))
+    _r = fs(y, "hoh", [("NY", 40000)], deps=(5,))
+    checkeq("%d hoh NY standard deduction 11,200" % y, _r["values"]["ny_deduction"], 11200)
+    # separate, A NY 19,000 claims the child, B NJ 1,000: table 3 on 20,000 combined, size 3 = 45
+    _r = fs(y, "separate", [("NY", 19000), ("NJ", 1000)], deps=({"age": 5, "claimedBy": 0},))
+    l38 = int(ref.rhu(D(340 if y == 2025 else 332) + D("0.045" if y == 2025 else "0.044") * (10025 - 8500)))
+    checkeq("%d separate household credit table 3 on combined AGI: line 38, credits, ny_tax" % y,
+          (rv(_r, 0)["ny_tax_before_credits"], rv(_r, 0)["ny_credits"], rv(_r, 0)["ny_tax"]), (l38, 45, l38 - 45))
+# IT-196 status amounts (16 S4 p.18 line 40 thresholds, p.20 worksheet 3 line 2)
+for st, want in (("single", 19721 - 4930), ("hoh", 20000 - 5000), ("separate", 15632 - 3908)):
+    checkeq("16 IT-196 2025 %s FAGI 350,000" % st,
+          ref.it196(2025, D(350000), D(350000), D(0), D(10000), D(10000), D(0), st)["line49"], want)
+for st, want in (("single", 18000), ("separate", 18000), ("hoh", 20000), ("joint", 20000)):
+    checkeq("16 IT-196 2025 %s NYAGI 120,000 worksheet 3" % st,
+          ref.it196(2025, D(120000), D(120000), D(0), D(10000), D(10000), D(0), st)["line49"], want)
+# one-person IT-216 (2025): line 7 = own earned income; separate: none
+_r = fs(2025, "single", [("NY", 30000)], deps=(5,), childcare=3000)
+checkeq("16 IT-216 2025 single: line 8 = min(3,000, own, own)", _r["detail"]["it216"]["l8"], 3000)
+_r = fs(2025, "separate", [("NY", 30000), ("NY", 30000)], deps=({"age": 5, "claimedBy": 0},), childcare=3000,
+        allocation={"childcareSpouse": 0})
+checkeq("16 IT-216 separate: not allowed", (_r["detail"]["returns"][0]["it216"], rv(_r, 0)["fed_care_credit"]), (None, 0))
+_r = fs(2026, "single", [("NY", 30000)], deps=(5,), childcare=3000)
+checkeq("16 IT-216 2026 nonresident: none", _r["detail"]["it216"], None)
+# both spouses New York: pair rule; one New York return: free choice
+for y in Y2:
+    _r = fs(y, "separate", [("NY", 150000), ("NY", 40000)], propertyTax=20000, mortgageInterest=20000)
+    checkeq("%d separate both NY: same ny_itemizes" % y, rv(_r, 0)["ny_itemizes"] == rv(_r, 1)["ny_itemizes"], True)
+    checkeq("%d separate both NY: NY pair choice recorded" % y, _r["detail"]["pairChoice"]["ny"] in ("standard", "itemize"), True)
+    _r = fs(y, "separate", [("NY", 150000), ("NJ", 40000)])
+    checkeq("%d separate one NY return: no NY pair choice, return B ny 0" % y,
+          (_r["detail"]["pairChoice"]["ny"], rv(_r, 1)["ny_tax"], rv(_r, 1)["ny_federal_agi"]), (None, 0, 0))
+
+# ---------------- New Jersey (research 15 test cases) ----------------
+for y in Y2:
+    checkeq("15 case 1 %d single line 42 45,000" % y, ref.nj_tax(D(45000), "single", y), 995)
+    checkeq("15 case 2 %d hoh line 42 45,000" % y, ref.nj_tax(D(45000), "hoh", y), 718)
+    checkeq("15 case 4 %d separate line 42 9,001" % y, ref.nj_tax(D(9001), "separate", y), 126)
+    checkeq("15 case 5 %d single line 42 17,000" % y, ref.nj_tax(D(17000), "single", y), 238)
+    checkeq("15 case 10 %d single line 42 65,000 = 2,100, hoh = 1,173" % y,
+          (ref.nj_tax(D(65000), "single", y), ref.nj_tax(D(65000), "hoh", y)), (2100, 1173))
+    for x in (0, 4999, 15000, 50000, 70025, 75000, 99999, 150000, 600000, 1200000):
+        checkeq("invariant 7 %d NJ single = separate, hoh = joint at %d" % (y, x),
+              (ref.nj_tax(D(x), "single", y) - ref.nj_tax(D(x), "separate", y),
+               ref.nj_tax(D(x), "hoh", y) - ref.nj_tax(D(x), "joint", y)), (0, 0))
+    # thresholds (15 S13: 10,000 single and separate, 20,000 hoh; "or less")
+    _r = fs(y, "separate", [("NJ", 10000), ("none", 0)])
+    checkeq("15 case 3 %d separate line 29 10,000: no tax" % y, rv(_r, 0)["nj_tax_before_credits"], 0)
+    _r = fs(y, "separate", [("NJ", 10001), ("none", 0)])
+    checkeq("15 case 4 %d separate line 29 10,001: line 43 126" % y, rv(_r, 0)["nj_tax_before_credits"], 126)
+    _r = fs(y, "single", [("NJ", 18000)])
+    checkeq("15 case 5 %d single line 29 18,000: 238" % y, _r["values"]["nj_tax_before_credits"], 238)
+    _r = fs(y, "hoh", [("NJ", 18000)], deps=(8,))
+    checkeq("15 case 6 %d hoh line 29 18,000: line 43 0, line 42 15,500" % y,
+          (_r["values"]["nj_tax_before_credits"], _r["values"]["nj_taxable_income"]), (0, 15500))
+    _r = fs(y, "hoh", [("NJ", 20001)], deps=(8,))
+    checkeq("%d hoh line 29 20,001: tax on 17,501" % y, _r["values"]["nj_tax_before_credits"],
+          int(ref.rhu(D("17525") * D("0.014"))))
+    # property tax (15 Worksheets H and I; separate: half the household tax, cap 7,500, compare and credit 25)
+    _r = fs(y, "single", [("NJ", 12000)], propertyTax=3000)
+    checkeq("15 case 7 %d single: credit 50, line 42 11,000, line 43 154" % y,
+          (_r["values"]["nj_property_credit"], _r["values"]["nj_taxable_income"], _r["values"]["nj_tax_before_credits"]),
+          (50, 11000, 154))
+    _r = fs(y, "separate", [("NJ", 12000), ("none", 0)], propertyTax=6000)
+    checkeq("15 case 8 %d separate: deduction 3,000, line 42 8,000, line 43 112" % y,
+          (rv(_r, 0)["nj_property_deduction"], rv(_r, 0)["nj_taxable_income"], rv(_r, 0)["nj_tax_before_credits"],
+           rv(_r, 0)["nj_property_credit"]), (3000, 8000, 112, 0))
+    checkeq("15 case 8 %d return B line 29 0: no property benefit" % y,
+          (rv(_r, 1)["nj_property_deduction"], rv(_r, 1)["nj_property_credit"]), (0, 0))
+    _r = fs(y, "separate", [("NJ", 81000), ("none", 0)], propertyTax=20000)
+    checkeq("15 case 9 %d separate cap 7,500: line 43 2,515" % y,
+          (rv(_r, 0)["nj_property_deduction"], rv(_r, 0)["nj_tax_before_credits"]), (7500, 2515))
+    _r = fs(y, "hoh", [("NJ", 82500)], deps=(10,), propertyTax=20000)
+    checkeq("15 case 10 %d hoh cap 15,000: line 42 65,000, line 43 1,173" % y,
+          (_r["values"]["nj_taxable_income"], _r["values"]["nj_tax_before_credits"]), (65000, 1173))
+    # separate credit 25: half of 2,000 = 1,000; tax(10,000) 140 vs tax(11,000) 154, difference 14 < 25
+    _r = fs(y, "separate", [("NJ", 12000), ("none", 0)], propertyTax=2000)
+    checkeq("%d separate property credit 25" % y, (rv(_r, 0)["nj_property_credit"], rv(_r, 0)["nj_total_tax"]), (25, 129))
+    # property share does not move New Jersey line 40a (one-half on each return whoever paid)
+    _r = fs(y, "separate", [("NJ", 80000), ("NJ", 80000)], propertyTax=10000, allocation={"propertyTaxShareA": 1})
+    checkeq("%d separate NJ line 40a half each whatever the share" % y,
+          (rv(_r, 0)["nj_property_deduction"], rv(_r, 1)["nj_property_deduction"]), (5000, 5000))
+    checkeq("%d separate federal property tax follows the share" % y,
+          (rv(_r, 0)["fed_salt_deduction"] - rv(_r, 1)["fed_salt_deduction"]) > 0, True)
+    # NJ child tax credit (15 cases 11 to 13)
+    _r = fs(y, "separate", [("NJ", 26000), ("none", 0)], deps=({"age": 3, "claimedBy": 0}, {"age": 3, "claimedBy": 0}))
+    checkeq("15 case 11 %d separate NJ child tax credit 0" % y, rv(_r, 0)["nj_ctc"], 0)
+    _r = fs(y, "single", [("NJ", 27500)], deps=(3,))
+    checkeq("15 case 12 %d single line 42 25,000 one child age 3" % y, (_r["values"]["nj_taxable_income"], _r["values"]["nj_ctc"]),
+          (25000, 1000 if y == 2025 else 1250))
+    _r = fs(y, "hoh", [("NJ", 82500)], deps=(4,))
+    checkeq("15 case 13 %d hoh line 42 80,000 one child age 4" % y, (_r["values"]["nj_taxable_income"], _r["values"]["nj_ctc"]),
+          (80000, 200 if y == 2025 else 250))
+    # exemptions: no spouse exemption for one-person or separate returns
+    _r = fs(y, "single", [("NJ", 50000), ("NJ", 50000)])
+    checkeq("%d single NJ exemptions 1,000 (spouses[1] ignored)" % y, _r["values"]["nj_exemptions"], 1000)
+    # credit for New York tax per return: only the NY worker's return has NJ-COJ
+    _r = fs(y, "separate", [("NY", 100000), ("NJ", 100000)])
+    checkeq("%d separate NJ-COJ only on the New York worker's return" % y,
+          (rv(_r, 0)["nj_coj_credit"] > 0, rv(_r, 1)["nj_coj_credit"], rv(_r, 0)["nj_income_taxed_by_ny"]),
+          (True, 0, 100000))
+
+# ---------------- Form 2441 and the dependent care FSA ----------------
+for y, cap in ((2025, 2500), (2026, 3750)):
+    _r = fs(y, "separate", [("NJ", 80000), ("NJ", 60000)], deps=({"age": 4, "claimedBy": 0},), childcare=10000,
+            dcfsa={"amount": 5000, "spouse": 0})
+    checkeq("%d separate FSA: line 21 %d, line 26 taxable" % (y, cap),
+          (_r["detail"]["returns"][0]["form2441_part3"][21], _r["detail"]["returns"][0]["line1e"]), (cap, 5000 - cap))
+    checkeq("%d separate FSA: excess added to Spouse 1 box 1 only" % y,
+          (rv(_r, 0)["fed_wages"], rv(_r, 1)["fed_wages"]), (75000 + 5000 - cap, 60000))
+    checkeq("%d separate: no care credit" % y, (rv(_r, 0)["fed_care_credit"], rv(_r, 0)["nj_care_credit"]), (0, 0))
+    # FSA spouse claims no child under 13: line 16 = 0, all taxable, warning
+    _r = fs(y, "separate", [("NJ", 80000), ("NJ", 60000)], deps=({"age": 4, "claimedBy": 1},), childcare=10000,
+            dcfsa={"amount": 5000, "spouse": 0})
+    checkeq("%d separate FSA spouse with no child: whole FSA taxable" % y, _r["detail"]["returns"][0]["line1e"], 5000)
+    checkeq("%d separate FSA spouse with no child: warning" % y,
+          "Spouse 1 claims no child under 13, so the dependent care FSA is taxable on Spouse 1's separate return." in
+          _r["warnings"], True)
+    # one-person: lines 18 and 19 own box 1; line 21 full exclusion
+    _r = fs(y, "single", [("NJ", 4000)], deps=(4,), childcare=10000, dcfsa={"amount": 5000, "spouse": 1})
+    checkeq("%d single FSA: line 19 = own box 1, dcfsa.spouse ignored" % y,
+          (_r["detail"]["form2441_part3"][18], _r["detail"]["form2441_part3"][19]), (0, 0))
+    _r = fs(y, "hoh", [("NJ", 60000)], deps=(4,), childcare=10000, dcfsa={"amount": 5000, "spouse": 0})
+    checkeq("%d hoh FSA: line 1e 0, care credit on the rest" % y,
+          (_r["detail"]["line1e"], _r["detail"]["form2441_line3"]), (0, 0))   # line 29 = 3,000 - 5,000 < 0
+
+# ---------------- statuses, warnings, allocation, claimants ----------------
+_base = {"year": 2025, "spouses": [{"workState": "NY", "salary": 120000}, {"workState": "NJ", "salary": 50000}],
+         "dependents": [{"age": 5}], "interest": 1000, "propertyTax": 9000}
+_j0 = ref.compute(dict(_base))
+_j1 = ref.compute(dict(_base, filingStatus="joint"))
+checkeq("invariant 1: joint == missing filingStatus", (_j0["values"], _j0["warnings"]), (_j1["values"], _j1["warnings"]))
+_u = ref.compute(dict(_base, filingStatus="married"))
+checkeq("unknown filingStatus: joint values", _u["values"], _j0["values"])
+checkeq("unknown filingStatus: warning", _u["warnings"], ['Unknown filing status "married"; married filing jointly used.'])
+checkeq("unknown filingStatus: result says joint", _u["filingStatus"], "joint")
+_s0 = ref.compute(dict(_base, filingStatus="single", dependents=[]))
+_s1 = ref.compute(dict(_base, filingStatus="single", dependents=[],
+                       spouses=[_base["spouses"][0], {"workState": "XX", "salary": -5, "hsa": "abc"}],
+                       dcfsa={"amount": 0, "spouse": 1}, allocation={"investmentShareA": 7}))
+checkeq("invariant 2: single ignores spouses[1], dcfsa.spouse, allocation", (_s0["values"], _s0["warnings"]),
+      (_s1["values"], _s1["warnings"]))
+_hh = ref.compute(dict(_base, filingStatus="hoh", dependents=[]))
+checkeq("invariant 9: hoh no dependents warning", _hh["warnings"],
+      ["Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway."])
+checkeq("invariant 9: hoh no dependents uses hoh standard deduction", _hh["values"]["fed_std_deduction"], 23625)
+_r = ref.compute(dict(_base, filingStatus="single", spouses=[{"workState": "NJ", "salary": 50000, "healthFsa": 100,
+                                                                "hsa": 100}]))
+checkeq("check 9 one-person wording", "Health FSA and HSA both entered: a general-purpose health FSA normally blocks HSA "
+      "contributions; only a limited-purpose FSA allows both." in _r["warnings"], True)
+_r = ref.compute(dict(_base, filingStatus="separate", allocation={"investmentShareA": 1.5, "mortgageShareA": -2,
+                                                                     "donationShareA": "x"}))
+checkeq("allocation clamps and warnings", [w for w in _r["warnings"] if w.startswith("allocation")],
+      ["allocation.investmentShareA must be between 0 and 1; set to 1.", "allocation.mortgageShareA must be between 0 "
+       "and 1; set to 0."])
+checkeq("allocation investment share 1: return B no interest", rv(_r, 1)["investment_income"], 0)
+_r = ref.compute(dict(_base, filingStatus="separate", dependents=[{"age": 5, "claimedBy": 2}, {"age": 7}]))
+checkeq("default claimant: higher preliminary AGI (Spouse 1) and invalid claimedBy warning",
+      (_r["detail"]["claimedBy"], [w for w in _r["warnings"] if w.startswith("Dependent 1")]),
+      ([0, 0], ["Dependent 1 has no valid claimant; claimed by Spouse 1."]))
+_r = ref.compute(dict(_base, filingStatus="separate", spouses=[{"workState": "NJ", "salary": 50000},
+                                                               {"workState": "NJ", "salary": 50000}]))
+checkeq("default claimant tie: Spouse 1", _r["detail"]["claimedBy"], [0])
+_r = ref.compute(dict(_base, filingStatus="separate", spouses=[{"workState": "NJ", "salary": 40000},
+                                                               {"workState": "NJ", "salary": 50000}]))
+checkeq("default claimant: Spouse 2 with higher AGI", _r["detail"]["claimedBy"], [1])
+# allocation: each share rounded to the cent separately
+_r = ref.compute({"year": 2025, "filingStatus": "separate", "spouses": [{"workState": "NJ", "salary": 50000},
+                  {"workState": "NJ", "salary": 50000}], "interest": 1001, "allocation": {"investmentShareA": 0.3333}})
+checkeq("allocation split 1,001 x 0.3333 = 333.63 / 667.37",
+      (rv(_r, 0)["investment_income"], rv(_r, 1)["investment_income"], _r["values"]["investment_income"]), (334, 667, 1001))
+_r = ref.compute({"year": 2025, "filingStatus": "separate", "spouses": [{"workState": "NJ", "salary": 30000},
+                  {"workState": "NJ", "salary": 30000}], "donations": 50000})
+checkeq("check 12 per return: donation warning names each spouse",
+      sorted(w for w in _r["warnings"] if "donations above" in w),
+      sorted("%s donations above 60%% of federal AGI on the separate return; clamped (carryovers not modelled)" % t
+             for t in ("Spouse 1", "Spouse 2")))
+
+# ---------------- invariants 3 to 6 and 8 on seeded households ----------------
+import random as _random  # noqa: E402
+
+
+def _fs_rand(rng, y):
+    sp = []
+    for _ in range(2):
+        ws = rng.choice(["NY", "NJ", "NJ", "none"])
+        sal = 0 if ws == "none" else rng.choice([20000, 60000, 130000, 260000, 600000]) + rng.randint(0, 9999)
+        sp.append({"workState": ws, "salary": sal, "k401": rng.choice([0, 5000, 23000]),
+                   "healthPremiums": rng.choice([0, 2400])})
+    deps = [{"age": rng.randint(0, 20), "claimedBy": rng.randint(0, 1)} for _ in range(rng.randint(0, 3))]
+    return {"year": y, "filingStatus": "separate", "spouses": sp, "dependents": deps,
+            "childcare": rng.choice([0, 4000, 12000]), "dcfsa": {"amount": rng.choice([0, 3000, 5000]),
+                                                                 "spouse": rng.randint(0, 1)},
+            "interest": rng.choice([0, 500, 20000]), "ordDividends": 3000, "qualDividends": 2000,
+            "ltGains": rng.choice([0, 15000, 200000]), "propertyTax": rng.choice([0, 9000, 18000]),
+            "mortgageInterest": rng.choice([0, 15000]), "donations": rng.choice([0, 3000, 40000]),
+            "allocation": {"investmentShareA": rng.choice([0, 0.25, 0.5, 1]), "propertyTaxShareA": rng.choice([0, 0.5, 1]),
+                           "mortgageShareA": rng.choice([0.5, 1]), "donationShareA": rng.choice([0, 0.5]),
+                           "childcareSpouse": rng.randint(0, 1)}}
+
+
+def _fs_swap(inp):
+    out = copy.deepcopy(inp)
+    out["spouses"] = [out["spouses"][1], out["spouses"][0]]
+    for d_ in out["dependents"]:
+        d_["claimedBy"] = 1 - d_["claimedBy"]
+    out["dcfsa"]["spouse"] = 1 - out["dcfsa"]["spouse"]
+    a = out["allocation"]
+    for k in ("investmentShareA", "propertyTaxShareA", "mortgageShareA", "donationShareA"):
+        a[k] = float(D(1) - D(str(a[k])))
+    a["childcareSpouse"] = 1 - a["childcareSpouse"]
+    return out
+
+
+def _ab(k):
+    return k[:-2] + "_b" if k.endswith("_a") else k[:-2] + "_a" if k.endswith("_b") else k
+
+
+_rng = _random.Random(20261210)
+_bad = {"swap": [], "sum": [], "gross": [], "pair": []}
+N_FS = 300
+for _n in range(N_FS):
+    _inp = _fs_rand(_rng, Y2[_n % 2])
+    r1, r2 = ref.compute(_inp), ref.compute(_fs_swap(_inp))
+    for r in (0, 1):
+        for k, x in rv(r1, r).items():
+            if rv(r2, 1 - r)[_ab(k)] != x:
+                _bad["swap"].append((_n, r, k))
+    for k, x in r1["values"].items():      # household _a / _b keys exchange too
+        if r2["values"][_ab(k)] != x:
+            _bad["swap"].append((_n, "household", k))
+    for k, x in r1["values"].items():
+        if k not in ref.SEPARATE_SPECIAL and x != rv(r1, 0)[k] + rv(r1, 1)[k]:
+            _bad["sum"].append((_n, k))
+    jv = ref.compute(dict(_inp, filingStatus="joint"))["values"]
+    if r1["values"]["gross_income"] != jv["gross_income"] or any(
+            r1["values"][k] != jv[k] for k in jv
+            if k.startswith(("ss_", "medicare_", "ny_sdi_", "ny_pfl_", "nj_ui_", "nj_tdi_", "nj_fli_", "payroll_total"))):
+        _bad["gross"].append(_n)
+    if rv(r1, 0)["fed_itemizes"] != rv(r1, 1)["fed_itemizes"]:
+        _bad["pair"].append(_n)
+    if (_inp["spouses"][0]["workState"] == "NY" and _inp["spouses"][1]["workState"] == "NY" and
+            rv(r1, 0)["ny_itemizes"] != rv(r1, 1)["ny_itemizes"]):
+        _bad["pair"].append(_n)
+checkeq("invariant 3: separate swap symmetry on %d seeded households (first: %s)" % (N_FS, _bad["swap"][:2]), len(_bad["swap"]), 0)
+checkeq("invariant 4: household sums = returns[0] + returns[1] (first: %s)" % _bad["sum"][:2], len(_bad["sum"]), 0)
+checkeq("invariant 5: separate gross income and payroll = joint (first: %s)" % _bad["gross"][:2], len(_bad["gross"]), 0)
+checkeq("invariant 6: pair rule same choice on both returns (first: %s)" % _bad["pair"][:2], len(_bad["pair"]), 0)
+
+# invariant 8: single equals return A of a separate household where Spouse 2 has nothing
+_bad = []
+for y in Y2:
+    for sal in (30000, 60000, 90000, 118000):
+        for ws in ("NJ", "NY"):
+            for interest in (0, 2500):
+                kw = {"interest": interest, "ordDividends": 1000, "qualDividends": 600, "ltGains": 1500,
+                      "mortgageInterest": 2000, "donations": 300}
+                s = fs(y, "single", [(ws, sal, {"k401": 3000})], **kw)
+                if ws == "NY" and s["values"]["fed_agi"] <= 32000:
+                    continue   # household credit tables 1 and 3 differ, and New York tax feeds federal 5a and NJ-COJ
+                m = fs(y, "separate", [(ws, sal, {"k401": 3000}), ("none", 0)], allocation={
+                    "investmentShareA": 1, "propertyTaxShareA": 1, "mortgageShareA": 1, "donationShareA": 1}, **kw)
+                for k, x in s["values"].items():
+                    if k.startswith(("fed_", "nj_", "ss_", "medicare_", "ny_sdi", "ny_pfl")) or k == "payroll_total":
+                        if rv(m, 0)[k] != x:
+                            _bad.append((y, sal, ws, interest, k, x, rv(m, 0)[k]))
+                for k in ("ny_tax", "ny_taxable_income", "ny_tax_before_credits", "ny_deduction"):
+                    if rv(m, 0)[k] != s["values"][k]:
+                        _bad.append((y, sal, ws, interest, k))
+checkeq("invariant 8: single = separate return A when Spouse 2 has nothing (first: %s)" % _bad[:2], len(_bad), 0)
+
+# ---------------- separate: New York return by work state alone (draft section 1 table, section 8) ----------------
+# A spouse with workState "NY" has a New York return whatever the pay; the pair rule applies whenever both are "NY".
+_NY_ZERO_KEYS = ("ny_source_income", "ny_deduction", "ny_exemptions", "ny_taxable_income", "ny_tax_before_credits",
+                 "ny_credits", "ny_base_tax", "ny_income_pct", "ny_tax")
+
+
+def _ny_zero_lines(v):
+    return {k: v[k] for k in _NY_ZERO_KEYS}
+
+
+_NY_KW = {"interest": 20000, "ordDividends": 3000, "qualDividends": 2000, "allocation": {"investmentShareA": 0.5}}
+for y in Y2:
+    for partner in (("none", 0), ("NJ", 60000), ("NY", 60000), ("NY", 0)):
+        for extra, want_item in (({}, False), ({"donations": 40000, "propertyTax": 12000,
+                                                "allocation": {"investmentShareA": 0.5, "donationShareA": 0}}, True)):
+            kw = dict(_NY_KW, **extra)
+            res = fs(y, "separate", [("NY", 0), partner], **kw)
+            a, b = rv(res, 0), rv(res, 1)
+            tag = "separate %d NY salary 0 next to %s %d%s" % (y, partner[0], partner[1], " itemizing" if extra else "")
+            checkeq(tag + ": A New York Federal column = A federal AGI", (a["ny_federal_agi"], a["ny_source_income"]),
+                    (a["fed_agi"], 0))
+            checkeq(tag + ": A New York tax 0 with no New York income", (a["ny_tax"], a["ny_income_pct"], a["ny_balance"]),
+                    (0, 0, 0))
+            # draft Review log ruling: zero New York source income reports as today's joint return (only the Federal
+            # column filled); ny_itemizes is the pair choice when both are "NY", else false
+            checkeq(tag + ": A every other New York line 0 (as joint)", _ny_zero_lines(a), {k: 0 for k in _NY_ZERO_KEYS})
+            if partner[0] != "NY":
+                checkeq(tag + ": A ny_itemizes false without a pair", a["ny_itemizes"], False)
+                checkeq(tag + ": B has no New York return", [(k, x) for k, x in b.items()
+                                                             if k.startswith("ny_") and x not in (0, False)], [])
+            else:
+                # A contributes 0 tax under both cases, so B's return decides; both New York incomes 0 ties to standard
+                checkeq(tag + ": pair rule same New York choice", (a["ny_itemizes"], b["ny_itemizes"]),
+                        (want_item, want_item) if partner[1] > 0 else (False, False))
+                if partner[1] > 0 and not want_item:
+                    checkeq(tag + ": A 0, B standard 8,000", (a["ny_deduction"], b["ny_deduction"]), (0, 8000))
+                if partner[1] == 0:
+                    checkeq(tag + ": B every other New York line 0 too", _ny_zero_lines(b),
+                            {k: 0 for k in _NY_ZERO_KEYS})
+
+# both in New York, Spouse 1's New York wages cut to 0 by pre-tax deductions (the reported household)
+_sym = ref.compute({
+    "year": 2025, "filingStatus": "separate",
+    "spouses": [{"workState": "NY", "salary": 6697.16, "k401": 6697.16, "healthPremiums": 506.98},
+                {"workState": "NY", "salary": 21900.75}],
+    "dependents": [{"age": 0}], "childcare": 6840.03, "interest": 1001, "ordDividends": 11.75, "qualDividends": 3.37,
+    "ltGains": 23.01, "donations": 32167.2, "propertyTax": 5203.51,
+    "allocation": {"investmentShareA": 0.3333, "propertyTaxShareA": 1.4, "mortgageShareA": "0.5", "childcareSpouse": 1}})
+checkeq("separate both NY, Spouse 1 New York wages 0: same ny_itemizes (pair rule itemizes)",
+        (rv(_sym, 0)["ny_itemizes"], rv(_sym, 1)["ny_itemizes"]), (True, True))
+checkeq("separate both NY, Spouse 1 New York wages 0: A Federal column kept, tax 0",
+        (rv(_sym, 0)["ny_source_income"], rv(_sym, 0)["ny_federal_agi"] == rv(_sym, 0)["fed_agi"], rv(_sym, 0)["ny_tax"]),
+        (0, True, 0))
+for y in Y2:
+    for itemizing in (False, True):
+        kw = dict(_NY_KW, donations=40000 if itemizing else 0, propertyTax=12000 if itemizing else 0,
+                  allocation={"investmentShareA": 0.5, "donationShareA": 0})
+        res = fs(y, "separate", [("NY", 20000, {"k401": 20000}), ("NY", 70000)], **kw)
+        a, b = rv(res, 0), rv(res, 1)
+        tag = "separate %d both NY, A New York wages cut to 0%s" % (y, " itemizing" if itemizing else "")
+        checkeq(tag + ": A New York column 0, Federal column = A federal AGI",
+                (a["ny_source_income"], a["ny_federal_agi"] == a["fed_agi"], a["ny_tax"]), (0, True, 0))
+        checkeq(tag + ": same ny_itemizes", (a["ny_itemizes"], b["ny_itemizes"]), (itemizing, itemizing))
+        checkeq(tag + ": A every other New York line 0 (as joint)", _ny_zero_lines(a), {k: 0 for k in _NY_ZERO_KEYS})
+        # with a dependent on A's return: still 0 deduction and 0 exemptions on A; B's lines computed
+        res = fs(y, "separate", [("NY", 20000, {"k401": 20000}), ("NY", 70000)],
+                 deps=[{"age": 10, "claimedBy": 0}], **kw)
+        a, b = rv(res, 0), rv(res, 1)
+        checkeq(tag + " with a dependent on A: same ny_itemizes", (a["ny_itemizes"], b["ny_itemizes"]),
+                (itemizing, itemizing))
+        checkeq(tag + " with a dependent on A: A deduction and exemptions 0",
+                (a["ny_deduction"], a["ny_exemptions"], a["ny_taxable_income"]), (0, 0, 0))
+        checkeq(tag + " with a dependent on A: B deduction computed",
+                b["ny_deduction"] > 8000 if itemizing else b["ny_deduction"] == 8000, True)
+
+
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
     print("FAIL  " + f)

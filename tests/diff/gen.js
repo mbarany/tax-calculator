@@ -909,6 +909,257 @@ function hfsaNjLowFuzz(R, n, year) {
   });
 }
 
+// ---------------------------------------------------------------- filing statuses (draft spec-filing-statuses)
+// Single, head of household and married filing separately. Thresholds from docs/spec-filing-statuses-draft.md
+// section 14 (research 14, 15, 16). Pins are set analytically from the inputs (no engine steering: the engine is
+// changing alongside this set); quantities that depend on state tax (federal taxable income, AMT income) are
+// labelled "approx". Appended after every earlier set with its own seed.
+const FS_STATUSES = ['single', 'hoh', 'separate'];
+const FS_YEARS = [2025, 2026];
+const FS = {
+  2025: {
+    fedStart: { single: [11925, 48475, 103350, 197300, 250525, 626350], hoh: [17000, 64850, 103350, 197300, 250500, 626350],
+      separate: [11925, 48475, 103350, 197300, 250525, 375800] },
+    std: { single: 15750, hoh: 23625, separate: 15750 },
+    qd6: { single: 48350, hoh: 64750, separate: 48350 }, qd13: { single: 533400, hoh: 566700, separate: 300000 },
+    saltThr: { single: 500000, hoh: 500000, separate: 250000 }, saltFloorAgi: { single: 600000, hoh: 600000, separate: 350000 },
+    sec68: null, amtStart: 626350, amtZero: { separate: 900350 },
+    eicStart: [10620, 23350], eicEnd: [19104, 50434, 57310, 61555], dcfsaExcl: { single: 5000, hoh: 5000, separate: 2500 }
+  },
+  2026: {
+    fedStart: { single: [12400, 50400, 105700, 201775, 256225, 640600], hoh: [17700, 67450, 105700, 201750, 256200, 640600],
+      separate: [12400, 50400, 105700, 201775, 256225, 384350] },
+    std: { single: 16100, hoh: 24150, separate: 16100 },
+    qd6: { single: 49450, hoh: 66200, separate: 49450 }, qd13: { single: 545500, hoh: 579600, separate: 306850 },
+    saltThr: { single: 505000, hoh: 505000, separate: 252500 }, saltFloorAgi: { single: 605000, hoh: 605000, separate: 353834 },
+    sec68: { single: 640600, hoh: 640600, separate: 384350 }, amtStart: 500000, amtZero: { separate: 640200 },
+    eicStart: [10860, 23890], eicEnd: [19540, 51593, 58629, 62974], dcfsaExcl: { single: 7500, hoh: 7500, separate: 3750 }
+  }
+};
+const FS_NY = {
+  std: { single: 8000, hoh: 11200, separate: 8000 },
+  thr: { single: [8500, 11700, 13900, 80650, 215400, 1077550, 5000000], hoh: [12800, 17650, 20900, 107650, 269300, 1616450, 5000000],
+    separate: [8500, 11700, 13900, 80650, 215400, 1077550, 5000000] },
+  hhAgi: { single: [5000, 6000, 7000, 20000, 25000, 28000], hoh: [5000, 6000, 7000, 20000, 22000, 25000, 28000, 32000],
+    separate: [5000, 6000, 7000, 20000, 22000, 25000, 28000, 32000] },
+  pease: { single: 340700, hoh: 374800, separate: 204400 }, ws3: { single: 100000, hoh: 150000, separate: 100000 }
+};
+const FS_NJ = {
+  threshold: { single: 10000, hoh: 20000, separate: 10000 },
+  brackets: { single: [20000, 35000, 40000, 75000, 500000, 1000000], hoh: [20000, 50000, 70000, 80000, 150000, 500000, 1000000],
+    separate: [20000, 35000, 40000, 75000, 500000, 1000000] },
+  propCap: { single: 15000, hoh: 15000, separate: 15000 },   // separate: household 15,000 = half 7,500 cap
+  ctc: [30000, 40000, 50000, 60000, 80000]
+};
+
+function fsInput(year, status, sps, o) {
+  const inp = base(year, o);
+  inp.filingStatus = status;
+  inp.spouses = sps;
+  return inp;
+}
+// The second person for a pin: absent for one-person statuses (content must be ignored), or a variant spouse.
+const FS_B = [() => spouse('none', 0), () => spouse('NJ', 50000), () => spouse('NY', 85000, { k401: 4000 })];
+
+function fsPins(year, status) {
+  const out = [];
+  const P_ = FS[year], one = status !== 'separate';
+  const deps = status === 'hoh' ? [kid(7)] : [];
+  const nDep = deps.length;
+  const push = (label, mk) => {
+    for (const d of [-1, 0, 1]) {
+      FS_B.forEach((b, bi) => {
+        if (one && bi === 2) return;      // one-person: spouses[1] content is irrelevant, two variants suffice
+        const inp = mk(d, b());
+        out.push({ set: `fs-${status}-pin`, label: `${status} ${year} ${label} ${d >= 0 ? '+' : ''}${d} B${bi}`, input: inp });
+      });
+    }
+  };
+  const A = (ws, sal, extra) => spouse(ws, sal, extra);
+  const sepAlloc = { investmentShareA: 1, propertyTaxShareA: 1, mortgageShareA: 1, donationShareA: 1 };
+  const claim = d => d.map(x => Object.assign({}, x, { claimedBy: 0 }));
+  const o = extra => Object.assign({ dependents: claim(deps), allocation: sepAlloc }, extra || {});
+  // federal taxable income (approx: standard deduction assumed), bracket starts, Tax Table edge, QDCG lines 6 and 13
+  const ti = [...P_.fedStart[status], 100000];
+  ti.forEach(T => push(`fed TI ${T} (approx)`, (d, b) => fsInput(year, status, [A('NJ', T + d + P_.std[status]), b], o())));
+  [P_.qd6[status], P_.qd13[status]].forEach(T => push(`QDCG TI ${T} with gains (approx)`, (d, b) =>
+    fsInput(year, status, [A('NJ', 40000), b], o({ ltGains: T + d + P_.std[status] - 40000 + 5000, qualDividends: 3000, ordDividends: 3000 }))));
+  // AGI-keyed: SALT threshold and floor, Section 68 start, CTC 200,000, NIIT, care rate steps, AMT phase-out (approx)
+  const agi = [P_.saltThr[status], P_.saltFloorAgi[status], 200000];
+  if (P_.sec68) agi.push(P_.sec68[status]);
+  agi.forEach(T => push(`AGI ${T} itemizer`, (d, b) => fsInput(year, status, [A('NJ', T + d - 5000), b],
+    o({ interest: 5000, propertyTax: 22000, mortgageInterest: 30000, donations: 4000, dependents: claim([kid(5), kid(12)]) }))));
+  const niit = status === 'separate' ? 125000 : 200000;
+  push(`NIIT AGI ${niit}`, (d, b) => fsInput(year, status, [A('NJ', niit + d - 30000), b], o({ interest: 20000, ltGains: 10000 })));
+  push(`Additional Medicare wages ${niit}`, (d, b) => fsInput(year, status, [A('NY', niit + d), b], o()));
+  [75000, 103000, 15000, 43000].forEach(T => push(`care rate AGI ${T}`, (d, b) =>
+    fsInput(year, status, [A('NJ', T + d, { k401: 0 }), b], o({ childcare: 7000, dependents: claim([kid(3), kid(6)]) }))));
+  push(`AMT phase-out ${P_.amtStart} (approx)`, (d, b) => fsInput(year, status, [A('NJ', P_.amtStart + d), b], o({ propertyTax: 15000 })));
+  if (P_.amtZero[status]) push(`AMT zero point ${P_.amtZero[status]} (approx)`, (d, b) =>
+    fsInput(year, status, [A('NJ', P_.amtZero[status] + d + 40000), b], o()));
+  // EIC (single and head of household; separate is barred, pinned anyway at the same amounts)
+  [...P_.eicStart, ...P_.eicEnd].forEach((T, i) => {
+    const n = i < 2 ? i : i - 2;
+    push(`EIC earned ${T} children ${n}`, (d, b) => fsInput(year, status, [A('NJ', T + d), b],
+      o({ dependents: claim(Array.from({ length: Math.max(n, nDep) }, (_, j) => kid(3 + j))) })));
+  });
+  // dependent care FSA around the exclusion
+  push(`FSA ${P_.dcfsaExcl[status]}`, (d, b) => fsInput(year, status, [A('NJ', 90000), b],
+    o({ dcfsa: { amount: P_.dcfsaExcl[status] + d, spouse: 0 }, childcare: 9000, dependents: claim([kid(4)]) })));
+  // New York: taxable income (exact: standard deduction, no itemized items), household credit, IT-196 amounts
+  [...FS_NY.thr[status], 65000, 107650].forEach(T => push(`NY TI ${T}`, (d, b) =>
+    fsInput(year, status, [A('NY', T + d + FS_NY.std[status] + 1000 * nDep), b], o())));
+  FS_NY.hhAgi[status].forEach(T => push(`NY household credit AGI ${T}`, (d, b) =>
+    fsInput(year, status, [A('NY', T + d), status === 'separate' ? spouse('none', 0) : b], o())));
+  [FS_NY.pease[status], FS_NY.ws3[status]].forEach(T => push(`NY IT-196 AGI ${T}`, (d, b) =>
+    fsInput(year, status, [A('NY', T + d - 2000), b], o({ interest: 2000, propertyTax: 12000, mortgageInterest: 25000, donations: 6000 }))));
+  // New Jersey: no-tax threshold (line 29), Tax Table edge and brackets (line 42), property tax cap, child tax credit
+  push(`NJ line 29 ${FS_NJ.threshold[status]}`, (d, b) => fsInput(year, status, [A('NJ', FS_NJ.threshold[status] + d), b], o({ propertyTax: 3000 })));
+  [...FS_NJ.brackets[status], 100000].forEach(T => push(`NJ line 42 ${T}`, (d, b) =>
+    fsInput(year, status, [A('NJ', T + d + 1000 + 1500 * nDep), b], o())));
+  push('NJ property cap', (d, b) => fsInput(year, status, [A('NJ', 150000), b], o({ propertyTax: FS_NJ.propCap[status] + d })));
+  FS_NJ.ctc.forEach(T => push(`NJ child tax credit line 42 ${T}`, (d, b) =>
+    fsInput(year, status, [A('NJ', T + d + 2500), b], o({ dependents: claim([kid(4)]) }))));
+  return out;
+}
+
+function fsDraw(R, status, year) {
+  const ws = () => R.pick(['NJ', 'NJ', 'NY', 'NY', 'none']);
+  const sal = w => (w === 'none' ? (R.chance(0.1) ? R.odd(0, 50000) : 0) : R.chance(0.15) ? R.odd(0, 25000) : R.logu(15000, 1500000));
+  const mk = () => {
+    const w = ws();
+    const s = sal(w);
+    const extra = {};
+    if (R.chance(0.5)) extra.k401 = R.chance(0.1) ? R.odd(0, 40000) : Math.min(s, R.odd(0, 24500));
+    if (R.chance(0.4)) extra.healthPremiums = R.odd(0, 9000);
+    if (R.chance(0.15)) extra.healthFsa = R.odd(0, 3400);
+    if (R.chance(0.15)) extra.hsa = R.odd(0, 9000);
+    if (R.chance(0.1)) extra.age55 = true;
+    if (R.chance(0.2)) extra.withheld = { fed: R.chance(0.5) ? R.odd(0, 60000) : null, ny: w === 'NY' && R.chance(0.6) ? R.odd(0, 20000) : null,
+      nj: R.chance(0.5) ? R.odd(0, 15000) : null };
+    return spouse(w, s, extra);
+  };
+  const deps = [];
+  const nd = R.pick([0, 0, 1, 1, 2, 3, 4]);
+  for (let i = 0; i < nd; i++) {
+    const d = kid(R.int(0, 25), R.chance(0.2));
+    if (status === 'separate' && R.chance(0.7)) d.claimedBy = R.pick([0, 1, 0, 1, 2, 'x', null]);
+    deps.push(d);
+  }
+  const inp = fsInput(year, status, [mk(), mk()], {
+    dependents: deps, childcare: R.chance(0.4) ? R.odd(0, 16000) : 0,
+    dcfsa: { amount: R.chance(0.3) ? R.pick([R.odd(0, 7600), 2500, 3750, 5000, 7500]) : 0, spouse: R.pick([0, 1]) },
+    interest: R.chance(0.5) ? R.logu(1, 300000) : 0, stGains: R.chance(0.3) ? R.logu(1, 200000) : 0,
+    ltGains: R.chance(0.4) ? R.logu(1, 900000) : 0, donations: R.chance(0.4) ? R.logu(1, 120000) : 0,
+    propertyTax: R.chance(0.6) ? R.odd(0, 40000) : 0, mortgageInterest: R.chance(0.5) ? R.odd(0, 60000) : 0,
+    hsaCoverage: R.pick(['family', 'self', undefined])
+  });
+  inp.ordDividends = R.chance(0.5) ? R.logu(1, 200000) : 0;
+  inp.qualDividends = R.chance(0.8) ? Math.round(inp.ordDividends * R() * 100) / 100 : inp.ordDividends;
+  if (R.chance(0.3)) inp.options.ny2026CharityUsesFederalFloor = false;
+  if (inp.hsaCoverage === undefined) delete inp.hsaCoverage;
+  if (status === 'separate' && R.chance(0.6)) {
+    const share = () => R.pick([0, 1, 0.5, R.odd(0, 1), undefined]);
+    inp.allocation = { investmentShareA: share(), propertyTaxShareA: share(), mortgageShareA: share(), donationShareA: share() };
+    if (R.chance(0.5)) inp.allocation.childcareSpouse = R.pick([0, 1]);
+    Object.keys(inp.allocation).forEach(k => inp.allocation[k] === undefined && delete inp.allocation[k]);
+  }
+  return inp;
+}
+
+function fsGrid(R, status, year) {
+  const out = [];
+  const incomes = [0, 9000, 18000, 30000, 45000, 65000, 90000, 130000, 200000, 320000, 520000, 900000, 2500000];
+  const mixes = [['NJ', 'none'], ['NY', 'none'], ['NJ', 'NJ'], ['NY', 'NJ'], ['NJ', 'NY'], ['NY', 'NY']];
+  const kids = [[], [4], [2, 9], [1, 6, 14], [17, 20]];
+  const items = [{}, { propertyTax: 12000, mortgageInterest: 18000, donations: 3000 },
+    { interest: 4000, ordDividends: 6000, qualDividends: 5000, ltGains: 25000 }];
+  for (const inc of incomes) for (const m of mixes) for (const ks of kids) for (const it of items) {
+    if (status !== 'separate' && m[1] !== 'none' && m[1] !== 'NJ') continue;
+    const split = R.pick([1, 0.7, 0.5]);
+    const a = m[0] === 'none' ? 0 : Math.round(inc * split), b = m[1] === 'none' ? 0 : inc - a;
+    const deps = ks.map((age, i) => (status === 'separate' ? Object.assign(kid(age), { claimedBy: i % 2 }) : kid(age)));
+    const inp = fsInput(year, status, [spouse(m[0], a, { k401: Math.min(a, 6000) }), spouse(m[1], b)],
+      Object.assign({ dependents: deps, childcare: ks.some(x => x < 13) ? 6000 : 0 }, it));
+    out.push({ set: `fs-${status}-grid`, label: `${status} ${year} grid ${inc} ${m.join('/')} kids ${ks.join(',')}`, input: inp });
+  }
+  return out;
+}
+
+// Allocation and claimant inputs at their extremes and defaults (separate), and Spouse-2 noise that one-person
+// statuses must ignore.
+function fsAlloc(R, status, year, n) {
+  const out = [];
+  const shareVals = [0, 1, 0.5, 0.25, 0.75, -0.3, 1.4, '0.5', true, null, undefined];
+  for (let i = 0; i < n; i++) {
+    const inp = fsDraw(R, status, year);
+    if (status === 'separate') {
+      const a = {};
+      for (const k of ['investmentShareA', 'propertyTaxShareA', 'mortgageShareA', 'donationShareA']) {
+        const v = R.pick(shareVals);
+        if (v !== undefined) a[k] = v;
+      }
+      const cc = R.pick([0, 1, 2, 'a', null, undefined]);
+      if (cc !== undefined) a.childcareSpouse = cc;
+      if (R.chance(0.1)) inp.allocation = R.pick([null, 'x', []]);
+      else inp.allocation = a;
+      inp.dependents.forEach(d => { const c = R.pick([0, 1, undefined, -1, 'b', null]); if (c === undefined) delete d.claimedBy; else d.claimedBy = c; });
+      if (R.chance(0.3) && inp.allocation && typeof inp.allocation === 'object' && !Array.isArray(inp.allocation)) {
+        inp.interest = 1001; inp.allocation.investmentShareA = 0.3333;
+      }
+    } else {
+      inp.spouses[1] = R.pick([spouse('NY', 250000, { hsa: 4000 }), spouse('XX', -5), { workState: 'NJ', salary: 'abc' }, {}]);
+      inp.allocation = { investmentShareA: R.pick([0, 1, 7]), childcareSpouse: 1 };
+      inp.dependents.forEach(d => { d.claimedBy = R.pick([0, 1, 9]); });
+      inp.dcfsa.spouse = 1;
+    }
+    out.push({ set: `fs-${status}-alloc`, label: `${status} ${year} allocation extremes #${i}`, input: inp });
+  }
+  return out;
+}
+
+// Only Spouse 1 works (separate: the other spouse files with investment income only, or nothing).
+function fsOneWorks(R, status, year, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const inp = fsDraw(R, status, year);
+    inp.spouses[R.pick([0, 1])] = spouse('none', 0);
+    if (R.chance(0.5)) inp.spouses[0].workState = R.pick(['NY', 'NJ']), inp.spouses[0].salary = R.logu(5000, 900000);
+    out.push({ set: `fs-${status}-onework`, label: `${status} ${year} one spouse works #${i}`, input: inp });
+  }
+  return out;
+}
+
+const FS_MIN_PER_STATUS_YEAR = 8000;
+function fsSets() {
+  const R = rng(20301209);
+  const all = [];
+  for (const year of FS_YEARS) for (const status of FS_STATUSES) {
+    const part = [...fsPins(year, status), ...fsGrid(R, status, year), ...fsAlloc(R, status, year, 1200),
+      ...fsOneWorks(R, status, year, 800)];
+    const nFuzz = Math.max(2500, FS_MIN_PER_STATUS_YEAR + 200 - part.length);
+    for (let i = 0; i < nFuzz; i++) {
+      part.push({ set: `fs-${status}-fuzz`, label: `${status} ${year} fuzz #${i}`, input: fsDraw(R, status, year) });
+    }
+    all.push(...part);
+  }
+  // unknown filingStatus values: computed as joint with a warning
+  for (let i = 0; i < 300; i++) {
+    const year = FS_YEARS[i % 2];
+    const inp = fsDraw(R, 'joint', year);
+    inp.filingStatus = R.pick(['married', 'SINGLE', '', 'mfs', 1, 0, true, 'Joint', 'head']);
+    delete inp.allocation;
+    all.push({ set: 'fs-unknown', label: `unknown status ${JSON.stringify(inp.filingStatus)} #${i}`, input: inp });
+  }
+  // filingStatus "joint" given explicitly
+  for (let i = 0; i < 300; i++) {
+    const inp = fsDraw(R, 'joint', FS_YEARS[i % 2]);
+    delete inp.allocation;
+    all.push({ set: 'fs-joint-explicit', label: `explicit joint #${i}`, input: inp });
+  }
+  return all;
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -939,6 +1190,8 @@ function generate() {
     const bf = hfsaBoundary(year);
     all.push(...bf, ...swapped(bf), ...hfsaGrid(RF, 600, year), ...hfsaFuzz(RF, 600, year), ...hfsaNjLowFuzz(RF, 200, year));
   }
+  // Filing statuses: appended after everything above, own seed.
+  all.push(...fsSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }
