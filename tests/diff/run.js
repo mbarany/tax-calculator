@@ -57,7 +57,7 @@ const ORDER = [
   'ny_federal_agi', 'ny_source_income', 'ny_deduction', 'ny_itemizes', 'ny_exemptions', 'ny_taxable_income',
   'ny_tax_before_credits', 'ny_household_credit', 'ny_income_taxed_by_nj', 'ny_resident_credit', 'ny_credits', 'ny_base_tax',
   'ny_escc', 'ny_care_credit', 'ny_eitc', 'ny_income_pct', 'ny_tax', 'ny_withheld', 'ny_balance',
-  // New York City and Yonkers (docs/spec-new-york-residents-draft.md section 11)
+  // New York City and Yonkers (docs/spec.md section 11)
   'nyc_taxable_income', 'nyc_tax_before_credits', 'nyc_household_credit', 'nyc_base_tax', 'nyc_school_credit', 'nyc_eitc',
   'nyc_care_credit', 'nyc_elimination_credit', 'nyc_tax', 'nyc_withheld', 'nyc_balance',
   'yonkers_surcharge', 'yonkers_wages_a', 'yonkers_wages_b', 'yonkers_earnings_tax', 'yonkers_tax', 'yonkers_withheld', 'yonkers_balance',
@@ -500,7 +500,7 @@ function main() {
   L.push(...homeSection(scen, eng, ref, mism));
   const MU = mfsUnsettledSection(scen, eng, ref, mism);
   L.push(...MU.md);
-  L.push('## New York home invariants (docs/spec-new-york-residents-draft.md section 13; engine and reference)', '');
+  L.push('## New York home invariants (docs/spec.md section 13, home invariants; engine and reference)', '');
   L.push(...HI.md, '');
   L.push('## Engine invariants (joint households)', '');
   L.push(...INV.md);

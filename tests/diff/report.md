@@ -209,7 +209,7 @@ Did-not-converge warning: engine 91 of 2175, reference 91 of 2175, both 91. Full
 | mfs-unsettled-yonkers-region 2025 | 260 | 260 | 0 | 0 |
 | mfs-unsettled-yonkers-region 2026 | 260 | 260 | 0 | 0 |
 
-## New York home invariants (docs/spec-new-york-residents-draft.md section 13; engine and reference)
+## New York home invariants (docs/spec.md section 13, home invariants; engine and reference)
 
 - 2. home "NJ" and a missing home give identical values and warnings (sets nj-yonkers-*): engine 3840/3840 hold; reference 3840/3840 hold.
 - 3. no New Jersey return at a New York home without a New Jersey worker: engine 53236/53236 hold; reference 53236/53236 hold.

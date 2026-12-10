@@ -437,7 +437,8 @@ def _non_joint(year, status):
 STATUS = {y: dict([("joint", _joint(y))] + [(s, _non_joint(y, s)) for s in STATUSES[1:]]) for y in PARAMS}
 
 # ---------------------------------------------------------------------------
-# Where the household lives (docs/spec-new-york-residents-draft.md, "draft" below). Literal data keyed by year,
+# Where the household lives (docs/spec.md, "draft" below: sections 8 to 13 and 15 keep their numbers, draft 14.1 to
+# 14.6 are spec 14.5 to 14.10, the orchestrator rulings are folded into docs/decisions.md). Literal data keyed by year,
 # then status or locality; code never compares the year and compares the home only to choose the returns.
 # ---------------------------------------------------------------------------
 HOMES = ("NJ", "NY", "NYC", "Yonkers")

@@ -1337,9 +1337,10 @@ function amtLimitSets() {
   return all;
 }
 
-// ---------------------------------------------------------------- where the household lives (docs/spec-new-york-residents-draft.md)
+// ---------------------------------------------------------------- where the household lives (docs/spec.md)
+// "draft 14.1" to "draft 14.5" below are docs/spec.md 14.5 to 14.9.
 // Homes NY (New York State outside both cities), NYC, Yonkers for every status and year, plus New Jersey homes with a
-// Yonkers job. Thresholds are the draft's section 14 tables (research 18, 19, 20), written here as literal data so the
+// Yonkers job. Thresholds are docs/spec.md section 14 tables (research 18, 19, 20), written here as literal data so the
 // pins do not depend on either implementation. Pins are analytic: one New York earner with no pre-tax items, so federal
 // AGI = salary and IT-201 line 38 = salary - standard deduction - 1,000 per dependent. Appended after every earlier
 // set with its own seed, so the earlier scenarios stay byte-identical.
@@ -1538,9 +1539,9 @@ function homeSets() {
 }
 
 // ---------------------------------------------------------------- married filing separately loops that may not settle
-// Orchestrator ruling 3 (docs/spec-new-york-residents-draft.md, last section): a pair choice that flips each pass. Aimed
+// Orchestrator ruling 3 (now docs/spec.md section 1, rule L6): a pair choice that flips each pass. Aimed
 // at the region where it happens: itemized deductions near the separate standard deduction on federal (15,750 in
-// 2025, 16,100 in 2026, docs/spec.md 14.1) and on New York (8,000, draft 14.1), large state taxes (federal AGI above
+// 2025, 16,100 in 2026, docs/spec.md 14.1) and on New York (8,000, docs/spec.md 14.2), large state taxes (federal AGI above
 // the separate IT-196 limitation start, 204,400, so IT-196 line 45 moves with the tax paid), one and two New York
 // returns, all four homes, both years. No implementation is called; plain seeded draws.
 const MU_HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
