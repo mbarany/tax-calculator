@@ -48,7 +48,7 @@ State in the repo on 2026-12-10:
 
 | Check | Result | Source |
 |---|---|---|
-| Engine vs reference, all sets | 78,117 of 78,117 households agree on every key (joint 28,617, unknown status 300, single 16,400, head of household 16,400, separate 16,400); six status invariants hold on every household in both implementations (`tests/diff/report.md`) |
+| Engine vs reference, all sets | 78,117 of 78,117 households agree on every key (joint 28,617, unknown status 300, single 16,400, head of household 16,400, separate 16,400); six status invariants hold on every household in both implementations | `tests/diff/report.md` |
 | Joint households from before filing statuses | 28,317 of 28,317 agree (inputs byte-identical to the previous run) | same |
 | Single and head of household sets | every household agrees (16,400 each) | same, per-set counts |
 | Filing status invariants 1 to 6 | hold in both implementations (for example 16,400 of 16,400 separate households for the sum and pair rules) | same, "Filing-status invariants" |
