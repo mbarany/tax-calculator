@@ -17,7 +17,7 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 
 ### Contract
 
-- Entry: `computeTaxes(input)` returns `{ values, warnings, detail }`. Pure: no DOM, no I/O, no dependencies, no clock.
+- Entry: `computeTaxes(input)` returns `{ filingStatus, values, warnings, detail }`, plus `returns` (one entry per spouse) for married filing separately. Pure: no DOM, no I/O, no dependencies, no clock.
 - Exports: `module.exports` (Node) and `globalThis.TaxEngine` (browser), each `{ computeTaxes, PARAMS, _internal }`. `_internal` exposes table and worksheet helpers (`fedTableTax`, `njTax`, `nyLine38`, `eicTable`, ...) so tests can check them against official tables.
 - Unsupported year: throws `Error('year must be 2025 or 2026')`. Bad numbers do not throw: they become 0 with a warning.
 - The full input and output lists are in `docs/spec.md` (Inputs, Outputs).
@@ -25,26 +25,33 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 | Input key | Meaning |
 |---|---|
 | `year` | 2025 or 2026 |
+| `filingStatus` | `joint` (default), `single`, `hoh`, `separate`; anything else is joint with a warning |
 | `spouses[0..1]` | `workState` (`NY`, `NJ`, `none`), `salary`, `k401`, `healthPremiums`, `healthFsa`, `hsa`, `age55`, `withheld: { fed, ny, nj }` (null = not entered) |
 | `hsaCoverage` | `self` or `family` |
 | `dcfsa` | `{ amount, spouse }` (spouse index 0 or 1) |
-| `dependents` | list of `{ age, student }` |
+| `dependents` | list of `{ age, student, claimedBy }` (`claimedBy` 0 or 1, separate only) |
 | `childcare`, `interest`, `ordDividends`, `qualDividends`, `stGains`, `ltGains`, `donations`, `propertyTax`, `mortgageInterest` | household amounts |
+| `allocation` | separate only: `investmentShareA`, `propertyTaxShareA`, `mortgageShareA`, `donationShareA` (Spouse 1's share, 0 to 1), `childcareSpouse` |
 | `options` | `ny2026CharityUsesFederalFloor` (only `true` turns it on), `niitStateTaxAllocation` (`prorate` or `none`) |
 
 | Output | Shape |
 |---|---|
-| `values` | flat object of numbers and booleans, keys prefixed `fed_`, `ny_`, `nj_`, payroll keys suffixed `_a` / `_b` per spouse, totals (`total_tax`, `take_home`, `effective_rate`, `donation_savings`, ...) |
+| `filingStatus` | the status used |
+| `values` | flat object of numbers and booleans, keys prefixed `fed_`, `ny_`, `nj_`, payroll keys suffixed `_a` / `_b` per spouse, totals (`total_tax`, `take_home`, `effective_rate`, `donation_savings`, ...). For separate: household values, mostly the sum of the two returns |
+| `returns` | separate only: `[{ spouse, values }, ...]`, each spouse's own return with the same keys as a one-person result |
 | `warnings` | list of English strings, each once. The page matches them by text (see Page), so changing a warning's wording needs a page change too |
-| `detail` | worked lines per part: `year`, `iterations`, `wages`, `payroll`, `federal`, `stateIncomeTaxPaid`, `ny`, `nj`, and `hsa` when an HSA was entered |
+| `detail` | worked lines per part: `year`, `iterations`, `wages`, `payroll`, `federal`, `stateIncomeTaxPaid`, `ny`, `nj`, and `hsa` when an HSA was entered. For separate: `returns[0..1]` with those parts per return and `pairChoice` (federal and New York both-itemize-or-neither choice) |
 
 ### Inside
 
 | Function | Job |
 |---|---|
 | `roundHalfUp`, `cents`, `r4`, `r7` | the one rounding rule (half up, sign-symmetric, tolerant of float noise) |
-| `prepare(input, warn)` | picks `PARAMS[year]`, cleans every number (`num`), applies limits and clamps, including the pre-tax salary clamp (order: HSA, health premiums, health FSA, dependent care FSA, 401(k)) and the HSA legal limit (`hsaLegalClamp`) |
-| `computeCore(input)` | wages, dependent care benefits, payroll, then federal and state parts. Federal itemized deductions depend on state tax, so it iterates until stable (`detail.iterations`) |
+| `STATUS_LAYOUT` | per status: the people on each return (one return, or two for separate), whether Spouse 2 is dropped, whether the both-itemize-or-neither pair rule applies. The only place the code looks at the status itself |
+| `statusParams(year, status)` | one status's view of a year: each of `fed`, `ny`, `nj` with `byStatus[status]` laid over the common values (`overlayStatus`) |
+| `prepare(input, warn)` | picks `PARAMS[year]` and the status, cleans every number (`num`), applies limits and clamps, including the pre-tax salary clamp (order: HSA, health premiums, health FSA, dependent care FSA, 401(k)) and the HSA legal limit (`hsaLegalClamp`); `prepareSeparate` splits shared amounts and dependents between the two returns |
+| `buildReturn`, `nyReturn`, `njReturn`, `fedReturn`, `pairChoose` | one return's people and amounts, then its New York, New Jersey and federal parts; `pairChoose` runs both deduction choices for a separate pair and keeps the cheaper |
+| `computeCore(input)` | wages and payroll per person, the returns of the status, then one fixed-point loop over all returns (federal itemized deductions depend on state tax; separate returns also share the pair choices and the New York household credit) until stable (`detail.iterations`). `returnValues` and `householdValues` build the output |
 | `computeTaxes(input)` | `computeCore`, then reruns with `donations: 0` to fill `donation_savings` |
 | `fedTax`, `fedTableTax`, `fedTcw`, `qdcgtWorksheet`, `saltLimit`, `eicTable`, `amt2628` | federal forms and tables |
 | `nyLine38`, `nyTableTax`, `nyHouseholdCredit`, `nyItemized`, `nyIncomePct`, `nyCareLine10`, `nyCareDecimal` | New York IT-203, IT-196, IT-215, IT-216 |
@@ -64,8 +71,11 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 | `hsa` | `selfOnly`, `family`, `catchUp` |
 | `healthFsaLimit` | per-employee plan-year limit (warning only) |
 
+Filing statuses: `fed`, `ny` and `nj` each have a `byStatus` object with keys `joint`, `single`, `hoh`, `separate`, holding every status-dependent amount and rule flag (for example `eicAllowed`, `careCreditAllowed`, `saltHalveAfterWorksheet`). The engine reads them through `statusParams`. For older callers (the page's `njNoTaxLine`, table checks, tests) the joint values are also copied to group level, so `PARAMS[y].fed.brackets` still means the joint brackets.
+
 Rules for PARAMS:
 - A difference between years is a value or a flag here. Code never compares the year to a number. A rule that exists in one year only gets a flag or a null (for example `ny.giftsFollowFederalFloorOption`, `ny.provisional`).
+- A difference between filing statuses is a value or a flag in `byStatus`. Code compares the status only to choose the returns and the pair rule (`STATUS_LAYOUT`).
 - When a table is identical across years, the later year points at the earlier one after the object literal (for example `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule`). The research must say the table is unchanged.
 - Constants that are not year-specific (`EIC_CHILD_AGE_LIMIT`, `EIC_STUDENT_AGE_LIMIT`) sit below PARAMS with their citation.
 
@@ -94,7 +104,7 @@ One `<script id="engine-script">` (the inlined engine) and one `<script id="ui-s
 
 ### Inputs to engine keys
 
-`gatherInput()` builds the engine input from field ids. Spouse fields are prefixed `s0-` (you) and `s1-` (your spouse).
+`gatherInput()` builds the engine input from field ids. Spouse fields are prefixed `s0-` (you) and `s1-` (your spouse). The page sends `filingStatus` only when it is not joint, so joint input is the same as before filing statuses. What the page must show per status is in `docs/spec.md` section 11.
 
 | Field id | Engine key |
 |---|---|
@@ -148,8 +158,8 @@ Adding an engine warning means adding a `WARNING_REWRITES` entry (plain words) a
 |---|---|---|---|
 | Vectors | `tests/vectors.test.js` | engine differs from a worked example or official table row in the research; documented disputes are printed, not failed | < 1 s |
 | Reference unit tests | `tests/reference/test_ref.py` | Python reference differs from the same kind of cases; `XFAIL` = research example shown wrong, with the reason | about 1 s |
-| Differential | `tests/diff/gen.js` (seeded households in named sets: boundary, grid, fuzz, hsa-*, nj-low-*, ny10-*, hfsa-*), `run.js`, `ref_runner.py`, `diagnoses.js` | any output key where engine and reference disagree, grouped by first differing key and root cause; writes `report.md` and `mismatches.json` | slow (largest suite) |
-| Outside tools | `tests/oracles/` (`run_all.sh`, `check_tables.js`, `compare.py`, `results.md`) | engine vs every dollar of official IRS, NJ, NY, EIC and IT-216 tables, and vs OpenTaxSolver, PolicyEngine-US, Tax-Calculator on fixed households | about 20 min, needs a Python venv; not in npm scripts |
+| Differential | `tests/diff/gen.js` (seeded households in named sets: boundary, grid, fuzz, hsa-*, nj-low-*, ny10-*, hfsa-*, and per filing status fs-single-*, fs-hoh-*, fs-separate-*, fs-unknown, fs-joint-explicit), `run.js`, `ref_runner.py`, `diagnoses.js` | any output key where engine and reference disagree, grouped by first differing key and root cause; writes `report.md` and `mismatches.json` | slow (largest suite) |
+| Outside tools | `tests/oracles/` (`run_all.sh`, `check_tables.js`, `compare.py`, `status_checks.py`, `results.md`) | engine vs every dollar of official IRS, NJ, NY, EIC and IT-216 tables, and vs OpenTaxSolver, PolicyEngine-US, Tax-Calculator on fixed households, per filing status (separate returns one by one) | about 20 min, needs a Python venv; not in npm scripts |
 | Official table data | `tests/oracle-data/*.json`, `tests/reference/nj_table_*.json`, `tests/oracles/data/official_tables.json` | extracted official tables the tests compare against | data |
 | Source audit | `tests/audit/*.md` | PARAMS values checked against freshly fetched official documents; blind hand-prepared returns | manual |
 | UI | `tests/ui.test.js` | page logic in Node `vm` with a fake document (input mapping, rewrites, saved state, migrations), plus headless Chrome layout checks at desktop and phone widths | about 10 s, needs Chrome |
@@ -170,7 +180,7 @@ tests/vectors.test.js     engine fixed cases
 tests/reference/          independent Python implementation (ref.py) and its tests
 tests/diff/               engine vs reference on generated households
 tests/oracles/            outside tools and exhaustive official-table checks
-tests/oracle-data/        extracted official tables (EIC, IT-216, NJ Tax Table)
+tests/oracle-data/        extracted official tables (EIC, IT-216, NJ Tax Table, tax table columns by filing status, NY household credit)
 tests/audit/              source audits and blind returns
 tests/ui.test.js          page logic and layout
 tests/e2e.test.js         real-browser end-to-end

@@ -1,10 +1,10 @@
 # Research index
 
-The research files are the evidence: quoted official text plus URLs, fetched 2026-12-09 (files 01 to 13) and 2026-12-10 (files 14 to 21). They are long (about 1.2 MB in all). Find the file and heading here, then read only that section. `docs/spec.md` holds the rules as decided; the research holds why. Document ids are listed in `docs/sources.md`.
+The research files are the evidence: quoted official text plus URLs, fetched 2026-12-09 (files 01 to 13) and 2026-12-10 (files 14 to 21; files 22 and 23 were worked by hand that day). They are long (about 1.2 MB in all). Find the file and heading here, then read only that section. `docs/spec.md` holds the rules as decided; the research holds why. Document ids are listed in `docs/sources.md`.
 
 Most files cover tax years 2025 and 2026. Some also quote 2024 editions; the calculator no longer covers 2024. Files 01 to 09 end with `UNVERIFIED`, `AMBIGUITIES / DECISIONS` and `TEST CASES` sections; the test cases feed `tests/vectors.test.js`.
 
-**Files 14 to 21 are research for planned coverage that is not built** (`docs/roadmap.md`): other filing statuses, New York residents, New York City, Yonkers, the New Jersey nonresident return. No rule in `docs/spec.md` and no code rests on them yet. Files 14 to 20 end with `Open questions and unverified items` and `New sources`.
+**Files 14 to 17 and 22 back the filing status rules in `docs/spec.md`** (single, head of household, married filing separately). **Files 18 to 20 and 23 are research for the next phase, not built** (`docs/roadmap.md`, `docs/spec-new-york-residents-draft.md`): New York residents, New York City, Yonkers, the New Jersey nonresident return. File 21 covers outside checkers for both. Files 14 to 20 end with `Open questions and unverified items` and `New sources`. Files 22 and 23 are hand-worked returns: test anchors, never a source for `PARAMS`.
 
 | File | Size | Years | Questions it answers |
 |---|---|---|---|
@@ -20,14 +20,16 @@ Most files cover tax years 2025 and 2026. Some also quote 2024 editions; the cal
 | `11-donation-credit-laws.md` | 16 KB | 2025, 2026, 2027 | Is there a credit (not a deduction) for donating: federal scholarship credit (2027+), NJ local charitable funds, NY IT-228 credit, bills |
 | `12-hsa.md` | 52 KB | 2025, 2026 (2024 also quoted) | HSA limits, federal income and payroll treatment, NJ and NY treatment, NJ-COJ, excess contributions, OBBBA eligibility changes, pre-tax clamp order |
 | `13-nj-low-income-threshold.md` | 15 KB | 2025, 2026 (2024 also quoted) | NJ tax is zero when NJ gross income is $20,000 or less (MFJ), the cliff, rule for a programmer |
-| `14-federal-filing-statuses.md` (planned) | 104 KB | 2025, 2026 | Federal rules for single, head of household and married filing separately next to joint: rate schedules, standard deduction (zero for a separate filer whose spouse itemizes), capital gain worksheet, SALT cap halves, child credits, care credit and FSA, earned income credit, AMT, NIIT and Additional Medicare thresholds, HSA |
-| `15-new-jersey-filing-statuses.md` (planned) | 69 KB | 2025, 2026 | NJ-1040 by status: status must match federal, Table A vs Table B, $10,000 no-tax threshold for single and separate, exemptions, property tax split for separate filers, NJ-COJ, family credits, test cases |
-| `16-new-york-nonresident-filing-statuses.md` (planned) | 100 KB | 2025, 2026 | IT-203 by status: which status, rate schedules and recapture worksheets, standard deduction, household credit tables, IT-216 and IT-215, income percentage, Yonkers earnings tax, MCTMT; which 2026 New York forms are still unpublished |
-| `17-married-filing-separately-allocation.md` (planned) | 86 KB | 2025, 2026 | Separate returns: how each item (wages, withholding, investments, property tax, mortgage, donations, children, HSA and FSAs) is divided between spouses under federal, NJ and NY rules; "both itemize or neither"; proposal for the fewest extra questions |
-| `18-new-york-resident.md` (planned) | 121 KB | 2025, 2026 | IT-201 for all statuses: line flow, deductions, rate schedules and tax table, household, Empire State child, earned income and care credits, resident credit for tax paid to New Jersey (IT-112-R), payroll by work state, worked examples |
-| `19-new-york-city-and-yonkers.md` (planned) | 101 KB | 2025, 2026 | New York City resident tax (rates, tax table, household, school, earned income, care and elimination credits, MCTMT), Yonkers resident surcharge, Yonkers nonresident earnings tax (Y-203), worked checks |
-| `20-new-jersey-nonresident.md` (planned) | 94 KB | 2025, 2026 | NJ-1040NR for a New York resident working in New Jersey: who files, the two columns, wage sourcing, exemptions, tax and income percentage, resident-only credits, one spouse with NJ income, payroll, withholding |
-| `21-outside-checkers-for-wider-coverage.md` (planned) | 44 KB | 2025, 2026 | Which outside tools (PolicyEngine-US 2.201.4, OpenTaxSolver via tenforty, Tax-Calculator 6.9.1, TAXSIM) check which planned piece, coverage matrix, pieces no tool checks, recommendations for `tests/oracles/` |
+| `14-federal-filing-statuses.md` | 104 KB | 2025, 2026 | Federal rules for single, head of household and married filing separately next to joint: rate schedules, standard deduction (zero for a separate filer whose spouse itemizes), capital gain worksheet, SALT cap halves, child credits, care credit and FSA, earned income credit, AMT, NIIT and Additional Medicare thresholds, HSA |
+| `15-new-jersey-filing-statuses.md` | 69 KB | 2025, 2026 | NJ-1040 by status: status must match federal, Table A vs Table B, $10,000 no-tax threshold for single and separate, exemptions, property tax split for separate filers, NJ-COJ, family credits, test cases |
+| `16-new-york-nonresident-filing-statuses.md` | 100 KB | 2025, 2026 | IT-203 by status: which status, rate schedules and recapture worksheets, standard deduction, household credit tables, IT-216 and IT-215, income percentage, Yonkers earnings tax, MCTMT; which 2026 New York forms are still unpublished |
+| `17-married-filing-separately-allocation.md` | 86 KB | 2025, 2026 | Separate returns: how each item (wages, withholding, investments, property tax, mortgage, donations, children, HSA and FSAs) is divided between spouses under federal, NJ and NY rules; "both itemize or neither"; proposal for the fewest extra questions |
+| `18-new-york-resident.md` (next phase) | 121 KB | 2025, 2026 | IT-201 for all statuses: line flow, deductions, rate schedules and tax table, household, Empire State child, earned income and care credits, resident credit for tax paid to New Jersey (IT-112-R), payroll by work state, worked examples |
+| `19-new-york-city-and-yonkers.md` (next phase) | 101 KB | 2025, 2026 | New York City resident tax (rates, tax table, household, school, earned income, care and elimination credits, MCTMT), Yonkers resident surcharge, Yonkers nonresident earnings tax (Y-203), worked checks |
+| `20-new-jersey-nonresident.md` (next phase) | 94 KB | 2025, 2026 | NJ-1040NR for a New York resident working in New Jersey: who files, the two columns, wage sourcing, exemptions, tax and income percentage, resident-only credits, one spouse with NJ income, payroll, withholding |
+| `21-outside-checkers-for-wider-coverage.md` | 44 KB | 2025, 2026 | Which outside tools (PolicyEngine-US 2.201.4, OpenTaxSolver via tenforty, Tax-Calculator 6.9.1, TAXSIM) check which planned piece, coverage matrix, pieces no tool checks, recommendations for `tests/oracles/` |
+| `22-worked-returns-filing-statuses.md` | 12 KB | 2025 | Three hand-prepared returns (single, head of household with two children, married filing separately with one child), every federal, IT-203 and NJ-1040 line; test anchors, not official figures |
+| `23-worked-returns-new-york-residents.md` (next phase) | 42 KB | 2025 | Four hand-prepared returns: single New York City parent; joint New York State home with one spouse working in New Jersey (IT-112-R, NJ-1040NR); head of household in Yonkers working in New York City (surcharge); joint New Jersey home with a Yonkers worker (Y-203, NJ-COJ with Yonkers). Every line; test anchors, not official figures |
 | `06-oracle-sample-2025.csv`, `06-oracle-sample-2026.csv` | 3 KB, 2 KB | 2025, 2026 | Sample outside-tool outputs for made-up households (no personal data) |
 
 ## Headings per file
@@ -68,29 +70,35 @@ Headline findings; Source list; 1. Federal limits; 2. Federal income tax; 3. Fed
 ### 13-nj-low-income-threshold.md
 Answer; Sources and verbatim quotes; Same amounts in all three years?; Rule for a programmer; Test cases; Open questions
 
-### 14-federal-filing-statuses.md (planned)
+### 14-federal-filing-statuses.md
 Answer; Sources and verbatim quotes; Per-topic tables (Table 1 rate schedules, 2 Tax Table and worksheet, 3 standard deduction, 4 capital gain worksheet, 5 itemized, 6 child credits, 7 care credit and FSA, 8 earned income credit, 9 AMT, 10 NIIT and Additional Medicare, 11 HSA, 2026 basis by item); Implementation notes; Open questions and unverified items; New sources
 
-### 15-new-jersey-filing-statuses.md (planned)
+### 15-new-jersey-filing-statuses.md
 Answer; Sources and verbatim quotes; Tables by topic (1 which status, 2 tax computation, 3 no-tax thresholds, 4 exemptions, 5 property tax, 6 NJ-COJ, 7 family credits, 8 income and deductions, 9 other status amounts, test cases); Implementation notes; Open questions and unverified items; New sources
 
-### 16-new-york-nonresident-filing-statuses.md (planned)
+### 16-new-york-nonresident-filing-statuses.md
 Answer; Sources and verbatim quotes; 1. Which New York filing status; 2. Tax rate schedules, method choice, worksheets; 3. Deductions and exemptions; 4. Household credit; 5. IT-216 and IT-215; 6. Income percentage, allocation and rounding; 7. Yonkers, New York City, MCTMT; 8. Other status-dependent IT-203 items; Implementation notes; Open questions and unverified items; New sources
 
-### 17-married-filing-separately-allocation.md (planned)
+### 17-married-filing-separately-allocation.md
 Answer (item-by-item table); Sources and verbatim quotes; Per-topic detail (1 wages and withholding, 2 investments, 3 itemized, 4 children, 5 HSA and FSAs, 6 other effects, 7 New Jersey, 8 New York); Proposal: the smallest set of extra questions; Open questions and unverified items; New sources
 
-### 18-new-york-resident.md (planned)
+### 18-new-york-resident.md (next phase)
 Answer; Sources and verbatim quotes; 1. IT-201 line flow; 2. Deductions and exemptions; 3. Tax; 4. Credits; 5. Resident credit for tax paid to New Jersey (IT-112-R); 6. Payroll by work location; 7. Only one spouse a New York resident (out of scope); 8. Other status-dependent IT-201 amounts; Implementation notes; Worked examples; Open questions and unverified items; New sources
 
-### 19-new-york-city-and-yonkers.md (planned)
+### 19-new-york-city-and-yonkers.md (next phase)
 Answer; Sources and verbatim quotes; A. New York City resident income tax (A1 rates and table, A2 credits, A3 resident credit does not reduce city tax, A4 MCTMT, A5 part-year); B. Yonkers (B1 resident surcharge, B2 nonresident earnings tax, B3 city resident working in Yonkers); C. Withholding inputs; Implementation notes; Worked checks; Open questions and unverified items; New sources
 
-### 20-new-jersey-nonresident.md (planned)
+### 20-new-jersey-nonresident.md (next phase)
 Answer; Sources and verbatim quotes; 1. Who must file and the no-tax threshold; 2. The two columns (2a wage definition, 2b sourcing, 2c investment income); 3. Exemptions and deductions; 4. Tax computation; 5. Credits for a nonresident; 6. One spouse with New Jersey income; 7. Payroll for a New York resident working in New Jersey; 8. Withholding and reciprocity; 9. Other status-dependent items; Implementation notes (worked example); Open questions and unverified items; New sources
 
-### 21-outside-checkers-for-wider-coverage.md (planned)
+### 21-outside-checkers-for-wider-coverage.md
 Bottom line; Environment and versions; Made-up households; 1. PolicyEngine-US 2.201.4; 2. OpenTaxSolver 2025 through tenforty; 3. PSL Tax-Calculator 6.9.1; 4. Other checkers looked at; 5. Coverage matrix (and pieces no outside tool checks); 6. Recommendations for `tests/oracles/`; Appendices A to C (probe scripts). No `New sources` section: it quotes outside tools, not official documents.
+
+### 22-worked-returns-filing-statuses.md
+Common assumptions; Household 1 (single); Household 2 (head of household); Household 3 (married filing separately: Spouse 1, Spouse 2, federal pair); Comparison with the draft's rules
+
+### 23-worked-returns-new-york-residents.md (next phase)
+Households table; Common assumptions and sources; Part 1: household (a) single, New York City; household (c) head of household, Yonkers; comparison with the draft; Part 2: household (b) joint, New York State home, New Jersey worker; household (d) joint, New Jersey home, Yonkers worker; comparison with the draft; After the review's changes to the draft
 
 ## Not here
 

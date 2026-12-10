@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A single-page tax estimate for a married couple filing jointly who live in New Jersey all year, each working in New York, in New Jersey, or not working. Tax years 2025 and 2026. It computes federal income tax, New York nonresident tax (IT-203), New Jersey resident tax (NJ-1040, with the credit for tax paid to New York), and payroll taxes (Social Security, Medicare, NY disability and paid family leave, NJ UI/WF/TDI/FLI). The deliverable is one HTML file, `tax-calculator.html`, built from `src/`. It is an estimate, not tax advice.
+A single-page tax estimate for New Jersey residents (all year) filing jointly, single, head of household or married filing separately, each person working in New York, in New Jersey, or not working. Tax years 2025 and 2026. Joint is the default filing status. It computes federal income tax, New York nonresident tax (IT-203), New Jersey resident tax (NJ-1040, with the credit for tax paid to New York), and payroll taxes (Social Security, Medicare, NY disability and paid family leave, NJ UI/WF/TDI/FLI). The deliverable is one HTML file, `tax-calculator.html`, built from `src/`. It is an estimate, not tax advice.
 
 ## Commands
 
@@ -18,9 +18,10 @@ Outside-tool checks (`tests/oracles/run_all.sh`, about 20 minutes, needs a Pytho
 
 ## Architecture in brief
 
-- `src/engine.js`: pure function `computeTaxes(input) -> { values, warnings, detail }`. No DOM, no dependencies. Exposed as `module.exports` and `globalThis.TaxEngine` (with `PARAMS` and `_internal` helpers for tests).
-- `PARAMS[year]`: every year-specific number, grouped `fed`, `payroll`, `ny`, `nj`, `limits`, `hsa`, `healthFsaLimit`. Each value has a comment citing a research file and source id.
-- `prepare(input, warn)` cleans and clamps input (negatives to 0, limits, the pre-tax salary clamp); `computeCore` does the math; `computeTaxes` adds `donation_savings` by rerunning without donations.
+- `src/engine.js`: pure function `computeTaxes(input) -> { filingStatus, values, warnings, detail }` (plus `returns` per spouse for married filing separately). No DOM, no dependencies. Exposed as `module.exports` and `globalThis.TaxEngine` (with `PARAMS` and `_internal` helpers for tests).
+- `PARAMS[year]`: every year-specific number, grouped `fed`, `payroll`, `ny`, `nj`, `limits`, `hsa`, `healthFsaLimit`. Each value has a comment citing a research file and source id. Status-dependent amounts and rule flags live in `PARAMS[year].{fed,ny,nj}.byStatus` (`joint`, `single`, `hoh`, `separate`); joint values are also copied to group level for older callers.
+- `prepare(input, warn)` cleans and clamps input (negatives to 0, limits, the pre-tax salary clamp); `STATUS_LAYOUT` decides the returns (one, or two for separate); `computeCore` builds each return and runs one fixed-point loop over all of them (separate: the both-itemize-or-neither pair rules); `computeTaxes` adds `donation_savings` by rerunning without donations.
+- Rule 4 below extends to statuses: a status difference is a value or flag in `byStatus`; code compares the status only in `STATUS_LAYOUT`.
 - `build.js`: replaces the one `/*__ENGINE__*/` marker in `src/page.html` with the engine wrapped in a function. `ENGINE=stub` uses `src/engine.stub.js` instead. Also replaces the one `<!--__BUILD__-->` marker with the build date and commit link (`BUILD_DATE`, `BUILD_SHA` override; checked as a date and as hex).
 - `src/page.html`: the form and results. `gatherInput()` maps fields to engine keys; `SUPPORTED_YEARS` lists the years; state is saved per year in `localStorage` (key `nj-ny-tax-calculator`, `STORAGE_VERSION` 3). Engine warnings are rewritten to plain words (`WARNING_REWRITES`) and linked to fields (`WARNING_KINDS`).
 - `tests/reference/ref.py`: a second, independent implementation of the same rules in Python (Decimal arithmetic).
@@ -63,6 +64,6 @@ Full detail: `docs/architecture.md`.
 | Adding or removing a tax year | `docs/how-to/add-a-year.md` |
 | Adding an input field | `docs/how-to/add-an-input.md` |
 | Export and import file format | `docs/export-format.md` |
-| Planned wider coverage | `docs/roadmap.md` |
+| Wider coverage: done and next (New York residents draft) | `docs/roadmap.md`, `docs/spec-new-york-residents-draft.md` |
 
 Do not read the research files whole (about 1.2 MB). Use `docs/research/INDEX.md` to pick the file and heading.

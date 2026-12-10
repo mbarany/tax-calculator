@@ -489,6 +489,8 @@ URL: https://www.irs.gov/pub/irs-pdf/i6251.pdf
 The 2026 Form 6251 instructions were not fetched in this session; the 2026 MFS amounts are "not found" here (the rule
 "50 percent of the dollar amount applicable" for a joint return is in IRC 55(d), S17).
 
+Correction (2026-12-10): `research/14` S15 has the 2026 MFS amounts from the 2026 draft Form 6251 instructions.
+
 ### S16. IRS Instructions for Form 1040 (2025 final, and 2026 DRAFT)
 
 URLs: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf (2025); https://www.irs.gov/pub/irs-dft/i1040gi--dft.pdf (2026 DRAFT)
@@ -1140,6 +1142,9 @@ Dependent care FSA: see section 4.
 2026 AMT amounts for MFS: not found in this session (2026 Form 6251 draft instructions not fetched). The rule (half of
 the joint amount) is statutory (S17).
 
+Correction (2026-12-10): the 2026 AMT amounts for separate filers are in `research/14` S15 (2026 draft Form 6251 and
+instructions): exemption 70,100, 28% start 122,250 (subtraction 2,445), add-back zero point 640,200 at 50%.
+
 The 2026 non-itemizer deduction applies only when a spouse "does not elect to itemize" (S17 IRC 170(p)); with separate
 returns both spouses are in the same position (both itemize or both do not), by IRC 63(c)(6).
 
@@ -1196,6 +1201,8 @@ the common case: jointly owned assets, bills paid from a joint account, spouses 
 | Q5 | Who paid the childcare? | Not needed while living together: the care credit is 0 on every return (S9, S18, S24) | S9 |
 | Q6 | HSA family limit division | Divide to match each spouse's actual payroll contributions if their total fits the family limit; else 50/50 | IRC 223(b)(5) "unless they agree on a different division" (S17, S12) |
 | Q7 | Did you live apart for the last 6 months of the year? | No (calculator assumption) | Assumption. Answering Yes would change head of household, EIC, care credit and the FSA limit; out of scope |
+
+Correction (2026-12-10): Q5 is needed. The care credit is 0, but Form 2441 Part III line 16 (qualified expenses) still decides how much of the dependent care FSA stays excluded on the FSA spouse's separate return, so the calculator asks which return the childcare costs belong to (`docs/spec.md` section 6 Form 2441 Part III; `docs/decisions.md` 2026-12-10 entry 11).
 
 No question is needed for wages, payroll deductions, withholding, the dependent care FSA spouse (already an input,
 `dcfsa.spouse`), or the state income tax deduction (each spouse's own withholding, S1, S23).

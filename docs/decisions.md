@@ -5,8 +5,83 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 ## Open questions
 
 - **New York 2026 donations and the federal 0.5% floor.** Default: floor not applied (`ny2026CharityUsesFederalFloor: false`), based on Tax Law 615(a) and IT-196 line 16 copying federal Schedule A line 11. Unconfirmed: New York has published no 2026 forms (`research/05`).
-- **New York 2026 in general.** Computed from enacted law and shown as provisional until the 2026 IT-203, IT-196 and IT-216 are published.
+- **New York 2026 in general.** Computed from enacted law and shown as provisional until the 2026 IT-203, IT-196 and IT-216 are published. Per `tests/audit/parameter-audit-2026-12-10.md`, four joint 2026 values formerly unconfirmed are now confirmed: the first worksheet (5.40%, taxable income 161,550 or less; IT-2105-I 2026), the standard deduction 16,050, the IT-196 line 46 and 47 bands (200,000; 475,000 / 525,000; 1,000,000 and 10,000,000 gift rules; statute), and the household credit table (statute). Four remain unconfirmed: the tax table limit and method (65,000, no 2026 table), the IT-196 overall limitation (408,850, 3%, 80%), the donation floor option (default off), and the provisional flag (kept on).
+- **New York 2026 tax tables for single, separate and head of household.** Not published; emulated with the 2026 published schedule bases (2026-12-10 entry 8). Replace when the tables appear.
+- **New York 2026 IT-196 itemized limitation thresholds for every status.** Not published; the 2025 values are reused (340,700 single, 374,800 head of household, 204,400 separate, 408,850 joint) (2026-12-10 entry 10).
+- **2026 federal amounts from IRS draft forms.** The separate-return SALT worksheet amounts, the 2026 Form 2441 non-joint percentage table, the 2026 itemized limitation starts, the separate AMT add-back (640,200, 50%) and 28% amounts, and the Form 8959 and 8960 2026 thresholds come from draft forms (2026-12-10 entry 15). Recheck when the final forms are published.
 - **HSA money outside payroll.** New Jersey and New York treatment of employer HSA contributions and of contributions made directly (outside payroll) is not settled by an official source, so neither is modelled (`research/12`).
+
+## 2026-12-10: Filing statuses single, head of household and married filing separately
+
+`docs/spec.md` now covers four filing statuses for New Jersey residents; joint results are unchanged. The 17 entries below are the choices made while writing those rules (owner decisions 1 to 4, technical readings 5 to 17). Each took the recommended option. Hand-worked returns in `research/22` reproduce every form line under these rules.
+
+## 2026-12-10: 1. Yonkers earnings tax stays out of the filing status phase
+
+Choice: not covered; stays on the "Not covered" list until the New York City and Yonkers phase. Reason: it does not depend on filing status, needs a new work location and a days-worked split, and no outside tool checks it for New Jersey residents. Size: 0.5% of Yonkers wages after a $0 to $3,000 exclusion per person ($120 a year on $25,000, $400 on $80,000). Research: `research/16` S7, S20, S21, section 7; `research/21` section 5 item 5.
+
+## 2026-12-10: 2. Who claims each child when filing separately
+
+Choice: the page tries every split of the dependents and shows the cheapest; the engine called on its own gives each unassigned child to the spouse with the higher preliminary AGI (tie: Spouse 1). Reason: spouses may choose who claims each child, and the fallback follows the IRS tie rule. Size: usually under $100 a child; up to $2,200 a child near the $200,000 child credit phase-out, about $1,000 to $3,500 when the FSA spouse ends up with no child under 13. Research: `research/17` S2, S17 152(c)(4), proposal Q4; `research/14` S19.
+
+## 2026-12-10: 3. Joint-account property tax, mortgage interest and donations split half each
+
+Choice: half each by default, with a share field per item; the page says the official rule is "what you alone paid". New Jersey property tax is always half each by law. Reason: no IRS or New York text splits a joint-account payment; half each matches the one similar rule (medical bills). Size: the amount moved times the gap between the spouses' rates; $10,000 of property tax between 22% and 35% is about $1,300. Research: `research/17` answer rows 4 and 6, S1 Table 1, S26; `research/14` S21; `research/15` S1 line 40a.
+
+## 2026-12-10: 4. One investment income share for all types
+
+Choice: one percentage for interest, dividends and gains, default half each. Reason: most households hold joint accounts; five fields add work for few users. Size: the income moved times the rate gap; larger near the $125,000 separate investment income tax threshold. Research: `research/17` answer row 3, S3, S4, S20, proposal Q1.
+
+## 2026-12-10: 5. Separate SALT halving rounds once
+
+Choice: keep cents through worksheet line 9, halve, round half up once on line 5e. Reason: the spec rounds a form line once from raw cents. Size: under $1 of deduction, under $0.40 of tax. Research: `research/14` S9, S10, open question 3.
+
+## 2026-12-10: 6. One New York return may itemize alone
+
+Choice: a separate filer whose spouse has no New York return takes the larger of the New York standard and itemized deduction. Reason: Tax Law 615(b)(1) binds only spouses "both of whom are required to file". Size: up to 6.85% of (itemized minus $8,000) times the income percentage; about $820 on $20,000 itemized at 100%. Research: `research/16` S15 615(b)(1), S1 p.19, S4; `research/17` row 7.
+
+## 2026-12-10: 7. New York pair choice minimizes New York tax
+
+Choice: when both spouses file New York returns, both itemize or both take the standard deduction, whichever gives the lower combined `ny_tax`; tie to standard. Reason: the IT-203 instruction asks for the "greater tax benefit" on the New York return, and it keeps New York independent of New Jersey in the loop. Size: at most the New York difference; New Jersey credits back most of it. Research: `research/16` S1 p.19 line 33, S4 line 49.
+
+## 2026-12-10: 8. 2026 New York tax table emulation for single, separate and head of household
+
+Choice: tax at the band midpoint with the 2026 published whole-dollar schedule bases. Reason: the method reproduces every 2025 row of these columns. Size: $1 on some rows. Research: `research/16` S3, open question 1. Unresolved: the 2026 tables are not published (Open questions).
+
+## 2026-12-10: 9. 2026 New York first worksheet uses the form's flat rate
+
+Choice: the published 2026 worksheet (5.90% of taxable income for single, separate and head of household), not the statute's whole-dollar incremental benefit (567, 787). The joint 2026 rule made the same choice (5.40%, not 333), now confirmed by IT-2105-I (2026) in `tests/audit/parameter-audit-2026-12-10.md`. Size: $1 or less. Research: `research/16` S8, S12 (d-5), open question 2.
+
+## 2026-12-10: 10. 2026 IT-196 itemized limitation thresholds reuse 2025
+
+Choice: 340,700 single, 374,800 head of household, 204,400 separate, as joint reuses 408,850. Reason: the 2026 IT-196 is not published; replace when it is. Size: roughly $10 to $15 per affected itemizer if 2026 thresholds rise about 3%. Research: `research/16` S4 p.18, open question 4; `research/03` open question 3. Unresolved (Open questions).
+
+## 2026-12-10: 11. Childcare costs and the dependent care FSA on separate returns
+
+Choice: a field names the return the childcare costs belong to (default: the spouse claiming more children under 13, tie to the FSA spouse). When the FSA spouse claims no child under 13, the exclusion is lost and the whole FSA becomes that spouse's taxable wages (not forfeited). Reason: the money paid for real care, and the IRS example disallows the exclusion when the other spouse claims the child. Size: up to the full FSA times that spouse's federal plus New York rates, about $1,000 to $3,500. Research: `research/17` S2 Examples 6 and 7, S9, answer item 3; `research/14` S12, S25.
+
+## 2026-12-10: 12. Allocated amounts round per spouse
+
+Choice: each spouse's share is rounded to the cent on its own (the two may differ from the input by one cent); New Jersey line 40a = round half up of property tax / 2 on each return. Reason: giving Spouse 2 the remainder breaks the spouse-swap test. Size: one cent per amount, under $1 on any line. Research: `research/15` implementation note 6.
+
+## 2026-12-10: 13. Unknown filing status means joint, with a warning
+
+Choice: any other `filingStatus` value computes as joint and warns. Reason: only an unsupported year throws, and joint keeps every old input's meaning. Size: none (contract). Research: none (design).
+
+## 2026-12-10: 14. A separate pair that does not settle
+
+Choice: at the iteration limit, freeze both pair choices as the last pass made them, run exactly one more pass, report it, warn once. Reason: deterministic in both implementations; 8 of 16,400 generated separate households differed by $1 when one build reported pass N and the other pass N+1. Size: a few dollars at most. Research: none (design).
+
+## 2026-12-10: 15. 2026 federal amounts from IRS draft forms are used
+
+Choice: use them, marked provisional in `docs/sources.md` (ids ending in `D`). Reason: each matches the enacted statute or the final revenue procedure by arithmetic. Size: none if the final forms match. Research: `research/14` "2026 basis by item", open questions 2, 6 and 7. Unresolved until the final forms (Open questions).
+
+## 2026-12-10: 16. Household New York income percentage is null for separate
+
+Choice: `ny_income_pct` is null in the household values and shown per return. Reason: the percentage belongs to one return and a combined figure matches no form; null keeps the key present. Size: none (display). Research: none (design).
+
+## 2026-12-10: 17. New Jersey property tax choice follows Worksheets H and I
+
+Choice: deduction when it lowers line 43 minus line 44 by at least $50 ($25 separate), exactly as the worksheets and the joint rule; the NJ child tax credit and care credit are not counted. Reason: the form's own worksheet, and joint results do not change. Size: up to one NJ child tax credit per young child ($200 to $1,250) or a care credit band step, only just above $80,000 or a band edge; `research/22` household 2 loses $186. Research: `research/15` S1 pp.29, 34, line 65; `research/22` household 2.
 
 ## 2026-12-10: Tax year 2024 removed
 

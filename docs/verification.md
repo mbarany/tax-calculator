@@ -9,7 +9,7 @@ How the numbers are checked, what the checks found, and what no check can reach.
 | Two independent implementations | `src/engine.js` (JavaScript) and `tests/reference/ref.py` (Python, Decimal arithmetic), built by different workers from `docs/spec.md` and the research, without reading each other | Every output key agrees on seeded generated households (`tests/diff/`) |
 | Research test cases | `tests/vectors.test.js`, `tests/reference/test_ref.py` | Each implementation reproduces the worked examples and official rows quoted in `docs/research/` |
 | Exhaustive official tables | `tests/vectors.test.js`, `tests/oracles/check_tables.js`, data in `tests/oracle-data/` | Every dollar of the IRS Tax Table, NJ Tax Table, NY Tax Table, EIC Table and IT-216 tables against the engine's functions |
-| Source audit | `tests/audit/parameter-audit.md`, `tests/audit/parameter-audit-recheck.md` | Every PARAMS value compared with an official document fetched again for the audit; research quotes were not trusted |
+| Source audit | `tests/audit/parameter-audit.md`, `tests/audit/parameter-audit-recheck.md`, `tests/audit/parameter-audit-2026-12-10.md` | Every PARAMS value compared with an official document fetched again for the audit; research quotes were not trusted. The 2026-12-10 audit compared every 2026 joint value with research files 14 to 20 |
 | Outside calculators | `tests/oracles/` (`results.md`) | Same households run through OpenTaxSolver (via the `tenforty` package; 2025 only), PolicyEngine-US, and PSL Tax-Calculator (federal only); every difference classified |
 | Blind hand-prepared returns | `tests/audit/blind-returns.md` | Four households per year prepared line by line from the official forms before reading the engine, then compared |
 | Page checks | `tests/ui.test.js`, `tests/e2e.test.js` | The page sends the right input and shows the engine's numbers |
@@ -37,9 +37,36 @@ Recorded results per year (from the files named; these rows do not depend on oth
 | OpenTaxSolver, 152 households | 2,138 of 2,247 (95.1%) | not available for 2026 | same |
 | Official table or hand worksheet lines | 1,243 of 1,243 | 1,144 of 1,144 | same |
 | Source audit, PARAMS rows | 22 of 22 confirmed (spot checks plus HSA) | 33 of 40 confirmed, 7 could not be confirmed (New York, no 2026 forms) | `tests/audit/parameter-audit-recheck.md` Summary |
+| Source audit 2026-12-10, joint values | 24 of 24 spot checks match | 54 rows: 46 match, 4 New York values now confirmed, 4 New York values still unconfirmed, 0 differ | `tests/audit/parameter-audit-2026-12-10.md` Result |
 | Blind returns, 4 households, 228 lines | 221 exact; 7 left: three $1 rounding, four SALT lines with no tax effect | 201 exact; 27 left, mostly from the New York 0.5% donation floor, which the calculator no longer applies by default (see Disputes) | `tests/audit/blind-returns.md` Result |
 
 Every outside-tool difference is explained in `tests/oracles/results.md` sections 3 to 5: a known tool limitation or bug, a documented rule choice, or a consequence of one of those. The one "possible engine error" class in that run, New Jersey tax below the $20,000 gross income threshold, was fixed afterwards (`docs/decisions.md`, New Jersey $20,000 no-tax threshold; `docs/research/13-nj-low-income-threshold.md`). The outside-tool run has not been repeated since that fix.
+
+## Filing statuses (single, head of household, married filing separately)
+
+State in the repo on 2026-12-10:
+
+| Check | Result | Source |
+|---|---|---|
+| Engine vs reference, all sets | 78,117 of 78,117 households agree on every key (joint 28,617, unknown status 300, single 16,400, head of household 16,400, separate 16,400); six status invariants hold on every household in both implementations (`tests/diff/report.md`) |
+| Joint households from before filing statuses | 28,317 of 28,317 agree (inputs byte-identical to the previous run) | same |
+| Single and head of household sets | every household agrees (16,400 each) | same, per-set counts |
+| Filing status invariants 1 to 6 | hold in both implementations (for example 16,400 of 16,400 separate households for the sum and pair rules) | same, "Filing-status invariants" |
+| Official tables by status | `tests/vectors.test.js` checks every row of the IRS Tax Table single, head of household and separate columns and the NJ "1 or 3" and "2, 4, or 5" columns (both years), the 2025 NY single/separate and head of household columns, the EIC table by status and NY household credit tables 1 to 3, from `tests/oracle-data/*-status-*.json`. Run of 2026-12-10: 2,529 passed, 0 failed, 3 documented disputes | `tests/vectors.test.js` |
+| Hand-worked returns | three 2025 households (single; head of household, two children; separate, one child) reproduced on every listed form line, in both implementations | `docs/research/22-worked-returns-filing-statuses.md`, `tests/vectors.test.js`, `tests/reference/test_ref.py` |
+| Outside tools | not yet run against the engine for the new statuses: the last run (2026-12-10) predates engine support, so 151 single, 172 head of household and 150 separate households per year were run through the tools only. Tool against tool and tool against the official tables: 76 differences still undiagnosed (2025: 10 single, 15 head of household, 31 separate; 2026: 3, 5, 12). Joint results unchanged | `tests/oracles/results.md` sections 0, 0b, 5 |
+
+## What no outside tool can check
+
+These rest only on the two independent implementations, the research quotes and the blind returns:
+
+- The New York nonresident allocation (IT-203 income percentage) and the New York source wages it uses, for every filing status. No tool models a New York nonresident return.
+- The married filing separately split: which income and deductions belong to whom (shares, claimants, childcare return), the both-itemize-or-neither pair rules, and the New York household credit on combined income. Tools check each separate return only on inputs already split.
+- The New Jersey credit for tax paid to New York (Schedule NJ-COJ). OpenTaxSolver checks it for 2025 only; nothing checks it for 2026, for any status.
+- State payroll contributions: NY disability and paid family leave, NJ UI, WF, TDI and FLI.
+- New York 2026. New York has published no 2026 IT-203, IT-203-I, IT-196, IT-216 or tax tables (HTTP 404 on 2026-12-09 and 2026-12-10, `docs/sources.md`). Four joint values formerly unconfirmed are now confirmed (`tests/audit/parameter-audit-2026-12-10.md`): the first worksheet (5.40%, taxable income 161,550 or less) and the standard deduction 16,050 by the published 2026 IT-2105-I (estimated tax instructions), and the IT-196 line 46 and 47 bands and the household credit table by statute. Four remain unconfirmed: the tax table limit and method (65,000), the IT-196 overall limitation (408,850, 3%, 80%), the donation floor option, and the provisional flag. For single, separate and head of household the 2026 tax table method and the IT-196 line 40 thresholds (2025 values reused) are also unconfirmed. The engine flags 2026 New York (`provisional` adds a "Provisional" warning); the page hides that warning (`WARNING_REWRITES`).
+- 2026 federal amounts that come only from IRS draft forms (separate SALT worksheet, Form 2441 non-joint table, itemized limitation starts, separate AMT amounts, Form 8959 and 8960 thresholds) until the final forms are published.
+- The HSA legal-limit clamp and family split: no outside-tool household exceeds the limit.
 
 ## Documented disputes and expected failures
 
@@ -60,16 +87,6 @@ Rule choices where outside tools differ on purpose (from `tests/oracles/results.
 | Itemize only when itemized deductions exceed the standard deduction | Misses a rare AMT case where electing to itemize is cheaper |
 | Total federal tax adds whole-dollar form lines | $1 differences against tools that add cents |
 | New York 2026 donations are not reduced by the federal 0.5% floor (option `ny2026CharityUsesFederalFloor`, default false) | Unconfirmed until New York publishes 2026 forms (`docs/decisions.md` Open questions) |
-
-## What no outside tool can check
-
-These rest only on the two independent implementations, the research quotes and the blind returns:
-
-- The New York nonresident allocation (IT-203 income percentage) and the New York source wages it uses. No tool models a New York nonresident return.
-- The New Jersey credit for tax paid to New York (Schedule NJ-COJ). OpenTaxSolver checks it for 2025 only; nothing checks it for 2026.
-- State payroll contributions: NY disability and paid family leave, NJ UI, WF, TDI and FLI.
-- New York 2026. New York has published no 2026 IT-203, IT-203-I, IT-196, IT-216 or tax tables (HTTP 404 on 2026-12-09, `docs/sources.md`). 2026 New York values come from enacted law and withholding tables mapped onto the 2025 forms. The engine flags them (`PARAMS[2026].ny.provisional` adds a "Provisional" warning); the page hides that warning (`WARNING_REWRITES`).
-- The HSA legal-limit clamp and family split: no outside-tool household exceeds the limit.
 
 ## Confidence by year
 
