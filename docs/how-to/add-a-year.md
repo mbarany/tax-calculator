@@ -15,10 +15,10 @@ Do the steps in order. Each step's output is the input of the next.
   - Every key of the newest existing `PARAMS[year]`, one row each: the new value, the quote, the source id. Mark values that are unchanged and say which document states that.
   - Rules that differ from the newest year (not just values): what changes, quote, source.
   - Worked test cases computed by hand from the official forms.
-  - Official tables parsed in full (Tax Table, EIC Table, NJ Tax Table, IT-216 tables) as JSON in `tests/oracle-data/`: `eic-YYYY.json`, `nj-table-YYYY.json`, `it216-YYYY.json`. Use the same method as `tests/oracles/extract_tables.py`.
+  - Official tables parsed in full (Tax Table, EIC Table, NJ Tax Table, IT-216 tables, the New York State and New York City tax tables of IT-201-I, the New York City and Yonkers credit tables) as JSON in `tests/oracle-data/`: `eic-YYYY.json`, `nj-table-YYYY.json`, `it216-YYYY.json`, `ny-it201-tables-YYYY.json`, `nyc-yonkers-credit-tables-YYYY.json`. Use the same method as `tests/oracles/extract_tables.py` (and `tests/oracles/verify_it201_tables.py` for the IT-201 tables).
   - Open questions.
 - [ ] Add every new document to `docs/sources.md` and the file to `docs/research/INDEX.md`.
-- [ ] If a document is not published yet (New York often publishes late), say so with the URL tried, and decide in `docs/decisions.md` how the year is handled until it appears (see how 2026 New York uses `ny.provisional`).
+- [ ] If a document is not published yet (New York often publishes late), say so with the URL tried, and decide in `docs/decisions.md` how the year is handled until it appears (see how 2026 uses `ny.provisional`, `nyc.provisional` and `yonkers.provisional`, which drive the provisional warnings in `docs/spec.md` section 14). When the forms appear, set the flag to false.
 
 ### 2. Rules
 
@@ -29,7 +29,7 @@ Do the steps in order. Each step's output is the input of the next.
 
 Use two workers. Each reads only `docs/spec.md` and the research, never the other implementation.
 
-- [ ] Engine: add `PARAMS[YYYY]` in `src/engine.js`, every value with a comment citing the research file and source id. Point at an earlier year's table only when the research says it is identical (as `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule` does). Update the year message in `prepare()`.
+- [ ] Engine: add `PARAMS[YYYY]` in `src/engine.js` (every group: `fed`, `payroll`, `ny`, `nj`, `nyc`, `yonkers`, `limits`, `hsa`, `healthFsaLimit`), every value with a comment citing the research file and source id. Point at an earlier year's table only when the research says it is identical (as `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule` does). Update the year message in `prepare()`.
 - [ ] Reference: add the year to `PARAMS` in `tests/reference/ref.py` (and any table JSON it loads, such as `tests/reference/nj_table_YYYY.json`), cited the same way.
 - [ ] New rule differences become `PARAMS` fields read by the shared code path in both.
 

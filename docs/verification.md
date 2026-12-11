@@ -1,6 +1,6 @@
 # Verification
 
-How the numbers are checked, what the checks found, and what no check can reach. Tax years 2025 and 2026.
+How the numbers are checked, what the checks found, and what no check can reach. Tax years 2025 and 2026; homes in New Jersey, New York State, New York City and Yonkers.
 
 ## Methods
 
@@ -10,8 +10,8 @@ How the numbers are checked, what the checks found, and what no check can reach.
 | Research test cases | `tests/vectors.test.js`, `tests/reference/test_ref.py` | Each implementation reproduces the worked examples and official rows quoted in `docs/research/` |
 | Exhaustive official tables | `tests/vectors.test.js`, `tests/oracles/check_tables.js`, data in `tests/oracle-data/` | Every dollar of the IRS Tax Table, NJ Tax Table, NY Tax Table, EIC Table and IT-216 tables against the engine's functions |
 | Source audit | `tests/audit/parameter-audit.md`, `tests/audit/parameter-audit-recheck.md`, `tests/audit/parameter-audit-2026-12-10.md` | Every PARAMS value compared with an official document fetched again for the audit; research quotes were not trusted. The 2026-12-10 audit compared every 2026 joint value with research files 14 to 20 |
-| Outside calculators | `tests/oracles/` (`results.md`) | Same households run through OpenTaxSolver (via the `tenforty` package; 2025 only), PolicyEngine-US, and PSL Tax-Calculator (federal only); every difference classified |
-| Blind hand-prepared returns | `tests/audit/blind-returns.md` | Four households per year prepared line by line from the official forms before reading the engine, then compared |
+| Outside calculators | `tests/oracles/` (`results.md`) | Same households run through OpenTaxSolver (via the `tenforty` package; 2025 only), PolicyEngine-US, and PSL Tax-Calculator (federal only); every difference classified. New York homes: `results.md` section H and `research/26` |
+| Blind hand-prepared returns | `tests/audit/blind-returns.md`; `research/22`, `research/23`, `research/28` | Households prepared line by line from the official forms before reading the engine, then compared |
 | Page checks | `tests/ui.test.js`, `tests/e2e.test.js` | The page sends the right input and shows the engine's numbers |
 
 ## Latest results
@@ -65,6 +65,39 @@ Every difference left unexplained after the 2026-12-10 run was worked by hand fr
 - New York itemized deduction of minus 1 dollar on a separate return. Under the both-itemize rule, IT-196 line 42 can come out at -1 because line 41 is rounded from a four-decimal ratio and the form has no floor at 0 on line 42 (2025 household MS042, Spouse 2). The engine follows the form. Tax effect 0 (`research/24` row 1).
 - 19 engine rows and 10 tool-only rows: the outside tool is wrong or models something else, each with a diagnosis in `tests/oracles/diagnoses.py` (`research/24` rows 3 to 8).
 
+## New York homes (New York State, New York City, Yonkers) and Yonkers jobs
+
+State in the repo on 2026-12-10. Rules: `docs/spec.md`; choices: `docs/decisions.md` "Homes" entries.
+
+| Check | Result | Source |
+|---|---|---|
+| Engine vs reference, all sets | 186,772 of 186,772 households agree on every line (2025: 92,394; 2026: 94,378); 0 crashes. Married filing separately loop set: 2,175 of 2,175 agree, and both builds give the did-not-settle warning on the same 91 | `tests/diff/report.md` |
+| Generated sets for homes | `home-ny-*`, `home-nyc-*`, `home-yonkers-*` (each status: pin, grid, itemize, fuzz; separate also alloc), `nj-yonkers-*` (New Jersey home with a Yonkers job), `home-unknown`, `mfs-unsettled-*` (separate households near a flipping pair choice) and `home-nyc-*-school-agi-pin` (federal AGI around 500,000 with city taxable income at most 500,000) | `tests/diff/gen.js`, `tests/diff/report.md` per-set counts |
+| Households from before New York homes | 82,091 of 82,091 agree. These are expected to agree with each other in both builds; the loop rule (`docs/spec.md` section 1, L1 to L8) is the only rule allowed to change their results | `tests/diff/report.md` |
+| Loop rule effect on existing results | measured once with both builds' own pass functions on 186,706 generated households: identical results whatever the pass limit. Of 141,445 joint, single and head of household households, 23 lose the warning and 3 move by $1; of 45,261 separate households, 132 did not settle before, 33 of them change total tax (172 lower to 534 higher) and 39 lose the warning | `research/27` section 5; `docs/decisions.md` Homes 25 |
+| Official tables, 2025 | New York State and New York City tax tables (every row, start and end minus 1, 4 statuses): 2,604 of 2,604 each; the table data against the official IT-201-I page: 1,302 rows each, 0 mismatches; New York State household tables 1 to 3 and New York City tables 4 to 6 at every row edge: all equal; city earned income credit rate table 126 of 126; city care limitation table 158 of 158; IT-270 thresholds 144 of 144; Y-203 exclusion table 15 of 15 | `tests/oracles/check_tables.js`, `research/26` section 3 |
+| School tax credit edges (lines 69 and 69a) | first run: 15 of 18 per status; the 3 failing edges were the missing income test, now the rule (`docs/decisions.md` Homes 27). Rerun after the fix: 18 of 18 for each of the four statuses | `tests/oracles/check_tables.js` section 6c, `research/26` section 5 |
+| Outside tools, first run | see the table below; nothing unexplained; one calculator rule wrong (the school credit income test, since fixed) and three 2026 items that cannot be decided | `tests/oracles/results.md` section H, `research/26` |
+| Outside tools, rerun after the rulings | 196,679 comparisons of the calculator with a tool, an official table or a hand line; 24,140 differ: 23,650 are a proven tool error, 490 cannot be decided until New York publishes its 2026 forms, 0 are a calculator error and 0 are unexplained. The 5 rows where OpenTaxSolver still gives the school credit above 500,000 of income are a tool error (its code tests line 47 only; PolicyEngine and the hand line give 0). 10,038 tool against tool comparisons, 0 unexplained | `tests/oracles/results.md` section H |
+| Hand-worked returns | `research/23`: four 2025 households (New York City single with a child; New York State joint with a New Jersey worker; Yonkers head of household; New Jersey home joint with a Yonkers worker): every listed line equal in both builds. `research/28`: a 2025 New Jersey home joint household with Yonkers pay and other New York pay (two Schedules NJ-COJ), and the same household with Yonkers pay of 28,000: 0 difference on all 84 lines compared, engine and reference equal on all 107 output keys | `tests/vectors.test.js`, `tests/reference/test_ref.py` (research 23); `research/28` Part 2 |
+
+Outside tools, first run (2026-12-10, before the school credit fix; `research/26` section 4). Agree = whole-dollar equality; explained = the tool is wrong or models something else, with the tool's code or the official form quoted:
+
+| Year | Home | Compared | Agree | Explained | Calculator wrong | Cannot be decided |
+|---|---|---|---|---|---|---|
+| 2025 | New York State | 31,470 | 28,169 | 3,301 | 0 | 0 |
+| 2025 | New York City | 40,939 | 36,623 | 4,301 | 15 | 0 |
+| 2025 | Yonkers | 31,790 | 28,467 | 3,323 | 0 | 0 |
+| 2025 | New Jersey, Yonkers job | 8,098 | 7,291 | 807 | 0 | 0 |
+| 2026 | New York State | 24,060 | 20,582 | 3,353 | 0 | 125 |
+| 2026 | New York City | 29,418 | 24,931 | 4,259 | 10 | 218 |
+| 2026 | Yonkers | 24,339 | 20,702 | 3,490 | 0 | 147 |
+| 2026 | New Jersey, Yonkers job | 6,565 | 5,760 | 805 | 0 | 0 |
+
+Tool against tool: 10,038 comparisons, 2,670 differ, all diagnosed. The households (`tests/oracles/scenarios.py`): 1,564 a year added to the 625 New Jersey home ones, 2,189 a year (`research/26` section 1). Comparisons left out on purpose, each with its reason, are in `results.md` section H6 (for example PolicyEngine-US negative Yonkers surcharges, 399 rows).
+
+The three 2026 items that cannot be decided (`research/26` section 6; `docs/decisions.md` Open questions): New York gifts and the federal 0.5% floor; the IT-196 line 40 threshold; the federal itemized limitation rate (5.4% against 2/37, 1 to 4 dollars).
+
 ## What no outside tool can check
 
 These rest only on the two independent implementations, the research quotes and the blind returns:
@@ -72,6 +105,11 @@ These rest only on the two independent implementations, the research quotes and 
 - The New York nonresident allocation (IT-203 income percentage) and the New York source wages it uses, for every filing status. No tool models a New York nonresident return.
 - The married filing separately split: which income and deductions belong to whom (shares, claimants, childcare return), the both-itemize-or-neither pair rules, and the New York household credit on combined income. Tools check each separate return only on inputs already split.
 - The New Jersey credit for tax paid to New York (Schedule NJ-COJ). OpenTaxSolver checks it for 2025 only; nothing checks it for 2026, for any status.
+- The New Jersey nonresident return NJ-1040NR (New York home with a New Jersey job). No tool has it. Behind it: `research/23` household (b) by hand, the booklet examples in `research/20`, and the two builds.
+- New York's resident credit IT-112-R and IT-201 line 41. No tool has it. Behind it: `research/23` household (b) (resident credit 3,963) and the two builds.
+- The Yonkers earnings tax (Form Y-203) for a New Jersey resident, and its cap at the tax a Yonkers resident would pay. PolicyEngine-US gives 0 for a New Jersey household and has no cap; it checks Y-203 line 6 only above 30,000 of Yonkers wages, run as a New York resident. Behind it: `research/23` household (d), `research/28` (including Yonkers pay of 28,000, where the exclusion applies and the cap is computed but does not bind), the exclusion table edges in `check_tables.js`, and the two builds. No case where the cap binds has been worked by hand.
+- Schedule NJ-COJ with Yonkers tax (one or two schedules). OpenTaxSolver takes box 9a as an input and has one schedule; PolicyEngine-US has no NJ-COJ. Behind it: `research/23` household (d) (one schedule), `research/28` (two schedules, 0 difference on every line), and the two builds.
+- The Yonkers resident surcharge on a return with an NJ-1040NR (line 46 after the resident credit). Behind it: the IT-201 line 46 check of `research/23` household (b), and the two builds.
 - State payroll contributions: NY disability and paid family leave, NJ UI, WF, TDI and FLI.
 - New York 2026. New York has published no 2026 IT-203, IT-203-I, IT-196, IT-216 or tax tables (HTTP 404 on 2026-12-09 and 2026-12-10, `docs/sources.md`). Four joint values formerly unconfirmed are now confirmed (`tests/audit/parameter-audit-2026-12-10.md`): the first worksheet (5.40%, taxable income 161,550 or less) and the standard deduction 16,050 by the published 2026 IT-2105-I (estimated tax instructions), and the IT-196 line 46 and 47 bands and the household credit table by statute. Four remain unconfirmed: the tax table limit and method (65,000), the IT-196 overall limitation (408,850, 3%, 80%), the donation floor option, and the provisional flag. For single, separate and head of household the 2026 tax table method and the IT-196 line 40 thresholds (2025 values reused) are also unconfirmed. The engine flags 2026 New York (`provisional` adds a "Provisional" warning); the page hides that warning (`WARNING_REWRITES`).
 - 2026 federal amounts that come only from IRS draft forms (separate SALT worksheet, Form 2441 non-joint table, itemized limitation starts, separate AMT amounts, Form 8959 and 8960 thresholds) until the final forms are published.
@@ -106,5 +144,6 @@ This is a judgement, not a measurement: the chance that a household inside the c
 | 2025 | All parts | 97% | A rule misread the same way by both implementations (both build from the same research); a case outside the generated sets |
 | 2026 | Federal and New Jersey | 93% | Federal values from IRS draft forms (Form 6251, Schedule A, Form 2441, Form 8960, 1040 instructions) changing when final; NJ-COJ unchecked by any tool for 2026 |
 | 2026 | New York | 80% | New York's 2026 forms, tables or credit worksheets differing from the 2025 layout the engine assumes; the donation floor decision going the other way |
+| 2025 and 2026 | New York homes: NJ-1040NR, IT-112-R, Yonkers earnings tax for New Jersey residents, NJ-COJ with Yonkers | lower than the rest of the year's figure | No outside tool checks them; they rest on hand-worked returns and the two builds. 2026 city and Yonkers values are provisional (`docs/spec.md` section 14.10) |
 
-What would raise 2026 New York: the 2026 IT-203-I, tax tables, IT-196-I and IT-216-I. When they are published, rerun the source audit for New York and the outside-tool comparison, and set `PARAMS[2026].ny.provisional` to false if everything matches.
+What would raise 2026 New York: the 2026 IT-203-I, IT-201-I, tax tables, IT-196-I, IT-216-I, IT-270 and Y-203-I. When they are published, rerun the source audit for New York and the outside-tool comparison, and set `PARAMS[2026].ny.provisional` to false if everything matches.

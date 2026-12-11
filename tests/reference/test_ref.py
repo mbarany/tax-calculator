@@ -1443,7 +1443,7 @@ for y in (2025, 2026):
     b = run(hf(y, [("NY", D("123456.78"), 0, {"healthPremiums": 2000}), ("NJ", 54321, 0)], dependents=[{"age": 4}],
                childcare=6000, interest=300))
     check("health FSA %d healthFsa missing == 0: values" % y, a["values"] == b["values"], True)
-    check("health FSA %d healthFsa missing == 0: warnings" % y, a["warnings"] == b["warnings"], True)
+    check("health FSA %d healthFsa missing == 0: warnings" % y, sorted(a["warnings"]) == sorted(b["warnings"]), True)
     check("health FSA %d keys 0 when no health FSA" % y, tuple(a["values"][k] for k in HFSA_KEYS), (0, 0, 0))
     # negative -> 0 with the usual warning
     r = run(hf(y, [("NJ", 50000, -25), ("none", 0)]))
@@ -1951,7 +1951,7 @@ _base = {"year": 2025, "spouses": [{"workState": "NY", "salary": 120000}, {"work
          "dependents": [{"age": 5}], "interest": 1000, "propertyTax": 9000}
 _j0 = ref.compute(dict(_base))
 _j1 = ref.compute(dict(_base, filingStatus="joint"))
-checkeq("invariant 1: joint == missing filingStatus", (_j0["values"], _j0["warnings"]), (_j1["values"], _j1["warnings"]))
+checkeq("invariant 1: joint == missing filingStatus", (_j0["values"], sorted(_j0["warnings"])), (_j1["values"], sorted(_j1["warnings"])))
 _u = ref.compute(dict(_base, filingStatus="married"))
 checkeq("unknown filingStatus: joint values", _u["values"], _j0["values"])
 checkeq("unknown filingStatus: warning", _u["warnings"], ['Unknown filing status "married"; married filing jointly used.'])
@@ -1960,8 +1960,8 @@ _s0 = ref.compute(dict(_base, filingStatus="single", dependents=[]))
 _s1 = ref.compute(dict(_base, filingStatus="single", dependents=[],
                        spouses=[_base["spouses"][0], {"workState": "XX", "salary": -5, "hsa": "abc"}],
                        dcfsa={"amount": 0, "spouse": 1}, allocation={"investmentShareA": 7}))
-checkeq("invariant 2: single ignores spouses[1], dcfsa.spouse, allocation", (_s0["values"], _s0["warnings"]),
-      (_s1["values"], _s1["warnings"]))
+checkeq("invariant 2: single ignores spouses[1], dcfsa.spouse, allocation", (_s0["values"], sorted(_s0["warnings"])),
+      (_s1["values"], sorted(_s1["warnings"])))
 _hh = ref.compute(dict(_base, filingStatus="hoh", dependents=[]))
 checkeq("invariant 9: hoh no dependents warning", _hh["warnings"],
       ["Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway."])
@@ -2285,6 +2285,911 @@ checkeq("amtR flag by year", (ref.PARAMS[2025]["amt_removes_itemized_limitation"
                               ref.PARAMS[2026]["amt_removes_itemized_limitation"]), (False, True))
 for _st in ("joint", "single", "hoh", "separate"):
     checkeq("amtR flag 2026 %s" % _st, ref.SP(2026, _st)["fed"]["amt_removes_limit"], True)
+
+
+# =====================================================================================================================
+# Where the household lives (docs/spec.md, "draft"): IT-201, city, Yonkers, IT-112-R, NJ-1040NR. Sections 8 to 13 and
+# 15 keep their numbers; draft 14.1 to 14.6 are spec 14.5 to 14.10; rulings are folded into docs/decisions.md.
+# Expected values are worked by hand from the official forms quoted in research 18, 19, 20, 23 (arithmetic shown).
+# =====================================================================================================================
+def R0(x):
+    """Half-up whole dollars, for hand arithmetic written out below."""
+    return D(str(x)).quantize(D(1), rounding="ROUND_HALF_UP")
+
+
+def nyh(year, status, home, spouses, deps=(), **kw):
+    inp_ = {"home": home} if home is not None else {}
+    inp_.update(kw)
+    return fs(year, status, spouses, deps, **inp_)
+
+
+def V(res, *keys):
+    return tuple(res["values"][k] for k in keys)
+
+
+# ---------------- research 23: four hand-prepared 2025 households, every listed line ----------------
+_a = nyh(2025, "single", "NYC", [("NY", 36000, {"k401": 1000})], [2], childcare=6000, interest=200, donations=300)
+checkeq("23a lines", V(_a, "fed_total_tax", "payroll_total", "ny_federal_agi", "ny_source_income", "ny_deduction",
+                       "ny_exemptions", "ny_taxable_income", "ny_tax_before_credits", "ny_household_credit",
+                       "ny_resident_credit", "ny_base_tax", "ny_escc", "ny_care_credit", "ny_eitc", "ny_tax"),
+        (-3251, 2925, 35200, 35200, 8000, 1000, 26200, 1278, 0, 0, 1278, 1000, 744, 729, -1195))
+checkeq("23a city lines", V(_a, "nyc_taxable_income", "nyc_tax_before_credits", "nyc_household_credit", "nyc_base_tax",
+                            "nyc_school_credit", "nyc_eitc", "nyc_care_credit", "nyc_elimination_credit", "nyc_tax",
+                            "yonkers_tax", "nj_total_tax", "total_tax", "ny_income_pct", "nj_nr_income_pct"),
+        (26200, 905, 0, 905, 63 + 53, 365, 0, 141, 283, 0, 0, -1238, None, None))
+checkeq("23a it213", [_a["detail"]["it201"]["it213"][k] for k in ("l1", "l3", "l5", "l6", "l7", "l8")],
+        [1, 0, 1000, 35000, 0, 0])
+checkeq("23a it216", [_a["detail"]["it216"][k] for k in ("l5", "l8", "l10", "l11", "l13", "l14")],
+        [3000, 3000, D(".24"), 720, D("1.033"), 744])
+checkeq("23a home and no warnings", (_a["home"], _a["warnings"]), ("NYC", []))
+# 23 (a) line 62 check: 2,183 less refundable 3,095 = -912 = ny_tax + nyc_tax (draft invariant 15)
+check("23a line 62 identity", _a["values"]["ny_tax"] + _a["values"]["nyc_tax"], 2183 - 3095)
+
+_b = nyh(2025, "joint", "NY", [("NJ", 110000, {"k401": 8000}), ("NY", 70000, {"k401": 3000, "healthPremiums": 3000})],
+         [3, 8], childcare=6000, interest=1500, ordDividends=2000, qualDividends=1500, ltGains=3000,
+         propertyTax=14000, mortgageInterest=16000, donations=4000)
+checkeq("23b lines", V(_b, "fed_total_tax", "payroll_total", "ny_tax", "nyc_tax", "yonkers_tax", "nj_total_tax",
+                       "total_tax", "ny_deduction", "ny_itemizes", "ny_taxable_income", "ny_tax_before_credits",
+                       "ny_resident_credit", "ny_credits", "ny_base_tax", "ny_income_taxed_by_nj", "ny_escc",
+                       "ny_care_credit", "ny_eitc"),
+        (12609, 14644, 2998, 0, 0, 3963, 34214, 34000, True, 136500, 7508, 3963, 3963, 3545, 102000, 307, 240, 0))
+checkeq("23b NJ-1040NR", V(_b, "nj_gross_income", "nj_nr_source_income", "nj_exemptions", "nj_taxable_income",
+                           "nj_tax_before_credits", "nj_nr_income_pct", "nj_total_tax", "nj_coj_credit",
+                           "nj_property_deduction", "nj_uses_property_deduction", "nj_income_taxed_by_ny",
+                           "fed_salt_deduction", "fed_itemizes"),
+        (175500, 102000, 5000, 170500, 6818, 0.5812, 3963, 0, 0, False, 0, 22064, True))
+checkeq("23b IT-112-R", [_b["detail"]["it112r"][k] for k in ("l22a", "l22b", "l24", "l25", "l26", "l27", "l30", "l33", "l34")],
+        [172500, 102000, 3963, 7508, D("0.5913"), 4439, 3963, 7508, 3963])
+checkeq("23b IT-213", [_b["detail"]["it201"]["it213"][k] for k in ("l1", "l3", "l5", "l6", "l7", "l8")],
+        [1, 1, 1330, 172000, 62000, 1023])
+
+_c = nyh(2025, "hoh", "Yonkers", [("NY", 95000, {"k401": 6000, "healthPremiums": 2400})], [5, 12], childcare=4000,
+         interest=800, propertyTax=7500, mortgageInterest=9000, donations=1500)
+checkeq("23c lines", V(_c, "fed_total_tax", "payroll_total", "ny_deduction", "ny_itemizes", "ny_taxable_income",
+                       "ny_tax_before_credits", "ny_household_credit", "ny_base_tax", "ny_escc", "ny_care_credit",
+                       "ny_eitc", "ny_tax", "yonkers_surcharge", "yonkers_earnings_tax", "yonkers_tax", "nyc_tax",
+                       "nj_total_tax", "total_tax", "yonkers_wages_a"),
+        (2113, 7470, 18000, True, 67400, 3459, 0, 3459, 462, 480, 0, 2517, 422, 0, 422, 0, 0, 12522, 0))
+
+_d = nyh(2025, "joint", "NJ", [("NY", 85000, {"k401": 5000, "workInYonkers": True}), ("NJ", 60000, {"k401": 2000})],
+         [10], interest=500, propertyTax=11000)
+checkeq("23d lines", V(_d, "fed_total_tax", "payroll_total", "ny_tax_before_credits", "ny_income_pct", "ny_tax",
+                       "yonkers_wages_a", "yonkers_wages_b", "yonkers_earnings_tax", "yonkers_tax", "nj_coj_credit",
+                       "nj_income_taxed_by_ny", "nj_property_deduction", "nj_uses_property_deduction", "nj_total_tax",
+                       "total_tax", "yonkers_surcharge", "ny_escc", "nyc_tax"),
+        (11168, 11974, 6552, 0.5776, 3784, 80000, 0, 400, 400, 2354, 80000, 11000, True, 1722, 29048, 0, 0, 0))
+checkeq("23d Yonkers cap basis (draft 8E.3, line 41 = 0)",
+        [_d["detail"]["yonkers"]["y203"][k] for k in ("sum", "cap", "tax")], [400, 1097, 400])
+
+# ---------------- research 28: NJ home, A Yonkers job, B other New York job (2025), hand-worked lines ----------------
+# Payroll and total as research 28 Part 2: each payroll item rounded to whole dollars first (18,750; total 63,475).
+_e = nyh(2025, "joint", "NJ", [("NY", 140000, {"workInYonkers": True}), ("NY", 95000)], [6, 9], interest=3000)
+checkeq("28 federal", V(_e, "fed_wages", "fed_agi", "fed_std_deduction", "fed_salt_deduction", "fed_itemizes",
+                        "fed_taxable_income", "fed_regular_tax", "fed_amt", "fed_ctc_nonrefundable", "fed_actc",
+                        "fed_eitc", "fed_niit", "fed_addl_medicare", "fed_total_tax"),
+        (235000, 238000, 31500, 14638, False, 206500, 35258, 0, 4400, 0, 0, 0, 0, 30858))
+checkeq("28 payroll", V(_e, "ss_a", "medicare_a", "ny_sdi_a", "ny_pfl_a", "ss_b", "medicare_b", "ny_sdi_b", "ny_pfl_b",
+                        "payroll_total"), (8680, 2030, 31, 355, 5890, 1378, 31, 355, 18750))
+checkeq("28 IT-203", V(_e, "ny_federal_agi", "ny_source_income", "ny_deduction", "ny_exemptions", "ny_taxable_income",
+                       "ny_tax_before_credits", "ny_household_credit", "ny_credits", "ny_base_tax", "ny_income_pct",
+                       "ny_tax"), (238000, 235000, 16050, 2000, 219950, 13197, 0, 0, 13197, 0.9874, 13031))
+checkeq("28 Y-203", V(_e, "yonkers_wages_a", "yonkers_earnings_tax", "yonkers_tax"), (140000, 700, 700))
+checkeq("28 Yonkers limit", [_e["detail"]["yonkers"]["y203"][k] for k in ("sum", "cap", "tax")]
+        + [_e["detail"]["yonkers"]["y203"]["basis"][k] for k in ("l39", "l40", "l46", "l63")],
+        [700, 2210, 700, 13197, 0, 13197, 0])
+checkeq("28 NJ-1040", V(_e, "nj_wages_a", "nj_wages_b", "nj_gross_income", "nj_exemptions", "nj_taxable_income",
+                        "nj_property_deduction", "nj_tax_before_credits", "nj_income_taxed_by_ny", "nj_coj_credit",
+                        "nj_property_credit", "nj_ctc", "nj_eitc", "nj_total_tax", "total_tax"),
+        (140000, 95000, 238000, 5000, 233000, 0, 10800, 235000, 10664, 0, 0, 0, 136, 63475))
+checkeq("28 NJ-COJ schedules", [(x["line1"], x["box9a"]) for x in _e["detail"]["nj_coj_schedules"]],
+        [(140000, 8463), (95000, 5268)])
+checkeq("28 no warnings", _e["warnings"], [])
+# Part 3: same household, A's salary 28,000 (Y-203 exclusion 1,000; limit 893 does not apply)
+_e3 = nyh(2025, "joint", "NJ", [("NY", 28000, {"workInYonkers": True}), ("NY", 95000)], [6, 9], interest=3000)
+checkeq("28 part 3 Y-203", V(_e3, "yonkers_wages_a", "yonkers_earnings_tax", "yonkers_tax"), (28000, 135, 135))
+checkeq("28 part 3 Yonkers limit", [_e3["detail"]["yonkers"]["y203"][k] for k in ("sum", "cap", "tax")]
+        + [_e3["detail"]["yonkers"]["y203"]["basis"][k] for k in ("l39", "l46", "l63")],
+        [135, 893, 135, 5727, 5727, 396])
+
+# ---------------- research 18 worked examples A to I ----------------
+for _y, _w in ((2025, 6292), (2026, 6181)):          # A: single, NY AGI 120,000, TI 112,000 (WS7)
+    checkeq("18A %d" % _y, V(nyh(_y, "single", "NY", [("NY", 120000)]), "ny_taxable_income", "ny_tax_before_credits",
+                             "ny_tax"), (112000, _w, _w))
+for _y, _w in ((2025, 16013), (2026, 15947)):        # B: single, NY AGI 250,000, TI 242,000 (WS8)
+    checkeq("18B %d" % _y, V(nyh(_y, "single", "NY", [("NY", 250000)]), "ny_tax_before_credits"), (_w,))
+for _y, _w in ((2025, 18899), (2026, 18795)):        # C: hoh, NY AGI 300,000, TI 288,800 (WS13)
+    checkeq("18C %d" % _y, V(nyh(_y, "hoh", "NYC", [("NY", 300000)]), "ny_tax_before_credits"), (_w,))
+for _y, _w in ((2025, 4086), (2026, 4006)):          # D: hoh, NY AGI 90,000, TI 78,800 (rate schedule)
+    checkeq("18D %d" % _y, V(nyh(_y, "hoh", "Yonkers", [("NY", 90000)]), "ny_tax_before_credits"), (_w,))
+# E: MFJ TI 11,950 table row = 479; household credit table 2 FAGI 30,000 household 4 = 35; IT-215: 900 - min(479, 35)
+check("18E line 39", ref.ny_line38(2025, D(30000), D(11950), "joint"), 479)
+check("18E line 40", ref.ny_household_credit(D(30000), 4, "joint", 2025), 35)
+check("18E IT-215", max(0, R0(D(3000) * ref.NY_RES[2025]["eitc_rate"]) - min(479, 35)), 865)
+# F: Empire State child credit, MFJ, FAGI 123,456, children 2 and 8: 2025 1,330 - 215 = 1,115; 2026 1,500 - 215 = 1,285
+check("18F 2025", ref.escc(2025, "joint", D(123456), [{"age": 2}, {"age": 8}])[0], 1115)
+check("18F 2026", ref.escc(2026, "joint", D(123456), [{"age": 2}, {"age": 8}])[0], 1285)
+check("18F line 8", ref.escc(2025, "joint", D(123456), [{"age": 2}, {"age": 8}])[1]["l8"], 215)
+# G: single NY resident working only in NJ, wages 100,000: line 39 4,952; NJ-1040NR single: 99,000 table row
+# midpoint 99,025 x .0637 - 2,126.25 = 4,181.64 -> 4,182, line 41 1.0000; IT-112-R: line 24 4,182, line 27 4,952 -> 4,182
+_g = nyh(2025, "single", "NY", [("NJ", 100000)])
+checkeq("18G", V(_g, "ny_tax_before_credits", "nj_tax_before_credits", "nj_total_tax", "ny_resident_credit", "ny_tax",
+                 "nj_nr_income_pct"), (4952, 4182, 4182, 4182, 770, 1.0))
+# H: IT-196, single 2025, AGI 400,000: line 49 = 28,973
+check("18H IT-196 line 49", ref.it196(2025, D(400000), D(400000), D(12000), D(15000), D(20000), D(5000), "single")["line49"], 28973)
+# I: 2026 care credit reading 1: MFJ one child, 5,000 paid, earned 40,000 and 10,000: 3,000 x 46.25% = 1,387.50 -> 1,388;
+# at 200,000: 8.75% -> 262.50 -> 263; floor 4% from 219,000 -> 120
+_k1 = [{"age": 5}]
+for _agi, _w in ((50000, 1388), (200000, 263), (219000, 120), (250000, 120), (15000, 1650)):
+    check("18I 606(c-2) AGI %d" % _agi, ref.ny_care_2026(2026, "joint", D(_agi), _k1, D(5000), D(0),
+                                                       (D(40000), D(10000))), _w)
+# full household for I: NYS home 2026, earners 40,000 / 10,000, child 5, childcare 5,000 -> ny_care_credit 1,388
+_i = nyh(2026, "joint", "NY", [("NY", 40000), ("NY", 10000)], [5], childcare=5000)
+checkeq("18I household", V(_i, "ny_federal_agi", "ny_care_credit"), (50000, 1388))
+# same with a 3,000 dependent care FSA on spouse 1: box 1 37,000, AGI 47,000, expenses 5,000 - 3,000 = 2,000,
+# p = 0.55 - 0.0000025 x 32,000 = 0.47 -> 940
+_i2 = nyh(2026, "joint", "NY", [("NY", 40000), ("NY", 10000)], [5], childcare=5000, dcfsa={"amount": 3000, "spouse": 0})
+checkeq("18I household with FSA", V(_i2, "ny_federal_agi", "ny_care_credit"), (47000, 940))
+# no earned income for a non-working spouse (draft 8B.4 [OPEN 6]) -> 0; separate -> 0; 2025 uses IT-216 (I: 600)
+checkeq("606(c-2) one earner", V(nyh(2026, "joint", "NY", [("NY", 50000), ("none", 0)], [5], childcare=5000),
+                                 "ny_care_credit"), (0,))
+checkeq("18I 2025 IT-216", V(nyh(2025, "joint", "NY", [("NY", 40000), ("NY", 10000)], [5], childcare=5000),
+                             "ny_care_credit"), (600,))
+# high-income reduction: AGI 760,500 -> p 4%, 3,000 x 0.04 = 120 - 20 x 10 = -80 -> 0; AGI 751,999 -> 120 - 20 = 100
+check("606(c-2) reduction 751,999", ref.ny_care_2026(2026, "single", D(751999), _k1, D(3000), D(0), (D(900000),)), 100)
+check("606(c-2) reduction 760,500", ref.ny_care_2026(2026, "single", D(760500), _k1, D(3000), D(0), (D(900000),)), 0)
+check("606(c-2) caps 5+", ref.ny_care_2026(2026, "hoh", D(15000), [{"age": a} for a in (1, 2, 3, 4, 5, 6)], D(20000), D(0),
+                                           (D(30000),)), R0(D(9000) * D("0.55")))
+
+# ---------------- research 19 worked checks 1 to 14 ----------------
+check("19-1 NYC 38,275 joint", ref.nyc_tax(2025, D(38275), "joint"), 1292)
+check("19-2 NYC 64,960 single", ref.nyc_tax(2025, D(64960), "single"), 2393)
+check("19-3 NYC 64,960 joint", ref.nyc_tax(2025, D(64960), "joint"), 2308)
+check("19-3 NYC 64,960 hoh", ref.nyc_tax(2025, D(64960), "hoh"), 2369)
+check("19-4 NYC 100,000 single", ref.nyc_tax(2025, D(100000), "single"), 3751)
+check("19-5 NYC household joint 16,000 size 4", ref.nyc_household_credit(2025, "joint", D(16000), 4), 100)
+check("19-6 NYC household separate 16,000 size 4", ref.nyc_household_credit(2025, "separate", D(16000), 4), 50)
+# 7: MFJ NYC TI 100,000 (salary 116,050, no dependents): 69a 37 + 0.00228 x 78,400 = 215.75 -> 216; 69 = 125;
+# 47a = 3,264 + 0.03876 x 10,000 = 3,651.60 -> 3,652; nyc_tax = 3,652 - 341 = 3,311
+checkeq("19-7 school credits", V(nyh(2025, "joint", "NYC", [("NY", 116050), ("none", 0)]), "nyc_taxable_income",
+                                 "nyc_tax_before_credits", "nyc_school_credit", "nyc_tax"), (100000, 3652, 341, 3311))
+check("19-8 NYC EIC rate 16,000", ref.nyc_eic_rate(2025, D(16000)), D("0.23"))
+check("19-8 NYC EIC", R0(D(4000) * ref.nyc_eic_rate(2025, D(16000))), 920)
+check("19-9 NYC care pct 25,100", ref.nyc_care_pct(2025, D(25100)), D("0.735"))
+check("19-10 elimination", ref.nyc_elimination(2025, "joint", D(48000), 2, D(0), D(1200), D(0), D(0)), 804)
+check("19-11 Yonkers surcharge", ref.yonkers_surcharge(2025, D(2000), D(330), D(0), D(300)), 229)
+check("19-12 Y-203 25,000", ref.y203_line6(2025, D(25000))[2], 120)
+check("19-13 Y-203 30,000", ref.y203_line6(2025, D(30000))[2], 145)
+check("19-13 Y-203 30,001", ref.y203_line6(2025, D(30001))[2], 150)
+check("19-14 Y-203 2,500", ref.y203_line6(2025, D(2500))[2], 0)
+# research 16 worked number "Yonkers, wages 25,000 = 120"
+check("16 Yonkers 25,000 2026", ref.y203_line6(2026, D(25000))[2], 120)
+# Y-203 exclusion edges (draft section 15): 10,000 / 10,001 / 20,000 / 20,001 / 30,000 / 30,001
+for _w, _x, _t in ((10000, 3000, 35), (10001, 2000, 40), (20000, 2000, 90), (20001, 1000, 95), (30000, 1000, 145),
+                   (30001, 0, 150), (3000, 3000, 0), (3001, 3000, 0)):
+    for _y in Y2:
+        checkeq("Y-203 %d %d" % (_w, _y), ref.y203_line6(_y, D(_w)), (_w, _x, _t))
+
+# ---------------- New York City Tax Table bands and schedule edges ----------------
+# bands [0,18) [18,25) [25,50) [50,100) then 50 wide; midpoint x 3.078% under 12,000 (single)
+for _ti, _w in ((0, 0), (17, 0), (18, 1), (24, 1), (25, 1), (49, 1), (50, 2), (99, 2), (100, 4), (149, 4),
+                (64999, 2393), (65000, 2394)):
+    for _y in Y2:
+        check("NYC table single %d %d" % (_ti, _y), ref.nyc_tax(_y, D(_ti), "single"), _w)
+check("NYC table separate = single", ref.nyc_tax(2025, D(30000), "separate"), ref.nyc_tax(2025, D(30000), "single"))
+# NYC household tables: single 10,000 -> 15, 10,001 -> 10, 12,500 -> 10, 12,501 -> 0; hoh size 3 at 22,500 -> 30
+for _f, _w in ((0, 15), (10000, 15), (10001, 10), (12500, 10), (12501, 0)):
+    check("NYC hh single %d" % _f, ref.nyc_household_credit(2025, "single", D(_f), 1), _w)
+check("NYC hh hoh 22,500 size 3", ref.nyc_household_credit(2025, "hoh", D(22500), 3), 30)
+check("NYC hh hoh 22,501", ref.nyc_household_credit(2025, "hoh", D(22501), 3), 0)
+check("NYC hh separate size 9", ref.nyc_household_credit(2026, "separate", D(15000), 9), 105 + 2 * 15)
+# NYC EIC rate rows: under 5,000 .30; 7,499 -> .30 - round4(2,500 x .00002 = .05) = .25; 42,500 -> .10
+for _a, _w in ((4999, "0.30"), (5000, "0.30"), (7499, "0.25"), (7500, "0.25"), (15000, "0.25"), (17499, "0.20"),
+               (20000, "0.20"), (22500, "0.15"), (40000, "0.15"), (41000, "0.1300"), (42500, "0.10")):
+    check("NYC EIC rate %d" % _a, ref.nyc_eic_rate(2025, D(_a)), D(_w))
+# NYC care percentage: 25,000 .750; 25,001 .735; 25,200 .735; 25,201 .705; 29,999 .015; 30,000 .015; 30,001 0
+for _a, _w in ((25000, "0.750"), (25001, "0.735"), (25200, "0.735"), (25201, "0.705"), (29999, "0.015"),
+               (30000, "0.015"), (30001, "0")):
+    check("NYC care pct %d" % _a, ref.nyc_care_pct(2026, D(_a)), D(_w))
+# elimination thresholds and threshold + 5,000 (2026 derived, draft 14.5)
+check("elim 2026 single 1 dep at threshold", ref.nyc_elimination(2026, "single", D(32339), 1, D(0), D(500), D(0), D(0)), 500)
+check("elim 2026 single at +5,000", ref.nyc_elimination(2026, "single", D(37339), 1, D(0), D(500), D(0), D(0)), 0)
+check("elim 2026 single at +4,999", ref.nyc_elimination(2026, "single", D(37338), 1, D(0), D(500), D(0), D(0)), R0(D(500) * D("0.0002")))
+check("elim 2026 joint 9 deps", ref.nyc_elimination(2026, "joint", D(94340), 9, D(0), D(800), D(0), D(0)), 800)
+check("elim investment over 10,000", ref.nyc_elimination(2025, "joint", D(40000), 2, D(10001), D(800), D(0), D(0)), 0)
+check("elim no dependents", ref.nyc_elimination(2025, "joint", D(30000), 0, D(0), D(800), D(0), D(0)), 0)
+check("elim base after care and EIC", ref.nyc_elimination(2025, "single", D(31503), 1, D(0), D(905), D(100), D(365)), 440)
+
+# ---------------- wage-only households: each home, status and year, low / middle / very high income ----------------
+# One New York earner (spouse 2 not working), no dependents. IT-201 line 39 by hand from the official schedules:
+# low 30,000 (Tax Table midpoint), middle 120,000 (worksheet 1 / 7 / 12 recapture), high 3,000,000 (band worksheets).
+_L39 = {   # (status, year, income): (line 39, line 40)
+    ("joint", 2025, 30000): (R0(D(13975) * D("0.04")), 25), ("joint", 2026, 30000): (R0(D(13975) * D("0.039")), 25),
+    ("single", 2025, 30000): (R0(600 + D("0.055") * 8125), 0), ("single", 2026, 30000): (R0(586 + D("0.054") * 8125), 0),
+    ("hoh", 2025, 30000): (R0(730 + D("0.0525") * 1175), 20), ("hoh", 2026, 30000): (R0(712 + D("0.0515") * 1175), 20),
+    ("separate", 2025, 30000): (R0(600 + D("0.055") * 8125), 13), ("separate", 2026, 30000): (R0(586 + D("0.054") * 8125), 13),
+    # joint WS1: 1,202 + 5.5% x 76,050 = 5,384.75; + (5,717.25 - 5,384.75) x 0.2470 = 5,466.88
+    ("joint", 2025, 120000): (R0(D("5384.75") + D("332.50") * D("0.247")), 0),
+    ("joint", 2026, 120000): (R0(D("5280.70") + (D("5613.30") - D("5280.70")) * D("0.247")), 0),
+    ("single", 2025, 120000): (6292, 0), ("single", 2026, 120000): (6181, 0),
+    ("hoh", 2025, 120000): (R0(5741 + 787 * D("0.247")), 0),
+    ("hoh", 2026, 120000): (R0(D("5631.85") + (D("6419.20") - D("5631.85")) * D("0.247")), 0),
+    ("separate", 2025, 120000): (6292, 0), ("separate", 2026, 120000): (6181, 0),
+    ("joint", 2025, 3000000): (R0(143754 + D("0.0965") * 828600 + 3887 + 60350), 0),
+    ("joint", 2026, 3000000): (R0(143430 + D("0.0965") * 828600 + 4211 + 60350), 0),
+    ("single", 2025, 3000000): (R0(71413 + D("0.0965") * 1914450 + 2399 + 30172), 0),
+    ("single", 2026, 3000000): (R0(71198 + D("0.0965") * 1914450 + 2614 + 30172), 0),
+    ("hoh", 2025, 3000000): (R0(107651 + D("0.0965") * 1372350 + 3076 + 45261), 0),
+    ("hoh", 2026, 3000000): (R0(107381 + D("0.0965") * 1372350 + 3346 + 45260), 0),
+    ("separate", 2025, 3000000): (R0(71413 + D("0.0965") * 1914450 + 2399 + 30172), 0),
+    ("separate", 2026, 3000000): (R0(71198 + D("0.0965") * 1914450 + 2614 + 30172), 0),
+}
+check("wage-only joint low 2025 hand", _L39[("joint", 2025, 30000)][0], 559)
+check("wage-only hoh middle 2025 hand", _L39[("hoh", 2025, 120000)][0], 5935)
+check("wage-only hoh high 2025 hand", _L39[("hoh", 2025, 3000000)][0], 288420)
+# New York City line 47a and school credits (draft 8D, 14.5), same by statute in 2026: (47a, 69 + 69a)
+_NYC = {
+    ("joint", 30000): (R0(D(13975) * D("0.03078")), 125 + R0(D("0.00171") * 13950)),
+    ("single", 30000): (R0(369 + D("0.03762") * 10025), 63 + R0(21 + D("0.00228") * 10000)),
+    ("hoh", 30000): (R0(443 + D("0.03762") * 4425), 63 + R0(25 + D("0.00228") * 4400)),
+    ("separate", 30000): (R0(369 + D("0.03762") * 10025), 63 + R0(21 + D("0.00228") * 10000)),
+    ("joint", 120000): (R0(3264 + D("0.03876") * 13950), 125 + R0(37 + D("0.00228") * 82350)),
+    ("single", 120000): (R0(1813 + D("0.03876") * 62000), 63 + R0(21 + D("0.00228") * 100000)),
+    ("hoh", 120000): (R0(2176 + D("0.03876") * 48800), 63 + R0(25 + D("0.00228") * 94400)),
+    ("separate", 120000): (R0(1813 + D("0.03876") * 62000), 63 + R0(21 + D("0.00228") * 100000)),
+    ("joint", 3000000): (R0(3264 + D("0.03876") * 2893950), 0),
+    ("single", 3000000): (R0(1813 + D("0.03876") * 2942000), 0),
+    ("hoh", 3000000): (R0(2176 + D("0.03876") * 2928800), 0),
+    ("separate", 3000000): (R0(1813 + D("0.03876") * 2942000), 0),
+}
+check("wage-only NYC single low hand", _NYC[("single", 30000)], (746, 63 + 44))
+for (_st, _y, _inc), (_l39, _l40) in sorted(_L39.items()):
+    _sp = [("NY", _inc)] if _st in ("single", "hoh") else [("NY", _inc), ("none", 0)]
+    _ny = _l39 - _l40
+    _c47a, _cs = _NYC[(_st, _inc)]
+    # the separate spouse with no income files an IT-201 of 0 and, in the city, still gets the fixed school credit
+    _b_school = 63 if _st == "separate" else 0
+    _sur = R0(_ny * D("0.1675"))
+    for _home in ("NY", "NYC", "Yonkers"):
+        _r = nyh(_y, _st, _home, _sp)
+        _want = [_l39, _l40, _ny, _ny, 0, 0, 0]
+        _want += [_c47a - _cs - _b_school, _c47a] if _home == "NYC" else [0, 0]
+        _want += [_sur] if _home == "Yonkers" else [0]
+        _want += [0, 0, None]
+        checkeq("wage-only %s %s %d %d" % (_home, _st, _y, _inc),
+                V(_r, "ny_tax_before_credits", "ny_household_credit", "ny_base_tax", "ny_tax", "ny_escc", "ny_eitc",
+                  "ny_resident_credit", "nyc_tax", "nyc_tax_before_credits", "yonkers_surcharge", "yonkers_earnings_tax",
+                  "nj_total_tax", "ny_income_pct"), _want)
+        checkeq("wage-only total %s %s %d %d" % (_home, _st, _y, _inc), _r["values"]["total_tax"],
+                _r["values"]["fed_total_tax"] + _r["values"]["payroll_total"] + _want[3] + _want[7] + _want[9])
+
+# Ruling 13 (draft "Orchestrator rulings", IT-201-I 2025 line 69a, research 26 item A): line 69a is 0 when the
+# return's federal AGI is above 500,000, even with line 47 at most 500,000; exactly 500,000 still qualifies. Wage-only
+# NY job, so federal AGI = salary and line 47 = salary - NY standard deduction (single and separate 8,000, joint
+# 16,050, hoh 11,200). Line 69 is 0 (AGI above 250,000); household, care, city EIC and elimination credits are 0.
+# Line 47a = round(base + 0.03876 x (line 47 - over)); line 69a = round(base + 0.00228 x (line 47 - T1)) (14.5).
+#   single 499,999: line 47 491,999; 47a 1,813 + 0.03876 x 441,999 = 18,944.88 -> 18,945;
+#                   69a 21 + 0.00228 x 479,999 = 1,115.40 -> 1,115; nyc_tax 18,945 - 1,115 = 17,830
+#   single 500,000: line 47 492,000; 47a 18,944.92 -> 18,945; 69a 21 + 1,094.40 = 1,115.40 -> 1,115; nyc_tax 17,830
+#   single 500,001: line 47 492,001; 47a 18,944.96 -> 18,945; 69a 0 (AGI above 500,000); nyc_tax 18,945
+#   joint 499,999: line 47 483,949; 47a 3,264 + 0.03876 x 393,949 = 18,533.46 -> 18,533;
+#                  69a 37 + 0.00228 x 462,349 = 1,091.16 -> 1,091; nyc_tax 17,442
+#   joint 500,000: line 47 483,950; 47a 3,264 + 15,269.502 -> 18,534; 69a 37 + 1,054.158 -> 1,091; nyc_tax 17,443
+#   joint 500,001: line 47 483,951; 47a 3,264 + 15,269.54 -> 18,534; 69a 0; nyc_tax 18,534
+#   hoh 499,999: line 47 488,799; 47a 2,176 + 0.03876 x 428,799 = 18,796.25 -> 18,796;
+#                69a 25 + 0.00228 x 474,399 = 1,106.63 -> 1,107; nyc_tax 17,689
+#   hoh 500,000: line 47 488,800; 47a 18,796.29 -> 18,796; 69a 25 + 1,081.632 -> 1,107; nyc_tax 17,689
+#   hoh 500,001: line 47 488,801; 47a 18,796.33 -> 18,796; 69a 0; nyc_tax 18,796
+# Both years: 2026 city schedules and school credit amounts are the 2025 ones (14.5).
+for _y in (2025, 2026):
+    for _st, _std, _sal, _w in (("single", 8000, 499999, (1115, 17830)), ("single", 8000, 500000, (1115, 17830)),
+                                ("single", 8000, 500001, (0, 18945)),
+                                ("joint", 16050, 499999, (1091, 17442)), ("joint", 16050, 500000, (1091, 17443)),
+                                ("joint", 16050, 500001, (0, 18534)),
+                                ("hoh", 11200, 499999, (1107, 17689)), ("hoh", 11200, 500000, (1107, 17689)),
+                                ("hoh", 11200, 500001, (0, 18796))):
+        _r = nyh(_y, _st, "NYC", [("NY", _sal)] if _st != "joint" else [("NY", _sal), ("none", 0)])
+        checkeq("ruling 13 school %s %d AGI %d" % (_st, _y, _sal),
+                V(_r, "fed_agi", "nyc_taxable_income", "nyc_school_credit", "nyc_tax"), (_sal, _sal - _std) + _w)
+# Separate: each spouse's own federal AGI. Spouse A NY salary as above (line 47 = salary - 8,000, same numbers as
+# single); spouse B NY salary 30,000, so the combined AGI is above 500,000 in every row, yet A's 69a follows A's own.
+for _sal, _w in ((499999, (1115, 17830)), (500000, (1115, 17830)), (500001, (0, 18945))):
+    _r = nyh(2025, "separate", "NYC", [("NY", _sal), ("NY", 30000)])
+    checkeq("ruling 13 school separate A AGI %d" % _sal,
+            tuple(rv(_r, 0)[k] for k in ("fed_agi", "nyc_taxable_income", "nyc_school_credit", "nyc_tax")),
+            (_sal, _sal - 8000) + _w)
+# Control, federal AGI under 500,000 (unchanged by ruling 13): single 400,000, line 47 392,000;
+# 47a 1,813 + 0.03876 x 342,000 = 15,068.92 -> 15,069; 69a 21 + 0.00228 x 380,000 = 887.40 -> 887; nyc_tax 14,182
+checkeq("ruling 13 control single AGI 400,000", V(nyh(2025, "single", "NYC", [("NY", 400000)]), "fed_agi",
+                                                  "nyc_taxable_income", "nyc_school_credit", "nyc_tax"),
+        (400000, 392000, 887, 14182))
+
+# ---------------- New York resident tax table, rate schedule and recapture boundaries (single, NYS home) ----------------
+for _y, _sal, _w in ((2025, 72999, R0(600 + D("0.055") * 51075)), (2025, 73000, R0(600 + D("0.055") * 51100)),
+                     (2026, 72999, R0(586 + D("0.054") * 51075)), (2026, 73000, R0(586 + D("0.054") * 51100)),
+                     (2025, 107650, R0(4271 + D("0.06") * 19000)), (2025, 107651, R0(4271 + D("0.06") * 19001)),
+                     (2025, 157649, R0(D("0.06") * 149649)), (2025, 157650, R0(D("0.06") * 149650)),
+                     (2026, 157650, R0(D("0.059") * 149650))):
+    checkeq("NY res boundary %d %d" % (_y, _sal), V(nyh(_y, "single", "NY", [("NY", _sal)]), "ny_tax_before_credits"), (_w,))
+
+# ---------------- Empire State child credit by age group and year (draft 8B.1) ----------------
+# NYS home joint, AGI 50,000, dependents 0, 3, 4, 16, 17: two "under 4" (2,000) and two aged 4 to 16 (2 x 330 / 500)
+for _y, _w in ((2025, 2660), (2026, 3000)):
+    checkeq("ESCC ages %d" % _y, V(nyh(_y, "joint", "NY", [("NY", 50000), ("none", 0)], [0, 3, 4, 16, 17]), "ny_escc"), (_w,))
+# one child aged 4 in 2025: line 4 = 330 before the phase-out (draft section 13 fixed vector)
+checkeq("ESCC one child 4 2025", V(nyh(2025, "single", "NY", [("NY", 40000)], [4]), "ny_escc"), (330,))
+checkeq("ESCC NJ home 0", V(nyh(2025, "single", "NJ", [("NY", 40000)], [4]), "ny_escc"), (0,))
+for _st, _f, _w in (("single", 75999, 1000), ("single", 76000, 1000 - 17), ("single", 77000, 1000 - 33),
+                    ("hoh", 76999, 1000 - 17), ("joint", 110999, 1000), ("joint", 111000, 1000 - 17),
+                    ("separate", 55999, 1000), ("separate", 56000, 1000 - 17), ("single", 135000, 10)):
+    check("ESCC threshold %s %d" % (_st, _f), ref.escc(2025, _st, D(_f), [{"age": 2}])[0], _w)
+check("ESCC floor 0", ref.escc(2026, "single", D(200000), [{"age": 10}])[0], 0)
+
+# ---------------- resident credit IT-112-R: cap, proration, no NJ wages (draft 8C) ----------------
+# proration: single NYS home, NJ job 100,000 with health premiums 10,000: federal wages 90,000, NJ wages 100,000.
+# NJ-1040NR: 99,000 -> 4,182 x 1.0000. IT-201: TI 82,000 -> 4,271 + 6% x 1,350 = 4,352. Line 24 = round(4,182 x
+# 90,000 / 100,000) = 3,764; line 27 = 4,352; credit 3,764; ny_tax 588.
+_p = nyh(2025, "single", "NY", [("NJ", 100000, {"healthPremiums": 10000})])
+checkeq("IT-112-R proration", V(_p, "nj_total_tax", "ny_income_taxed_by_nj", "ny_tax_before_credits", "ny_resident_credit",
+                                "ny_tax"), (4182, 90000, 4352, 3764, 588))
+check("IT-112-R line 24", _p["detail"]["it112r"]["l24"], 3764)
+# cap: NY itemized 60,000 wipes out New York tax: line 27 = 0, credit 0; NJ tax 59,000 row midpoint 59,025 x .05525
+# - 1,492.50 = 1,768.63 -> 1,769
+_q = nyh(2025, "single", "NY", [("NJ", 60000)], propertyTax=40000, mortgageInterest=20000)
+checkeq("IT-112-R cap", V(_q, "ny_deduction", "ny_taxable_income", "ny_tax_before_credits", "nj_total_tax",
+                          "ny_resident_credit", "ny_tax"), (60000, 0, 0, 1769, 0, 0))
+# no New Jersey wages: no NJ-1040NR, every nj_ amount 0, resident credit 0 (draft invariant 3)
+_nn = nyh(2025, "joint", "NYC", [("NY", 80000), ("NY", 30000)], [6], interest=900)
+checkeq("no NJ wages", V(_nn, "nj_gross_income", "nj_total_tax", "nj_nr_source_income", "nj_nr_income_pct",
+                         "ny_resident_credit", "ny_income_taxed_by_nj", "nj_exemptions"), (0, 0, 0, None, 0, 0, 0))
+
+# ---------------- NJ-1040NR (draft 9B; research 20 worked example) ----------------
+_nr = nyh(2025, "joint", "NY", [("NJ", 120000, {"k401": 10000, "healthPremiums": 3000, "healthFsa": 1000, "hsa": 2000}),
+                                ("NY", 60000, {"k401": 5000})], [5, 9], childcare=5000,
+          dcfsa={"amount": 5000, "spouse": 0}, interest=1200, ordDividends=800, ltGains=3000)
+checkeq("20 joint NJ-1040NR", V(_nr, "nj_gross_income", "nj_nr_source_income", "nj_exemptions", "nj_taxable_income",
+                                "nj_tax_before_credits", "nj_nr_income_pct", "nj_total_tax"),
+        (170000, 110000, 5000, 165000, 6468, 0.6471, 4185))
+for _y in Y2:
+    checkeq("20 single below 100,000 %d" % _y, V(nyh(_y, "single", "NY", [("NJ", 60000)], interest=500),
+                                                 "nj_gross_income", "nj_taxable_income", "nj_tax_before_credits",
+                                                 "nj_nr_income_pct", "nj_total_tax"), (60500, 59500, 1796, 0.9917, 1781))
+    checkeq("20 threshold hoh 18,000 %d" % _y, V(nyh(_y, "hoh", "NY", [("NJ", 18000)], [7]), "nj_gross_income",
+                                                 "nj_taxable_income", "nj_tax_before_credits", "nj_total_tax",
+                                                 "nj_nr_income_pct"), (18000, 0, 0, 0, 1.0))
+    # single 18,000 is above the 10,000 threshold: 17,000 row midpoint 17,025 x 1.4% = 238.35 -> 238
+    checkeq("20 threshold single 18,000 %d" % _y, V(nyh(_y, "single", "NY", [("NJ", 18000)]), "nj_total_tax"), (238,))
+    checkeq("NJ-1040NR 20,000 / 20,001 joint %d" % _y,
+            (V(nyh(_y, "joint", "NY", [("NJ", 20000), ("none", 0)]), "nj_total_tax"),
+             V(nyh(_y, "joint", "NY", [("NJ", 20001), ("none", 0)]), "nj_total_tax")),
+            ((0,), (R0(D(18025) * D("0.014")),)))
+check("20 booklet row 39,875 joint", ref.nj_tax(D(39875), "joint", 2025), 628)
+# separate at a NY home: NJ-1040NR status 3 on the New Jersey worker's return only
+# A: NY 80,000 -> TI 72,000 -> 600 + 5.5% x 58,100 = 3,795.50 -> 3,796. B: NJ 40,000 -> IT-201 TI 32,000, row midpoint
+# 32,025: 600 + 5.5% x 18,125 = 1,596.88 -> 1,597; NJ-1040NR 39,000 row midpoint 39,025 x 3.5% - 682.50 = 683.38 -> 683;
+# credit min(683, 1,597) = 683; B ny_tax 914.  2026: A 586 + 5.4% x 58,100 = 3,723; B 1,565 - 683 = 882.
+for _y, _a_ny, _b_ny in ((2025, 3796, 914), (2026, 3723, 882)):
+    _s = nyh(_y, "separate", "NY", [("NY", 80000), ("NJ", 40000)])
+    checkeq("separate NY home %d" % _y,
+            (rv(_s, 0)["ny_tax"], rv(_s, 1)["ny_tax"], rv(_s, 1)["nj_total_tax"], rv(_s, 1)["ny_resident_credit"],
+             rv(_s, 0)["nj_total_tax"], rv(_s, 0)["nj_nr_income_pct"], rv(_s, 1)["nj_nr_income_pct"],
+             _s["values"]["ny_tax"], _s["values"]["nj_total_tax"], _s["values"]["nj_nr_income_pct"],
+             _s["values"]["ny_income_pct"], _s["detail"]["pairChoice"]["ny"]),
+            (_a_ny, _b_ny, 683, 683, 0, None, 1.0, _a_ny + _b_ny, 683, None, None, "standard"))
+
+# ---------------- a New Jersey resident working in Yonkers (draft 8E.2, 8E.3, 9A) ----------------
+# single NJ home, NY job in Yonkers, 20,000. IT-203 single: TI 12,000, row midpoint 12,025: 484 + 5.25% x 325 = 501.06
+# -> 501 (2026: 473 + 5.15% x 325 = 489.74 -> 490); household credit 45; ny_tax 456 / 445. Y-203: 20,000 - 2,000 =
+# 18,000 x 0.5% = 90. Cap: (501 - 45) x 16.75% = 76.38 -> 76 (2026: 445 x 16.75% = 74.54 -> 75): the cap binds.
+# NJ-1040 single: 19,000 row midpoint 19,025 x 1.4% = 266.35 -> 266; one Schedule NJ-COJ (all New York pay is
+# Yonkers pay): line 1 20,000, box 9a 456 + 76; credit 266; NJ tax 0.
+for _y, _ny, _yk in ((2025, 456, 76), (2026, 445, 75)):
+    _t = nyh(_y, "single", "NJ", [("NY", 20000, {"workInYonkers": True})])
+    checkeq("NJ home Yonkers cap %d" % _y, V(_t, "ny_tax", "yonkers_wages_a", "yonkers_earnings_tax", "yonkers_tax",
+                                             "nj_tax_before_credits", "nj_coj_credit", "nj_total_tax", "yonkers_withheld",
+                                             "yonkers_balance"), (_ny, 20000, _yk, _yk, 266, 266, 0, _yk, 0))
+    check("NJ home Yonkers cap warning %d" % _y,
+          "Yonkers earnings tax reduced to $%d, the most a Yonkers resident would pay." % _yk in _t["warnings"], True)
+    check("Yonkers provisional warning %d" % _y,
+          "Yonkers 2026 tax is provisional: 2026 forms not yet published." in _t["warnings"], _y == 2026)
+# cap 0 from refundable credits: single NJ home Yonkers job 10,000 (2025): IT-203 TI 2,000 -> 81; household 45;
+# federal EIC 649 -> IT-215 195 - min(81, 45) = 150; resident basis m = 36 - 150 < 0 -> cap 0; line 6 = 35.
+_t0 = nyh(2025, "single", "NJ", [("NY", 10000, {"workInYonkers": True})])
+checkeq("NJ home Yonkers cap 0", V(_t0, "fed_eitc", "ny_tax", "yonkers_earnings_tax"), (649, 0, 0))
+check("NJ home Yonkers cap 0 detail", _t0["detail"]["yonkers"]["y203"]["sum"], 35)
+# two NJ-COJ schedules: joint NJ home, spouse 1 Yonkers job 50,000, spouse 2 New York City job 50,000. IT-203 joint:
+# AGI 100,000, TI 83,950, schedule 1,202 + 5.5% x 56,050 = 4,284.75 -> 4,285; pct 1.0000; ny_tax 4,285. Y-203 250.
+# NJ-1040: line 29 100,000, exemptions 2,000, line 39 98,000, table midpoint 98,025 joint: 2,775 + ... cumulative:
+# 280 + 525 + 490 + 350 + 18,025 x 5.525% = 2,640.88 -> 2,641. L1 = 100,000, L1Y = 50,000, TY = round(4,285 x 0.5) =
+# 2,143; Schedule 1 box 9a 2,143 + 250 = 2,393, line 8 = 2,641 x 0.5 = 1,320.50 -> 1,321; Schedule 2 box 9a 2,143,
+# line 8 1,321; credit min(2,641, 1,321 + 1,321) = 2,641; NJ tax 0.
+_two = nyh(2025, "joint", "NJ", [("NY", 50000, {"workInYonkers": True}), ("NY", 50000)])
+checkeq("NJ-COJ two schedules", V(_two, "ny_tax", "yonkers_earnings_tax", "nj_tax_before_credits", "nj_coj_credit",
+                                  "nj_total_tax", "nj_income_taxed_by_ny", "yonkers_wages_a", "yonkers_wages_b"),
+        (4285, 250, 2641, 2641, 0, 100000, 50000, 0))
+checkeq("NJ-COJ two schedules box 9a", [x["box9a"] for x in _two["detail"]["nj_coj_schedules"]], [2393, 2143])
+# Yonkers home: workInYonkers has no effect and no warning; NYS / NYC homes with a Yonkers job owe Y-203 (cap = own
+# surcharge basis): single NYS home, Yonkers job 60,000: IT-201 TI 52,000 row midpoint 52,025: 600 + 5.5% x 38,125
+# = 2,696.88 -> 2,697; cap 2,697 x 16.75% = 451.75 -> 452; Y-203 60,000 x 0.5% = 300.
+_yh = nyh(2025, "single", "Yonkers", [("NY", 60000, {"workInYonkers": True})])
+checkeq("Yonkers home Yonkers job", (V(_yh, "yonkers_earnings_tax", "yonkers_wages_a", "yonkers_surcharge"), _yh["warnings"]),
+        ((0, 0, R0(2697 * D("0.1675"))), []))
+for _home in ("NY", "NYC"):
+    checkeq("%s home Yonkers job" % _home, V(nyh(2025, "single", _home, [("NY", 60000, {"workInYonkers": True})]),
+                                             "ny_tax_before_credits", "yonkers_earnings_tax", "yonkers_wages_a"), (2697, 300, 60000))
+# Yonkers surcharge floored at 0 when refundable credits exceed line 46 [OPEN 8]: hoh Yonkers home, 20,000, three
+# children 1, 2, 3: ESCC 3,000 > tax
+checkeq("Yonkers surcharge floor", V(nyh(2025, "hoh", "Yonkers", [("NY", 20000)], [1, 2, 3]), "yonkers_surcharge"), (0,))
+# IT-112-R lowers the Yonkers surcharge through line 46: Yonkers home single, NJ job 100,000 (as 18G): line 46 770
+checkeq("Yonkers surcharge after IT-112-R", V(nyh(2025, "single", "Yonkers", [("NJ", 100000)]), "ny_base_tax",
+                                              "yonkers_surcharge"), (770, R0(770 * D("0.1675"))))
+
+# ---------------- New York City 2026 care credit young-child share (draft 8D line 64 city part) ----------------
+# joint NYC 2026, earners 20,000 and 8,000, children 2 and 8, childcare 4,000: state credit 4,000 x (0.55 - 0.0000025
+# x 13,000) = 2,070; city: L4 = 1 / 2 = 0.5000, pct at 28,000 = 0.735 - 0.030 x 14 = 0.315: 2,070 x 0.5 x 0.315 =
+# 326.03 -> 326
+checkeq("NYC care 2026", V(nyh(2026, "joint", "NYC", [("NY", 20000), ("NY", 8000)], [2, 8], childcare=4000),
+                           "ny_care_credit", "nyc_care_credit"), (2070, 326))
+
+# ---------------- federal state and local tax deduction with a New York home (draft section 6) ----------------
+# joint, one NY earner 300,000, property tax 10,000, mortgage 30,000, withholding entered: ny 15,000, nyc 9,000, nj 0,
+# yonkers 0. Line 5a = 15,000 + 9,000 + 31.20 + 354.53 = 24,385.73 -> 24,386; + 10,000 = 34,386 (below the cap).
+# Every jurisdiction entered: federal values are the same for every home (draft invariant 6).
+_salt = {}
+HOMES_ = ("NJ", "NY", "NYC", "Yonkers")
+for _home in HOMES_:
+    _salt[_home] = nyh(2025, "joint", _home, [("NY", 300000, {"withheld": {"ny": 15000, "nyc": 9000, "nj": 0,
+                                                                            "yonkers": 0}}), ("none", 0)],
+                       propertyTax=10000, mortgageInterest=30000)
+    check("SALT 5a %s" % _home, _salt[_home]["values"]["fed_salt_deduction"], 34386)
+checkeq("SALT federal independence", [{k: v for k, v in _salt[h]["values"].items() if k.startswith("fed_")} for h in HOMES_[1:]],
+        [{k: v for k, v in _salt["NJ"]["values"].items() if k.startswith("fed_")}] * 3)
+checkeq("SALT NYC balances", V(_salt["NYC"], "nyc_withheld", "nyc_balance", "nj_withheld", "nj_balance"),
+        (9000, _salt["NYC"]["values"]["nyc_tax"] - 9000, 0, 0))
+check("SALT NJ home NYC refund warning",
+      "New York City tax withheld, but the household does not live in New York City; it is all refunded." in _salt["NJ"]["warnings"], True)
+
+# ---------------- input handling: unknown home, Yonkers flag, refunded withholding warnings (draft section 3) ----------------
+_u = nyh(2025, "joint", "nyc", [("NY", 50000), ("none", 0)])
+# ruling 6: warnings compare as a sorted list (order is not part of the contract)
+checkeq("unknown home", (_u["home"], sorted(_u["warnings"])), ("NJ", ['Unknown home "nyc"; New Jersey used.']))
+checkeq("unknown home values = NJ", _u["values"], nyh(2025, "joint", "NJ", [("NY", 50000), ("none", 0)])["values"])
+checkeq("home missing = NJ", nyh(2026, "hoh", None, [("NJ", 70000)], [3])["values"],
+        nyh(2026, "hoh", "NJ", [("NJ", 70000)], [3])["values"])
+checkeq("home null = NJ, no warning", fs(2025, "single", [("NY", 1)], home=None)["warnings"], [])
+_yw = nyh(2025, "joint", "NY", [("NJ", 50000, {"workInYonkers": True}), ("NY", 10000, {"workInYonkers": "true"})])
+checkeq("Yonkers flag outside NY", (_yw["warnings"], V(_yw, "yonkers_earnings_tax", "yonkers_wages_a", "yonkers_wages_b")),
+        (["Spouse 1 has a Yonkers job marked but does not work in New York; ignored."], (0, 0, 0)))
+_ww = nyh(2025, "single", "NY", [("NY", 50000, {"withheld": {"yonkers": 100, "nj": 50, "nyc": 0}})])
+checkeq("refund warnings", sorted(_ww["warnings"]),
+        sorted(["Yonkers tax withheld, but nobody on this return owes Yonkers tax; it is all refunded.",
+         "New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded."]))
+checkeq("refunded balances", V(_ww, "yonkers_withheld", "yonkers_balance", "nj_withheld", "nj_balance", "nyc_withheld"),
+        (100, -100, 50, -50, 0))
+_sw = nyh(2025, "separate", "NYC", [("NY", 50000), ("NY", 30000)], [2], childcare=1000)
+check("separate warning NY home",
+      "Filing separately while living together: no earned income credit and no child and dependent care credit." in _sw["warnings"], True)
+check("NYC provisional warning 2026",
+      "New York City 2026 tax is provisional: 2026 forms not yet published." in nyh(2026, "single", "NYC", [("NY", 1000)])["warnings"], True)
+
+
+# ---------------- draft invariants on seeded households (reference against itself) ----------------
+def _ny_rand(rng, y, home, status):
+    def person():
+        ws = rng.choice(["NY", "NY", "NJ", "none"])
+        sal = rng.choice([0, 9000, 30000, 61000, 95000, 140000, 260000, 700000]) + rng.randint(0, 999)
+        p = {"k401": rng.choice([0, 0, 3000, 12000]), "healthPremiums": rng.choice([0, 0, 2400]),
+             "workInYonkers": rng.random() < 0.3}
+        return (ws, sal, p)
+    sps = [person()] if status in ("single", "hoh") else [person(), person()]
+    deps = [rng.randint(0, 20) for _ in range(rng.choice([0, 0, 1, 2, 3]))]
+    kw = dict(interest=rng.choice([0, 300, 15000]), childcare=rng.choice([0, 3000, 9000]),
+              propertyTax=rng.choice([0, 9000, 30000]), mortgageInterest=rng.choice([0, 20000]),
+              donations=rng.choice([0, 2000]))
+    return sps, deps, kw
+
+
+import random as _random
+_rng = _random.Random(20261210)
+_inv_bad = {}
+
+
+def _ib(name, ok):
+    _inv_bad.setdefault(name, 0)
+    if not ok:
+        _inv_bad[name] += 1
+
+
+for _n in range(160):
+    _y = Y2[_n % 2]
+    _st = ("joint", "single", "hoh", "separate")[_n // 2 % 4]
+    _sps, _deps, _kw = _ny_rand(_rng, _y, None, _st)
+    _all = {}
+    for _home in ("NJ", "NY", "NYC", "Yonkers"):
+        _all[_home] = nyh(_y, _st, _home, _sps, _deps, **_kw)
+    _ib("2 home NJ = missing", nyh(_y, _st, None, _sps, _deps, **_kw)["values"] == _all["NJ"]["values"])
+    for _home, _r in _all.items():
+        v = _r["values"]
+        rets = [v] if _st != "separate" else [rv(_r, 0), rv(_r, 1)]
+        for x in rets:
+            if _home != "NJ" and x["nj_nr_income_pct"] is None:
+                _ib("3 no NJ return", all(x[k] == 0 for k in x if k.startswith("nj_") and isinstance(x[k], int)
+                                          and k not in ("nj_withheld", "nj_balance", "nj_wages_a", "nj_wages_b"))
+                    and x["ny_resident_credit"] == 0)
+            _ib("4 resident credit bounds", x["ny_resident_credit"] <= max(0, x["nj_total_tax"]) and
+                x["ny_resident_credit"] <= x["ny_tax_before_credits"] - x["ny_household_credit"])
+            _ib("5 city zeros", _home == "NYC" or all(x[k] == 0 for k in x if k.startswith("nyc_") and
+                                                      k not in ("nyc_withheld", "nyc_balance")))
+            _ib("5 surcharge zero", _home == "Yonkers" or x["yonkers_surcharge"] == 0)
+            _ib("5 earnings zero at Yonkers", _home != "Yonkers" or x["yonkers_earnings_tax"] == 0)
+            # ruling 4: Form Y-203 is per person, so the bound is each person's round(0.5% of own Yonkers wages); a
+            # joint total may exceed 0.5% of the combined wages by 1 dollar (two halves rounded up)
+            _ib("9 earnings tax at most 0.5% per person", x["yonkers_earnings_tax"] <=
+                R0(x["yonkers_wages_a"] * D("0.005")) + R0(x["yonkers_wages_b"] * D("0.005")) and
+                x["yonkers_earnings_tax"] <= R0((x["yonkers_wages_a"] + x["yonkers_wages_b"]) * D("0.005")) + 1 and
+                (x["yonkers_wages_a"] > 3000 or x["yonkers_wages_b"] > 3000 or x["yonkers_earnings_tax"] == 0))
+            _ib("10 NJ-1040NR pct", x["nj_nr_income_pct"] is None or 0 <= x["nj_nr_income_pct"] <= 1)
+            _ib("13 refundable", x["ny_tax"] >= 0 or x["ny_escc"] + x["ny_care_credit"] + x["ny_eitc"] > x["ny_base_tax"])
+            # ruling 5: city tax after the household credit, less the elimination credit, is never below 0 (line 54 -
+            # line 70a); nyc_tax itself can be below 0 (school and elimination credits are refundable)
+            _ib("13 city part", x["nyc_base_tax"] - x["nyc_elimination_credit"] >= 0)
+            if _home != "NJ":
+                _ib("15 line 62", x["ny_tax"] + x["nyc_tax"] + x["yonkers_tax"] ==
+                    x["ny_base_tax"] + x["nyc_base_tax"] + x["yonkers_surcharge"] + x["yonkers_earnings_tax"]
+                    - x["ny_escc"] - x["ny_care_credit"] - x["ny_eitc"] - x["nyc_care_credit"] - x["nyc_school_credit"]
+                    - x["nyc_eitc"] - x["nyc_elimination_credit"])
+        if _home != "NJ":
+            _ib("10 line 29A = NJ-1040 line 29",
+                all(x["nj_gross_income"] == 0 or x["nj_gross_income"] == y["nj_gross_income"]
+                    for x, y in zip(rets, [_all["NJ"]["values"]] if _st != "separate" else [rv(_all["NJ"], 0), rv(_all["NJ"], 1)])))
+        _ib("8 payroll", all(v[k] == _all["NJ"]["values"][k] for k in v if k.endswith(("_a", "_b")) and
+                             k.split("_")[0] in ("ss", "medicare", "ny", "nj") and ("sdi" in k or "pfl" in k or "ui" in k or
+                                                                                     "tdi" in k or "fli" in k or k.startswith(("ss_", "medicare_")))))
+    # 7 same state, different city: with all withholding entered (joint and one-person)
+    if _st != "separate":
+        _sp2 = [(a, b, dict(c, withheld={"fed": 1000, "ny": 2000, "nj": 0, "nyc": 500, "yonkers": 50})) for a, b, c in _sps]
+        _h = {h: nyh(_y, _st, h, _sp2, _deps, **_kw)["values"] for h in ("NY", "NYC", "Yonkers", "NJ")}
+        _ib("7 same ny_ values", all({k: x[k] for k in x if k.startswith("ny_")} == {k: _h["NY"][k] for k in _h["NY"] if k.startswith("ny_")}
+                                     for x in (_h["NYC"], _h["Yonkers"])))
+        _ib("7 same yonkers_ NYS / NYC", {k: _h["NY"][k] for k in _h["NY"] if k.startswith("yonkers_")} ==
+            {k: _h["NYC"][k] for k in _h["NYC"] if k.startswith("yonkers_")})
+        _ib("6 federal independence", all({k: x[k] for k in x if k.startswith("fed_")} == {k: _h["NJ"][k] for k in _h["NJ"] if k.startswith("fed_")}
+                                          for x in _h.values()))
+    # 11 joint swap at a NY home
+    if _st == "joint":
+        _sw2 = nyh(_y, _st, "NYC", list(reversed(_sps)), _deps, **_kw)["values"]
+        _o = _all["NYC"]["values"]
+        sw = lambda k: k[:-2] + ("_b" if k.endswith("_a") else "_a") if k.endswith(("_a", "_b")) else k
+        _ib("11 joint swap", all(_sw2[sw(k)] == _o[k] for k in _o))
+for _k, _nbad in sorted(_inv_bad.items()):
+    check("draft invariant %s (seeded, %d bad)" % (_k, _nbad), _nbad, 0)
+
+
+# ---------------- federal and state loop: research 27 rule text L1 to L8 (draft ruling 12, withdraws ruling 3) --------
+# Carried values per return (L1): NY, NJ, NYC, Yonkers tax paid, federal care credit, in cents; separate: A then B.
+# Pass k (L3): state returns read c(k-1), federal returns read c(k). Stop at the first c(k) equal to an earlier c(j)
+# (L4); the cycle is passes j+1..k. A cycle within 1.00 per element reports its lowest total_tax pass, then lowest
+# federal tax, then earliest, with no warning (L5); otherwise warn, and separate reruns each fixed pair-choice
+# combination from c(0) and reports the cheapest pass of the combinations whose cycle is within a dollar (L6).
+_NC = ref.NOT_CONVERGED
+
+
+def _cents(c):
+    return [float(x) for x in c]
+
+
+def _loop_one(r):
+    L = r["detail"]["loop"]
+    return [_cents(c) for c in L["carried"]], tuple(L["cycle"]), L["reported"]
+
+
+def _runs(r):
+    """separate: per run (free, then fixed combinations) the cycle and per pass (federal, NY, carried values)."""
+    return [(x["fixed"], tuple(x["cycle"]), [(p[0], p[1], _cents(p[2])) for p in x["passes"]])
+            for x in r["detail"]["runs"]]
+
+
+_PICK = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "diff",
+                                    "mfs-unsettled-pins.json")))["households"]
+
+# (1) Settles on pass 1: single, NJ home, NJ job, NJ withholding entered (2,500.55), nothing else. c(0) = (0, 2500.55,
+# 0, 0, 0) = c(1): j = 0, k = 1, pass 1 reported, no warning.
+_r = ref.compute({"year": 2025, "filingStatus": "single", "spouses": [
+    {"workState": "NJ", "salary": 80000, "withheld": {"fed": None, "ny": None, "nj": 2500.55}}]})
+checkeq("loop L4: settles on pass 1 (c(1) = c(0))", _loop_one(_r)[1:] + (_NC in _r["warnings"],), ((0, 1), 1, False))
+checkeq("loop L2: starting values = withholding entered, 0 elsewhere", _loop_one(_r)[0],
+        [[0, 2500.55, 0, 0, 0], [0, 2500.55, 0, 0, 0]])
+
+# (2) Research 27 section 1b (#102106), joint, New York City home, 2025: NJ 1,736.58 and Yonkers 111.27 withheld (raw
+# cents), care credit 381. Before ruling 13 (draft "Orchestrator rulings"), passes (NY, NJ, NYC, Yonkers, care) were:
+#   c(0) (0, 1736.58, 0, 111.27, 0)
+#   c(1) (5089, ..., 16955, ..., 381)  total 160,033
+#   c(2) (5064, ..., 16942, ..., 381)  total 160,007, federal 88,395
+#   c(3) (5063, ..., 16942, ..., 381)  total 160,007, federal 88,396
+#   c(4) (5064, ...)  = c(2): cycle passes 3 and 4, equal totals, lower federal at pass 4 -> pass 4 reported.
+# Ruling 13: federal AGI 511,570 is above 500,000, so line 69a is 0 (was 37 + 0.00228 x (line 47 - 21,600), about
+# 1,060 at line 47 near 470,000). NYC tax rises by that (16,942 -> 18,001 at pass 2), the NY tax step that made
+# the cycle no longer repeats, and c(3) = c(2): settled at pass 3 (j = 2, k = 3), no tie to break, no warning.
+_inp = {"year": 2025, "spouses": [
+    {"workState": "NY", "salary": 42502.12, "k401": 17978.41, "withheld": {"fed": None, "ny": None, "nj": None,
+                                                                          "nyc": None, "yonkers": 111.27}},
+    {"workState": "NJ", "salary": 486896.08, "withheld": {"fed": 35333.36, "ny": None, "nj": 1736.58}}],
+    "dependents": [{"age": 12, "student": True}], "childcare": 1905.29, "ltGains": 150.35, "donations": 18416.21,
+    "mortgageInterest": 55007.32, "options": {"ny2026CharityUsesFederalFloor": True}, "hsaCoverage": "self",
+    "filingStatus": "joint", "home": "NYC"}
+_r = ref.compute(_inp)
+_c, _cy, _rep = _loop_one(_r)
+checkeq("loop 1b joint NYC: carried values", _c, [[0, 1736.58, 0, 111.27, 0], [5089, 1736.58, 18016, 111.27, 381],
+                                                  [5063, 1736.58, 18001, 111.27, 381], [5063, 1736.58, 18001, 111.27, 381]])
+checkeq("loop 1b joint NYC: ruling 13 settles at pass 3, no school credit",
+        (_cy, _r["detail"]["loop"]["totals"], V(_r, "fed_agi", "nyc_school_credit", "nyc_tax")),
+        ((2, 3), None, (511570, 0, 18001)))
+checkeq("loop 1b joint NYC: reports pass 3, no warning",
+        (_rep, V(_r, "total_tax", "fed_total_tax", "ny_tax"), _NC in _r["warnings"]), (3, (160727, 88057, 5063), False))
+
+# (2b) The same household with spouse 2 deferring 21,804.70 to a 401(k): federal AGI 489,765, so line 69a still
+# applies (992 with line 69 = 0 above 250,000). This keeps the cycle-and-tie case 1b used to cover. Passes:
+#   c(1) (4596, ..., 15864, ..., 381)  total 150,584, federal 82,074
+#   c(2) (4573, ..., 15852, ..., 381)  total 150,558, federal 82,083
+#   c(3) (4574, ..., 15852, ..., 381)  total 150,558, federal 82,082
+#   c(4) (4573, ...)  = c(2): cycle passes 3 and 4 (j = 2, k = 4), NY tax moves by 1.00 -> within a dollar (L5)
+# Equal total_tax 150,558; lower federal tax 82,082 is pass 3 -> report pass 3, no warning. Pass values are the
+# reference's own (found by scanning the 401(k) amount), not hand-worked.
+_inp = dict(_inp, spouses=[_inp["spouses"][0], dict(_inp["spouses"][1], k401=21804.70)])
+_inp1b = _inp
+_r = ref.compute(_inp)
+_c, _cy, _rep = _loop_one(_r)
+checkeq("loop 1b' joint NYC: carried values", _c, [[0, 1736.58, 0, 111.27, 0], [4596, 1736.58, 15864, 111.27, 381],
+                                                   [4573, 1736.58, 15852, 111.27, 381], [4574, 1736.58, 15852, 111.27, 381],
+                                                   [4573, 1736.58, 15852, 111.27, 381]])
+checkeq("loop 1b' joint NYC: cycle 3-4, totals per pass", (_cy, [tuple(t) for t in _r["detail"]["loop"]["totals"]]),
+        ((2, 4), [(150584, 82074), (150558, 82083), (150558, 82082), (150558, 82083)]))
+checkeq("loop 1b' joint NYC: reports pass 3 (equal total, lower federal), no warning",
+        (_rep, V(_r, "total_tax", "fed_total_tax", "ny_tax", "fed_agi", "nyc_school_credit"), _NC in _r["warnings"]),
+        (3, (150558, 82082, 4574, 489765, 992), False))
+
+# (3) Research 27 section 1a (#95805), separate, New York State home, 2025: spouse B itemizes, choices stay itemize /
+# itemize; B's NY tax 11,699 (pass 1), 11,693, 11,694, 11,693 = c(2) at pass 4: cycle passes 3-4 within a dollar.
+# Household (total_tax, federal) per pass: (60138, 34571), (60133, 34572), (60134, 34572), (60133, 34572). Pass 3
+# carries NY tax 11,694 and totals 60,134; pass 4 totals 60,133 -> pass 4 reported, B's NY tax 11,693. No warning.
+# Before: warning, total 60,133 (same value).
+_inp = {"year": 2025, "spouses": [{"workState": "none", "salary": 0},
+                                  {"workState": "NY", "salary": 241513.11, "healthPremiums": 5633.81, "hsa": 8530.29,
+                                   "age55": True}],
+        "dcfsa": {"amount": 7500, "spouse": 1},
+        "dependents": [{"age": 7, "student": False, "claimedBy": 0}, {"age": 23, "student": False, "claimedBy": 0},
+                       {"age": 12, "student": False}, {"age": 4, "student": True, "claimedBy": 0}],
+        "ordDividends": 1.17, "qualDividends": 0.86, "stGains": 72.48, "ltGains": 1.61, "propertyTax": 14873.1,
+        "mortgageInterest": 56587.07, "hsaCoverage": "family", "filingStatus": "separate", "home": "NY"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop 1a separate NY: one free run, cycle 3-4, choices itemize / itemize",
+        (len(_ru), _ru[0][1], [(p[0], p[1], p[2][5]) for p in _ru[0][2]]),
+        (1, (2, 4), [("itemize", "itemize", 11699), ("itemize", "itemize", 11693), ("itemize", "itemize", 11694),
+                     ("itemize", "itemize", 11693)]))
+checkeq("loop 1a separate NY: totals per pass", [tuple(t) for t in _r["detail"]["runs"][0]["totals"]],
+        [(60138, 34571), (60133, 34572), (60134, 34572), (60133, 34572)])
+checkeq("loop 1a separate NY: total, B's NY tax, no warning",
+        (V(_r, "total_tax", "fed_total_tax"), rv(_r, 1)["ny_tax"], _NC in _r["warnings"]), ((60133, 34572), 11693, False))
+
+# (4) Research 27 section 1c (#128385), separate, Yonkers home, 2025: no fixed point with itemize / itemize (NY tax
+# cliff at NY taxable income 215,400). Free run, A's (NY, NJ withheld 658.34, NYC, Yonkers): pass 1 (13463, 2255),
+# 2 (12924, 2165), 3 (13445, 2252), 4 = pass 2 -> cycle 3-4, NY tax spread 521 -> L6. Fixed combinations:
+#   standard / standard: (13597, 2277) twice -> settles at pass 2      qualifies
+#   standard / itemize : same 2-cycle as the free run                    does not qualify
+#   itemize  / standard: (13597, 2277) twice -> settles at pass 2      qualifies
+#   itemize  / itemize : same 2-cycle                                    does not qualify
+# Cheapest qualifying pass: federal itemize with NY standard, total 64,804 (engine before 64,270, reference before
+# 64,076, both inconsistent passes of the cycle). Warning once.
+_inp = {"year": 2025, "spouses": [
+    {"workState": "NY", "salary": 233499.31, "healthPremiums": 3876.1, "withheld": {"fed": 2979.26, "ny": None,
+                                                                                    "nj": 658.34}},
+    {"workState": "none", "salary": 0}],
+    "dependents": [{"age": 3, "student": False, "claimedBy": 0}, {"age": 16, "student": False, "claimedBy": -1},
+                   {"age": 12, "student": False, "claimedBy": None}, {"age": 4, "student": False, "claimedBy": -1}],
+    "childcare": 5956.75, "interest": 1.08, "ordDividends": 1.26, "qualDividends": 1.13, "donations": 18.87,
+    "mortgageInterest": 27949.96, "filingStatus": "separate",
+    "allocation": {"investmentShareA": True, "propertyTaxShareA": 0.25, "mortgageShareA": True, "childcareSpouse": 1},
+    "home": "Yonkers"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop 1c Yonkers: runs and cycles", [(f, cy) for f, cy, _ in _ru],
+        [(None, (2, 4)), (("standard", "standard"), (1, 2)), (("standard", "itemize"), (2, 4)),
+         (("itemize", "standard"), (1, 2)), (("itemize", "itemize"), (2, 4))])
+checkeq("loop 1c Yonkers: free run A's NY and Yonkers tax per pass", [(p[2][0], p[2][3]) for p in _ru[0][2]],
+        [(13463, 2255), (12924, 2165), (13445, 2252), (12924, 2165)])
+checkeq("loop 1c Yonkers: reports federal itemize / NY standard, 64,804, warned once",
+        (_r["detail"]["combination"], _r["detail"]["pairChoice"], _r["values"]["total_tax"], _r["warnings"].count(_NC),
+         rv(_r, 0)["ny_tax"], rv(_r, 0)["yonkers_tax"]),
+        (("itemize", "standard"), {"federal": "itemize", "ny": "standard"}, 64804, 1, 13597, 2277))
+
+# (5) Research 27 section 1d (#186637), separate, NY home, 2026: both pair choices flip. Free run (A's NY tax, B's):
+# 1 itemize / standard (13484, 62097), 2 standard / itemize (12709, 62460), 3 = pass 1 -> cycle 2-3, spread 775 -> L6.
+#   standard / standard: settles pass 2 at (13484, 62097)
+#   standard / itemize : (13219, 62592), (13204, 62460), same -> settles pass 3
+#   itemize  / standard: settles pass 2 at (13484, 62097)                -> total 461,533, the lowest
+#   itemize  / itemize : settles pass 3 at (13204, 62460)
+# Before: engine 461,618 (standard / itemize), reference 461,683 (itemize / itemize). Warning once.
+_inp = {"year": 2026, "spouses": [{"workState": "NY", "salary": 227498.05}, {"workState": "NY", "salary": 914523.07}],
+        "propertyTax": 9143.12, "mortgageInterest": 15098.99, "options": {"ny2026CharityUsesFederalFloor": True},
+        "allocation": {"propertyTaxShareA": 0.1538415989387989, "mortgageShareA": 1}, "filingStatus": "separate",
+        "home": "NY"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop 1d both choices flip: free run choices and NY taxes",
+        [(p[0], p[1], p[2][0], p[2][5]) for p in _ru[0][2]],
+        [("itemize", "standard", 13484, 62097), ("standard", "itemize", 12709, 62460),
+         ("itemize", "standard", 13484, 62097)])
+checkeq("loop 1d: cycles per run", [(f, cy) for f, cy, _ in _ru],
+        [(None, (1, 3)), (("standard", "standard"), (1, 2)), (("standard", "itemize"), (2, 3)),
+         (("itemize", "standard"), (1, 2)), (("itemize", "itemize"), (2, 3))])
+checkeq("loop 1d: household total_tax at each qualifying combination's fixed point",
+        [int(x["totals"][-1][0]) for x in _r["detail"]["runs"][1:]], [461535, 461618, 461533, 461683])
+checkeq("loop 1d: reports federal itemize / NY standard, 461,533, warned once",
+        (_r["detail"]["combination"], _r["values"]["total_tax"], _r["warnings"].count(_NC)),
+        (("itemize", "standard"), 461533, 1))
+
+# (6) Three-pass cycle (#186665, mfs-unsettled-nyc-pin, separate, NYC home, 2026). Free run (A NY, A NYC, B NY, B NYC):
+#   1 itemize / standard (34548, 19423, 58294, 32860)
+#   2 itemize / itemize  (35004, 19681, 57837, 32602)
+#   3 itemize / itemize  (35003, 19681, 57838, 32602)
+#   4 itemize / standard = pass 1 -> cycle passes 2, 3, 4 (j = 1, k = 4), spread 456 -> L6.
+# Combinations: */standard settle at pass 2 on pass 1's values; */itemize settle at pass 4 (35003, 19681, 57839,
+# 32602). Cheapest: federal itemize / NY standard, total 613,170. Warning once.
+_inp = {"year": 2026, "spouses": [{"workState": "NY", "salary": 512341.66}, {"workState": "NY", "salary": 859002.54}],
+        "propertyTax": 3973.59, "mortgageInterest": 33591.5, "options": {"ny2026CharityUsesFederalFloor": True},
+        "allocation": {"propertyTaxShareA": 0.7159979640902832, "mortgageShareA": 0}, "filingStatus": "separate",
+        "home": "NYC"}
+_r = ref.compute(_inp)
+_ru = _runs(_r)
+checkeq("loop three-pass cycle: free run", (_ru[0][1], [(p[0], p[1], p[2][0], p[2][2], p[2][5], p[2][7])
+                                                         for p in _ru[0][2]]),
+        ((1, 4), [("itemize", "standard", 34548, 19423, 58294, 32860), ("itemize", "itemize", 35004, 19681, 57837, 32602),
+                  ("itemize", "itemize", 35003, 19681, 57838, 32602), ("itemize", "standard", 34548, 19423, 58294, 32860)]))
+checkeq("loop three-pass cycle: reports itemize / standard, 613,170, warned once",
+        (_r["detail"]["combination"], _r["values"]["total_tax"], _r["warnings"].count(_NC)),
+        (("itemize", "standard"), 613170, 1))
+
+# (7) Corrected from ruling 3 (withdrawn by ruling 12). These four households used to pin "freeze pass 60's choices,
+# report the last pass run" (pass 62). Under L1 to L8 the free run (A's, B's NY tax; federal / NY choice) is:
+#   NY home 2025:  1 std/std (56429, 31331); 2 std/itemize (56953, 30806); 3 = pass 1 -> cycle 2-3, spread 524 -> L6.
+#   NYC home 2026: 1 itemize/std (34548, 58294); 2 itemize/itemize (35003, 57838); 3 = pass 1 -> L6.
+#   Yonkers 2026:  1 std/std (56931, 3934); 2 std/itemize (57283, 3581); 3 = pass 1 -> L6.
+#   NJ home 2026:  1 std/std (47597, 48257); 2 std/itemize (47550, 48303); 3 = pass 1 -> L6.
+# In each, the */standard combinations settle at pass 2 on pass 1's values and the */itemize ones settle at pass 4 (the
+# old frozen fixed point, within a cent of it). Reported: the cheapest qualifying pass. NY 2025: standard / standard
+# 530,963 (old 530,964, NY itemize). NYC 2026: itemize / standard 613,170 (old 613,171). Yonkers and NJ: standard /
+# standard ties standard / itemize on total_tax and federal tax (549,645; 584,550), so the earlier combination wins.
+# Values per return (ny_tax, ny_deduction, fed_total_tax, nj_total_tax, nyc_tax, yonkers_tax).
+_R12 = [
+    ({"year": 2025, "filingStatus": "separate", "home": "NY", "spouses": [{"workState": "NY", "salary": 831781},
+      {"workState": "NY", "salary": 465390}], "propertyTax": 14634, "mortgageInterest": 10679,
+      "allocation": {"propertyTaxShareA": 0.07, "mortgageShareA": 0}},
+     ("standard", "standard"), [(56429, 8000, 270324, 0, 0, 0), (31331, 8000, 131462, 0, 0, 0)], 530963),
+    ({"year": 2026, "filingStatus": "separate", "home": "NYC", "spouses": [{"workState": "NY", "salary": 512342},
+      {"workState": "NY", "salary": 859003}], "propertyTax": 3974, "mortgageInterest": 33592,
+      "allocation": {"propertyTaxShareA": 0.72, "mortgageShareA": 0}},
+     ("itemize", "standard"), [(34548, 8000, 152385, 0, 19423, 0), (58294, 8000, 272011, 0, 32860, 0)], 613170),
+    ({"year": 2026, "filingStatus": "separate", "home": "Yonkers", "spouses": [{"workState": "NY", "salary": 839106},
+      {"workState": "NJ", "salary": 477596}], "propertyTax": 12170, "mortgageInterest": 16507,
+      "allocation": {"propertyTaxShareA": 0.63, "mortgageShareA": 0}},
+     ("standard", "standard"), [(56931, 8000, 272021, 0, 0, 9536), (3934, 8000, 135009, 28233, 0, 659)], 549645),
+    ({"year": 2026, "filingStatus": "separate", "home": "NJ", "spouses": [{"workState": "NY", "salary": 702845},
+      {"workState": "NY", "salary": 712483}], "propertyTax": 24590, "mortgageInterest": 16412,
+      "allocation": {"propertyTaxShareA": 0.23, "mortgageShareA": 1}},
+     ("standard", "standard"), [(47597, 8000, 220379, 0, 0, 0), (48257, 8000, 224031, 0, 0, 0)], 584550),
+]
+for _inp, _choice, _want, _tot in _R12:
+    _nm = "loop L6 (was ruling 3) %s %d" % (_inp["home"], _inp["year"])
+    _r = ref.compute(_inp)
+    _ru = _runs(_r)
+    checkeq(_nm + ": free run is a 2-cycle that flips the NY choice",
+            (_ru[0][1], [p[1] for p in _ru[0][2]]), ((1, 3), ["standard", "itemize", "standard"]))
+    checkeq(_nm + ": combinations settle (standard NY at pass 2, itemize NY at pass 4)",
+            [cy for _, cy, _p in _ru[1:]], [(1, 2), (3, 4), (1, 2), (3, 4)])
+    checkeq(_nm + ": warned once", _r["warnings"].count(_NC), 1)
+    checkeq(_nm + ": pair choice reported", (_r["detail"]["pairChoice"]["federal"], _r["detail"]["pairChoice"]["ny"]),
+            _choice)
+    checkeq(_nm + ": values (ny_tax, ny_deduction, fed_total_tax, nj_total_tax, nyc_tax, yonkers_tax)",
+            [tuple(rv(_r, j)[k] for k in ("ny_tax", "ny_deduction", "fed_total_tax", "nj_total_tax", "nyc_tax",
+                                          "yonkers_tax")) for j in (0, 1)], _want)
+    checkeq(_nm + ": total_tax", _r["values"]["total_tax"], _tot)
+# a separate household that settles reports no warning, one run, and stops at the first repeat (pass 2 = pass 1)
+_r = ref.compute(dict(_R12[0][0], mortgageInterest=40000))
+checkeq("loop settled separate household: no warning, one run, settled",
+        (_NC in _r["warnings"], len(_r["detail"]["runs"]), _r["detail"]["settled"],
+         _r["detail"]["runs"][0]["cycle"][1] - _r["detail"]["runs"][0]["cycle"][0]), (False, 1, True, 1))
+
+# (8) L7: a limit below the first repeat reports the last pass and warns; L8: the rerun uses the same limit.
+_r = ref.compute(_R12[0][0], pass_limit=2)
+checkeq("loop L7: limit 2 before the repeat at pass 3 -> warned once, 2 passes", (_r["warnings"].count(_NC),
+        _r["detail"]["iterations"], _r["detail"]["runs"][0]["cycle"][0]), (1, 2, None))
+# one return: 1b' (case 2b; 1b itself settles at pass 3 since ruling 13) repeats at pass 4; limit 3 reports pass 3
+# (150,558, federal 82,082) and warns
+_r = ref.compute(_inp1b, pass_limit=3)
+checkeq("loop L7: joint 1b' with limit 3 reports pass 3 and warns",
+        (_r["detail"]["loop"]["reported"], V(_r, "total_tax", "fed_total_tax"), _r["warnings"].count(_NC)),
+        (3, (150558, 82082), 1))
+
+
+# (9) Property: the answer does not depend on the limit (L7: generated households repeat by pass 5). Seeded
+# households of every status and home, biased to the loop region (high NY wages, mortgages near the standard
+# deductions, withholding with cents), plus every mfs-unsettled pin. Limits 6, 50, 51, 100 must give identical
+# values, per-return values, warnings and pair choices.
+def _loop_households(n, seed=2712):
+    rnd = _random.Random(seed)
+    out = []
+    statuses, homes = ("joint", "single", "hoh", "separate"), ("NJ", "NY", "NYC", "Yonkers")
+    for i in range(n):
+        st, hm = statuses[i % 4], homes[(i // 4) % 4]
+        sps = []
+        for _s in range(1 if st in ("single", "hoh") and rnd.random() < 0.7 else 2):
+            ws = rnd.choice(("NY", "NY", "NJ", "none"))
+            sal = round(rnd.choice((rnd.uniform(0, 120000), rnd.uniform(150000, 950000))), 2) if ws != "none" else 0
+            w = {"fed": None, "ny": None, "nj": None}
+            if rnd.random() < 0.2:
+                w["ny"] = round(rnd.uniform(0, 30000), 2)
+            if rnd.random() < 0.2:
+                w["nj"] = round(rnd.uniform(0, 8000), 2)
+            if rnd.random() < 0.1:
+                w["nyc" if rnd.random() < 0.5 else "yonkers"] = round(rnd.uniform(0, 2000), 2)
+            sps.append({"workState": ws, "salary": sal, "withheld": w})
+        deps = [{"age": rnd.randrange(0, 20), "student": False} for _d in range(rnd.choice((0, 0, 1, 2)))]
+        inp = {"year": rnd.choice((2025, 2026)), "filingStatus": st, "home": hm, "spouses": sps, "dependents": deps,
+               "childcare": round(rnd.uniform(0, 12000), 2) if deps else 0,
+               "propertyTax": round(rnd.uniform(0, 30000), 2), "mortgageInterest": round(rnd.uniform(0, 40000), 2),
+               "donations": round(rnd.choice((0, rnd.uniform(0, 20000))), 2),
+               "options": {"ny2026CharityUsesFederalFloor": rnd.random() < 0.5}}
+        if st == "separate":
+            inp["allocation"] = {"propertyTaxShareA": round(rnd.random(), 2), "mortgageShareA": rnd.choice((0, 1, 0.5))}
+        out.append(inp)
+    return out
+
+
+def _limit_view(inp, lim):
+    r = ref.compute(inp, pass_limit=lim)
+    return json.dumps([r["values"], [x["values"] for x in r.get("returns", [])], sorted(r["warnings"]),
+                       r["detail"].get("pairChoice")], sort_keys=True, default=str)
+
+
+def _limit_check(inp):
+    return [_limit_view(inp, lim) for lim in (6, 50, 51, 100)]
+
+
+_LH = _loop_households(3200) + _PICK
+_LV = None
+if __name__ == "__main__":      # worker processes find _limit_check in __main__; fork is unavailable on some platforms
+    import multiprocessing as _mp
+    if "fork" in _mp.get_all_start_methods():
+        with _mp.get_context("fork").Pool() as _pool:
+            _LV = _pool.map(_limit_check, _LH, chunksize=50)
+if _LV is None:
+    _LV = [_limit_check(h) for h in _LH]
+_bad = [i for i, v in enumerate(_LV) if len(set(v)) != 1]
+_nwarn = sum(1 for v in _LV if _NC in v[-1])
+checkeq("loop L7 property: %d households (every status and home), limits 6 / 50 / 51 / 100 identical, %d warn"
+        % (len(_LH), _nwarn), _bad, [])
+
+# ruling 7: IT-112-R line 26 and NJ-1040NR line 41 are 0 when column A is 0 or less
+_r = nyh(2025, "single", "NY", [("NJ", 0)])
+checkeq("ruling 7: no income, NJ-1040NR line 41 and resident credit 0",
+        (_r["values"]["ny_resident_credit"], _r["values"]["nj_nr_income_pct"] in (None, 0)), (0, True))
+
+# ruling 9: elimination credit investment income = IT-270-I line D: 1040 line 2b + line 3b + line 7a if above 0, each
+# rounded as its form line. Interest 4,000.40 + dividends 3,000.40 + gains 2,999.40 + 0.40 (each rounds down) = 9,999
+# on the form lines, so the credit is allowed; the raw sum 10,000.60 rounds to 10,001 and would fail the 10,000 test.
+_e = nyh(2025, "single", "NYC", [("NY", 20000)], [3], interest=D("4000.40"), ordDividends=D("3000.40"),
+         stGains=D("2999.40"), ltGains=D("0.40"))
+checkeq("ruling 9: investment income display is the raw sum rounded", _e["values"]["investment_income"], 10001)
+check("ruling 9: elimination credit allowed on the form lines (9,999)", _e["values"]["nyc_elimination_credit"] > 0, True)
+_e2 = nyh(2025, "single", "NYC", [("NY", 20000)], [3], interest=D("4001"), ordDividends=D("3000"), stGains=D("3000"))
+checkeq("ruling 9: form lines 10,001 -> no elimination credit", _e2["values"]["nyc_elimination_credit"], 0)
+
+# ruling 6: the new withholding inputs are labelled in words when negative
+_n = nyh(2025, "single", "NYC", [("NY", 50000, {"withheld": {"nyc": -5, "yonkers": -1}})])
+checkeq("ruling 6: withholding labels", sorted(w for w in _n["warnings"] if "negative" in w),
+        ["spouse A New York City withholding was negative; set to 0", "spouse A Yonkers withholding was negative; set to 0"])
+_u = nyh(2025, "joint", 2.0, [("NY", 50000), ("none", 0)])
+checkeq("ruling 6: unknown home shown by its string form", sorted(_u["warnings"]), ['Unknown home "2"; New Jersey used.'])
 
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))

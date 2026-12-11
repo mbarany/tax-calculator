@@ -492,6 +492,199 @@ def separate(y):
     return t
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Homes (docs/spec.md sections 1, 2, 8 to 14): New York State outside the two cities ("NY",
+# ids NYS-*), New York City ("NYC", NYC-*), Yonkers ("Yonkers", YK-*), every filing status, about 120 households per
+# home, status and year; plus New Jersey homes with a Yonkers job (NJY-*). Constants below only place a household on a
+# boundary (docs/spec.md section 14); the tools compute everything themselves.
+HOME_PREFIX = {"NY": "NYS", "NYC": "NYC", "Yonkers": "YK"}
+ST_LETTER = {"joint": "J", "single": "S", "hoh": "H", "separate": "M"}
+NY_STD_ALL = {"joint": 16050, "single": 8000, "hoh": 11200, "separate": 8000}          # IT-201 line 34 standard
+ESCC_TH = {"joint": 110000, "single": 75000, "hoh": 75000, "separate": 55000}          # draft 14.1
+ELIM_TH = {2025: {"joint": [36789, 46350, 54545], "other": [31503, 36824, 46512]},      # draft 14.5, 1 to 3 dependents
+           2026: {"joint": [37765, 47580, 55992], "other": [32339, 37801, 47746]}}
+NYC_HH_EDGES = {"single": (10000, 12500), "separate": (15000, 17500, 20000, 22500), "joint": (15000, 17500, 20000, 22500),
+                "hoh": (15000, 17500, 20000, 22500)}
+NYS_HH_EDGES = (5000, 7000, 20000, 22000, 25000, 28000, 32000)
+EIC_RAMP = (4999, 5000, 7500, 14999, 15000, 17500, 19999, 20000, 22500, 39999, 40000, 42499, 42500)
+
+
+def ysp(state="none", salary=0, k401=0, health=0, hsa=0, fsa=0, age55=False, yk=False):
+    r = sp2(state, salary, k401, health, hsa, fsa, age55)
+    if yk: r["workInYonkers"] = True
+    return r
+
+
+def home_set(y, home, status):
+    """About 120 households for one home and filing status. Spouse 1 carries every pin; spouse 2 is empty for joint pins
+    (household amounts) and a fixed 30k New York earner for separate pins (spouse 1's own return is pinned)."""
+    P = f"{HOME_PREFIX[home]}-{ST_LETTER[status]}"
+    t = []
+    one = status in ("single", "hoh")
+    nystd = NY_STD_ALL[status]
+    def add(desc, a, b=None, deps=(), **k):
+        ds = list(deps)
+        if status == "hoh" and not ds: ds = [17]                      # head of household needs a dependent
+        if status == "separate":
+            ds = [d if isinstance(d, dict) else dep(int(d[:-1]), True, 0) if isinstance(d, str) else dep(d, by=0) for d in ds]
+            if b is None: b = ysp("NY", 30000)
+            k.setdefault("alloc", {"investmentShareA": 1, "propertyTaxShareA": 1, "mortgageShareA": 1, "donationShareA": 1})
+        r = T(f"{P}{len(t) + 1:03d}", desc, status, a, None if one else b, deps=ds, **k)
+        r["input"]["home"] = home
+        t.append(r)
+    # 1. income ladder over work states and children by age group (under 4 included)
+    wages = [9000, 14000, 19000, 24000, 31000, 38000, 47000, 58000, 72000, 90000, 115000, 150000, 200000, 280000, 420000,
+             650000, 1100000, 2500000]
+    kidsets = [(), (2,), (0, 5), (3, 4), (1, 7, 12), (4, 9, 15), (16,), (17,), (2, 6, 13, "19s")]
+    pairs = [("NY", "NY"), ("NY", "NJ"), ("NJ", "NY"), ("NY", "none"), ("NJ", "NJ"), ("none", "NY")]
+    for i, w in enumerate(wages):
+        ks = kidsets[i % len(kidsets)] if (status != "single" or i % 2) else ()
+        if one:
+            ws = ("NY", "NJ", "NY")[i % 3]
+            add(f"{w // 1000}k {ws}" + (f", kids {'/'.join(map(str, ks))}" if ks else ""), ysp(ws, w, yk=(i % 5 == 4 and ws == "NY")), deps=ks)
+        else:
+            a_ws, b_ws = pairs[i % len(pairs)]
+            wb = int(w * 0.6)
+            add(f"{w // 1000}k {a_ws} / {wb // 1000}k {b_ws}" + (f", kids {'/'.join(map(str, ks))}" if ks else ""),
+                ysp(a_ws, w if a_ws != "none" else 0, yk=(i % 5 == 4 and a_ws == "NY")),
+                ysp(b_ws, wb if b_ws != "none" else 0, yk=(i % 7 == 3 and b_ws == "NY")), deps=ks)
+    # 2. children by age group, two incomes each (Empire State child credit 1,000 under 4 / older amount 4 to 16; care ages)
+    groups = [(0,), (2,), (3,), (4,), (5,), (12,), (13,), (16,), (17,), ("18s",), (3, 4, 16), (0, 2, 3, 10)]
+    for gi, ages in enumerate(groups):
+        w = (42000, 95000)[gi % 2]
+        care = 4000 if any(isinstance(a, int) and a < 13 for a in ages) else 0
+        add(f"{w // 1000}k NY, dependents {'/'.join(map(str, ages))}" + (", childcare 4k" if care else ""), ysp("NY", w), deps=ages, childcare=care)
+    # 3. New York City earned income credit rate edges (IT-201 line 33), with children for a federal EIC
+    for agi in EIC_RAMP:
+        add(f"NYC EIC rate edge, AGI {agi:,}, kids 2/6", ysp("NY", agi), deps=(2, 6), childcare=1500 if agi in (14999, 20000) else 0)
+    # 4. New York City care credit (2025 IT-216 Worksheet 2; 2026 the same steps), child under 4
+    for agi in (25000, 25001, 25200, 27000, 30000, 30001):
+        add(f"NYC care table edge, AGI {agi:,}, kids 1/6, childcare 4k", ysp("NY", agi), deps=(1, 6), childcare=4000)
+    # 5. New York City income tax elimination credit (thresholds by dependents, width 5,000, investment limit 10,000)
+    th = ELIM_TH[y]["joint" if status == "joint" else "other"]
+    for n, dlt in ((1, -1), (1, 1), (1, 2500), (1, 5000), (1, 5001), (2, 1000), (2, 4000), (3, 2000)):
+        ks = (3, 7, 11)[:n]
+        add(f"elimination credit, {n} dependents, AGI threshold {dlt:+,}", ysp("NY", th[n - 1] + dlt), deps=ks)
+    for inv in (10000, 10001):
+        add(f"elimination credit, investment income {inv:,}", ysp("NY", th[1] + 1000 - inv), deps=(3, 7), interest=inv)
+    # 6. Empire State child credit phase-out (floor to 1,000, 1.65%)
+    for dlt in (-1, 0, 1, 999, 1000, 30000):
+        add(f"Empire State child credit threshold {dlt:+,}, kids 2/5/10", ysp("NY", ESCC_TH[status] + dlt), deps=(2, 5, 10))
+    # 7. 2026 New York care credit (606(c-2)) percentage and reduction edges (2025: IT-216)
+    for agi in (15000, 15001, 219000, 219001, 750000, 760000):
+        add(f"606(c-2) edge, AGI {agi:,}, kids 2/8, childcare 9k", ysp("NY", agi), deps=(2, 8), childcare=9000)
+    # 8. New York City school tax credits and the city table limit
+    add("school credit fixed amount, AGI 250,000", ysp("NY", 250000)); add("school credit fixed amount, AGI 250,001", ysp("NY", 250001))
+    add("school credit rate reduction, city taxable 500,000", ysp("NY", 500000 + nystd))
+    add("school credit rate reduction, city taxable 500,001", ysp("NY", 500001 + nystd))
+    add("city taxable 64,999 (table)", ysp("NY", 64999 + nystd)); add("city taxable 65,000 (schedule)", ysp("NY", 65000 + nystd))
+    # 9. household credits (state tables 1 to 3, city tables 4 to 6) at row edges
+    for agi in NYS_HH_EDGES: add(f"NY household credit edge, AGI {agi:,}", ysp("NY", agi), deps=(6,) if status != "single" else ())
+    for agi in NYC_HH_EDGES[status]: add(f"NYC household credit edge, AGI {agi:,} + 1", ysp("NY", agi + 1), deps=(6,) if status != "single" else ())
+    # 10. itemizers (IT-196, Schedule A with local tax on line 5a, 2026 limitation and floor)
+    add("120k NY, ptax 14k, mortgage 16k, donation 3k", ysp("NY", 120000), ptax=14000, mort=16000, don=3000, deps=(4,))
+    add("260k NY, ptax 22k, mortgage 30k, donation 12k", ysp("NY", 260000), ptax=22000, mort=30000, don=12000)
+    add("540k NY, ptax 25k, mortgage 20k, donation 20k (SALT phase-down)", ysp("NY", 540000), ptax=25000, mort=20000, don=20000)
+    add("1.3M NY, ptax 40k, donation 200k (IT-196 over 1M)", ysp("NY", 1300000), ptax=40000, don=200000, mort=25000)
+    add("85k NY, ptax 9k, mortgage 12k (itemize vs standard)", ysp("NY", 85000), ptax=9000, mort=12000, don=1500, deps=(2,))
+    add("60k NY, donation 800 (2026 non-itemizer)", ysp("NY", 60000), don=800)
+    # 11. investments
+    add("investments only, interest 8k, dividends 12k, LT 40k", ysp("none", 0), interest=8000, ordDiv=12000, qualDiv=10000, lt=40000, deps=(5,))
+    add("180k NY, LT 60k, qualified dividends 10k", ysp("NY", 180000), ordDiv=12000, qualDiv=10000, lt=60000)
+    add("320k NY, investments (NIIT)", ysp("NY", 320000), interest=6000, ordDiv=15000, qualDiv=12000, st=4000, lt=50000, deps=(8,))
+    add("70k NY, ST gains 9k, interest 2k", ysp("NY", 70000), st=9000, interest=2000, deps=(1, 4))
+    add("900k NY, LT 400k, ptax 30k (AMT probe)", ysp("NY", 900000), lt=400000, ordDiv=30000, qualDiv=25000, ptax=30000, mort=10000)
+    # 12. payroll deductions
+    cov = "family" if status in ("joint", "hoh", "separate") else "self"
+    lim = (HSA_FAM if cov == "family" else HSA_SELF)[y]
+    if status == "separate": lim = HSA_SELF[y]
+    add("110k NY, 401k 20k, health 4k", ysp("NY", 110000, 20000, 4000), deps=(3,))
+    add("75k NY, health FSA at limit", ysp("NY", 75000, fsa=HFSA[y]), deps=(6,))
+    add("95k NY, HSA at limit", ysp("NY", 95000, hsa=lim), cov=cov)
+    add("130k NY age 55+, HSA limit + catch-up", ysp("NY", 130000, hsa=lim + 1000, age55=True), cov=cov)
+    add("65k NY, childcare 6k, dependent care FSA 3k, kid 2", ysp("NY", 65000), deps=(2,), childcare=6000, dcfsa=(3000, 0))
+    add("120k NY, childcare 12k, dependent care FSA at limit, kids 1/5", ysp("NY", 120000, 10000, 2000), deps=(1, 5), childcare=12000,
+        dcfsa=(DCFSA[y] if status != "separate" else {2025: 2500, 2026: 3750}[y], 0))
+    # 13. Yonkers jobs: Y-203 exclusion edges, a large Yonkers wage, the cap at the resident surcharge
+    for w in (10000, 10001, 20000, 20001, 30000, 30001, 85000):
+        add(f"Yonkers job, wages {w:,}", ysp("NY", w, yk=True), deps=(4,) if w < 40000 else ())
+    add("Yonkers job 28k, kids 1/3/6 (credits above state tax: cap)", ysp("NY", 28000, yk=True), deps=(1, 3, 6), childcare=3000)
+    add("Yonkers job 160k, NJ job on spouse 2", ysp("NY", 160000, yk=True), ysp("NJ", 70000), deps=(9,))
+    # 14. New Jersey jobs at a New York home (NJ-1040NR, IT-112-R; no outside tool)
+    add("NJ job 80k, health 5k, HSA 3k (IT-112-R line 24)", ysp("NJ", 80000, 0, 5000, hsa=3000), cov="family" if not one else "self", deps=(7,))
+    add("NJ job 30k, kids 2/4 (refundable credits)", ysp("NJ", 30000), deps=(2, 4), childcare=2500)
+    add("NJ job 9,500 (NJ no-tax threshold)", ysp("NJ", 9500))
+    add("NJ job 300k, investments", ysp("NJ", 300000), interest=5000, ordDiv=8000, qualDiv=6000, lt=20000)
+    # 15. seeded random fill to 120
+    import random
+    rnd = random.Random(f"{y}-{home}-{status}")
+    while len(t) < 120:
+        w = rnd.choice([0, 12000, 22000, 33000, 45000, 60000, 80000, 105000, 140000, 190000, 260000, 380000, 600000])
+        ws = rnd.choice(["NY", "NY", "NY", "NJ"]) if w else "none"
+        if ws == "none" and one: ws, w = "NY", 52000
+        yk = ws == "NY" and rnd.random() < 0.25
+        nk = rnd.choice([0, 1, 1, 2, 3]) if status != "hoh" else rnd.choice([1, 2, 3])
+        ks = tuple(rnd.choice([0, 1, 2, 3, 4, 5, 7, 10, 12, 14, 16, 17]) for _ in range(nk))
+        care = rnd.choice([0, 2000, 5000, 9000]) if any(a < 13 for a in ks) else 0
+        inv = rnd.choice([0, 0, 0, 1])
+        inc = dict(interest=rnd.choice([0, 500, 4000]), ordDiv=0, qualDiv=0, lt=0, st=0)
+        if inv: inc.update(ordDiv=6000, qualDiv=5000, lt=rnd.choice([0, 12000, 70000]))
+        it = rnd.random() < 0.35
+        items = dict(ptax=rnd.choice([6000, 11000, 18000]), mort=rnd.choice([0, 9000, 24000]), don=rnd.choice([0, 900, 3000])) if it else {}
+        a = ysp(ws, w, yk=yk)
+        b = None
+        if not one:
+            wb = rnd.choice([0, 15000, 40000, 70000, 120000])
+            b_ws = rnd.choice(["NY", "NJ"]) if wb else "none"
+            b = ysp(b_ws, wb, yk=b_ws == "NY" and rnd.random() < 0.2)
+            if status == "separate" and ws == "none" and b_ws == "none": a = ysp("NY", 52000)
+        if items.get("don", 0) > 0.5 * (w + inc["interest"] + 1): items["don"] = 0
+        ex = {}
+        if status == "separate":
+            ex["alloc"] = {k_: rnd.choice([0, 0.5, 1]) for k_ in ("investmentShareA", "propertyTaxShareA", "mortgageShareA", "donationShareA")}
+            items.pop("don", None)   # donations stay off the random separate rows (60% of own AGI check)
+        add(f"mixed {w // 1000}k {ws}{' (Yonkers job)' if yk else ''}, {nk} dependents", a, b, deps=ks, childcare=care, **inc, **items, **ex)
+    return t
+
+
+def nj_yonkers(y):
+    """New Jersey home with a Yonkers job (draft sections 8A, 8E.2, 8E.3, 9A): about 30 per status."""
+    t = []
+    for status in ("joint", "single", "hoh", "separate"):
+        P = f"NJY-{ST_LETTER[status]}"; one = status in ("single", "hoh"); n0 = len(t)
+        def add(desc, a, b=None, deps=(), **k):
+            ds = list(deps)
+            if status == "hoh" and not ds: ds = [17]
+            if status == "separate":
+                ds = [dep(d, by=0) for d in ds]
+                k.setdefault("alloc", {"investmentShareA": 1, "propertyTaxShareA": 1, "mortgageShareA": 1, "donationShareA": 1})
+            r = T(f"{P}{len(t) - n0 + 1:03d}", desc, status, a, None if one else (b or ysp("NJ", 40000)), deps=ds, **k)
+            r["input"]["home"] = "NJ"; t.append(r)
+        for w in (8000, 10000, 10001, 20000, 20001, 30000, 30001, 45000, 90000, 180000, 400000, 1200000):
+            add(f"Yonkers job {w:,} (only New York worker)", ysp("NY", w, yk=True), ysp("NJ", 50000), deps=(5,) if w < 100000 else ())
+        for w in (25000, 60000, 150000):
+            add(f"Yonkers job {w:,} + other New York job (two NJ-COJ schedules)", ysp("NY", w, yk=True), ysp("NY", 70000), deps=(3, 8))
+            add(f"Yonkers job {w:,}, other spouse no job, kids 1/4", ysp("NY", w, yk=True), ysp("none", 0), deps=(1, 4))
+        add("Yonkers job 40k, 401k 5k, health 3k, HSA 2k", ysp("NY", 40000, 5000, 3000, hsa=2000, yk=True), ysp("NJ", 30000), deps=(6,), cov="family")
+        add("Yonkers job 22k, kids 2/6 (resident-basis credits above tax: cap)", ysp("NY", 22000, yk=True), ysp("none", 0), deps=(2, 6), childcare=3000)
+        add("Yonkers job 120k, ptax 12k, mortgage 15k", ysp("NY", 120000, yk=True), ysp("NJ", 60000), ptax=12000, mort=15000)
+        add("both spouses Yonkers jobs 50k / 35k", ysp("NY", 50000, yk=True), ysp("NY", 35000, yk=True), deps=(9,))
+        add("Yonkers job 70k, investments", ysp("NY", 70000, yk=True), ysp("NJ", 20000), interest=3000, ordDiv=5000, qualDiv=4000, lt=10000)
+        for k in range(8):
+            w = (18000, 33000, 52000, 75000, 99000, 140000, 230000, 26000)[k]
+            other = ("NJ", "NY", "none", "NJ", "NY", "NJ", "none", "NY")[k]
+            add(f"Yonkers job {w:,} / other {other}", ysp("NY", w, yk=True), ysp(other, 0 if other == "none" else 45000), deps=((), (2,), (5, 11))[k % 3])
+    return t
+
+
+def home_rows(y):
+    rows = []
+    for home in ("NY", "NYC", "Yonkers"):
+        for st in ("joint", "single", "hoh", "separate"):
+            rows += home_set(y, home, st)
+    return rows + nj_yonkers(y)
+
+
 def check_inputs(rows, y):
     """Keep every household inside the validation limits (spec section 3), so no clamp changes what the tools get."""
     for r in rows:
@@ -535,7 +728,7 @@ STATUSES = ("joint", "single", "hoh", "separate")
 
 
 def all_rows(y):
-    return matrix(y) + one_person(y, "single") + one_person(y, "hoh") + separate(y)
+    return matrix(y) + one_person(y, "single") + one_person(y, "hoh") + separate(y) + home_rows(y)
 
 
 if __name__ == "__main__":
@@ -545,5 +738,9 @@ if __name__ == "__main__":
         check_inputs(rows, y)
         for r in rows: r["input"]["year"] = y
         json.dump(rows, open(os.path.join(here, "out", f"scenarios_{y}.json"), "w"), indent=1)
-        cnt = {s: sum(1 for r in rows if r["input"].get("filingStatus", "joint") == s) for s in STATUSES}
-        print(y, len(rows), "scenarios", cnt)
+        cnt = {s: sum(1 for r in rows if r["input"].get("filingStatus", "joint") == s and "home" not in r["input"]) for s in STATUSES}
+        hc = {}
+        for r in rows:
+            if "home" in r["input"]:
+                k = (r["id"].split("-")[0], r["input"].get("filingStatus", "joint")); hc[k] = hc.get(k, 0) + 1
+        print(y, len(rows), "scenarios", cnt, "homes", hc)

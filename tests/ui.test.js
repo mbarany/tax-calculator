@@ -51,8 +51,10 @@ const BOOL_TEXT = {
   nj_uses_property_deduction: ['Property tax deduction', '$50 property tax credit']
 };
 const CREDIT_KEYS = new Set(['fed_ctc_nonrefundable', 'fed_care_credit', 'fed_actc', 'fed_eitc', 'ny_credits', 'nj_coj_credit',
-  'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit']);
-const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance']);
+  'nj_property_credit', 'nj_ctc', 'nj_eitc', 'nj_care_credit',
+  'ny_household_credit', 'ny_resident_credit', 'ny_escc', 'ny_care_credit', 'ny_eitc',
+  'nyc_household_credit', 'nyc_school_credit', 'nyc_eitc', 'nyc_care_credit', 'nyc_elimination_credit']);
+const BALANCE_KEYS = new Set(['fed_balance', 'ny_balance', 'nj_balance', 'nyc_balance', 'yonkers_balance']);
 const DEFAULT_OPTIONS = { ny2026CharityUsesFederalFloor: false, niitStateTaxAllocation: 'prorate' };
 // Age groups as the user brief defines them, with the representative age the page sends to the engine.
 const GROUPS = [
@@ -77,7 +79,7 @@ function expectedText(key, v, all, column) {
   if (key === 'nj_uses_property_deduction' && !v && all && Math.round(all.nj_property_credit) === 0) return 'None';
   if (key in BOOL_TEXT) return v ? BOOL_TEXT[key][0] : BOOL_TEXT[key][1];
   if (key === 'effective_rate') return (v * 100).toFixed(1) + '%';
-  if (key === 'ny_income_pct') return (v * 100).toFixed(2) + '%';
+  if (key === 'ny_income_pct' || key === 'nj_nr_income_pct') return (v * 100).toFixed(2) + '%';
   if (BALANCE_KEYS.has(key)) {
     if (Math.round(v) > 0) return (column ? 'Owes ' : 'You owe ') + money(v);
     if (Math.round(v) < 0) return 'Refund of ' + money(-v);
@@ -125,10 +127,10 @@ function makeElement(id) {
     focus() {},
     classList: { contains: c => classes.has(c), add: c => classes.add(c) }
   };
-  if (/^(s[01]-(salary|k401|health|healthfsa|hsa)|wh-(fed|ny|nj)|childcare|dcfsa-amount|interest|ord-div|qual-div|st-gains|lt-gains|donations|property-tax|mortgage)$/.test(id)) {
+  if (/^(s[01]-(salary|k401|health|healthfsa|hsa)|wh-(fed|ny|nj|nyc|yonkers)|childcare|dcfsa-amount|interest|ord-div|qual-div|st-gains|lt-gains|donations|property-tax|mortgage)$/.test(id)) {
     el.classList.add('money-input');
   }
-  if (/^sp-wh-(fed|ny|nj)$/.test(id)) el.classList.add('money-input');
+  if (/^sp-wh-(fed|ny|nj|nyc|yonkers)$/.test(id)) el.classList.add('money-input');
   if (/^share-/.test(id)) el.classList.add('pct-input');
   if (/^dep-/.test(id)) el.classList.add('count-input');
   return el;
@@ -2171,8 +2173,22 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
   const usedNew = new Set();
   const walkUsed = (o, prefix) => { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walkUsed(v, p2); else usedNew.add(p2); } };
   for (const f of ['format-1-separate.json', 'format-1-head-of-household.json']) for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) walkUsed(y, '');
-  const newNames = plain(loadPage().ui.FILE_FIELDS).map(f => f.path).slice(FILE_FIELD_NAMES_V1.length).filter(n => !/^claimedBy\.(age17to18|college22to23|other|age6to12)$/.test(n));
+  const allPaths = plain(loadPage().ui.FILE_FIELDS).map(f => f.path), firstHome = allPaths.indexOf('dependents.age4to5');
+  const newNames = allPaths.slice(FILE_FIELD_NAMES_V1.length, firstHome).filter(n => !/^claimedBy\.(age17to18|college22to23|other|age6to12)$/.test(n));
   for (const n of newNames.concat(['filing'])) assert.ok(usedNew.has(n), 'filing status fixtures use ' + n);
+  // The New York home fixtures use every field added with the New York homes, and every New York home.
+  const usedHome = new Set(), homes = new Set();
+  for (const f of ['format-1-new-york-city.json', 'format-1-yonkers.json']) {
+    for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) { homes.add(y.home); }
+  }
+  for (const f of ['format-1-new-york-city.json', 'format-1-yonkers.json']) {
+    for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) {
+      (function walk(o, prefix) { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p2); else usedHome.add(p2); } })(y, '');
+    }
+  }
+  assert.ok(firstHome > FILE_FIELD_NAMES_V1.length, 'New York home fields come after the filing status fields');
+  for (const n of allPaths.slice(firstHome)) assert.ok(usedHome.has(n), 'New York home fixtures use ' + n);
+  for (const h of ['NY', 'NYC', 'Yonkers']) assert.ok(homes.has(h), 'New York home fixtures cover ' + h);
   assert.ok(usedNew.has('claimedBy.under6') && usedNew.has('claimedBy.college17to21'), 'claimants of several groups');
   const full = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-full.json'), 'utf8'));
   const used = new Set();
@@ -2221,10 +2237,10 @@ test('refused files: newer format, not JSON, not from this app, over 1 MB; nothi
 test('years: 2024 and other unsupported years are skipped and named; other filing or home refused for that year; the rest imports', () => {
   const p = loadPage(null, { storage: memoryStorage() });
   const plan = planOf(p, fileOf({ years: {
-    2024: { you: { salary: 70000 } }, 2025: { filing: 'widowed', you: { salary: 1 } }, 2026: { home: 'NY', you: { salary: 2 } }, 1999: {}, abc: {} } }));
+    2024: { you: { salary: 70000 } }, 2025: { filing: 'widowed', you: { salary: 1 } }, 2026: { home: 'PA', you: { salary: 2 } }, 1999: {}, abc: {} } }));
   assert.strictEqual(plan.error, 'There is nothing in this file to import.');
   assert.deepStrictEqual(plan.notes, ['1999 is not supported by this version and was skipped', '2024 is not supported by this version and was skipped',
-    '2025 was skipped: this calculator does not handle that filing status', '2026 was skipped: this calculator only handles a home in New Jersey',
+    '2025 was skipped: this calculator does not handle that filing status', '2026 was skipped: this calculator only handles a home in New Jersey or New York',
     'abc is not supported by this version and was skipped']);
   const mixed = planOf(p, fileOf({ years: { 2024: { you: { salary: 70000 } }, 2026: { filing: 'joint', home: 'NJ', you: { salary: 100000 } } } }));
   assert.deepStrictEqual(mixed.notes, ['2024 is not supported by this version and was skipped']);
@@ -2707,6 +2723,361 @@ test('export and import: every new field round-trips; the comparison names them 
   assert.strictEqual(bad.years[0].fields['filing-status'], 'hoh');
 });
 
+console.log('New York homes (fake DOM)');
+// Keys that only a New Jersey resident return has; a New York home never shows them.
+const NJ_RESIDENT_ONLY = ['nj_coj_credit', 'nj_property_credit', 'nj_property_deduction', 'nj_uses_property_deduction', 'nj_ctc', 'nj_eitc',
+  'nj_care_credit', 'nj_income_taxed_by_ny', 'ny_income_pct', 'ny_source_income'];
+const NYC_KEYS = ['nyc_taxable_income', 'nyc_tax_before_credits', 'nyc_household_credit', 'nyc_base_tax', 'nyc_school_credit', 'nyc_eitc',
+  'nyc_care_credit', 'nyc_elimination_credit', 'nyc_tax', 'nyc_withheld', 'nyc_balance'];
+const YONKERS_KEYS = ['yonkers_surcharge', 'yonkers_earnings_tax', 'yonkers_tax', 'yonkers_withheld', 'yonkers_balance'];
+const NY_RESIDENT_KEYS = ['ny_federal_agi', 'ny_deduction', 'ny_itemizes', 'ny_exemptions', 'ny_taxable_income', 'ny_tax_before_credits', 'ny_credits',
+  'ny_base_tax', 'ny_tax', 'ny_withheld', 'ny_balance', 'ny_household_credit', 'ny_resident_credit', 'ny_income_taxed_by_nj', 'ny_escc', 'ny_care_credit', 'ny_eitc'];
+const NJ_NONRESIDENT_KEYS = ['nj_gross_income', 'nj_exemptions', 'nj_taxable_income', 'nj_tax_before_credits', 'nj_total_tax', 'nj_withheld', 'nj_balance',
+  'nj_nr_source_income', 'nj_nr_income_pct'];
+// One household, typed: you work in New York, your spouse in New Jersey, three children (one of them 4).
+const NY_HOUSE = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '128,000', 's1-salary': '66,000', 's0-k401': '9,000', 's1-health': '1,900',
+  'interest': '1,200', 'donations': '2,800', 'property-tax': '10,400', 'mortgage': '13,900', 'dep-u6': '2', 'dep-4-5': '1', 'dep-6-12': '1',
+  'childcare': '8,200', 'wh-fed': '21,400', 'wh-ny': '7,300', 'wh-nj': '1,500', 'wh-nyc': '4,100', 'wh-yonkers': '600' };
+function homePage(fields, home, status, year) {
+  const p = statusPage(fields, status, year);
+  if (home) p.type('home', home);
+  return p;
+}
+const visible = (p, id) => !p.el(id).hidden;
+// Every number a New York home (or a New Jersey home with a Yonkers job) shows equals the engine's; the taxes add up line by line.
+function checkHomeDisplay(p, run) {
+  const h = run.html, v = run.result.values, input = run.input, shown = displayed(h), status = input.filingStatus || 'joint';
+  const home = input.home || 'NJ', nyHome = home !== 'NJ', separate = status === 'separate', one = status === 'single' || status === 'hoh';
+  const works = st => input.spouses.some(s => s.workState === st), ykJob = input.spouses.some(s => s.workInYonkers === true);
+  const njReturn = !nyHome || works('NJ'), nyc = home === 'NYC', yk = home === 'Yonkers' || ykJob;
+  for (const [key, text] of Object.entries(shown)) {
+    const count = (h.match(new RegExp('data-key="' + key + '"', 'g')) || []).length;
+    assert.strictEqual(count, 1, `${home}: ${key} shown ${count} times`);
+    assert.strictEqual(text, expectedText(key, v[key], v, separate), `${home}: ${key}: shown "${text}", engine ${v[key]}`);
+  }
+  const copyRe = /data-same-as="([a-z0-9_]+)">([^<]*)</g;
+  let cm;
+  while ((cm = copyRe.exec(h))) assert.strictEqual(unescape(cm[2]), shown[cm[1]], `copy of ${cm[1]}`);
+  const want = KEYS.fed.concat(KEYS.totals, ['payroll_total'], nyc ? NYC_KEYS : [], yk ? YONKERS_KEYS : [],
+    nyHome ? NY_RESIDENT_KEYS.concat(njReturn ? NJ_NONRESIDENT_KEYS.filter(k => !(separate && k === 'nj_nr_income_pct')) : ['nj_total_tax']) : ALL_KEYS);
+  if (yk && home !== 'Yonkers') want.push('yonkers_wages_a');
+  if (yk && home !== 'Yonkers' && !one) want.push('yonkers_wages_b');
+  for (const k of want) {
+    if (one && /_b$/.test(k)) continue;
+    if (separate && k === 'ny_income_pct') continue;
+    assert.ok(k in shown, `${home} ${status}: ${k} shown`);
+  }
+  const never = (nyHome ? NJ_RESIDENT_ONLY : []).concat(nyc ? [] : NYC_KEYS, yk ? [] : YONKERS_KEYS.concat(['yonkers_wages_a', 'yonkers_wages_b']),
+    nyHome && !njReturn ? NJ_NONRESIDENT_KEYS.filter(k => k !== 'nj_total_tax') : [], nyHome ? [] : ['ny_household_credit', 'ny_resident_credit', 'ny_escc', 'nj_nr_income_pct']);
+  for (const k of never) assert.ok(!new RegExp('data-(key|same-as)="' + k + '"').test(h), `${home} ${status}: ${k} not shown`);
+  // The rows of "Where the tax goes" add up to the total, and each row's lines add up to it.
+  assert.strictEqual(v.fed_total_tax + v.payroll_total + v.ny_tax + v.nyc_tax + v.yonkers_tax + v.nj_total_tax, v.total_tax, 'rows add up (engine)');
+  assert.ok(h.includes('data-sum="total_tax">' + money(v.total_tax) + '<'), 'total row');
+  const sumOf = o => Object.values(o).reduce((t, s) => t + (s.endsWith('%') ? 0 : unmoney(s)), 0);
+  for (const [row, key] of [['row-fed', 'fed_total_tax'], ['row-payroll', 'payroll_total']].concat(nyHome ? [['row-ny', 'ny_tax']] : [],
+    nyc ? [['row-nyc', 'nyc_tax']] : [], yk ? [['row-yonkers', 'yonkers_tax']] : [], nyHome ? [] : [['row-nj', 'nj_total_tax']])) {
+    const lines = lineValues(h, row);
+    assert.strictEqual(sumOf(lines), v[key], `${row} lines add up: ${JSON.stringify(lines)}`);
+    for (const [k, s] of Object.entries(lines)) assert.ok(s !== '$0', `zero line ${k} shown`);
+  }
+  assert.strictEqual(h.includes('id="row-nyc"'), nyc, 'city row only for a city home');
+  assert.strictEqual(h.includes('id="row-yonkers"'), yk, 'Yonkers row only when Yonkers tax applies');
+  if (nyHome && njReturn) {
+    const nj = lineValues(h, 'row-nj');
+    assert.strictEqual(nj.nj_tax_before_credits, money(v.nj_tax_before_credits));
+    if (!separate) assert.strictEqual(nj.nj_nr_income_pct, expectedText('nj_nr_income_pct', v.nj_nr_income_pct));
+    assert.ok(h.includes('New Jersey figures tax as if all your income were New Jersey income, then charges only the share earned in New Jersey.'));
+  }
+  if (nyHome && !njReturn) assert.ok(h.includes(one ? 'You do not work in New Jersey, so there is no New Jersey tax.' : 'Neither of you works in New Jersey, so there is no New Jersey tax.'));
+  if (nyHome) assert.ok(h.includes(njReturn ? 'New York taxes all your income, then gives a credit for New Jersey tax on income both states tax.' : 'New York taxes all your income.'));
+  // The provisional notes: the page's own for New York State, the engine's for the city and Yonkers, in plain words.
+  const note = (/id="law-note">([^<]*)</.exec(h) || [])[1] || '';
+  const year = input.year, nyProv = p.engine.PARAMS[year].ny.provisional;
+  const cityProv = run.result.warnings.some(w => /^New York City \d{4} tax is provisional/.test(w)), ykProv = run.result.warnings.some(w => /^Yonkers \d{4} tax is provisional/.test(w));
+  assert.strictEqual(/New York has not published/.test(note), nyHome && nyProv, 'state note: ' + note);
+  assert.strictEqual(/New York City (and Yonkers )?ha(s|ve) not published/.test(note), cityProv, 'city note: ' + note);
+  assert.strictEqual(/Yonkers ha(s|ve) not published|and Yonkers have/.test(note), ykProv, 'Yonkers note: ' + note);
+  if (year === 2026) assert.ok(!nyHome || nyProv, '2026 New York tax is provisional');
+  if (nyc && year === 2026) assert.ok(cityProv, '2026 city tax is provisional');
+  if (yk && year === 2026) assert.ok(ykProv, '2026 Yonkers tax is provisional');
+  assert.ok(!/provisional/i.test(h.replace(/data-kind="[^"]*"/g, '')), 'plain words: no "provisional"');
+  // Balances include the city and Yonkers withholding.
+  const hasWh = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null && x !== undefined));
+  if (hasWh) {
+    const rows = [...p.el('res-paid').innerHTML.matchAll(/data-jurisdiction="([a-z]+)"/g)].map(m => m[1]);
+    const wantRows = ['fed'].concat(nyHome || works('NY') ? ['ny'] : [], nyc ? ['nyc'] : [], yk ? ['yonkers'] : [], njReturn ? ['nj'] : []);
+    assert.deepStrictEqual(rows, wantRows, 'one balance row per tax');
+  }
+  for (const w of run.result.warnings) {
+    const plain = p.ui.plainWarning(w), kind = p.ui.warningMeta(w).kind;
+    if (plain === null) continue;
+    assert.ok(new RegExp('data-kind="' + kind + '" data-source="page"').test(h) || unescape(h).includes(plain), `warning not shown: ${plain}`);
+  }
+  if (one) assert.ok(!/spouse|both of you|either of you|neither of you/i.test(resultParts(p).replace(/<[^>]+>/g, ' ')), 'results speak to one person');
+  assert.ok(!/—/.test(h), 'no em dash');
+  assert.strictEqual(p.el('band').getAttribute('data-status'), 'ok');
+}
+
+test('where you live: New Jersey is the default and sends exactly what it sent before; the radios write one saved field', () => {
+  const p = statusPage(FS_HOUSE);
+  const before = p.input();
+  checkContractShape(before);
+  assert.ok(!('home' in before), 'a New Jersey home sends no home');
+  assert.strictEqual(p.el('home').value, 'NJ');
+  const form = p.el('sections').innerHTML;
+  for (const h of ['NJ', 'NY', 'NYC', 'Yonkers']) assert.ok(form.includes('id="home-' + h + '"'), 'radio for ' + h);
+  for (const h of ['NY', 'NYC', 'Yonkers']) {
+    p.el('home-' + h).checked = true; p.el('home-' + h).name = 'home-pick'; p.el('home-' + h).value = h;
+    p.el('inputs').dispatch('input', p.el('home-' + h));
+    assert.strictEqual(p.el('home').value, h);
+    assert.strictEqual(p.input().home, h);
+  }
+  p.type('home', 'Mars');
+  assert.ok(!('home' in p.input()), 'an unknown saved value is a New Jersey home');
+  p.type('home', 'NJ');
+  assert.deepStrictEqual(p.input(), before, 'back to New Jersey: the same input');
+  assert.ok(/Where you live/.test(template) && /Outside New York City and Yonkers/.test(template));
+});
+test('where you live: which boxes show at each home and job', () => {
+  const p = homePage(NY_HOUSE, null);
+  const row = () => ({ yk0: visible(p, 's0-yonkers-field'), yk1: visible(p, 's1-yonkers-field'), ny: visible(p, 'wh-ny-field'), nj: visible(p, 'wh-nj-field'),
+    nyc: visible(p, 'wh-nyc-field'), yonkers: visible(p, 'wh-yonkers-field'), age45: visible(p, 'dep-4-5-group'), note: visible(p, 'interest-ny-note') });
+  p.recalc();
+  assert.deepStrictEqual(row(), { yk0: true, yk1: false, ny: true, nj: true, nyc: false, yonkers: false, age45: false, note: false }, 'New Jersey home');
+  p.type('home', 'NY'); p.recalc();
+  assert.deepStrictEqual(row(), { yk0: true, yk1: false, ny: true, nj: true, nyc: false, yonkers: false, age45: true, note: true }, 'New York State home');
+  p.type('home', 'NYC'); p.recalc();
+  assert.deepStrictEqual(row(), { yk0: true, yk1: false, ny: true, nj: true, nyc: true, yonkers: false, age45: true, note: true }, 'New York City home');
+  p.type('home', 'Yonkers'); p.recalc();
+  assert.deepStrictEqual(row(), { yk0: false, yk1: false, ny: true, nj: true, nyc: false, yonkers: true, age45: true, note: true }, 'Yonkers home: no job box');
+  p.type('s1-work', 'NY'); p.recalc();
+  assert.deepStrictEqual(row(), { yk0: false, yk1: false, ny: true, nj: false, nyc: false, yonkers: true, age45: true, note: true }, 'Yonkers home, no New Jersey job');
+  p.type('home', 'NJ'); p.recalc();
+  assert.deepStrictEqual(row(), { yk0: true, yk1: true, ny: true, nj: true, nyc: false, yonkers: false, age45: false, note: false });
+  p.el('s1-yonkers').checked = true; p.el('inputs').dispatch('input', p.el('s1-yonkers')); p.recalc();
+  assert.ok(visible(p, 'wh-yonkers-field'), 'a Yonkers job shows the Yonkers box at a New Jersey home');
+  assert.strictEqual(p.el('property-tax-hint').textContent, 'On your New Jersey home');
+  p.type('home', 'NY'); p.recalc();
+  assert.strictEqual(p.el('property-tax-hint').textContent, 'On your New York home');
+  assert.ok(/United States Treasury bonds/.test(template) && /New York does not tax it/.test(template), 'interest note');
+  // Filing separately: each person's own boxes.
+  const s = homePage(Object.assign({}, NY_HOUSE, { 's1-work': 'NY' }), 'NYC', 'separate');
+  s.el('s1-yonkers').checked = true; s.el('inputs').dispatch('input', s.el('s1-yonkers')); s.recalc();
+  assert.deepStrictEqual([visible(s, 'wh-nyc-field'), visible(s, 'sp-wh-nyc-field'), visible(s, 'wh-yonkers-field'), visible(s, 'sp-wh-yonkers-field'),
+    visible(s, 'wh-nj-field'), visible(s, 'sp-wh-nj-field')], [true, true, false, true, false, false]);
+  assert.ok(visible(s, 'claim-dep-4-5-row') && visible(s, 'claim-dep-u6-row'), 'who claims the 4 or 5 year olds');
+  assert.strictEqual(s.el('claim-dep-u6-who').textContent, 'the children under 4');
+});
+test('where you live: the engine input at each home; hidden boxes keep their entry but are never sent', () => {
+  const nj = homePage(NY_HOUSE, null).input();
+  assert.deepStrictEqual(nj.spouses.map(s => s.withheld), [{ fed: 21400, ny: 7300, nj: 1500 }, { fed: null, ny: null, nj: null }], 'New Jersey home: no city boxes');
+  assert.deepStrictEqual(nj.dependents.map(d => d.age), [3, 3, 9], 'New Jersey home: every child under 6 at age 3');
+  const ny = homePage(NY_HOUSE, 'NY').input();
+  assert.strictEqual(ny.home, 'NY');
+  assert.deepStrictEqual(ny.spouses[0].withheld, { fed: 21400, ny: 7300, nj: 1500 }, 'New York State: no city or Yonkers withholding');
+  assert.deepStrictEqual(ny.dependents.map(d => d.age), [3, 4, 9], 'one child under 4, one aged 4 or 5');
+  const city = homePage(NY_HOUSE, 'NYC').input();
+  assert.deepStrictEqual(city.spouses[0].withheld, { fed: 21400, ny: 7300, nj: 1500, nyc: 4100 });
+  assert.deepStrictEqual(city.spouses[1].withheld, { fed: null, ny: null, nj: null, nyc: null });
+  const yk = homePage(Object.assign({}, NY_HOUSE, { 's1-work': 'NY' }), 'Yonkers');
+  yk.el('s0-yonkers').checked = true;
+  let i = yk.input();
+  assert.deepStrictEqual(i.spouses[0].withheld, { fed: 21400, ny: 7300, nj: null, yonkers: 600 }, 'Yonkers home: no New Jersey job, so no New Jersey box');
+  assert.ok(!('workInYonkers' in i.spouses[0]), 'a Yonkers job is not sent at a Yonkers home');
+  yk.type('home', 'NYC');
+  i = yk.input();
+  assert.strictEqual(i.spouses[0].workInYonkers, true, 'a Yonkers job at a city home');
+  assert.deepStrictEqual(i.spouses[0].withheld, { fed: 21400, ny: 7300, nj: null, nyc: 4100, yonkers: 600 });
+  yk.type('s0-work', 'NJ');
+  i = yk.input();
+  assert.ok(!('workInYonkers' in i.spouses[0]), 'a Yonkers job needs a New York job');
+  assert.strictEqual(yk.el('s0-yonkers').checked, true, 'the box keeps its tick');
+  // More "4 or 5" than "Under 6": only the children under 6 count, and a note says so.
+  const over = homePage(Object.assign({}, NY_HOUSE, { 'dep-4-5': '5' }), 'NYC');
+  assert.deepStrictEqual(over.input().dependents.map(d => d.age), [4, 4, 9]);
+  const run = over.recalc();
+  assert.ok(run.checks.some(c => c.kind === 'age45-over' && c.field === 'dep-4-5'), 'note on the 4 or 5 count');
+  // Joint input: one New Jersey home with a Yonkers job sends only the Yonkers additions.
+  const njyk = homePage(NY_HOUSE, null);
+  njyk.el('s0-yonkers').checked = true;
+  i = njyk.input();
+  assert.deepStrictEqual([i.spouses[0].workInYonkers, i.spouses[0].withheld, 'home' in i], [true, { fed: 21400, ny: 7300, nj: 1500, yonkers: 600 }, false]);
+});
+test('ages at a New York home: under 4 counts like age 3, 4 or 5 like age 4, in the engine', () => {
+  const E = loadPage().engine;
+  for (const home of ['NY', 'NYC', 'Yonkers']) {
+    const p = homePage({ 's0-work': 'NY', 's0-salary': '41,000', 's1-work': 'none', 'dep-u6': '1', 'childcare': '2,000' }, home);
+    const at = (fields) => { for (const [k, v] of Object.entries(fields)) p.type(k, v); return p.input(); };
+    const base = at({ 'dep-4-5': '0' });
+    for (const age of [0, 1, 2, 3]) {
+      const x = JSON.parse(JSON.stringify(base)); x.dependents[0].age = age;
+      assert.deepStrictEqual(plain(E.computeTaxes(x).values), plain(E.computeTaxes(base).values), home + ': age ' + age);
+    }
+    const four = at({ 'dep-4-5': '1' });
+    assert.deepStrictEqual(four.dependents, [{ age: 4, student: false }]);
+    const x = JSON.parse(JSON.stringify(four)); x.dependents[0].age = 5;
+    assert.deepStrictEqual(plain(E.computeTaxes(x).values), plain(E.computeTaxes(four).values), home + ': age 5');
+    assert.notStrictEqual(E.computeTaxes(four).values.ny_escc, E.computeTaxes(base).values.ny_escc, home + ': the age matters');
+  }
+});
+test('results at each home: every number equals the engine, rows and lines add up, every return shown', () => {
+  for (const home of ['NY', 'NYC', 'Yonkers']) {
+    for (const year of [2025, 2026]) {
+      const p = homePage(NY_HOUSE, home, null, year);
+      if (home !== 'Yonkers') { p.el('s0-yonkers').checked = home === 'NY'; }
+      const run = p.recalc();
+      assert.strictEqual(run.input.home, home);
+      checkHomeDisplay(p, run);
+      const h = run.html;
+      assert.ok(h.includes('id="row-ny"') && h.includes('New York State income tax'), home + ': resident return');
+      assert.ok(/data-key="ny_resident_credit"/.test(h) && run.result.values.ny_resident_credit > 0, home + ': credit for tax paid to New Jersey shown');
+      assert.ok(p.el('res-income').innerHTML.includes('Taxed by both states (New York credits the New Jersey tax on it)'));
+    }
+  }
+  // No New Jersey job: no New Jersey column, a line that says so.
+  const p = homePage(Object.assign({}, NY_HOUSE, { 's1-work': 'NY' }), 'NYC');
+  const run = p.recalc();
+  checkHomeDisplay(p, run);
+  assert.ok(!/scope="col">New Jersey</.test(p.el('res-income').innerHTML), 'no New Jersey column');
+  // A New Jersey home with a Yonkers job: everything as before plus the Yonkers row.
+  const q = homePage(NY_HOUSE, null);
+  q.el('s0-yonkers').checked = true;
+  const r = q.recalc();
+  checkHomeDisplay(q, r);
+  assert.ok(r.result.values.yonkers_earnings_tax > 0 && r.html.includes('Yonkers taxes pay earned at a Yonkers job by people who live elsewhere.'));
+});
+test('results at a New York home for every filing status, with the split search and the jointly comparison', () => {
+  for (const status of ['separate', 'single', 'hoh']) {
+    for (const home of ['NYC', 'Yonkers', 'NY']) {
+      const p = homePage(Object.assign({}, NY_HOUSE, { 'sp-wh-fed': '7,100', 'sp-wh-ny': '1,000', 'sp-wh-nj': '1,600', 'sp-wh-nyc': '900' }), home, status);
+      const run = p.recalc();
+      checkHomeDisplay(p, run);
+      if (status === 'separate') {
+        assert.ok(run.joint && run.joint.values.total_tax > 0, 'jointly comparison');
+        assert.strictEqual(run.joint.input ? run.joint.input.home : home, home);
+        assert.ok(run.html.includes('data-joint="total">' + money(run.joint.values.total_tax) + '<'));
+        const cells = returnCells(run.html);
+        assert.ok(cells['0:ny_tax'] && cells['1:ny_tax'], 'both New York returns');
+        assert.ok(run.html.includes('data-no-return="0">No New Jersey return<'), 'you file no New Jersey return');
+        if (home === 'NYC') assert.strictEqual(cells['0:nyc_tax'], money(run.result.returns[0].values.nyc_tax));
+        assert.ok(/You claim .*\. Your spouse claims .*\./.test(run.html), 'who claims, in words');
+        assert.ok(run.result.returns[0].values.total_tax + run.result.returns[1].values.total_tax === run.result.values.total_tax);
+      }
+    }
+  }
+});
+test('the donation and HSA breakdowns name the city and Yonkers taxes and add up', () => {
+  for (const home of ['NYC', 'Yonkers']) {
+    const p = homePage(Object.assign({}, NY_HOUSE, { 's0-hsa': '3,000', 'donations': '9,000' }), home);
+    const run = p.recalc();
+    const b = p.ui.donationBreakdown(run.result.values, run.noDonation);
+    assert.strictEqual(Math.round(b.fed + b.ny + b.nyc + b.yonkers + b.nj), run.result.values.donation_savings);
+    const box = p.el('donations-impact').innerHTML;
+    if (Math.round(b[home === 'NYC' ? 'nyc' : 'yonkers'])) assert.ok(box.includes(home === 'NYC' ? 'New York City tax' : 'Yonkers tax'), box);
+    const hsa = p.el('res-expenses').innerHTML;
+    assert.ok(hsa.includes(home === 'NYC' ? 'New York City tax' : 'Yonkers tax') && hsa.includes('New Jersey gives no tax break for HSA money'), 'HSA by tax');
+    checkHomeDisplay(p, run);
+  }
+});
+test('new engine warnings for New York homes: plain words, no raw names, linked to a field', () => {
+  const p = homePage(NY_HOUSE, 'NYC', 'separate');
+  p.recalc();
+  const raw = [
+    'Unknown home "PA"; New Jersey used.',
+    'Spouse 2 has a Yonkers job marked but does not work in New York; ignored.',
+    'New York City tax withheld, but the household does not live in New York City; it is all refunded.',
+    'Yonkers tax withheld, but nobody on this return owes Yonkers tax; it is all refunded.',
+    'New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded.',
+    'Yonkers earnings tax reduced to $1234, the most a Yonkers resident would pay.',
+    'Filing separately while living together: no earned income credit and no child and dependent care credit.',
+    'Spouse 1 New York City withholding was negative; set to 0.',
+    'Spouse 2 Yonkers withholding is not a number; treated as 0.'
+  ];
+  for (const w of raw) {
+    const text = p.ui.plainWarning(w), meta = p.ui.warningMeta(w);
+    assert.ok(text && text !== w, 'rewritten: ' + w);
+    assert.ok(!/Spouse \d|\bNYC\b|refunded|provisional|—|;/.test(text), 'plain: ' + text);
+    assert.notStrictEqual(meta.kind, 'engine', 'has a kind: ' + w);
+    if (meta.kind !== 'bad-entry') assert.ok(meta.field && template.includes('\'' + meta.field + '\'') || /^s[01]-(work|yonkers)$|^wh-yonkers$/.test(meta.field), 'linked: ' + w + ' -> ' + meta.field);
+  }
+  assert.strictEqual(p.ui.plainWarning(raw[5]), 'Yonkers tax on pay earned there is capped at $1,234, the most a Yonkers resident with your income would pay, so $1,234 was used.');
+  assert.strictEqual(p.ui.plainWarning(raw[6]), 'Filing separately while living together rules out the earned income credit and the childcare credit (federal, New York and New York City).');
+  assert.strictEqual(p.ui.plainWarning(raw[7]), 'Your New York City withholding was negative, so $0 was used.');
+  for (const w of ['New York City 2026 tax is provisional: 2026 forms not yet published.', 'Yonkers 2026 tax is provisional: 2026 forms not yet published.']) {
+    assert.strictEqual(p.ui.plainWarning(w), null, 'shown as the note under the total instead');
+    assert.strictEqual(p.ui.warningMeta(w).kind, 'local-provisional');
+  }
+  // Every warning the engine gives for many New York households is rewritten (none reaches the page raw).
+  const E = p.engine, seen = new Set();
+  for (const home of ['NJ', 'NY', 'NYC', 'Yonkers', 'PA']) for (const status of ['joint', 'separate', 'single', 'hoh']) for (const yk of [true, false, 'x']) {
+    const x = homePage(NY_HOUSE, null).input();
+    x.home = home; if (status !== 'joint') x.filingStatus = status;
+    x.spouses[0].workInYonkers = yk; x.spouses[1].workInYonkers = yk;
+    x.spouses[0].withheld = { fed: 1, ny: 1, nj: 1, nyc: 1, yonkers: 1 }; x.spouses[1].withheld = { fed: 1, ny: -1, nj: 1, nyc: 'abc', yonkers: -5 };
+    for (const w of E.computeTaxes(x).warnings) {
+      seen.add(w.replace(/\$[\d,]+/g, '$N'));
+      const text = p.ui.plainWarning(w);
+      assert.ok(text === null || (text !== w && !/Spouse \d|refunded|provisional|\bNYC\b/.test(text)), 'raw warning reaches the page: ' + w + ' -> ' + text);
+      assert.notStrictEqual(p.ui.warningMeta(w).kind, 'engine', 'no kind: ' + w);
+    }
+  }
+  for (const want of ['Unknown home', 'Yonkers job marked', 'New York City tax withheld', 'Yonkers tax withheld', 'New York City 2026 tax is provisional', 'Yonkers 2026 tax is provisional']) {
+    assert.ok([...seen].some(w => w.includes(want)), 'engine gave: ' + want);
+  }
+});
+test('saved data from before the New York homes loads as a New Jersey home with identical results', () => {
+  const old = { version: 3, year: 2026, tab: 'income', open: {}, results: {}, years: { 2026: Object.assign({}, FS_HOUSE, { 's1-age55': '', 's0-age55': '' }) } };
+  const r = loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify(old) }) });
+  const fresh = statusPage(FS_HOUSE);
+  assert.strictEqual(r.el('home').value, 'NJ');
+  assert.deepStrictEqual(r.input(), fresh.input(), 'old save: same input');
+  assert.deepStrictEqual(plain(r.recalc().result.values), plain(fresh.recalc().result.values), 'old save: identical results');
+  // Each year keeps its own home.
+  const storage = memoryStorage();
+  const p = loadPage(null, { storage });
+  p.ui.switchYear(2025); for (const [id, v] of Object.entries(NY_HOUSE)) p.type(id, v); p.type('home', 'Yonkers');
+  p.ui.switchYear(2026); for (const [id, v] of Object.entries(NY_HOUSE)) p.type(id, v); p.type('home', 'NYC');
+  const q = loadPage(null, { storage });
+  assert.strictEqual(q.input().home, 'NYC');
+  q.ui.switchYear(2025);
+  assert.strictEqual(q.input().home, 'Yonkers');
+  assert.deepStrictEqual(q.input().dependents.map(d => d.age), [3, 4, 9]);
+});
+test('export and import at New York homes: every new field round-trips; the comparison names them in plain words', () => {
+  const p = homePage(Object.assign({}, NY_HOUSE, { 's1-work': 'NY', 'sp-wh-fed': '7,100', 'sp-wh-ny': '1,000', 'sp-wh-nyc': '900', 'sp-wh-yonkers': '120',
+    'claim-dep-4-5': '1', 'claim-dep-u6': '0' }), 'NYC', 'separate');
+  p.el('s1-yonkers').checked = true; p.el('inputs').dispatch('input', p.el('s1-yonkers'));
+  const runBefore = p.recalc();
+  const file = JSON.parse(p.ui.exportText('all', '2026-12-10'));
+  const y = file.years['2026'];
+  assert.strictEqual(file.format, 1, 'still format 1');
+  assert.deepStrictEqual([y.filing, y.home], ['separate', 'NYC']);
+  assert.deepStrictEqual(y.dependents, { under6: 2, age6to12: 1, age4to5: 1 });
+  assert.deepStrictEqual(y.claimedBy, { under6: 'you', age4to5: 'spouse' });
+  assert.strictEqual(y.spouse.workInYonkers, true);
+  assert.deepStrictEqual(y.withheld, { fed: 21400, ny: 7300, nj: 1500, nyc: 4100, yonkers: 600 }, 'hidden boxes are kept in the file');
+  assert.deepStrictEqual(y.spouse.withheld, { fed: 7100, ny: 1000, nyc: 900, yonkers: 120 });
+  const q = loadPage(null, { storage: memoryStorage() });
+  const plan = planOf(q, JSON.stringify(file));
+  assert.deepStrictEqual(plan.notes, []);
+  q.ui.applyImport(plan, {});
+  const runAfter = q.recalc();
+  assert.deepStrictEqual(plain(runAfter.input), plain(runBefore.input), 'same engine input');
+  assert.deepStrictEqual(plain(runAfter.result.values), plain(runBefore.result.values), 'same results');
+  assert.deepStrictEqual(plain(q.ui.exportData('all', 'x')), plain(p.ui.exportData('all', 'x')), 'same file again');
+  const r = statusPage(FS_HOUSE);
+  const labels = planOf(r, JSON.stringify(file)).years[0].rows.map(x => [x.label, x.now, x.file]);
+  for (const want of [['Where you live', 'New Jersey', 'New York City'], ['Kids under 6 who are 4 or 5', '0', '1'], ['Your spouse\'s job is in Yonkers', 'No', 'Yes'],
+    ['New York City income tax already taken out', 'empty', '$4,100']]) {
+    assert.ok(labels.some(l => JSON.stringify(l) === JSON.stringify(want)), JSON.stringify(want) + ' in ' + JSON.stringify(labels));
+  }
+  assert.ok(labels.every(l => !/age4to5|workInYonkers|withheld\.|\bNYC\b/.test(l[0])), 'no file names as labels');
+  // An older home value and an unknown one.
+  const bad = planOf(loadPage(null, { storage: memoryStorage() }), fileOf({ years: { 2025: { home: 'PA', you: { salary: 1 } }, 2026: { home: 'Yonkers', you: { salary: 50000, workInYonkers: 'maybe' } } } }));
+  assert.deepStrictEqual(bad.notes, ['2025 was skipped: this calculator only handles a home in New Jersey or New York',
+    '1 value could not be read and was skipped: 2026 you.workInYonkers']);
+});
+
 console.log('Public page');
 test('footer on every tab: estimate wording, source link, years covered from the supported list', () => {
   const p = loadPage();
@@ -2998,6 +3369,46 @@ async function statusLayoutCheck(W) {
   } finally { clearTimeout(timer); s.close(); }
 }
 
+// New York homes: every tab fits with the city and Yonkers rows, the 4 or 5 count and the city withholding boxes showing.
+async function homeLayoutCheck(W) {
+  const s = cdpSession(CHROME);
+  const timer = setTimeout(() => s.close(), 90000);
+  const out = [];
+  try {
+    const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (m, p) => s.send(m, p, sessionId);
+    const evalJs = async expr => (await call('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+    await call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 600 });
+    await call('Page.enable');
+    await call('Page.navigate', { url: 'file://' + built.out });
+    for (let i = 0; i < 100 && (await evalJs("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) {
+      await new Promise(r => setTimeout(r, 50));
+    }
+    for (const [home, status] of [['NYC', 'joint'], ['Yonkers', 'joint'], ['NY', 'separate'], ['NYC', 'separate']]) {
+      assert.strictEqual(await evalJs(STRESS_FILL), 'ok');
+      await evalJs(`(() => { const f = ${JSON.stringify(STATUS_EXTRA)}; for (const [k, v] of Object.entries(f)) document.getElementById(k).value = v;
+        for (const [k, v] of Object.entries({ 'wh-nyc': '180,000', 'wh-yonkers': '95,000', 'sp-wh-nyc': '150,000', 'sp-wh-yonkers': '75,000', 'dep-4-5': '2' })) document.getElementById(k).value = v;
+        document.getElementById('s1-work').value = 'NY'; document.getElementById('s1-yonkers').checked = true;
+        const h = document.getElementById('home-${home}'); h.checked = true; h.dispatchEvent(new Event('change', { bubbles: true }));
+        const r = document.getElementById('fs-${status}'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelectorAll('details').forEach(d => { d.open = true; }); return 1; })()`);
+      let split = '';
+      for (let i = 0; i < 100 && (split = await evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await new Promise(r => setTimeout(r, 50));
+      const row = { home, status, W, split, tabs: {} };
+      for (const t of ['income', 'family', 'expenses', 'paid', 'full']) {
+        await evalJs(`document.getElementById('tab-${t}').click(), true`);
+        row.tabs[t] = JSON.parse(await evalJs(LAYOUT_PROBE));
+      }
+      row.seen = JSON.parse(await evalJs(`JSON.stringify((() => { const vis = id => { const e = document.getElementById(id); return !!(e && e.getClientRects().length); };
+        return { home: document.getElementById('home').value, nycRow: !!document.getElementById('row-nyc'), ykRow: !!document.getElementById('row-yonkers'),
+          note: (document.getElementById('law-note') || {}).textContent || '' }; })())`));
+      out.push(row);
+    }
+    return out;
+  } finally { clearTimeout(timer); s.close(); }
+}
+
 async function asyncTest(name, fn) {
   try { await fn(); passed++; console.log(`  ok   ${name}`); }
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${String(e && e.stack || e).split('\n').slice(0, 4).join('\n       ')}`); }
@@ -3035,6 +3446,25 @@ async function asyncTest(name, fn) {
             assert.strictEqual(r.seen.shares, r.status === 'separate', label + ': split inputs only when separate');
             assert.strictEqual(r.seen.returns, r.status === 'separate', label + ': two returns only when separate');
             assert.ok(r.seen.returnsFit, label + ': returns table fits');
+          }
+        }
+      });
+      if (scheme === 'light') await asyncTest('New York homes at 1280 and 390: every tab fits with the city and Yonkers rows, joint and separate', async () => {
+        for (const W of [1280, 390]) {
+          const rows = await homeLayoutCheck(W);
+          assert.strictEqual(rows.length, 4);
+          for (const r of rows) {
+            const label = `${r.home} ${r.status} at ${W}px`;
+            assert.strictEqual(r.seen.home, r.home, label + ': home picked');
+            assert.strictEqual(r.split, 'done', label + ': split search finished');
+            for (const [t, m] of Object.entries(r.tabs)) {
+              assert.strictEqual(m.W, W, label + ': viewport');
+              assert.ok(m.scrollWidth <= W, `${label}, tab ${t}: page is ${m.scrollWidth}px wide; overflowing: ${m.bad.join(', ')}`);
+              assert.deepStrictEqual(m.bad, [], `${label}, tab ${t}: elements past the right edge`);
+            }
+            assert.strictEqual(r.seen.nycRow, r.home === 'NYC', label + ': city row');
+            assert.ok(r.seen.ykRow, label + ': Yonkers row (home or job)');
+            assert.ok(/New York has not published/.test(r.seen.note), label + ': note');
           }
         }
       });

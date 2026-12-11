@@ -10,7 +10,41 @@ results were removed when support for 2024 was dropped (the calculator covers 20
 
 ## 0. Unexplained differences (listed first)
 
-Engine against a tool, an official table or a hand check, with no explanation (class d):
+Homes: calculator rule wrong (class A; the draft rule, the official quote and the dollar effect are in the diagnosis):
+
+None.
+
+Homes: cannot be decided from the official text read (class C):
+
+| Line | Comparisons | Years | Example (year, return, oracle, engine, oracle value) | Diagnosis |
+|---|---|---|---|---|
+| ny_deduction | 65 | 2026 | 2026 NYS-J089 PE: 33000 vs 32400 | [C] MODEL: 2026 New York gifts. The engine puts the full cash gifts on IT-196 line 16 (decision 2026-12-09, Tax Law 615(a)); PE 2.201.4 takes them after the federal 0.5% floor (ny_itemized_deductions_max: 'New York follows current federal rules'). No 2026 IT-196 is published, so neither reading is confirmed (same as the filing-status round, NY26_FLOOR) |
+| ny_taxable_income | 65 | 2026 | 2026 NYS-J089 PE: 86000 vs 86600 | CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New York gifts. The engine puts the full cash gifts on IT-196 line 16 (dec) [C] |
+| ny_tax_before_credits | 65 | 2026 | 2026 NYS-J089 PE: 4394 vs 4426 | CONSEQ: the same tool's lines it is built from differ (ny_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New Y) [C] |
+| ny_tax | 63 | 2026 | 2026 NYS-J089 PE: 4059 vs 4091 | CONSEQ: the same tool's lines it is built from differ (ny_tax_before_credits; CONSEQ: the same tool's lines it is built from differ (ny_taxable_income; CONSEQ: the same) [C] |
+| fed_taxable_income | 30 | 2026 | 2026 NYS-S097 PE: 1311080 vs 1311081 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| fed_itemized_total | 30 | 2026 | 2026 NYS-S097 PE: 18920 vs 18919 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| nyc_taxable_income | 21 | 2026 | 2026 NYC-J089 PE: 86000 vs 86600 | CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New York gifts. The engine puts the full cash gifts on IT-196 line 16 (dec) [C] |
+| nyc_tax_before_credits | 21 | 2026 | 2026 NYC-J089 PE: 3111 vs 3134 | CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New Y) [C] |
+| nyc_school_credit | 12 | 2026 | 2026 NYC-J089 PE: 309 vs 310 | CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New Y) [C] |
+| nyc_tax | 21 | 2026 | 2026 NYC-J089 PE: 2802 vs 2824 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits, nyc_school_credit; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam) [C] |
+| nyc_base_tax | 21 | 2026 | 2026 NYC-J089 PE: 3111 vs 3134 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam) [C] |
+| yonkers_surcharge | 21 | 2026 | 2026 YK-J089 PE: 680 vs 685 | CONSEQ: the same tool's lines it is built from differ (ny_tax_before_credits; CONSEQ: the same tool's lines it is built from differ (ny_taxable_income; CONSEQ: the same) [C] |
+| fed_regular_tax | 24 | 2026 | 2026 NYS-S090 PE: 356978 vs 356982 | CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (sp) [C] |
+| fed_total_tax | 24 | 2026 | 2026 NYS-S090 PE: 366878 vs 366882 | CONSEQ: the same tool's lines it is built from differ (fed_regular_tax; CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; [C] MODEL: 2026) [C] |
+| fed_amt | 6 | 2026 | 2026 NYS-J099 PE: 3409 vs 3410 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| ny_deduction | 1 | 2026 | 2026 NYC-M119#1 PE: 25522 vs 25584 | [C] MODEL: 2026 IT-196 line 40 threshold. PE 2.201.4 uprates the 2025 Table 1 amount by inflation; the engine keeps the published 2025 amount because no 2026 IT-196-I is published (draft [OPEN 10]); same as PE_UPRATE in the filing-status round |
+
+Homes (New York State, New York City, Yonkers, New Jersey with a Yonkers job; section H), engine against a tool, an official
+table or a hand line, with no explanation (class d):
+
+None.
+
+Homes, tool against tool or against an official table, with no explanation (class d; no engine):
+
+None.
+
+New Jersey home (the joint, single, head of household and separate households of the earlier rounds), engine against a tool, an official table or a hand check, with no explanation (class d):
 
 None among the engine comparisons that ran (see section 0b for what did not run).
 
@@ -33,6 +67,15 @@ engine follows the form: IT-196 and its instructions print no floor at 0 on line
 return both ways: IT-203 line 38 (worksheet 8) is 26,852 at taxable income 392,001 (line 10 26,852.17) and at 392,000
 (26,852.10), so the allocated tax (x 0.7653) is 20,550 either way. Research 24 row 1; docs/verification.md.
 
+NYC school tax credit rate reduction (IT-201 line 69a) at federal AGI above 500,000 with New York City taxable income 500,000
+or less: the engine rule was fixed (docs/decisions.md, school credit income limit; research 26 item A) and now gives 0, as do
+PolicyEngine-US and the hand line 69a. The 2025 OpenTaxSolver rows that still differ (NYC-J074, S074, H074, M074#1, H075; OTS
+1,128 to 1,134) are class B, tool wrong: the 2025 IT-201 code (tenforty 2025.14 sdist, otslib/ots_amalgamation.cpp, namespace
+taxsolve_NY_IT201_2025, line 104341) tests only "if (L[47] > 500000)" and never the income limit that IT-201-I 2025 line 69a
+states ("or your income (see below) is more than $500,000, you do not qualify to claim this credit"; income = federal AGI,
+IT-201 line 19, minus IRA distributions; research 19). OTS's values equal the line 47 rate formula exactly (for example joint
+37 + 0.228% x (500,000 - 21,600) = 1,127.75).
+
 Tool against tool or a tool against an official table, with no explanation (class d; no engine involved):
 
 None.
@@ -49,6 +92,429 @@ None.
 | 2026 | single | 151 | 151 | 0 | 0 |
 | 2026 | hoh | 172 | 172 | 0 | 0 |
 | 2026 | separate | 150 | 150 | 0 | 0 |
+
+## H. Homes: New York State, New York City, Yonkers, and New Jersey with a Yonkers job
+
+Households from `scenarios.py` `home_rows` (ids NYS-, NYC-, YK-, NJY-; letter J joint, S single, H head of household, M
+separate). Tools per research 21 section 6: PolicyEngine-US 2.201.4 run at the home (state, city, Yonkers), Tax-Calculator
+(federal), OpenTaxSolver 2025 (federal, IT-201, New York City lines). Agree = whole-dollar equality; explained = a stated cause
+with evidence (classes a to c); unexplained = class d.
+
+### H1. Which tool checks which line
+
+| Output | Checked by | Not checked, and why |
+|---|---|---|
+| fed_* (AGI, deductions, taxable income, regular tax, AMT, credits, NIIT, Additional Medicare, total) | PE, TC (2025, 2026); OTS (2025: AGI, taxable income, line 16, AMT, SALT, itemized) | Schedule A line 5a holds New York City, Yonkers and NJ-1040NR tax: an engine input to every tool |
+| ny_deduction, ny_exemptions, ny_taxable_income, ny_tax_before_credits (IT-201 lines 34, 36, 38, 39) | PE (2025, 2026); OTS (2025); official NYS Tax Table (2025, hand worksheets above it) |  |
+| ny_household_credit (IT-201 line 40) | PE (2025, 2026); OTS (2025, own-AGI and row-edge faults); official tables 1 to 3 (2025) |  |
+| ny_escc (IT-201 line 63, Empire State child credit) | PE ny_ctc (2025, 2026) | OTS: input line |
+| ny_care_credit (IT-201 line 64 state part; 2025 IT-216, 2026 Tax Law 606(c-2)) | PE ny_cdcc (2025, 2026) | OTS: input line |
+| ny_eitc (IT-201 line 65) | PE ny_eitc, only on a return without an NJ-1040NR | IT-215 line 15 reads IT-112-R line 30, which no tool has |
+| ny_tax (IT-201 line 46 less refundable credits) | PE ny_income_tax (plus the out-of-scope PE credits added back), only without an NJ-1040NR | with a New Jersey job: IT-112-R, no tool |
+| ny_resident_credit, ny_income_taxed_by_nj (IT-112-R) | none | PE has no resident credit variable; OTS line 41 is an input (research 21 section 1a, 2a) |
+| nj_* at a New York home (NJ-1040NR lines 29A, 29B, 38 to 49) | none | PE and OTS have no NJ-1040NR (research 21 section 5) |
+| nyc_taxable_income, nyc_tax_before_credits, nyc_household_credit, nyc_base_tax (lines 47, 47a, 48, 54) | PE (2025, 2026); OTS (2025, NYC_Resident through the private _evaluate_form_typed); official NYC Tax Table and tables 4 to 6 (2025) |  |
+| nyc_school_credit (lines 69 + 69a) | PE (2025, 2026); OTS (2025) |  |
+| nyc_eitc (line 70) | PE (2025, 2026) | OTS: line commented out in the OpenTaxSolver source (research 21 section 2a) |
+| nyc_care_credit (line 64 city part, IT-216 line 24) | PE (2025, 2026) | OTS: not computed |
+| nyc_elimination_credit (line 70a, IT-270) | PE (2025, 2026) | OTS: not computed |
+| nyc_tax | PE nyc_income_tax (2025, 2026) |  |
+| yonkers_surcharge (IT-201 line 55) | PE ny_yonkers_income_tax, only where PE's state tax after credits is 0 or more and the return has no NJ-1040NR | PE goes negative when refundable credits exceed the tax (research 21 H5); IT-112-R lowers line 46 (no tool) |
+| Y-203 line 6, New York State or City home, Yonkers wages over 30,000 | PE ny_yonkers_income_tax (nonresident part) | PE omits the Y-203 line 4 exclusion (code comment quoted in research 21 section 1a), so wages of 30,000 or less are not compared |
+| yonkers_earnings_tax after the cap (Y-203 'Limitation on tax') | none | PE has no cap; OTS line 56 is an input |
+| Y-203 line 6, New Jersey home | PE ny_yonkers_income_tax in a New York resident-basis run (same 0.5% of Yonkers wages; wages over 30,000) | PE gives 0 for a New Jersey household (defined_for = StateCode.NY); the cap reads the 8E.3 resident basis (no tool) |
+| nj_coj_credit with Yonkers tax (two NJ-COJ schedules) | none | OTS takes box 9a as an input and has one schedule; PE has no NJ-COJ |
+| nj_* NJ-1040 lines other than NJ-COJ, New Jersey home with a Yonkers job | PE (2025, 2026), OTS (2025) |  |
+
+### H2. Agree / explained / unexplained per home, year and tool (engine comparisons)
+
+Explained = class B (the tool is wrong or models something else; evidence in the diagnosis). A = calculator rule wrong. C = cannot be decided from the official text read. Unexplained = no rule (class d).
+
+| Year | Home | Tool | Households | Comparisons | Agree | Explained (B) | Calculator wrong (A) | Undecidable (C) | Unexplained |
+|---|---|---|---|---|---|---|---|---|---|
+| 2025 | New York State home | PE | 480 | 15087 | 13101 | 1986 | 0 | 0 | 0 |
+| 2025 | New York State home | TC | 480 | 7200 | 6109 | 1091 | 0 | 0 | 0 |
+| 2025 | New York State home | OTS | 480 | 6464 | 6240 | 224 | 0 | 0 | 0 |
+| 2025 | New York State home | Official table / hand | 480 | 2719 | 2719 | 0 | 0 | 0 | 0 |
+| 2025 | New York City home | PE | 480 | 20461 | 17548 | 2913 | 0 | 0 | 0 |
+| 2025 | New York City home | TC | 480 | 7200 | 6107 | 1093 | 0 | 0 | 0 |
+| 2025 | New York City home | OTS | 480 | 9355 | 9052 | 303 | 0 | 0 | 0 |
+| 2025 | New York City home | Official table / hand | 480 | 3923 | 3923 | 0 | 0 | 0 | 0 |
+| 2025 | Yonkers home | PE | 480 | 15430 | 13415 | 2015 | 0 | 0 | 0 |
+| 2025 | Yonkers home | TC | 480 | 7200 | 6117 | 1083 | 0 | 0 | 0 |
+| 2025 | Yonkers home | OTS | 480 | 6484 | 6259 | 225 | 0 | 0 | 0 |
+| 2025 | Yonkers home | Official table / hand | 480 | 2676 | 2676 | 0 | 0 | 0 | 0 |
+| 2025 | New Jersey home, Yonkers job | PE | 124 | 4145 | 3679 | 466 | 0 | 0 | 0 |
+| 2025 | New Jersey home, Yonkers job | TC | 124 | 1860 | 1603 | 257 | 0 | 0 | 0 |
+| 2025 | New Jersey home, Yonkers job | OTS | 124 | 1533 | 1449 | 84 | 0 | 0 | 0 |
+| 2025 | New Jersey home, Yonkers job | Official table / hand | 124 | 560 | 560 | 0 | 0 | 0 | 0 |
+| 2026 | New York State home | PE | 480 | 15102 | 12851 | 2141 | 0 | 110 | 0 |
+| 2026 | New York State home | TC | 480 | 7200 | 5973 | 1212 | 0 | 15 | 0 |
+| 2026 | New York State home | Official table / hand | 480 | 1758 | 1758 | 0 | 0 | 0 | 0 |
+| 2026 | New York City home | PE | 480 | 20462 | 17216 | 3043 | 0 | 203 | 0 |
+| 2026 | New York City home | TC | 480 | 7200 | 5966 | 1219 | 0 | 15 | 0 |
+| 2026 | New York City home | Official table / hand | 480 | 1756 | 1756 | 0 | 0 | 0 | 0 |
+| 2026 | Yonkers home | PE | 480 | 15424 | 13017 | 2275 | 0 | 132 | 0 |
+| 2026 | Yonkers home | TC | 480 | 7200 | 5970 | 1215 | 0 | 15 | 0 |
+| 2026 | Yonkers home | Official table / hand | 480 | 1715 | 1715 | 0 | 0 | 0 | 0 |
+| 2026 | New Jersey home, Yonkers job | PE | 124 | 4145 | 3632 | 513 | 0 | 0 | 0 |
+| 2026 | New Jersey home, Yonkers job | TC | 124 | 1860 | 1568 | 292 | 0 | 0 | 0 |
+| 2026 | New Jersey home, Yonkers job | Official table / hand | 124 | 560 | 560 | 0 | 0 | 0 | 0 |
+
+### H3. Per line and oracle (engine comparisons): agree / compared, per home
+
+| Year | Line | Oracle | New York State | New York City | Yonkers | New Jersey, Yonkers job |
+|---|---|---|---|---|---|---|
+| 2025 | fed_actc | PE | 524/600 | 527/600 | 526/600 | 138/155 |
+| 2025 | fed_actc | TC | 521/600 | 524/600 | 523/600 | 138/155 |
+| 2025 | fed_addl_medicare | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_addl_medicare | TC | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_agi | OTS | 585/585 | 585/585 | 587/587 | 153/153 |
+| 2025 | fed_agi | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_agi | TC | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_amt | OTS | 585/585 | 585/585 | 587/587 | 153/153 |
+| 2025 | fed_amt | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_amt | TC | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_care_credit | PE | 592/600 | 592/600 | 592/600 | 154/155 |
+| 2025 | fed_care_credit | TC | 551/600 | 551/600 | 552/600 | 153/155 |
+| 2025 | fed_ctc_nonrefundable | PE | 496/600 | 499/600 | 497/600 | 128/155 |
+| 2025 | fed_ctc_nonrefundable | TC | 489/600 | 492/600 | 489/600 | 129/155 |
+| 2025 | fed_eitc | PE | 473/600 | 475/600 | 475/600 | 126/155 |
+| 2025 | fed_eitc | TC | 473/600 | 475/600 | 475/600 | 126/155 |
+| 2025 | fed_itemized_total | OTS | 34/35 | 49/51 | 38/39 | 7/7 |
+| 2025 | fed_itemized_total | PE | 40/40 | 55/56 | 44/44 | 8/8 |
+| 2025 | fed_itemized_total | TC | 39/40 | 53/56 | 43/44 | 8/8 |
+| 2025 | fed_itemizes | OTS | 585/585 | 585/585 | 587/587 | 153/153 |
+| 2025 | fed_itemizes | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_niit | PE | 596/600 | 591/600 | 594/600 | 155/155 |
+| 2025 | fed_niit | TC | 596/600 | 591/600 | 594/600 | 155/155 |
+| 2025 | fed_regular_tax | OTS | 584/585 | 583/585 | 586/587 | 153/153 |
+| 2025 | fed_regular_tax | Official IRS Tax Table | 491/491 | 491/491 | 495/495 | 120/120 |
+| 2025 | fed_regular_tax | Official QDCGT worksheet + IRS Tax Table (hand) | 24/24 | 26/26 | 21/21 | 4/4 |
+| 2025 | fed_regular_tax | PE | 271/600 | 272/600 | 272/600 | 66/155 |
+| 2025 | fed_regular_tax | TC | 270/600 | 270/600 | 271/600 | 66/155 |
+| 2025 | fed_salt_deduction | OTS | 578/579 | 577/579 | 579/580 | 147/147 |
+| 2025 | fed_salt_deduction | PE | 600/600 | 599/600 | 600/600 | 155/155 |
+| 2025 | fed_std_deduction | PE | 560/560 | 544/544 | 556/556 | 147/147 |
+| 2025 | fed_std_deduction | TC | 560/560 | 544/544 | 556/556 | 147/147 |
+| 2025 | fed_taxable_income | OTS | 584/585 | 583/585 | 586/587 | 153/153 |
+| 2025 | fed_taxable_income | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | fed_taxable_income | TC | 599/600 | 598/600 | 599/600 | 155/155 |
+| 2025 | fed_total_tax | PE | 221/600 | 219/600 | 224/600 | 61/155 |
+| 2025 | fed_total_tax | TC | 211/600 | 209/600 | 215/600 | 61/155 |
+| 2025 | fed_wages | Hand (box 1 from inputs + line 26) | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | medicare_a | PE | 480/480 | 480/480 | 480/480 | 124/124 |
+| 2025 | medicare_b | PE | 240/240 | 240/240 | 240/240 | 62/62 |
+| 2025 | nj_care_credit | PE |  |  |  | 154/155 |
+| 2025 | nj_ctc | PE |  |  |  | 155/155 |
+| 2025 | nj_eitc | PE |  |  |  | 126/155 |
+| 2025 | nj_exemptions | OTS NJ-1040 |  |  |  | 155/155 |
+| 2025 | nj_exemptions | PE |  |  |  | 155/155 |
+| 2025 | nj_gross_income | OTS NJ-1040 |  |  |  | 155/155 |
+| 2025 | nj_gross_income | PE |  |  |  | 155/155 |
+| 2025 | nj_property_credit | PE |  |  |  | 152/155 |
+| 2025 | nj_property_deduction | PE |  |  |  | 152/155 |
+| 2025 | nj_tax_before_credits | OTS NJ-1040 |  |  |  | 71/155 |
+| 2025 | nj_tax_before_credits | PE |  |  |  | 76/155 |
+| 2025 | nj_taxable_income | OTS NJ-1040 |  |  |  | 149/149 |
+| 2025 | nj_taxable_income | PE |  |  |  | 148/155 |
+| 2025 | ny_care_credit | PE | 584/593 | 586/594 | 586/595 |  |
+| 2025 | ny_deduction | OTS IT-201 | 585/585 | 585/585 | 586/586 |  |
+| 2025 | ny_deduction | PE | 593/593 | 591/594 | 594/595 |  |
+| 2025 | ny_eitc | PE | 422/538 | 426/539 | 424/539 |  |
+| 2025 | ny_escc | PE | 579/593 | 579/594 | 581/595 |  |
+| 2025 | ny_exemptions | OTS IT-201 | 585/585 | 585/585 | 586/586 |  |
+| 2025 | ny_exemptions | PE | 593/593 | 594/594 | 595/595 |  |
+| 2025 | ny_household_credit | OTS IT-201 | 425/585 | 425/585 | 424/586 |  |
+| 2025 | ny_household_credit | Official NY household credit table (IT-201-I 2025) | 360/360 | 360/360 | 360/360 |  |
+| 2025 | ny_household_credit | PE | 581/593 | 582/594 | 583/595 |  |
+| 2025 | ny_tax | PE | 139/538 | 139/539 | 141/539 |  |
+| 2025 | ny_tax_before_credits | OTS IT-201 | 525/585 | 525/585 | 527/586 |  |
+| 2025 | ny_tax_before_credits | Official NYS table / IT-201-I worksheets (hand) | 600/600 | 600/600 | 600/600 |  |
+| 2025 | ny_tax_before_credits | PE | 184/593 | 186/594 | 185/595 |  |
+| 2025 | ny_tax_before_credits | PE (resident basis) |  |  |  | 44/131 |
+| 2025 | ny_taxable_income | OTS IT-201 | 585/585 | 585/585 | 586/586 |  |
+| 2025 | ny_taxable_income | PE | 593/593 | 592/594 | 594/595 |  |
+| 2025 | nyc_base_tax | OTS IT-201 |  | 503/535 |  |  |
+| 2025 | nyc_base_tax | PE |  | 353/594 |  |  |
+| 2025 | nyc_care_credit | PE |  | 588/600 |  |  |
+| 2025 | nyc_eitc | PE |  | 504/600 |  |  |
+| 2025 | nyc_elimination_credit | PE |  | 539/594 |  |  |
+| 2025 | nyc_household_credit | OTS IT-201 |  | 553/585 |  |  |
+| 2025 | nyc_household_credit | PE |  | 593/600 |  |  |
+| 2025 | nyc_school_credit | OTS IT-201 |  | 574/585 |  |  |
+| 2025 | nyc_school_credit | Official IT-201-I lines 69, 69a (hand) |  | 600/600 |  |  |
+| 2025 | nyc_school_credit | PE |  | 594/594 |  |  |
+| 2025 | nyc_tax | PE |  | 330/594 |  |  |
+| 2025 | nyc_tax_before_credits | OTS IT-201 |  | 585/585 |  |  |
+| 2025 | nyc_tax_before_credits | Official NYC table / rate schedule (hand) |  | 600/600 |  |  |
+| 2025 | nyc_tax_before_credits | PE |  | 346/594 |  |  |
+| 2025 | nyc_taxable_income | OTS IT-201 |  | 585/585 |  |  |
+| 2025 | nyc_taxable_income | PE |  | 592/594 |  |  |
+| 2025 | sched_a_line5a | Hand formula (draft section 6: NY + NYC + Yonkers + NJ tax, each floored at 0, + state payroll) | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2025 | ss_a | PE | 480/480 | 480/480 | 480/480 | 124/124 |
+| 2025 | ss_b | PE | 240/240 | 240/240 | 240/240 | 62/62 |
+| 2025 | yonkers Y-203 line 6 (before the cap) | PE | 20/20 | 21/21 |  |  |
+| 2025 | yonkers Y-203 line 6 (before the cap) | PE (NY resident-basis run) |  |  |  | 77/77 |
+| 2025 | yonkers Y-203 line 6 (per person) | Hand Y-203 (exclusion table, 0.5%) | 44/44 | 46/46 |  | 126/126 |
+| 2025 | yonkers_surcharge | PE |  |  | 312/347 |  |
+| 2026 | fed_actc | PE | 510/600 | 510/600 | 509/600 | 133/155 |
+| 2026 | fed_actc | TC | 507/600 | 507/600 | 506/600 | 133/155 |
+| 2026 | fed_addl_medicare | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | fed_addl_medicare | TC | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | fed_agi | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | fed_agi | TC | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | fed_amt | PE | 599/600 | 599/600 | 599/600 | 155/155 |
+| 2026 | fed_amt | TC | 599/600 | 599/600 | 599/600 | 155/155 |
+| 2026 | fed_care_credit | PE | 584/600 | 584/600 | 584/600 | 154/155 |
+| 2026 | fed_care_credit | TC | 548/600 | 546/600 | 546/600 | 153/155 |
+| 2026 | fed_ctc_nonrefundable | PE | 478/600 | 478/600 | 476/600 | 121/155 |
+| 2026 | fed_ctc_nonrefundable | TC | 472/600 | 472/600 | 470/600 | 121/155 |
+| 2026 | fed_eitc | PE | 468/600 | 467/600 | 467/600 | 125/155 |
+| 2026 | fed_eitc | TC | 468/600 | 467/600 | 467/600 | 125/155 |
+| 2026 | fed_itemized_total | PE | 40/46 | 47/53 | 37/43 | 7/7 |
+| 2026 | fed_itemized_total | TC | 39/46 | 45/53 | 36/43 | 7/7 |
+| 2026 | fed_itemizes | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | fed_niit | PE | 594/600 | 594/600 | 595/600 | 155/155 |
+| 2026 | fed_niit | TC | 594/600 | 594/600 | 595/600 | 155/155 |
+| 2026 | fed_regular_tax | Official IRS Tax Table | 491/491 | 491/491 | 489/489 | 120/120 |
+| 2026 | fed_regular_tax | Official QDCGT worksheet + IRS Tax Table (hand) | 22/22 | 20/20 | 26/26 | 4/4 |
+| 2026 | fed_regular_tax | PE | 220/600 | 220/600 | 219/600 | 52/155 |
+| 2026 | fed_regular_tax | TC | 219/600 | 218/600 | 218/600 | 52/155 |
+| 2026 | fed_salt_deduction | PE | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | fed_std_deduction | PE | 554/554 | 547/547 | 557/557 | 148/148 |
+| 2026 | fed_std_deduction | TC | 554/554 | 547/547 | 557/557 | 148/148 |
+| 2026 | fed_taxable_income | PE | 594/600 | 594/600 | 594/600 | 155/155 |
+| 2026 | fed_taxable_income | TC | 593/600 | 592/600 | 593/600 | 155/155 |
+| 2026 | fed_total_tax | PE | 187/600 | 188/600 | 190/600 | 54/155 |
+| 2026 | fed_total_tax | TC | 180/600 | 179/600 | 183/600 | 54/155 |
+| 2026 | fed_wages | Hand (box 1 from inputs + line 26) | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | medicare_a | PE | 480/480 | 480/480 | 480/480 | 124/124 |
+| 2026 | medicare_b | PE | 240/240 | 240/240 | 240/240 | 62/62 |
+| 2026 | nj_care_credit | PE |  |  |  | 154/155 |
+| 2026 | nj_ctc | PE |  |  |  | 155/155 |
+| 2026 | nj_eitc | PE |  |  |  | 125/155 |
+| 2026 | nj_exemptions | PE |  |  |  | 155/155 |
+| 2026 | nj_gross_income | PE |  |  |  | 155/155 |
+| 2026 | nj_property_credit | PE |  |  |  | 152/155 |
+| 2026 | nj_property_deduction | PE |  |  |  | 152/155 |
+| 2026 | nj_tax_before_credits | PE |  |  |  | 76/155 |
+| 2026 | nj_taxable_income | PE |  |  |  | 148/155 |
+| 2026 | ny_care_credit | PE | 595/595 | 594/594 | 595/595 |  |
+| 2026 | ny_deduction | PE | 573/595 | 572/594 | 573/595 |  |
+| 2026 | ny_eitc | PE | 416/538 | 416/540 | 418/542 |  |
+| 2026 | ny_escc | PE | 577/595 | 577/594 | 578/595 |  |
+| 2026 | ny_exemptions | PE | 595/595 | 594/594 | 595/595 |  |
+| 2026 | ny_household_credit | PE | 583/595 | 582/594 | 583/595 |  |
+| 2026 | ny_tax | PE | 90/538 | 91/540 | 92/542 |  |
+| 2026 | ny_tax_before_credits | PE | 160/595 | 160/594 | 160/595 |  |
+| 2026 | ny_tax_before_credits | PE (resident basis) |  |  |  | 32/131 |
+| 2026 | ny_taxable_income | PE | 573/595 | 573/594 | 573/595 |  |
+| 2026 | nyc_base_tax | PE |  | 336/594 |  |  |
+| 2026 | nyc_care_credit | PE |  | 586/600 |  |  |
+| 2026 | nyc_eitc | PE |  | 522/600 |  |  |
+| 2026 | nyc_elimination_credit | PE |  | 541/594 |  |  |
+| 2026 | nyc_household_credit | PE |  | 593/600 |  |  |
+| 2026 | nyc_school_credit | PE |  | 582/594 |  |  |
+| 2026 | nyc_tax | PE |  | 307/594 |  |  |
+| 2026 | nyc_tax_before_credits | PE |  | 329/594 |  |  |
+| 2026 | nyc_taxable_income | PE |  | 573/594 |  |  |
+| 2026 | sched_a_line5a | Hand formula (draft section 6: NY + NYC + Yonkers + NJ tax, each floored at 0, + state payroll) | 600/600 | 600/600 | 600/600 | 155/155 |
+| 2026 | ss_a | PE | 480/480 | 480/480 | 480/480 | 124/124 |
+| 2026 | ss_b | PE | 240/240 | 240/240 | 240/240 | 62/62 |
+| 2026 | yonkers Y-203 line 6 (before the cap) | PE | 21/21 | 20/20 |  |  |
+| 2026 | yonkers Y-203 line 6 (before the cap) | PE (NY resident-basis run) |  |  |  | 77/77 |
+| 2026 | yonkers Y-203 line 6 (per person) | Hand Y-203 (exclusion table, 0.5%) | 45/45 | 45/45 |  | 126/126 |
+| 2026 | yonkers_surcharge | PE |  |  | 183/335 |  |
+
+### H4. Engine differences (homes), grouped by line, tool and cause
+
+Every row is in `out/comparisons.csv` (columns home, diagnosis, class); numbers inside a cause are shown as #.
+
+| Line | Oracle | Class | Comparisons | Diff range | Example | Cause |
+|---|---|---|---|---|---|---|
+| fed_actc | PE | B | 513 | -6 to 3 | 2025 NYS-J025 | CONSEQ (Schedule 8812 limit): the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: PE computes) [B] |
+| fed_actc | PE | B | 14 | -1 to -1 | 2025 NYS-H041 | [B] ORACLE: rounding. PE keeps cents (2,762.50) on a line the official form enters in whole dollars; IT-201-I 'enter whole dollar amounts only. This includes amounts on any credit forms, schedules, or other forms' (research 18 S2) (Form 2441 / Schedule 8812) |
+| fed_actc | PE | B | 6 | -204 to -88 | 2025 NJY-H019 | [B] MODEL: PE gives the saver's credit (Form 8880, 637.50) on the retirement deferrals, a credit outside the spec scope (TC takes it only as an input, left at 0). Schedule 8812 Credit Limit Worksheet A line 2 subtracts it from the tax, so PE moves that amount from the non-refundable to the refundabl |
+| fed_actc | TC | B | 536 | -1363 to 3 | 2025 NYS-J025 | CONSEQ (Schedule 8812 limit): the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: TC computes) [B] |
+| fed_actc | TC | B | 15 | -1 to -1 | 2025 NYS-H041 | [B] ORACLE: rounding. PE keeps cents (2,762.50) on a line the official form enters in whole dollars; IT-201-I 'enter whole dollar amounts only. This includes amounts on any credit forms, schedules, or other forms' (research 18 S2) (Form 2441 / Schedule 8812) |
+| fed_amt | PE | C | 3 | -1 to -1 | 2026 NYS-J099 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| fed_amt | TC | C | 3 | -1 to -1 | 2026 NYS-J099 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| fed_care_credit | PE | B | 74 | 1 to 3 | 2025 NJY-S020 | CONSEQ (tax-liability limit): the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: PE computes) [B] |
+| fed_care_credit | TC | B | 65 | -20 to -13 | 2025 NYS-S049 | [B] ORACLE: TC runs with its default exact=0, so the childcare credit rate steps down continuously (calcfunctions.py DependentCare: steps = steps_fractional unless exact == 1); Form 2441 line 8 drops 1 point per $2,000 'or fraction thereof'. PE equals the engine |
+| fed_care_credit | TC | B | 24 | -1335 to -600 | 2025 NYS-H105 | [B] MODEL: TC has no dependent care benefit (FSA) input, so it skips Form 2441 Part III; PE equals the engine |
+| fed_care_credit | TC | B | 147 | -1460 to -390 | 2025 NYS-M049#1 | [B] ORACLE: Tax-Calculator has no IRC 21(e)(2) rule (a married person filing separately gets no care credit unless considered unmarried; calcfunctions.py F2441 reads MARS only for the phase-down table). PE and the draft give 0 |
+| fed_care_credit | TC | B | 74 | 1 to 3 | 2025 NJY-S020 | CONSEQ (tax-liability limit): the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: TC computes) [B] |
+| fed_ctc_nonrefundable | PE | B | 731 | -3 to 6 | 2025 NYS-J025 | CONSEQ (tax-liability limit): the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: PE computes) [B] |
+| fed_ctc_nonrefundable | PE | B | 6 | 203 to 638 | 2025 NJY-H019 | [B] MODEL: PE gives the saver's credit (Form 8880, 637.50) on the retirement deferrals, a credit outside the spec scope (TC takes it only as an input, left at 0). Schedule 8812 Credit Limit Worksheet A line 2 subtracts it from the tax, so PE moves that amount from the non-refundable to the refundabl |
+| fed_ctc_nonrefundable | TC | B | 758 | -3 to 1463 | 2025 NYS-J025 | CONSEQ (tax-liability limit): the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: TC computes) [B] |
+| fed_ctc_nonrefundable | TC | B | 18 | -50 to -50 | 2025 NYS-S069 | [B] ORACLE: TC runs with exact=0, so the Schedule 8812 phase-out uses the exact excess AGI instead of rounding it up to the next $1,000 (calcfunctions.py ChildDepTaxCredit); PE rounds up as the form does (line 9) and equals the engine |
+| fed_eitc | PE | B | 834 | -10 to 10 | 2025 NYS-J025 | [B] ORACLE: computes the federal EIC by formula on the exact income; the IRS EIC Table (band midpoint) is what Worksheet A requires. PE and TC give the same value, and the engine matches every official EIC Table cell (check_tables.js section 1) |
+| fed_eitc | TC | B | 834 | -10 to 10 | 2025 NYS-J025 | [B] ORACLE: computes the federal EIC by formula on the exact income; the IRS EIC Table (band midpoint) is what Worksheet A requires. PE and TC give the same value, and the engine matches every official EIC Table cell (check_tables.js section 1) |
+| fed_itemized_total | OTS | B | 4 | -4500 to -1500 | 2025 NYS-M090#1 | [B] ORACLE: OpenTaxSolver gives a separate filer Schedule A line 5e = min(line 5d, half the cap) with no income phase-down (same cause as the filing-status round, OTS_MFS_SALT) |
+| fed_itemized_total | PE | B | 1 | 6078 to 6078 | 2025 NYC-S119 | [B] MODEL: PE caps the SALT deduction at AGI (salt_deduction.py, simulation option, same cause as the filing-status round); Schedule A line 5e has no such cap |
+| fed_itemized_total | PE | C | 18 | 1 to 12 | 2026 NYS-S097 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| fed_itemized_total | TC | B | 14 | 2 to 4500 | 2025 NYS-M090#1 | [B] ORACLE: Tax-Calculator's separate SALT cap takes the 30% reduction from the halved cap (calcfunctions.py 'salt_cap = max(0., salt_cap - salt_excess_agi * ID_AllTaxes_c_po_rate)'); IRC 164(b)(6)(B) halves the limitation after the reduction (draft section 6). Same cause as research 24 / the filing |
+| fed_itemized_total | TC | B | 1 | 42978 to 42978 | 2025 NYC-S119 | [B] ORACLE: Tax-Calculator zeroes the Schedule A lines when the itemized and standard runs give the same tax and that tax is 0 (calculator.py _calc_one_year: 'tied = ... std_taxes > 0.'; then c18300 = 0 when not itemizing); same cause as TC_ZERO_AGI in the filing-status round. Taxable income is 0 ei |
+| fed_itemized_total | TC | C | 12 | 1 to 12 | 2026 NYS-S097 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| fed_niit | PE | B | 36 | -291 to -1 | 2025 NYS-S097 | [B] MODEL: Form 8960 line 9b. The engine deducts the allocated state and local income tax (spec: niitStateTaxAllocation = prorate, I8960 line 9b; at a New York home the New York, city and Yonkers taxes); PE and TC put 0 on line 9b (same cause as on the New Jersey households) |
+| fed_niit | TC | B | 36 | -291 to -1 | 2025 NYS-S097 | [B] MODEL: Form 8960 line 9b. The engine deducts the allocated state and local income tax (spec: niitStateTaxAllocation = prorate, I8960 line 9b; at a New York home the New York, city and Yonkers taxes); PE and TC put 0 on line 9b (same cause as on the New Jersey households) |
+| fed_regular_tax | OTS | B | 4 | 480 to 1575 | 2025 NYS-M090#1 | CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; CONSEQ: [B] ORACLE: OpenTaxSolver gives a separate filer Schedule A line 5e = min(line 5d,) [B] |
+| fed_regular_tax | PE | B | 2303 | -5 to 6 | 2025 NYS-J009 | [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: PE computes this tax by the rate formula on the exact income (9,567.00 here) instead of the official table row or the published whole-dollar schedule bases; the engine equals the official IRS Tax Table / Qualified Dividen |
+| fed_regular_tax | PE | C | 15 | -5 to -1 | 2026 NYS-S090 | CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (sp) [C] |
+| fed_regular_tax | TC | B | 2303 | -5 to 6 | 2025 NYS-J009 | [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: TC computes this tax by the rate formula on the exact income (9,567.00 here) instead of the official table row or the published whole-dollar schedule bases; the engine equals the official IRS Tax Table / Qualified Dividen |
+| fed_regular_tax | TC | B | 14 | -1575 to -1 | 2025 NYS-M090#1 | CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; CONSEQ: [B] ORACLE: Tax-Calculator's separate SALT cap takes the 30% reduction from the ha) [B] |
+| fed_regular_tax | TC | C | 9 | -5 to -4 | 2026 NYS-S090 | CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (sp) [C] |
+| fed_salt_deduction | OTS | B | 4 | -4500 to -1500 | 2025 NYS-M090#1 | [B] ORACLE: OpenTaxSolver gives a separate filer Schedule A line 5e = min(line 5d, half the cap) with no income phase-down (same cause as the filing-status round, OTS_MFS_SALT) |
+| fed_salt_deduction | PE | B | 1 | 6078 to 6078 | 2025 NYC-S119 | [B] MODEL: PE caps the SALT deduction at AGI (salt_deduction.py, simulation option, same cause as the filing-status round); Schedule A line 5e has no such cap |
+| fed_taxable_income | OTS | B | 4 | 1500 to 4500 | 2025 NYS-M090#1 | CONSEQ: [B] ORACLE: OpenTaxSolver gives a separate filer Schedule A line 5e = min(line 5d, half the cap) with no income phase-down (same cause as the filing-status round, OTS_MFS_SALT) |
+| fed_taxable_income | PE | C | 18 | -12 to -1 | 2026 NYS-S097 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| fed_taxable_income | TC | B | 14 | -4500 to -2 | 2025 NYS-M090#1 | CONSEQ: [B] ORACLE: Tax-Calculator's separate SALT cap takes the 30% reduction from the halved cap (calcfunctions.py 'salt_cap = max(0., salt_cap - salt_excess_agi * ID_AllTaxes_c_po_rate)'); IRC 164(b)(6)(B) halves the limitation after the reduction (draft section 6). Same cause as research 24 / th |
+| fed_taxable_income | TC | C | 12 | -12 to -1 | 2026 NYS-S097 | [C] MODEL: 2026 itemized limitation. The engine uses the IRS draft worksheet rate 5.4% (spec: Federal rules); PE and TC use the statutory 2/37 (IRC 68 as amended by P.L. 119-21 sec 70111); same as Y5_4 on the New Jersey households |
+| fed_total_tax | PE | B | 2533 | -291 to 9 | 2025 NYS-J009 | CONSEQ: the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: PE computes) [B] |
+| fed_total_tax | PE | B | 8 | 92 to 208 | 2025 NJY-H019 | CONSEQ: [B] MODEL: PE gives the saver's credit (Form 8880, 637.50) on the retirement deferrals, a credit outside the spec scope (TC takes it only as an input, left at 0). Schedule 8812 Credit Limit Worksheet A line 2 subtracts it from the tax, so PE moves that amount from the non-refundable to the r |
+| fed_total_tax | PE | B | 10 | -1 to 1 | 2025 NYS-J074 | [B] MODEL: rounding. The engine adds whole-dollar form lines; PE adds unrounded cents (110,572.93) |
+| fed_total_tax | PE | C | 15 | -5 to -1 | 2026 NYS-S090 | CONSEQ: the same tool's lines it is built from differ (fed_regular_tax; CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; [C] MODEL: 2026) [C] |
+| fed_total_tax | TC | B | 2599 | -1575 to 1363 | 2025 NYS-J009 | CONSEQ: the same tool's lines it is built from differ (fed_regular_tax; [B] ORACLE: known bug 1 (file 06), same cause as on the New Jersey households: TC computes) [B] |
+| fed_total_tax | TC | B | 10 | -1 to 1 | 2025 NYS-J074 | [B] MODEL: rounding. The engine adds whole-dollar form lines; PE adds unrounded cents (110,572.93) |
+| fed_total_tax | TC | C | 9 | -5 to -4 | 2026 NYS-S090 | CONSEQ: the same tool's lines it is built from differ (fed_regular_tax; CONSEQ: the same tool's lines it is built from differ (fed_taxable_income; [C] MODEL: 2026) [C] |
+| nj_care_credit | PE | B | 2 | 1 to 2 | 2025 NJY-S020 | CONSEQ: the same tool's lines it is built from differ (fed_care_credit; CONSEQ (tax-liability limit): the same tool's lines it is built from differ (fed_regular_t) [B] |
+| nj_eitc | PE | B | 59 | -2 to 4 | 2025 NJY-S002 | CONSEQ: the same tool's lines it is built from differ (fed_eitc; [B] ORACLE: computes the federal EIC by formula on the exact income; the IRS EIC Table (ba) [B] |
+| nj_property_credit | PE | B | 6 | 25 to 50 | 2025 NJY-M021#1 | [B] MODEL: NJ Worksheet I. With the NJ-COJ credit claimed, the engine runs NJ-1040-I Worksheet I (deduction or $50 credit); PE picks the deduction without the NJ-COJ credit (same cause as on the New Jersey households, PEWI) |
+| nj_property_deduction | PE | B | 6 | -12000 to -6000 | 2025 NJY-M021#1 | [B] MODEL: NJ Worksheet I. With the NJ-COJ credit claimed, the engine runs NJ-1040-I Worksheet I (deduction or $50 credit); PE picks the deduction without the NJ-COJ credit (same cause as on the New Jersey households, PEWI) |
+| nj_tax_before_credits | OTS NJ-1040 | B | 80 | 1 to 3 | 2025 NJY-J001 | [B] ORACLE: OTS computes the NJ table from the rate formula at the band midpoint (ots_2024_NJ_1040.cpp TaxRateFunction, 'k = (income - 0.000001) / x'); at an exact $50 multiple (taxable 54,500) it takes the band below; the engine equals the official NJ Tax Table (same cause as on the New Jersey hous |
+| nj_tax_before_credits | OTS NJ-1040 | B | 3 | -245 to -105 | 2025 NJY-S002 | [B] ORACLE: NJ gross income 10,000 is at the no-tax threshold (10,000); N.J.S.A. 54A:2-4 and NJ-1040-I: no tax when gross income is at or below it (spec section 9). OpenTaxSolver charges the table tax at exactly the threshold |
+| nj_tax_before_credits | OTS NJ-1040 | B | 1 | -1 to -1 | 2025 NJY-J007 | [B] ORACLE: OTS computes the NJ table from the rate formula at the band midpoint (ots_2024_NJ_1040.cpp TaxRateFunction, 'k = (income - 0.000001) / x'); the engine equals the official NJ Tax Table (same cause as on the New Jersey households) |
+| nj_tax_before_credits | PE | B | 126 | 1 to 2 | 2025 NJY-J001 | [B] ORACLE: known bug 1 (file 06): PE computes the NJ tax by formula on the exact income instead of the NJ Tax Table row (below 100,000); the engine equals the table (same cause as on the New Jersey households) |
+| nj_tax_before_credits | PE | B | 18 | -245 to -77 | 2025 NJY-S002 | [B] MODEL: NJ no-tax threshold. PE's nj_main_income_tax is the table amount before the N.J.S.A. 54A:2-4 rule, which PE applies later in nj_income_tax_before_refundable_credits (same as NJ_THR_PE on the New Jersey households) |
+| nj_tax_before_credits | PE | B | 14 | 40 to 764 | 2025 NJY-H019 | CONSEQ: the same tool's lines it is built from differ (nj_taxable_income; [B] MODEL: PE gives a NJ medical expense deduction (2,300) for the pre-tax health premiums) [B] |
+| nj_taxable_income | PE | B | 8 | 1700 to 2300 | 2025 NJY-H019 | [B] MODEL: PE gives a NJ medical expense deduction (2,300) for the pre-tax health premiums over 2% of NJ gross income; medical deductions are outside the spec scope (same cause as on the New Jersey households, MED) |
+| nj_taxable_income | PE | B | 6 | 6000 to 12000 | 2025 NJY-M021#1 | CONSEQ: [B] MODEL: NJ Worksheet I. With the NJ-COJ credit claimed, the engine runs NJ-1040-I Worksheet I (deduction or $50 credit); PE picks the deduction without the NJ-COJ credit (same cause as on the New Jersey households, PEWI) |
+| ny_care_credit | PE | B | 26 | -1 to 10 | 2025 NYS-S049 | [B] ORACLE: PE computes the IT-216 line 13 decimal from the Tax Law 606(c) formula at the exact New York AGI (1.06666 = PE credit / line 12; ny_cdcc_rate.py: 'percentage = A% + (greater of: $B or ($C - NY AGI)) / $D'); IT-216-I 2025 line 13 is a printed table of $200 bands with three-decimal values  |
+| ny_deduction | PE | B | 4 | -1 to -1 | 2025 NYC-S089 | [B] ORACLE: rounding. PE keeps cents (30,879.51) on a line the official form enters in whole dollars; IT-201-I 'enter whole dollar amounts only. This includes amounts on any credit forms, schedules, or other forms' (research 18 S2) (IT-196 lines 41, 42 and 46) |
+| ny_deduction | PE | C | 65 | 110 to 3250 | 2026 NYS-J089 | [C] MODEL: 2026 New York gifts. The engine puts the full cash gifts on IT-196 line 16 (decision 2026-12-09, Tax Law 615(a)); PE 2.201.4 takes them after the federal 0.5% floor (ny_itemized_deductions_max: 'New York follows current federal rules'). No 2026 IT-196 is published, so neither reading is c |
+| ny_deduction | PE | C | 1 | -62 to -62 | 2026 NYC-M119#1 | [C] MODEL: 2026 IT-196 line 40 threshold. PE 2.201.4 uprates the 2025 Table 1 amount by inflation; the engine keeps the published 2025 amount because no 2026 IT-196-I is published (draft [OPEN 10]); same as PE_UPRATE in the filing-status round |
+| ny_eitc | PE | B | 714 | -3 to 3 | 2025 NYS-J025 | CONSEQ (IT-215 line 12 = 30% of the federal EIC, line 15 = household credit): the same tool's lines it is built from differ (fed_eitc; [B] ORACLE: computes the federal EIC by formula on the exact income; the IRS EIC Table (ba) [B] |
+| ny_escc | PE | B | 95 | -1 to -1 | 2025 NYS-J009 | [B] ORACLE: rounding. IT-213 line 8 (the phase-out, 82.50) is a line on a submitted credit form, so it is a whole dollar (83); PE keeps the cents and gives 1,577.50. Research 18 section 5 worked example: 'L8 = 214.50 -> 215 (whole dollars)'; IT-201-I: 'This includes amounts on any credit forms' (res |
+| ny_household_credit | OTS IT-201 | B | 73 | 5 to 30 | 2025 NYS-J081 | [B] ORACLE: OpenTaxSolver household credit (70) is its own method (otslib/ots_2024_NY_IT201.cpp lines 1541-1571: 'L[19] < edge' tests and a per-person step); IT-201-I 2025 tables 1 to 3 are 'over / but not over' rows. The engine equals the official table here (hand row of this return) |
+| ny_household_credit | OTS IT-201 | B | 409 | -46 to 20 | 2025 NYS-M001#1 | [B] ORACLE: OpenTaxSolver household credit (30) is its own method (otslib/ots_2024_NY_IT201.cpp lines 1541-1571: 'L[19] < edge' tests and a per-person step; a separate return uses its own federal AGI and own household size); IT-201-I 2025 tables 1 to 3 are 'over / but not over' rows. The engine equa |
+| ny_household_credit | PE | B | 72 | -1 to 1 | 2025 NYS-S001 | CONSEQ (credit capped at line 39): the same tool's lines it is built from differ (ny_tax_before_credits; [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact ta) [B] |
+| ny_tax | PE | B | 2469 | -27 to 4 | 2025 NYS-J025 | CONSEQ: the same tool's lines it is built from differ (ny_tax_before_credits, ny_eitc; [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact ta; CONSEQ (IT-215 line 12 = 30% of the federal EIC, line 15 = household credit): the same too) [B] |
+| ny_tax | PE | B | 12 | -1 to 1 | 2025 NYS-J050 | [B] MODEL: rounding. The engine adds whole-dollar form lines; PE adds unrounded cents (-1,193.06) |
+| ny_tax | PE | C | 63 | -314 to -3 | 2026 NYS-J089 | CONSEQ: the same tool's lines it is built from differ (ny_tax_before_credits; CONSEQ: the same tool's lines it is built from differ (ny_taxable_income; CONSEQ: the same) [C] |
+| ny_tax_before_credits | OTS IT-201 | B | 170 | -2 to -1 | 2025 NYS-S065 | [B] ORACLE: known bug 3 (file 06), same cause as on the New Jersey households: OTS applies table-style rounding (the tax at the $50 band midpoint 94,025) above 65,000 where IT-201-I 2025 uses the rate schedule or worksheet on the exact taxable income; the engine equals the official computation (hand |
+| ny_tax_before_credits | OTS IT-201 | B | 3 | 1 to 1 | 2025 NYS-J042 | [B] ORACLE: OpenTaxSolver keeps IT-201 line 39 to one decimal (1,019.0; the worksheet gives 1,019.0000) and half-up rounding of the tenth goes the other way; IT-201-I 'Entering whole dollar amounts' drops amounts under 50 cents (same cause as research 24 row 7); the engine equals the official worksh |
+| ny_tax_before_credits | OTS IT-201 | B | 6 | -1 to -1 | 2025 NYS-S011 | [B] ORACLE: rounding. OpenTaxSolver carries this line to one decimal (5,935.5) and rounds that half up; the form drops amounts under 50 cents of the unrounded value (IT-201-I 'Entering whole dollar amounts'); same cause as OTS_NY_TENTH |
+| ny_tax_before_credits | PE | B | 2388 | -3 to 2 | 2025 NYS-J025 | [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact taxable income (ny_main_income_tax 1,047.12 = rates formula 1,047.12); IT-201-I 2025 requires the New York State Tax Table below 65,000 and the published whole-dollar bases in the rate schedule and worksheets (re |
+| ny_tax_before_credits | PE | B | 76 | -27 to 1 | 2025 NYS-H089 | [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact taxable income (ny_main_income_tax 4,481.38 = rates formula 4,481.38) and adds a fixed recapture (194.39 = first worksheet recapture base 787 x 0.2470) in the first tax computation worksheet, where the published  |
+| ny_tax_before_credits | PE | B | 2 | 1 to 1 | 2025 NYC-M090#1 | CONSEQ: the same tool's lines it is built from differ (ny_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [B] ORACLE: rounding.) [B] |
+| ny_tax_before_credits | PE | C | 65 | -314 to 5 | 2026 NYS-J089 | CONSEQ: the same tool's lines it is built from differ (ny_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New Y) [C] |
+| ny_tax_before_credits | PE (resident basis) | B | 166 | -1 to 2 | 2025 NJY-J001 | [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact taxable income (ny_main_income_tax 1,919.75 = rates formula 1,919.75); IT-201-I 2025 requires the New York State Tax Table below 65,000 and the published whole-dollar bases in the rate schedule and worksheets (re |
+| ny_tax_before_credits | PE (resident basis) | B | 20 | -20 to 1 | 2025 NJY-J018 | [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact taxable income (ny_main_income_tax 6,924.75 = rates formula 6,924.75) and adds a fixed recapture (282.05 = first worksheet recapture base 333 x 0.8470) in the first tax computation worksheet, where the published  |
+| ny_taxable_income | PE | B | 3 | 1 to 1 | 2025 NYC-M090#1 | CONSEQ: the same tool's lines it is built from differ (ny_deduction; [B] ORACLE: rounding. PE keeps cents (47,056.51) on a line the official form enters in who) [B] |
+| ny_taxable_income | PE | C | 65 | -3250 to 62 | 2026 NYS-J089 | CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New York gifts. The engine puts the full cash gifts on IT-196 line 16 (dec) [C] |
+| nyc_base_tax | OTS IT-201 | B | 32 | -40 to 45 | 2025 NYC-M001#1 | CONSEQ: the same tool's lines it is built from differ (nyc_household_credit; [B] ORACLE: OpenTaxSolver's line 48 (15) is its own method (otslib/ots_2024_NY_IT201.cpp l) [B] |
+| nyc_base_tax | PE | B | 478 | -2 to 1 | 2025 NYC-J009 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (3) [B] |
+| nyc_base_tax | PE | C | 21 | -126 to 3 | 2026 NYC-J089 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam) [C] |
+| nyc_care_credit | PE | B | 24 | -15 to 16 | 2025 NYC-H113 | [B] ORACLE: PE computes the New York City care credit percentage from the Administrative Code formula at the exact income (nyc_cdcc_applicable_percentage.py: 75% phased out linearly from 25,000 to 30,000; 0.3000 at 28,000); IT-216-I 2025 p.7 prints a table of $200 rows ('over / but not over'), 0.315 |
+| nyc_care_credit | PE | B | 2 | 1 to 1 | 2026 NYC-S067 | [B] ORACLE: rounding. PE keeps cents (1,237.49) on a line the official form enters in whole dollars; IT-201-I 'enter whole dollar amounts only. This includes amounts on any credit forms, schedules, or other forms' (research 18 S2) (NYC care credit Worksheet 2) |
+| nyc_eitc | PE | B | 169 | -3 to 3 | 2025 NYC-J033 | CONSEQ: the same tool's lines it is built from differ (fed_eitc; [B] ORACLE: computes the federal EIC by formula on the exact income; the IRS EIC Table (ba) [B] |
+| nyc_eitc | PE | B | 5 | 1 to 1 | 2025 NYC-S107 | [B] ORACLE: rounding. PE keeps cents (865.43) on a line the official form enters in whole dollars; IT-201-I 'enter whole dollar amounts only. This includes amounts on any credit forms, schedules, or other forms' (research 18 S2) (IT-215 lines 17 to 27) |
+| nyc_elimination_credit | PE | B | 23 | -1 to 1 | 2025 NYC-S041 | [B] ORACLE: rounding. PE keeps cents (183.35) on a line the official form enters in whole dollars; IT-201-I 'enter whole dollar amounts only. This includes amounts on any credit forms, schedules, or other forms' (research 18 S2) (IT-270 lines 6 to 10 are whole dollars; line 11 = round(504 x 0.3648)) |
+| nyc_elimination_credit | PE | B | 85 | -2 to 2 | 2025 NYC-M049#1 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (6) [B] |
+| nyc_household_credit | OTS IT-201 | B | 32 | -45 to 40 | 2025 NYC-M001#1 | [B] ORACLE: OpenTaxSolver's line 48 (15) is its own method (otslib/ots_2024_NY_IT201.cpp lines 1617-1637: 'L[19] < edge' tests on this return's own federal AGI, '15.0 * Exemptions'); IT-201-I 2025 tables 4 to 6 are 'over / but not over' rows with printed per-size amounts, and table 6 (separate) uses |
+| nyc_household_credit | PE | B | 14 | -1 to 1 | 2025 NYC-H002 | CONSEQ (credit capped at line 47a): the same tool's lines it is built from differ (nyc_tax_before_credits; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (5) [B] |
+| nyc_school_credit | OTS IT-201 | B | 2 | -1 to -1 | 2025 NYC-J042 | [B] ORACLE: rounding. OpenTaxSolver carries this line to one decimal (168.5) and rounds that half up; the form drops amounts under 50 cents of the unrounded value (IT-201-I 'Entering whole dollar amounts'); same cause as OTS_NY_TENTH |
+| nyc_school_credit | OTS IT-201 | B | 5 | -1134 to -1128 | 2025 NYC-J074 | [B] ORACLE: OpenTaxSolver 2025 tests only line 47 for line 69a (tenforty 2025.14 sdist, otslib/ots_amalgamation.cpp namespace taxsolve_NY_IT201_2025, line 104341: 'if (L[47] > 500000) { L69a = 0.0; }', then the rate formula on L[47]); it never tests income. IT-201-I 2025 line 69a (research 19): 'or  |
+| nyc_school_credit | OTS IT-201 | B | 4 | 63 to 125 | 2025 NYC-J072 | [B] ORACLE: OpenTaxSolver tests 'if (L[19] < 250000)' for the fixed school credit (otslib/ots_2024_NY_IT201.cpp line 1702); IT-201-I 2025 line 69 allows it at income 'of $250,000 or less' (research 19), so at exactly 250,000 OTS drops it; the engine equals the hand line 69 |
+| nyc_school_credit | PE | C | 12 | -2 to -1 | 2026 NYC-J089 | CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New Y) [C] |
+| nyc_tax | PE | B | 431 | -15 to 17 | 2025 NYC-J025 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits; [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (7) [B] |
+| nyc_tax | PE | B | 99 | -1 to 1 | 2025 NYC-J097 | [B] MODEL: rounding. The engine adds whole-dollar form lines; PE adds unrounded cents (13,575.17) |
+| nyc_tax | PE | C | 21 | -126 to 2 | 2026 NYC-J089 | CONSEQ: the same tool's lines it is built from differ (nyc_tax_before_credits, nyc_school_credit; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam; CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the sam) [C] |
+| nyc_tax_before_credits | PE | B | 491 | -2 to 1 | 2025 NYC-J009 | [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (3,463.32 = rates formula 3,463.32); IT-201-I 2025 line 47a requires the New York City Tax Table below 65,000 and the published bases above it. The engine equals the official table / schedule (hand row of this re |
+| nyc_tax_before_credits | PE | B | 1 | -1 to -1 | 2025 NYC-M091#1 | CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [B] ORACLE: rounding.) [B] |
+| nyc_tax_before_credits | PE | C | 21 | -126 to 3 | 2026 NYC-J089 | CONSEQ: the same tool's lines it is built from differ (nyc_taxable_income; CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New Y) [C] |
+| nyc_taxable_income | PE | B | 2 | 1 to 1 | 2025 NYC-M090#1 | CONSEQ: the same tool's lines it is built from differ (ny_deduction; [B] ORACLE: rounding. PE keeps cents (47,056.51) on a line the official form enters in who) [B] |
+| nyc_taxable_income | PE | C | 21 | -3250 to 62 | 2026 NYC-J089 | CONSEQ: the same tool's lines it is built from differ (ny_deduction; [C] MODEL: 2026 New York gifts. The engine puts the full cash gifts on IT-196 line 16 (dec) [C] |
+| yonkers_surcharge | PE | B | 10 | -1 to 1 | 2025 YK-J065 | [B] ORACLE: rounding. PE's Yonkers surcharge is 16.75% of PE's unrounded New York tax (5,370.20 gives 899.51); the IT-201 Yonkers worksheet takes 16.75% of the whole-dollar lines (line 46 minus the credits, 5,370), which gives 899 |
+| yonkers_surcharge | PE | B | 156 | -4 to 1 | 2025 YK-S025 | CONSEQ: the same tool's lines it is built from differ (ny_tax_before_credits, ny_eitc; [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact ta; CONSEQ (IT-215 line 12 = 30% of the federal EIC, line 15 = household credit): the same too) [B] |
+| yonkers_surcharge | PE | C | 21 | -52 to -4 | 2026 YK-J089 | CONSEQ: the same tool's lines it is built from differ (ny_tax_before_credits; CONSEQ: the same tool's lines it is built from differ (ny_taxable_income; CONSEQ: the same) [C] |
+
+### H5. Tools against each other and against the official 2025 tables (homes, no engine)
+
+| Year | Home | Line | Left | Right | Comparisons | Agree | Differ | Unexplained |
+|---|---|---|---|---|---|---|---|---|
+| 2025 | NYC | fed_total_tax | PE | TC | 360 | 347 | 13 | 0 |
+| 2025 | NYC | ny_tax_before_credits | OTS IT-201 | Official NYS table / IT-201-I worksheets (hand) | 600 | 540 | 60 | 0 |
+| 2025 | NYC | ny_tax_before_credits | PE | OTS IT-201 | 354 | 110 | 244 | 0 |
+| 2025 | NYC | ny_tax_before_credits | PE | Official NYS table / IT-201-I worksheets (hand) | 600 | 186 | 414 | 0 |
+| 2025 | NYC | ny_taxable_income | PE | OTS IT-201 | 354 | 354 | 0 | 0 |
+| 2025 | NYC | nyc_school_credit | PE | Official IT-201-I lines 69, 69a (hand) | 600 | 600 | 0 | 0 |
+| 2025 | NYC | nyc_tax_before_credits | OTS IT-201 | Official NYC table / rate schedule (hand) | 600 | 600 | 0 | 0 |
+| 2025 | NYC | nyc_tax_before_credits | PE | OTS IT-201 | 354 | 173 | 181 | 0 |
+| 2025 | NYC | nyc_tax_before_credits | PE | Official NYC table / rate schedule (hand) | 600 | 352 | 248 | 0 |
+| 2025 | NYS | fed_total_tax | PE | TC | 360 | 347 | 13 | 0 |
+| 2025 | NYS | ny_tax_before_credits | OTS IT-201 | Official NYS table / IT-201-I worksheets (hand) | 600 | 540 | 60 | 0 |
+| 2025 | NYS | ny_tax_before_credits | PE | OTS IT-201 | 354 | 106 | 248 | 0 |
+| 2025 | NYS | ny_tax_before_credits | PE | Official NYS table / IT-201-I worksheets (hand) | 600 | 184 | 416 | 0 |
+| 2025 | NYS | ny_taxable_income | PE | OTS IT-201 | 354 | 354 | 0 | 0 |
+| 2025 | YK | fed_total_tax | PE | TC | 360 | 347 | 13 | 0 |
+| 2025 | YK | ny_tax_before_credits | OTS IT-201 | Official NYS table / IT-201-I worksheets (hand) | 600 | 541 | 59 | 0 |
+| 2025 | YK | ny_tax_before_credits | PE | OTS IT-201 | 354 | 108 | 246 | 0 |
+| 2025 | YK | ny_tax_before_credits | PE | Official NYS table / IT-201-I worksheets (hand) | 600 | 185 | 415 | 0 |
+| 2025 | YK | ny_taxable_income | PE | OTS IT-201 | 354 | 354 | 0 | 0 |
+| 2026 | NYC | fed_total_tax | PE | TC | 360 | 347 | 13 | 0 |
+| 2026 | NYS | fed_total_tax | PE | TC | 360 | 347 | 13 | 0 |
+| 2026 | YK | fed_total_tax | PE | TC | 360 | 346 | 14 | 0 |
+
+Classes of the tool differences (homes): B 2667, C 3
+
+Tool differences (homes), grouped (every row in `out/tool_comparisons.csv`):
+
+| Line | Left | Right | Class | Comparisons | Example | Cause |
+|---|---|---|---|---|---|---|
+| fed_total_tax | PE | TC | B | 76 | 2025 NYS-H105: 6038 vs 5038 | CONSEQ: each tool's difference from the engine is diagnosed (TC: CONSEQ: the same tool's lines it is built from differ (fed_care_credit; [B] MODEL: TC has no depende) |
+| fed_total_tax | PE | TC | C | 3 | 2026 NYS-J092: 332640 vs 332639 | CONSEQ: each tool's difference from the engine is diagnosed (PE: CONSEQ: the same tool's lines it is built from differ (fed_regular_tax; CONSEQ: the same tool's line; TC: CONSEQ: the same tool's lines it is built from differ (fed_regular_tax; CONSEQ: the same tool's line) |
+| ny_tax_before_credits | OTS IT-201 | Official NYS table / IT-201-I worksheets (hand) | B | 170 | 2025 NYS-S065: 5074 vs 5072 | [B] ORACLE: known bug 3 (file 06), same cause as on the New Jersey households: OTS applies table-style rounding (the tax at the $50 band midpoint 94,025) above 65,000 where IT-201-I 2025 uses the rate schedule or worksheet on the exact taxable income; the engine equals the official computation (hand |
+| ny_tax_before_credits | OTS IT-201 | Official NYS table / IT-201-I worksheets (hand) | B | 9 | 2025 NYS-J042: 1019 vs 1020 | [B] ORACLE: OpenTaxSolver keeps IT-201 line 39 to one decimal (1,019.0; the worksheet gives 1,019.0000) and half-up rounding of the tenth goes the other way; IT-201-I 'Entering whole dollar amounts' drops amounts under 50 cents (same cause as research 24 row 7); the engine equals the official worksh |
+| ny_tax_before_credits | PE | OTS IT-201 | B | 662 | 2025 NYS-J025: 1047 vs 1048 | CONSEQ: PE vs official: [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact taxable income (ny_main_income_t |
+| ny_tax_before_credits | PE | OTS IT-201 | B | 73 | 2025 NYS-S065: 5072 vs 5074 | CONSEQ: OTS IT-201 vs official: [B] ORACLE: known bug 3 (file 06), same cause as on the New Jersey households: OTS applies table-style rounding (the tax |
+| ny_tax_before_credits | PE | OTS IT-201 | B | 3 | 2025 NYS-S011: 5935 vs 5936 | CONSEQ: OTS IT-201 vs official: [B] ORACLE: OpenTaxSolver keeps IT-201 line 39 to one decimal (5,935.5; the worksheet gives 5,935.5000) and half-up roun |
+| ny_tax_before_credits | PE | Official NYS table / IT-201-I worksheets (hand) | B | 1192 | 2025 NYS-J025: 1047 vs 1048 | [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact taxable income (ny_main_income_tax 1,047.12 = rates formula 1,047.12); IT-201-I 2025 requires the New York State Tax Table below 65,000 and the published whole-dollar bases in the rate schedule and worksheets (re |
+| ny_tax_before_credits | PE | Official NYS table / IT-201-I worksheets (hand) | B | 53 | 2025 NYS-S089: 34896 vs 34897 | [B] ORACLE: PE computes IT-201 line 39 from the rates with unrounded bases on the exact taxable income (ny_main_income_tax 32,497.36 = rates formula 32,497.36) and adds a fixed recapture (2,399.00 = first worksheet recapture base 568 x 1.0000) in the first tax computation worksheet, where the publis |
+| nyc_tax_before_credits | PE | OTS IT-201 | B | 181 | 2025 NYC-J009: 3463 vs 3464 | CONSEQ: PE vs official: [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (3,463.32 = rates formula 3,463. |
+| nyc_tax_before_credits | PE | Official NYC table / rate schedule (hand) | B | 248 | 2025 NYC-J009: 3463 vs 3464 | [B] ORACLE: PE computes IT-201 line 47a from the city rates on the exact taxable income (3,463.32 = rates formula 3,463.32); IT-201-I 2025 line 47a requires the New York City Tax Table below 65,000 and the published bases above it.  |
+
+### H6. Comparisons left out on purpose (homes), grouped by reason
+
+Each is a line a tool cannot check for the stated, evidenced reason; none is counted above. Full list: `out/home_exclusions.csv`.
+
+| Comparison | Reason | Returns | Examples |
+|---|---|---|---|
+| PE ny_eitc and ny_tax | the return has an NJ-1040NR: IT-201 line 41 (IT-112-R) and IT-215 line 15 read the resident credit, which PE does not model | 330 | 2025 NYS-J009, 2025 NYS-J017, 2025 NYS-S017, 2025 NYS-S113 |
+| PE Yonkers earnings tax (Y-203 line 6) | Yonkers wages at most 30,000: PE omits the Y-203 line 4 exclusion (ny_yonkers_income_tax.py comment, research 21 section 1a) | 98 | 2025 NYS-J113, 2025 NYS-S105, 2025 NYS-H113, 2025 NYS-M113#1 |
+| OTS IT-201 lines 34 to 39 | itemizer with federal AGI above the IT-196 line 40 threshold: tenforty cannot pass IT-196 line 41 (README) | 27 | 2025 NYS-S089, 2025 NYC-S089, 2025 YK-S089, 2025 NYS-S090 |
+| OTS federal | OTS chooses itemizing for this return alone; the separate pair rule chose otherwise; tenforty has no input to force it | 45 | 2025 NYS-M073#1, 2025 NYS-M089#2, 2025 NYS-M097#1, 2025 NYC-M073#1 |
+| PE New York deduction lines (IT-201 lines 34 to 39 and every line after) | PE chose the New York deduction for this return alone; the New York pair rule (draft 8B) chose the other for both, and PE ignores a forced ny_itemizes | 34 | 2025 NYS-M089#2, 2025 NYC-M089#2, 2025 YK-M089#2, 2025 NYS-M090#2 |
+| OTS IT-201 lines 34 to 40 | OTS picks the New York deduction for this return alone; the pair rule chose otherwise | 17 | 2025 NYS-M089#2, 2025 NYC-M089#2, 2025 YK-M089#2, 2025 NYS-M090#2 |
+| PE yonkers_surcharge | PE returns a negative surcharge (value per return in out/home_exclusions.csv) | 399 | 2025 YK-J001, 2025 YK-J025, 2025 YK-J033, 2025 YK-J041 |
+| PE yonkers_surcharge | the return has an NJ-1040NR: the resident credit lowers IT-201 line 46 and so line 55 (research 19 A3); PE has no resident credit | 109 | 2025 YK-J009, 2025 YK-J017, 2025 YK-S017, 2025 YK-S113 |
+| nj_coj_credit and nj_total_tax (all tools) | Schedule NJ-COJ with Yonkers tax (draft 9A, two schedules): no tool computes it (OTS takes box 9a as an input and has one schedule; PE has no NJ-COJ) | 310 | 2025 NJY-J001, 2025 NJY-J009, 2025 NJY-J017, 2025 NJY-J025 |
+| PE Y-203 line 6 (New Jersey home) | Yonkers wages at most 30,000: PE omits the Y-203 line 4 exclusion (ny_yonkers_income_tax.py comment, research 21 section 1a) | 96 | 2025 NJY-J001, 2025 NJY-S002, 2025 NJY-H003, 2025 NJY-H019 |
+
+### H7. Pieces no outside tool checks, and the internal evidence for them
+
+No outside tool computes these pieces (research 21 section 5: PolicyEngine-US 2.201.4 has no IT-112-R, no IT-203, no NJ-1040NR
+and no Schedule NJ-COJ; OpenTaxSolver takes IT-201 lines 41, 55 and 56 and NJ-1040 box 9a as inputs). The evidence for them is
+internal, listed here.
+
+| Piece | Internal evidence | Result |
+|---|---|---|
+| NJ-1040NR (New York home, a New Jersey job): lines 15 A/B, 29A/B, 38 to 42, the income percentage | research 23 household (b), hand-worked from the NJ-1040NR instructions; `check_tables.js` section 7 runs it through `computeTaxes` (keys `nj_gross_income`, `nj_nr_source_income`, `nj_exemptions`, `nj_taxable_income`, `nj_tax_before_credits`, `nj_nr_income_pct`, `nj_total_tax`) | every key equal |
+| IT-112-R (resident credit for New Jersey tax), IT-201 line 41 | research 23 household (b) lines 22A, 22B, 24 to 34; same check (`ny_resident_credit` 3,963, `ny_income_taxed_by_nj` 102,000, `ny_tax` 2,998) | every key equal |
+| Y-203 earnings tax for a New Jersey resident, and the resident-basis cap (draft 8E.2, 8E.3) | research 23 household (d) Y-203 lines 1 to 6 and the limitation; same check (`yonkers_earnings_tax` 400, `yonkers_wages_a` 80,000); Y-203 line 6 per person against the Y-203 2025 exclusion table on every home household (section H3, "Hand Y-203"), and the exclusion table edges in `check_tables.js` section 6g. The resident-basis IT-203 line 38 is also compared with a PolicyEngine run at a New York home (section H3, "PE (resident basis)"). The cap itself and the OPEN 10 reading (line 41 = 0 on the resident basis) have no outside check | every key equal; cap not checked by a tool |
+| Schedule NJ-COJ with Yonkers tax (one or two schedules, draft 9A) | research 23 household (d): one schedule, line 1 80,000, box 9a 4,184, Worksheet I 256; same check (`nj_coj_credit` 2,354, `nj_property_deduction` 11,000, `nj_uses_property_deduction` true, `nj_total_tax` 1,722). The two-schedule branch (Yonkers taxes less than New York) has no worked return and no outside check | every key equal; two-schedule branch not checked |
+| Yonkers resident surcharge with an NJ-1040NR (line 46 after the resident credit) | follows IT-201 line 46, which the research 23 household (b) check covers; PolicyEngine comparisons on such returns are left out (section H6) | not checked by a tool |
 
 ## 1. Official tables (exhaustive)
 
@@ -119,6 +585,32 @@ None.
 | computeTaxes single: NY household credit table 1 2025 (line 39, NY earner, every row edge) | 13 | 13 | 0 |
 | computeTaxes hoh: NY household credit table 2 2025 (line 39, NY earner, household size 1-8, every row edge) | 136 | 136 | 0 |
 | computeTaxes separate: NY household credit table 3 2025 (line 39 on each return, both spouses NY earners, combined AGI at every row edge, household size 2-9) | 272 | 264 | 8 |
+| computeTaxes NYS home joint: IT-201 line 39 at every 2025 New York State Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYC home joint: IT-201 line 47a at every 2025 New York City Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYS home single: IT-201 line 39 at every 2025 New York State Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYC home single: IT-201 line 47a at every 2025 New York City Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYS home hoh: IT-201 line 39 at every 2025 New York State Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYC home hoh: IT-201 line 47a at every 2025 New York City Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYS home separate: IT-201 line 39 at every 2025 New York State Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYC home separate: IT-201 line 47a at every 2025 New York City Tax Table row (row start and row end - 1) | 2604 | 2604 | 0 |
+| computeTaxes NYC home single: NYC household credit table 4 (line 48, every row edge) | 5 | 5 | 0 |
+| computeTaxes NYC home joint: NYC household credit table 5 (line 48, every row edge, household size 1-9) | 72 | 72 | 0 |
+| computeTaxes NYC home hoh: NYC household credit table 5 (line 48, every row edge, household size 1-9) | 72 | 72 | 0 |
+| computeTaxes NYC home separate: NYC household credit table 6 (line 48 on each return, combined federal AGI at every row edge, household size 2-9) | 144 | 144 | 0 |
+| computeTaxes NYC home joint: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
+| computeTaxes NYC home single: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
+| computeTaxes NYC home hoh: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
+| computeTaxes NYC home separate: NYC school tax credit lines 69 + 69a (IT-201-I 2025), fixed-amount and rate-reduction edges | 18 | 18 | 0 |
+| nycEicRate 2025: NYC EIC rate table (IT-215-I 2025), row edges +/- 1 and ramp points | 126 | 126 | 0 |
+| nyCareTableLookup 2025: NYC child and dependent care credit limitation table (IT-216-I 2025 p.7), row edges | 158 | 158 | 0 |
+| nycElimination 2025: IT-270-I 2025 line 2 income thresholds (threshold, +1, +5,000, +5,001; 1 to 9 dependents) | 144 | 144 | 0 |
+| computeTaxes NYS home single: IT-201 line 40 household credit (IT-201-I 2025 table 1), every row edge | 13 | 13 | 0 |
+| computeTaxes NYS home joint: IT-201 line 40 household credit (IT-201-I 2025 table 2), every row edge | 68 | 68 | 0 |
+| computeTaxes NYS home hoh: IT-201 line 40 household credit (IT-201-I 2025 table 2), every row edge | 68 | 68 | 0 |
+| computeTaxes NYS home separate: IT-201 line 40 household credit (IT-201-I 2025 table 3), every row edge | 136 | 136 | 0 |
+| computeTaxes NYS home single: Y-203 2025 line 4 exclusion table and line 6 (0.5%), Yonkers wages at every band edge | 15 | 15 | 0 |
+| computeTaxes: research 23 hand-worked household (b) 2025, every key the research lists | 21 | 21 | 0 |
+| computeTaxes: research 23 hand-worked household (d) 2025, every key the research lists | 14 | 14 | 0 |
 
 Table history: the first run of this suite (engine md5 615e1eda...) found the engine $1 high in 100 of the 200 NJ Tax Table
 rows from 70,000 to 80,000 (MFJ, both years; 5,000 of 100,000 whole-dollar amounts). Those rows equal

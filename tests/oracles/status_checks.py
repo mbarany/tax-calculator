@@ -496,14 +496,16 @@ def engine_rows(y, scen, eng, add, ctx):
                     if ny.get("it215"):
                         A("ny_eitc (IT-215 line 16)", ny["it215"].get("16"), "PE (resident)", g(pny, "ny_eitc"))
                         A("ny_household_credit (IT-215 line 15)", ny["it215"].get("15"), "PE (resident)", g(pny, "ny_household_credit"))
-                    if "ny_household_credit" in v: A("ny_household_credit", v["ny_household_credit"], "PE (resident)", g(pny, "ny_household_credit"))
+                    if "ny_household_credit" in v and inp.get("home", "NJ") != "NJ":   # draft section 13: 0 at a New Jersey home (IT-203 credit inside ny_credits)
+                        A("ny_household_credit", v["ny_household_credit"], "PE (resident)", g(pny, "ny_household_credit"))
                     if y == 2025: A("ny_care_credit (IT-216 line 14)", (ny.get("it216") or {}).get("14", 0), "PE (resident)", g(pny, "ny_cdcc"))
                 if ony and st != "separate":
                     A("ny_deduction", v.get("ny_deduction"), "OTS IT-201", g(ony, "L34"))
                     A("ny_exemptions", v.get("ny_exemptions"), "OTS IT-201", g(ony, "L36"))
                     A("ny_taxable_income", v.get("ny_taxable_income"), "OTS IT-201", g(ony, "L38"))
                     A("ny_tax_before_credits", v.get("ny_tax_before_credits"), "OTS IT-201", g(ony, "L39"))
-                    if "ny_household_credit" in v: A("ny_household_credit", v["ny_household_credit"], "OTS IT-201", g(ony, "L40"))
+                    if "ny_household_credit" in v and inp.get("home", "NJ") != "NJ":   # draft section 13: 0 at a New Jersey home (IT-203 credit inside ny_credits)
+                        A("ny_household_credit", v["ny_household_credit"], "OTS IT-201", g(ony, "L40"))
                 if y == 2025 and v.get("ny_taxable_income") is not None:
                     A("ny_tax_before_credits", v.get("ny_tax_before_credits"), "Official NY table / IT-203-I worksheets (hand)",
                       ny2025_base(v["ny_taxable_income"], v.get("ny_federal_agi"), st))

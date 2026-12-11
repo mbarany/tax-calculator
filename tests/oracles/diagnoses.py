@@ -312,18 +312,38 @@ def klass(diag):
     return "a"
 
 
+def is_home(r):
+    return r.get("home", "NJ") != "NJ" or r["id"].startswith("NJY")
+
+
 def diagnose_all(rows):
     idx = {(r["year"], r["id"], r["line"], r["oracle"]): r for r in rows}
     for r in rows:
         if r["match"]: r["diagnosis"] = ""; r["class"] = ""; continue
+        if is_home(r):
+            r["diagnosis"], r["class"] = "UNDIAGNOSED", "d"; continue
         r["diagnosis"] = (status_rules(r, idx) or from_tool_rows(r) if r.get("status", "joint") != "joint" else None) \
             or diagnose(r, idx) or "UNDIAGNOSED"
         r["class"] = klass(r["diagnosis"])
+    import home_diagnoses as HD
+    HD.CTX = CTX
+    for _pass in (False, True, True):   # later passes: rows built from lines diagnosed in an earlier pass
+        for r in rows:
+            if r["match"] or not is_home(r) or r["class"] != "d": continue
+            res = HD.diagnose_home(r, idx, second=_pass)
+            if res: r["diagnosis"], r["class"] = res
+    for t in TOOLIDX.values():   # home tool-vs-tool totals: each tool's difference from the engine is diagnosed
+        if t.get("home", "NJ") == "NJ" or t["match"] or t.get("class") != "d" or t["right"].startswith(("Official", "Hand")): continue
+        a, b = idx.get((t["year"], t["id"], t["line"], t["left"])), idx.get((t["year"], t["id"], t["line"], t["right"]))
+        if a and b and all(o["match"] or o["class"] in ("A", "B", "C") for o in (a, b)) and abs(t["diff"] - (b["diff"] - a["diff"])) <= 1:
+            bad = [o for o in (a, b) if not o["match"]]
+            t["class"] = max((o["class"] for o in bad), key=lambda k: HD.RANKH[k]) if bad else "B"
+            t["diagnosis"] = "CONSEQ: each tool's difference from the engine is diagnosed (" + "; ".join(f"{o['oracle']}: {o['diagnosis'][:100]}" for o in bad) + ")"
     for r in rows:   # second pass: status rules that read other diagnoses of the same return
-        if r["match"] or r.get("status", "joint") == "joint" or r["diagnosis"] != "UNDIAGNOSED": continue
+        if r["match"] or is_home(r) or r.get("status", "joint") == "joint" or r["diagnosis"] != "UNDIAGNOSED": continue
         r["diagnosis"] = status_rules(r, idx) or "UNDIAGNOSED"; r["class"] = klass(r["diagnosis"])
     for r in rows:   # totals after their components
-        if r["match"] or r["line"] not in ("fed_total_tax", "nj_total_tax"): continue
+        if r["match"] or r["line"] not in ("fed_total_tax", "nj_total_tax") or is_home(r): continue
         r["diagnosis"] = diagnose_total(r, idx) or "UNDIAGNOSED"
         r["class"] = klass(r["diagnosis"])
 
@@ -823,6 +843,17 @@ def from_tool_rows(r):
 
 def diagnose_tool_rows(rows):
     idx = {(r["year"], r["id"], r["line"], r["left"], r["right"]): r for r in rows}
+    homes = [r for r in rows if r.get("home", "NJ") != "NJ"]
+    rows = [r for r in rows if r.get("home", "NJ") == "NJ"]
+    import home_diagnoses as HD
+    for r in homes:
+        if r["match"]: r["diagnosis"] = ""; r["class"] = ""; continue
+        r["diagnosis"], r["class"] = "UNDIAGNOSED", "d"
+    for _pass in range(2):
+        for r in sorted(homes, key=lambda r: not r["right"].startswith("Official")):
+            if r["match"] or r["class"] != "d": continue
+            res = HD.diagnose_home_tool(r, idx)
+            if res: r["diagnosis"], r["class"] = res
     for r in rows:   # official-table rows first, then tool-vs-tool rows that read them
         if r["match"]: r["diagnosis"] = ""; r["class"] = ""; continue
         r["diagnosis"] = "UNDIAGNOSED"
@@ -839,3 +870,5 @@ def diagnose_tool_rows(rows):
             if r["match"] or key_ not in r["line"]: continue
             r["diagnosis"] = diagnose_tool(r, idx) or "UNDIAGNOSED"; r["class"] = klass(r["diagnosis"])
     TOOLIDX.clear(); TOOLIDX.update(idx)
+
+

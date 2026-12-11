@@ -17,7 +17,7 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 
 ### Contract
 
-- Entry: `computeTaxes(input)` returns `{ filingStatus, values, warnings, detail }`, plus `returns` (one entry per spouse) for married filing separately. Pure: no DOM, no I/O, no dependencies, no clock.
+- Entry: `computeTaxes(input)` returns `{ filingStatus, home, values, warnings, detail }`, plus `returns` (one entry per spouse) for married filing separately. Pure: no DOM, no I/O, no dependencies, no clock.
 - Exports: `module.exports` (Node) and `globalThis.TaxEngine` (browser), each `{ computeTaxes, PARAMS, _internal }`. `_internal` exposes table and worksheet helpers (`fedTableTax`, `njTax`, `nyLine38`, `eicTable`, ...) so tests can check them against official tables.
 - Unsupported year: throws `Error('year must be 2025 or 2026')`. Bad numbers do not throw: they become 0 with a warning.
 - The full input and output lists are in `docs/spec.md` (Inputs, Outputs).
@@ -26,7 +26,8 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 |---|---|
 | `year` | 2025 or 2026 |
 | `filingStatus` | `joint` (default), `single`, `hoh`, `separate`; anything else is joint with a warning |
-| `spouses[0..1]` | `workState` (`NY`, `NJ`, `none`), `salary`, `k401`, `healthPremiums`, `healthFsa`, `hsa`, `age55`, `withheld: { fed, ny, nj }` (null = not entered) |
+| `home` | `NJ` (default), `NY` (New York State outside the two cities), `NYC`, `Yonkers`; matched exactly; anything else is New Jersey with a warning |
+| `spouses[0..1]` | `workState` (`NY`, `NJ`, `none`), `salary`, `k401`, `healthPremiums`, `healthFsa`, `hsa`, `age55`, `workInYonkers` (counts only when exactly `true` with `workState` `NY`), `withheld: { fed, ny, nj, nyc, yonkers }` (null = not entered) |
 | `hsaCoverage` | `self` or `family` |
 | `dcfsa` | `{ amount, spouse }` (spouse index 0 or 1) |
 | `dependents` | list of `{ age, student, claimedBy }` (`claimedBy` 0 or 1, separate only) |
@@ -37,10 +38,11 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 | Output | Shape |
 |---|---|
 | `filingStatus` | the status used |
-| `values` | flat object of numbers and booleans, keys prefixed `fed_`, `ny_`, `nj_`, payroll keys suffixed `_a` / `_b` per spouse, totals (`total_tax`, `take_home`, `effective_rate`, `donation_savings`, ...). For separate: household values, mostly the sum of the two returns |
+| `home` | the home used |
+| `values` | flat object of numbers and booleans, keys prefixed `fed_`, `ny_`, `nyc_`, `yonkers_`, `nj_`, payroll keys suffixed `_a` / `_b` per spouse, totals (`total_tax`, `take_home`, `effective_rate`, `donation_savings`, ...). For separate: household values, mostly the sum of the two returns |
 | `returns` | separate only: `[{ spouse, values }, ...]`, each spouse's own return with the same keys as a one-person result |
 | `warnings` | list of English strings, each once. The page matches them by text (see Page), so changing a warning's wording needs a page change too |
-| `detail` | worked lines per part: `year`, `iterations`, `wages`, `payroll`, `federal`, `stateIncomeTaxPaid`, `ny`, `nj`, and `hsa` when an HSA was entered. For separate: `returns[0..1]` with those parts per return and `pairChoice` (federal and New York both-itemize-or-neither choice) |
+| `detail` | worked lines per part: `year`, `iterations`, `wages`, `payroll`, `federal`, `stateIncomeTaxPaid`, and `hsa` when an HSA was entered. New Jersey home: `ny` (IT-203), `nj` (NJ-1040 with its Schedule NJ-COJ), and `yonkers` (`residentBasis`, `y203`) when the return has a Yonkers worker. New York home: `it201`, `it112r`, `nyc`, `yonkers`, `nj1040nr`. For separate: `returns[0..1]` with those parts per return and `pairChoice` (federal and New York both-itemize-or-neither choice; at a New York home the New York choice weighs state, city and Yonkers tax). `iterations` is not part of the contract |
 
 ### Inside
 
@@ -48,14 +50,20 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 |---|---|
 | `roundHalfUp`, `cents`, `r4`, `r7` | the one rounding rule (half up, sign-symmetric, tolerant of float noise) |
 | `STATUS_LAYOUT` | per status: the people on each return (one return, or two for separate), whether Spouse 2 is dropped, whether the both-itemize-or-neither pair rule applies. The only place the code looks at the status itself |
-| `statusParams(year, status)` | one status's view of a year: each of `fed`, `ny`, `nj` with `byStatus[status]` laid over the common values (`overlayStatus`) |
-| `prepare(input, warn)` | picks `PARAMS[year]` and the status, cleans every number (`num`), applies limits and clamps, including the pre-tax salary clamp (order: HSA, health premiums, health FSA, dependent care FSA, 401(k)) and the HSA legal limit (`hsaLegalClamp`); `prepareSeparate` splits shared amounts and dependents between the two returns |
-| `buildReturn`, `nyReturn`, `njReturn`, `fedReturn`, `pairChoose` | one return's people and amounts, then its New York, New Jersey and federal parts; `pairChoose` runs both deduction choices for a separate pair and keeps the cheaper |
-| `computeCore(input)` | wages and payroll per person, the returns of the status, then one fixed-point loop over all returns (federal itemized deductions depend on state tax; separate returns also share the pair choices and the New York household credit) until stable (`detail.iterations`). `returnValues` and `householdValues` build the output |
+| `HOME_LAYOUT`, `DEFAULT_HOME` | per home (`NJ`, `NY`, `NYC`, `Yonkers`): flags `nyResident`, `njResident`, `nycResident`, `yonkersResident` and the credit form (`NJ-COJ` or `IT-112-R`). The only place the code looks at the home itself; `DEFAULT_HOME` is `NJ` |
+| `statusParams(year, status)` | one status's view of a year: each group in `STATUS_GROUPS` (`fed`, `ny`, `nj`, `nyc`) with `byStatus[status]` laid over the common values (`overlayStatus`). `yonkers` has no `byStatus` |
+| `prepare(input, warn)` | picks `PARAMS[year]` and the status, cleans every number (`num`), applies limits and clamps, including the pre-tax salary clamp (order: HSA, health premiums, health FSA, dependent care FSA, 401(k)) and the HSA legal limit (`hsaLegalClamp`); `prepareSeparate` splits shared amounts and dependents between the two returns; `localWithholdingChecks` warns about city, Yonkers and New Jersey withholding that is all refunded |
+| `buildReturn`, `nyReturn`, `njReturn`, `fedReturn`, `pairChoose` | one return's people and amounts, then its New York, New Jersey and federal parts (by home); `pairChoose` runs both deduction choices for a separate pair and keeps the cheaper |
+| `taxPaidParts`, `statePaid` | state and local income tax paid on a return (withholding, or the computed tax when blank), read by Schedule A line 5a and IT-196 line 5 |
+| `computeCore(input)` | wages and payroll per person, the returns of the status, then the federal and state loop over all returns (`docs/spec.md` section 1, rules L1 to L8): `runPass` runs one pass, `carried` holds the values passed between passes (four taxes paid and the federal care credit per return, in cents), `runLoop` stops at the first repeated state, `withinDollar` and `lowestTax` pick the pass to report; separate households whose cycle is wider rerun each pair-choice combination fixed. Limit `ITERATION_LIMIT` (100); `computeTaxesWithLimit(input, limit)` is for tests only. `returnValues`, `returnDetail` and `householdValues` build the output |
 | `computeTaxes(input)` | `computeCore`, then reruns with `donations: 0` to fill `donation_savings` |
 | `fedTax`, `fedTableTax`, `fedTcw`, `qdcgtWorksheet`, `saltLimit`, `eicTable`, `amt2628` | federal forms and tables |
 | `nyLine38`, `nyTableTax`, `nyHouseholdCredit`, `nyItemized`, `nyIncomePct`, `nyCareLine10`, `nyCareDecimal` | New York IT-203, IT-196, IT-215, IT-216 |
-| `njTax`, `njCumulativeTax`, `njCojSchedule`, `njPropertyAndCoj`, `tierLookup` | New Jersey NJ-1040, Schedule NJ-COJ, Worksheet I, credit tiers |
+| `njTax`, `njCumulativeTax`, `njCojSchedule`, `njPropertyAndCoj`, `njCojWithYonkers`, `tierLookup` | New Jersey NJ-1040, Schedule NJ-COJ (one or two schedules with Yonkers tax), Worksheet I, credit tiers |
+| `nyResidentReturn`, `esccCredit`, `it215Resident`, `nyResidentCare`, `nyCare2026`, `it112r` | New York resident IT-201, IT-213, IT-215, IT-216 (2025) and Tax Law 606(c-2) (2026), IT-112-R |
+| `nycReturn`, `nycTax`, `nycSchedule`, `nycTableMidpoint`, `nycEicRate`, `nycElimThreshold`, `nycElimination` | New York City lines of IT-201, the city credits and IT-270 |
+| `yonkersSurchargeOf`, `yonkersEarnings`, `yonkersResidentBasisCap` | Yonkers resident surcharge, Form Y-203, and its cap (from the resident basis at a New Jersey home) |
+| `njNonresidentReturn` | New Jersey nonresident NJ-1040NR |
 
 ### PARAMS
 
@@ -65,17 +73,20 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 |---|---|
 | `fed` | brackets, Tax Computation Worksheet rows (`tcw`), Tax Table limit, standard deduction, child credits and phase-out, ACTC, SALT cap and phase-down (`saltCap`, `saltThreshold`, `saltPhaseRate`, `saltFloor`), charity limits and floor, `itemizedLimitation`, `care` (care credit), `dcfsaLimit`, `eic`, `amt`, `qdcgt`, NIIT and Additional Medicare thresholds |
 | `payroll` | Social Security rate and base, Medicare, NY disability (`nyDbl*`) and paid family leave (`nyPfl*`), NJ UI, WF, TDI, FLI rates and bases |
-| `ny` | rate `schedule`, table and worksheet limits (`tableTiLimit`, `worksheetAgi`, `ws1`, `wsHigh`, ...), standard deduction, dependent exemption, EITC rate, `householdCredit`, `care`, `itemized`, `giftsFollowFederalFloorOption`, `provisional` |
+| `ny` | rate `schedule`, table and worksheet limits (`tableTiLimit`, `worksheetAgi`, `ws1`, `wsHigh`, ...), standard deduction, dependent exemption, EITC rate, `householdCredit`, `care` (IT-216 2025; `care.standalone` and the 606(c-2) values for 2026), `escc` (Empire State child credit), `it112rDecimals`, `itemized`, `giftsFollowFederalFloorOption`, `provisional` |
 | `nj` | rate `schedule`, table limits, exemptions, property tax deduction and credit, `filingThreshold`, `noTaxGrossThreshold`, child credit tiers, EITC rate, `careTiers`, `cojDecimals` |
+| `nyc` | New York City rate schedules, Tax Table limit and bands, household credit tables, school credits (`schoolFixed`, `schoolRate*`, `schoolFixedAgiMax`, `schoolRateAgiMax`), earned income credit rates, care table (`careTable`, `careChildAgeLimit`), elimination credit (`elimThresholds`, `elimInvestmentLimit`, `elimWidth`), `provisional` |
+| `yonkers` | `surchargeRate`, `earningsRate`, `exclusion` bands, `provisional` (no `byStatus`) |
 | `limits` | `k401` and `dcfsa` legal limits (warnings) |
 | `hsa` | `selfOnly`, `family`, `catchUp` |
 | `healthFsaLimit` | per-employee plan-year limit (warning only) |
 
-Filing statuses: `fed`, `ny` and `nj` each have a `byStatus` object with keys `joint`, `single`, `hoh`, `separate`, holding every status-dependent amount and rule flag (for example `eicAllowed`, `careCreditAllowed`, `saltHalveAfterWorksheet`). The engine reads them through `statusParams`. For older callers (the page's `njNoTaxLine`, table checks, tests) the joint values are also copied to group level, so `PARAMS[y].fed.brackets` still means the joint brackets.
+Filing statuses: `fed`, `ny`, `nj` and `nyc` each have a `byStatus` object with keys `joint`, `single`, `hoh`, `separate`, holding every status-dependent amount and rule flag (for example `eicAllowed`, `careCreditAllowed`, `saltHalveAfterWorksheet`). The engine reads them through `statusParams`. For older callers (the page's `njNoTaxLine`, table checks, tests) the joint values are also copied to group level, so `PARAMS[y].fed.brackets` still means the joint brackets.
 
 Rules for PARAMS:
 - A difference between years is a value or a flag here. Code never compares the year to a number. A rule that exists in one year only gets a flag or a null (for example `ny.giftsFollowFederalFloorOption`, `ny.provisional`).
 - A difference between filing statuses is a value or a flag in `byStatus`. Code compares the status only to choose the returns and the pair rule (`STATUS_LAYOUT`).
+- A difference between homes is a flag in `HOME_LAYOUT`. Code compares the home only there, to choose which returns to build.
 - When a table is identical across years, the later year points at the earlier one after the object literal (for example `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule`). The research must say the table is unchanged.
 - Constants that are not year-specific (`EIC_CHILD_AGE_LIMIT`, `EIC_STUDENT_AGE_LIMIT`) sit below PARAMS with their citation.
 
@@ -108,14 +119,16 @@ One `<script id="engine-script">` (the inlined engine) and one `<script id="ui-s
 
 | Field id | Engine key |
 |---|---|
+| `home` (radio) | `home`, sent only when it is not `NJ` (so New Jersey input is the same as before homes) |
 | `s0-work`, `s1-work` | `spouses[i].workState` (anything but `NY`/`NJ` becomes `none`) |
+| `s0-yonkers`, `s1-yonkers` ("This job is in Yonkers") | `workInYonkers: true`, only for a New York job and not at a Yonkers home |
 | `sN-salary`, `sN-k401`, `sN-health`, `sN-healthfsa` | `salary`, `k401`, `healthPremiums`, `healthFsa` |
 | `sN-hsa`, `sN-age55` | `hsa`, `age55` (sent only for someone who works) |
-| `wh-fed`, `wh-ny`, `wh-nj` | household withholding, put on `spouses[0].withheld`; spouse 2 gets null. `wh-ny` is null unless someone works in New York |
+| `wh-fed`, `wh-ny`, `wh-nyc`, `wh-yonkers`, `wh-nj` (separate: also `sp-wh-*`) | withholding: household totals on `spouses[0].withheld` (spouse 2 gets null), or each spouse's own for separate. `withholdingApplies` sends null for a jurisdiction that cannot apply; the city and Yonkers fields are shown only when that tax can apply |
 | `hsa-coverage` | `hsaCoverage` |
 | `dcfsa-amount`, `dcfsa-spouse` | `dcfsa.amount`, `dcfsa.spouse` |
-| `DEP_GROUPS` count fields | `dependents` (each count expands to that many `{ age, student }` entries at the group's age) |
-| `childcare`, `interest`, `ord-div`, `qual-div`, `st-gains`, `lt-gains`, `donations`, `property-tax`, `mortgage` | the household amount keys |
+| `DEP_GROUPS` count fields, `AGE45` (`dep-4-5`, New York home only) | `dependents` via `dependentsFromCounts`: each count expands to that many `{ age, student }` entries at the group's age. "Under 6" is sent at age 3; at a New York home the children counted as 4 or 5 are sent at age 4 instead |
+| `childcare`, `interest` (at a New York home with the `interest-ny-note` note on Treasury interest), `ord-div`, `qual-div`, `st-gains`, `lt-gains`, `donations`, `property-tax`, `mortgage` | the household amount keys |
 
 Field lists used by save, restore and "nothing entered" checks: `MONEY_IDS`, `CHECK_IDS`, `SELECT_OPTIONS` / `SELECT_DEFAULTS`, `DEP_GROUPS`, combined in `FIELD_IDS`.
 
@@ -158,8 +171,8 @@ Adding an engine warning means adding a `WARNING_REWRITES` entry (plain words) a
 |---|---|---|---|
 | Vectors | `tests/vectors.test.js` | engine differs from a worked example or official table row in the research; documented disputes are printed, not failed | < 1 s |
 | Reference unit tests | `tests/reference/test_ref.py` | Python reference differs from the same kind of cases; `XFAIL` = research example shown wrong, with the reason | about 1 s |
-| Differential | `tests/diff/gen.js` (seeded households in named sets: boundary, grid, fuzz, hsa-*, nj-low-*, ny10-*, hfsa-*, and per filing status fs-single-*, fs-hoh-*, fs-separate-*, fs-unknown, fs-joint-explicit), `run.js`, `ref_runner.py`, `diagnoses.js` | any output key where engine and reference disagree, grouped by first differing key and root cause; writes `report.md` and `mismatches.json` | slow (largest suite) |
-| Outside tools | `tests/oracles/` (`run_all.sh`, `check_tables.js`, `compare.py`, `status_checks.py`, `results.md`) | engine vs every dollar of official IRS, NJ, NY, EIC and IT-216 tables, and vs OpenTaxSolver, PolicyEngine-US, Tax-Calculator on fixed households, per filing status (separate returns one by one) | about 20 min, needs a Python venv; not in npm scripts |
+| Differential | `tests/diff/gen.js` (seeded households in named sets: boundary, grid, fuzz, hsa-*, nj-low-*, ny10-*, hfsa-*, amt-limit-*, per filing status fs-single-*, fs-hoh-*, fs-separate-*, fs-unknown, fs-joint-explicit, and per home home-ny-*, home-nyc-*, home-yonkers-*, nj-yonkers-*, home-unknown, mfs-unsettled-*, home-nyc-*-school-agi-pin), `run.js`, `ref_runner.py`, `diagnoses.js` | any output key where engine and reference disagree, grouped by first differing key and root cause; writes `report.md` and `mismatches.json` | slow (largest suite) |
+| Outside tools | `tests/oracles/` (`run_all.sh`, `check_tables.js`, `compare.py`, `status_checks.py`, `home_checks.py`, `home_diagnoses.py`, `results.md`) | engine vs every dollar of official IRS, NJ, NY, New York City, EIC, IT-216, IT-270 and Y-203 tables, and vs OpenTaxSolver, PolicyEngine-US, Tax-Calculator on fixed households, per filing status (separate returns one by one) and per home (`results.md` section H) | about 70 min, needs a Python venv; not in npm scripts |
 | Official table data | `tests/oracle-data/*.json`, `tests/reference/nj_table_*.json`, `tests/oracles/data/official_tables.json` | extracted official tables the tests compare against | data |
 | Source audit | `tests/audit/*.md` | PARAMS values checked against freshly fetched official documents; blind hand-prepared returns | manual |
 | UI | `tests/ui.test.js` | page logic in Node `vm` with a fake document (input mapping, rewrites, saved state, migrations), plus headless Chrome layout checks at desktop and phone widths | about 10 s, needs Chrome |
@@ -180,7 +193,7 @@ tests/vectors.test.js     engine fixed cases
 tests/reference/          independent Python implementation (ref.py) and its tests
 tests/diff/               engine vs reference on generated households
 tests/oracles/            outside tools and exhaustive official-table checks
-tests/oracle-data/        extracted official tables (EIC, IT-216, NJ Tax Table, tax table columns by filing status, NY household credit)
+tests/oracle-data/        extracted official tables (EIC, IT-216, NJ Tax Table, tax table columns by filing status, NY household credit, 2025 IT-201 tax tables, New York City and Yonkers credit tables)
 tests/audit/              source audits and blind returns
 tests/ui.test.js          page logic and layout
 tests/e2e.test.js         real-browser end-to-end

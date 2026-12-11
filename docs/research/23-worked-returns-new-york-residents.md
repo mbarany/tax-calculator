@@ -1,6 +1,6 @@
 # 23. Hand-worked returns: New York City, New York State, Yonkers and New Jersey homes (tax year 2025)
 
-Prepared 2026-12-10 for the review of `docs/spec-new-york-residents-draft.md`.
+Prepared 2026-12-10 for the review of the New York residents draft (since folded into `docs/spec.md`).
 
 **These are hand-prepared returns, not official figures.** Every state and local line was worked from the official 2025 forms and instructions listed below; federal lines follow the already-reviewed federal rules (`docs/spec.md`, including its filing-status rules in sections 6 and 14.1, `research/01`, `research/14`) and were computed line by line. A short script was used only as a calculator; it is not part of the repo. The returns were worked from the forms first and then compared with the draft's rules (last section of each part). Use them as test anchors, never as a source for `PARAMS`.
 
@@ -186,7 +186,7 @@ Totals: `total_tax` = 2,113 + 7,470 + 2,517 + 0 + 422 + 0 = 12,522.
 
 ## Comparison with the draft's rules, households (a) and (c)
 
-Each household was run by hand through `docs/spec-new-york-residents-draft.md` (sections 1, 4 to 6, 8B, 8B.1 to 8B.3, 8D, 8D.1, 8E.1, 10, 11, 14) on top of `docs/spec.md` and the filing-statuses draft. Result: **no different number on any line** of either household. Lines that exercise a draft rule:
+Each household was run by hand through the New York residents draft (since folded into `docs/spec.md`) (sections 1, 4 to 6, 8B, 8B.1 to 8B.3, 8D, 8D.1, 8E.1, 10, 11, 14) on top of `docs/spec.md` and the filing-statuses draft. Result: **no different number on any line** of either household. Lines that exercise a draft rule:
 
 | Household | Line | Draft rule | Form and draft agree |
 |---|---|---|---|
@@ -385,7 +385,7 @@ Other keys: `ny_tax_before_credits` 6,552, `ny_income_pct` 0.5776, `yonkers_wage
 
 ## Comparison with the draft's rules, households (b) and (d)
 
-Both households were then run through `docs/spec-new-york-residents-draft.md` (on top of `docs/spec.md`, which now includes the filing-status rules) by hand, line by line. Result: **no difference on any line** in either household. The lines that exercise a new rule, and the draft rule that reproduces them:
+Both households were then run through the New York residents draft (since folded into `docs/spec.md`) (on top of `docs/spec.md`, which now includes the filing-status rules) by hand, line by line. Result: **no difference on any line** in either household. The lines that exercise a new rule, and the draft rule that reproduces them:
 
 | Household | Line | Hand-prepared | Draft | Draft rule |
 |---|---|---|---|---|

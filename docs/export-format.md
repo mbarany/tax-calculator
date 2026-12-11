@@ -10,7 +10,7 @@ The calculator's menu has **Export** and **Import**. Export writes a JSON file w
 4. Field names are the calculation's own input names, grouped as `you`, `spouse` and household. They are never the page's element ids, so a redesign of the page never breaks an old file.
 5. When a format change is ever needed, the page gets an upgrade step `upgrade[n]: format n -> n+1` (`FILE_UPGRADES` in `src/page.html`). Import runs every step from the file's format up to the current one. Format 1 has no steps.
 6. A file whose `format` is higher than the page knows is refused: "This file was made by a newer version of the calculator. Open the newest version of the calculator to import it."
-7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`). Fixtures and expectation files are only ever added, never edited or deleted.
+7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`, the New York home fixtures `format-1-expected-new-york-homes.json`). Fixtures and expectation files are only ever added, never edited or deleted.
 
 ## Top level
 
@@ -32,9 +32,9 @@ Default means the value used when the field is missing. Money is a JSON number i
 | Field | Type | Meaning | Default |
 |---|---|---|---|
 | `filing` | string | Filing status: `"joint"` (married filing jointly), `"separate"` (married filing separately), `"single"` or `"hoh"` (head of household). Any other value: that year is refused with "this calculator does not handle that filing status". | `"joint"` |
-| `home` | string | State of the home. Only `"NJ"` today. Any other value: that year is refused. | `"NJ"` |
+| `home` | string | Where the household lives all year: `"NJ"` (New Jersey), `"NY"` (New York State outside New York City and Yonkers), `"NYC"` (New York City) or `"Yonkers"`. Any other value: that year is refused with "this calculator only handles a home in New Jersey or New York". | `"NJ"` |
 
-Both are always written, so a later version can add other values without changing the format. The values `"separate"`, `"single"` and `"hoh"` were added this way, still format 1: a file from before them only ever holds `"joint"` and imports exactly as before.
+Both are always written, so a later version can add other values without changing the format. The values `"separate"`, `"single"` and `"hoh"`, and the homes `"NY"`, `"NYC"` and `"Yonkers"`, were added this way, still format 1: a file from before them only ever holds `"joint"` and `"NJ"` and imports exactly as before. A page from before the New York homes refuses a year with one of them and still imports the other years.
 
 With `"single"` or `"hoh"` the page uses only `you`. Anything saved under `spouse` is kept and written to the file, so switching back to a married status restores it, but it never changes the result.
 
@@ -49,6 +49,7 @@ With `"single"` or `"hoh"` the page uses only `you`. Anything saved under `spous
 | `you.healthFsa` / `spouse.healthFsa` | money | Health FSA set aside from pay, calendar-year total | empty (0) |
 | `you.hsa` / `spouse.hsa` | money | Own HSA contributions from the paycheck (not the employer's). Not used while that person's `work` is `"none"`. | empty (0) |
 | `you.age55` / `spouse.age55` | boolean | 55 or older (HSA catch-up). Only `true` is written. | `false` |
+| `you.workInYonkers` / `spouse.workInYonkers` | boolean | The job is in Yonkers: all pay from it counts as pay earned in Yonkers. Used only while that person's `work` is `"NY"` and `home` is not `"Yonkers"` (a Yonkers resident owes the resident tax instead). Only `true` is written. Added with the New York homes. | `false` |
 
 ### Dependents: `dependents`
 
@@ -63,6 +64,7 @@ Counts of dependents by age at the end of the year, whole numbers from 0 to 20. 
 | `dependents.college17to21` | Full-time college students, 17 to 21 | 0 |
 | `dependents.college22to23` | Full-time college students, 22 or 23 | 0 |
 | `dependents.other` | Other dependents (adults supported, students 24 and older) | 0 |
+| `dependents.age4to5` | Of the children counted in `dependents.under6`, how many are 4 or 5. A part of `under6`, not added to it: `under6` keeps its meaning, so a page from before this field still counts every child. Used only while `home` is a New York home (New York's child credit changes at age 4); a value above `under6` is treated as `under6`. Added with the New York homes. | 0 |
 
 ### Household amounts
 
@@ -78,7 +80,7 @@ Counts of dependents by age at the end of the year, whole numbers from 0 to 20. 
 | `stGains` | money | Short-term profits from sales (held one year or less) | empty (0) |
 | `ltGains` | money | Long-term profits from sales (held over one year) | empty (0) |
 | `donations` | money | Cash gifts to charity | empty (0) |
-| `propertyTax` | money | Property tax on the New Jersey home | empty (0) |
+| `propertyTax` | money | Property tax on the home | empty (0) |
 | `mortgageInterest` | money | Mortgage interest | empty (0) |
 
 ### Taxes already paid: `withheld`
@@ -89,7 +91,11 @@ Yearly totals for the household from the last pay stubs. Empty means not entered
 |---|---|---|---|
 | `withheld.fed` | money | Federal income tax taken out of pay | empty (not entered) |
 | `withheld.ny` | money | New York income tax taken out of pay. Not used while neither person works in New York. | empty (not entered) |
-| `withheld.nj` | money | New Jersey income tax taken out of pay | empty (not entered) |
+| `withheld.nj` | money | New Jersey income tax taken out of pay. At a New York home, not used while neither person works in New Jersey. | empty (not entered) |
+| `withheld.nyc` | money | New York City income tax taken out of pay. Used only while `home` is `"NYC"`. Added with the New York homes. | empty (not entered) |
+| `withheld.yonkers` | money | Yonkers income tax taken out of pay. Used only while `home` is `"Yonkers"` or someone's `workInYonkers` is used. Added with the New York homes. | empty (not entered) |
+
+A value kept for a box that does not apply (for example `withheld.nyc` after moving the home to New Jersey) stays in the file and is restored when the box applies again, but it is never sent to the calculation.
 
 ### Filing separately only: `allocation`, `claimedBy` and `spouse.withheld`
 
@@ -102,10 +108,13 @@ Added with the filing statuses (format 1, added fields only). They are saved and
 | `allocation.mortgageShareA` | number, 0 to 1 | Your share of the mortgage interest | empty (half each) |
 | `allocation.donationShareA` | number, 0 to 1 | Your share of the donations | empty (half each) |
 | `allocation.childcareSpouse` | `"auto"`, `"you"` or `"spouse"` | Which return the childcare costs go on; `"auto"` is whoever claims more children under 13 | `"auto"` |
-| `claimedBy.under6`, `claimedBy.age6to12`, `claimedBy.age13to16`, `claimedBy.age17to18`, `claimedBy.college17to21`, `claimedBy.college22to23`, `claimedBy.other` | `"auto"`, `"you"` or `"spouse"` | Who claims the dependents of that age group (the same names as `dependents`); `"auto"` lets the page try every split and keep the one with the lowest total tax | `"auto"` |
+| `claimedBy.under6`, `claimedBy.age6to12`, `claimedBy.age13to16`, `claimedBy.age17to18`, `claimedBy.college17to21`, `claimedBy.college22to23`, `claimedBy.other` | `"auto"`, `"you"` or `"spouse"` | Who claims the dependents of that age group (the same names as `dependents`); `"auto"` lets the page try every split and keep the one with the lowest total tax. At a New York home, `claimedBy.under6` covers the children under 4. | `"auto"` |
+| `claimedBy.age4to5` | `"auto"`, `"you"` or `"spouse"` | Who claims the children counted in `dependents.age4to5`. Used only at a New York home. Added with the New York homes. | `"auto"` |
 | `spouse.withheld.fed` | money | Federal income tax taken out of your spouse's pay. With `"separate"`, `withheld` is your own pay only. | empty (not entered) |
 | `spouse.withheld.ny` | money | New York income tax taken out of your spouse's pay. Not used while your spouse does not work in New York. | empty (not entered) |
-| `spouse.withheld.nj` | money | New Jersey income tax taken out of your spouse's pay | empty (not entered) |
+| `spouse.withheld.nj` | money | New Jersey income tax taken out of your spouse's pay. At a New York home, not used while your spouse does not work in New Jersey. | empty (not entered) |
+| `spouse.withheld.nyc` | money | New York City income tax taken out of your spouse's pay. Used only while `home` is `"NYC"`. Added with the New York homes. | empty (not entered) |
+| `spouse.withheld.yonkers` | money | Yonkers income tax taken out of your spouse's pay. Used only while `home` is `"Yonkers"` or your spouse's `workInYonkers` is used. Added with the New York homes. | empty (not entered) |
 
 ### Notes marked as checked: `confirmed`
 
@@ -123,7 +132,8 @@ A note is shown as checked only while the page shows a note with the same kind, 
 
 The names follow the input the page sends to the calculation (`spouses[0]` is `you`, `spouses[1]` is `spouse`), with three differences where the page asks in a different shape:
 
-- `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group.
+- `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group. At a New York home, `age4to5` of the `under6` children are sent at age 4 and the rest at age 3.
+- `home` becomes the calculation's `home` (left out for `"NJ"`). `workInYonkers` is sent as `true` only when it is used.
 - `withheld` is the household total; the calculation gets it on the first person. With `"separate"` it is your own, and `spouse.withheld` goes on the second person.
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.

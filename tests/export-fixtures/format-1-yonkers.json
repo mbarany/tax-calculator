@@ -1,0 +1,30 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-10",
+  "years": {
+    "2025": {
+      "filing": "joint",
+      "home": "NY",
+      "you": { "work": "NY", "salary": 98000, "workInYonkers": true },
+      "spouse": { "work": "NJ", "salary": 64000, "healthPremiums": 1800 },
+      "dependents": { "age13to16": 1 },
+      "propertyTax": 9400,
+      "mortgageInterest": 11200,
+      "withheld": { "fed": 15800, "ny": 5400, "nj": 1200, "yonkers": 450 }
+    },
+    "2026": {
+      "filing": "joint",
+      "home": "Yonkers",
+      "you": { "work": "NY", "salary": 112000, "workInYonkers": true, "hsa": 3000 },
+      "spouse": { "work": "NY", "salary": 45000 },
+      "dependents": { "under6": 1, "age4to5": 1 },
+      "childcare": 7500,
+      "propertyTax": 9800,
+      "mortgageInterest": 12000,
+      "ordDividends": 2200,
+      "qualDividends": 1800,
+      "withheld": { "fed": 17600, "ny": 7900, "yonkers": 1100 }
+    }
+  }
+}

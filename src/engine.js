@@ -229,7 +229,9 @@
         eicRate: 0.30,                                   // R09 sec 3 IT-215 line 11; R16 sec 5: every status
         // R09 sec 2: IT-216 (2025), nonresidents allowed. Tables verbatim from IT-216-I (2025) pp.5, 7
         // (tests/oracle-data/it216-2025.json). Rows are [but not over, decimal]; "over" = previous row.
-        care: { caps: [3000, 6000, 7500, 8500, 9000], childAgeLimit: 13, worksheet1PlanMax: 5000,
+        // standalone false: the IT-216 credit (606(c)), nonresidents included (R18 S17 606(c)(1) "before January first,
+        // two thousand twenty-six"; NY residents draft section 14.1 care.standalone).
+        care: { standalone: false, caps: [3000, 6000, 7500, 8500, 9000], childAgeLimit: 13, worksheet1PlanMax: 5000,
                 line10Table: [
                   [15000, 0.35], [17000, 0.34], [19000, 0.33], [21000, 0.32], [23000, 0.31], [25000, 0.30],
                   [27000, 0.29], [29000, 0.28], [31000, 0.27], [33000, 0.26], [35000, 0.25], [37000, 0.24],
@@ -267,6 +269,10 @@
         itemized: { peaseRate: 0.03, peaseMaxShare: 0.80 },
         giftsFollowFederalFloorOption: false,            // R08 Part 2 item 3b applies to 2026 only
         provisional: false,
+        // R18 S6 lines 1-9, S7 line 6 ("Round down ... to the nearest $1,000"), S16 606(c-1)(1-a) "aged three or younger",
+        // S25: IT-213 (residents only). Threshold by status in byStatus.escc.
+        escc: { youngChild: 1000, youngMaxAge: 3, olderChild: 330, olderMaxAge: 16, rate: 0.0165, agiStep: 1000 },
+        it112rDecimals: 4,                               // R18 S13 line 26 (IT-112-R-I 2025: four decimal places)
         // Filing-status amounts and rule flags (draft spec sections 8, 14.2); joint aliases set below PARAMS.
         byStatus: {
           joint: {
@@ -307,7 +313,8 @@
             ],
             householdSizePlus: 2, householdCreditUsesBothSpouses: false,   // R09 sec 3: dependents + 2, joint AGI
             itemized: { peaseThreshold: 408850, ws3Threshold: 200000 },    // R03 sec 5 (IT-196-I 2025 p.18-21)
-            it216Allowed: true, it216Line7: 'spouse'     // R09 sec 2: IT-216 line 7 = spouse's earned income
+            it216Allowed: true, it216Line7: 'spouse',     // R09 sec 2: IT-216 line 7 = spouse's earned income
+            escc: { threshold: 110000 }    // R18 S6 line 7, S16 (C), S25 (joint)
           },
           single: {
             // R16 sec 2.2 (S1 p.40, S9): single and separate schedule, published bases
@@ -343,7 +350,8 @@
             ],
             householdSizePlus: 1, householdCreditUsesBothSpouses: false,
             itemized: { peaseThreshold: 340700, ws3Threshold: 100000 },    // R16 sec 3 (S4 pp.18-20)
-            it216Allowed: true, it216Line7: 'own'        // R16 sec 5 (S6): line 7 = own earned income again
+            it216Allowed: true, it216Line7: 'own',        // R16 sec 5 (S6): line 7 = own earned income again
+            escc: { threshold: 75000 }     // R18 S6 line 7, S16 (C), S25 (single)
           },
           hoh: {
             // R16 sec 2.2 (S1 p.40, S9 601(b)): head of household schedule, published bases
@@ -371,7 +379,8 @@
             householdCredit: null,                       // R16 sec 4: table 2, the joint table (set below PARAMS)
             householdSizePlus: 1, householdCreditUsesBothSpouses: false,   // R16 sec 4: dependents + 1
             itemized: { peaseThreshold: 374800, ws3Threshold: 150000 },    // R16 sec 3 (S4 pp.18-20)
-            it216Allowed: true, it216Line7: 'own'        // R16 sec 5 (S6)
+            it216Allowed: true, it216Line7: 'own',        // R16 sec 5 (S6)
+            escc: { threshold: 75000 }     // R18 S6 line 7, S16 (C), S25 (hoh)
           },
           separate: {
             schedule: null,                              // R16 sec 2.2: the single schedule (set below PARAMS)
@@ -393,7 +402,8 @@
             ],
             householdSizePlus: 2, householdCreditUsesBothSpouses: true,
             itemized: { peaseThreshold: 204400, ws3Threshold: 100000 },    // R16 sec 3 (S4 pp.18-20)
-            it216Allowed: false, it216Line7: 'own'       // R16 sec 5 (S6): not "considered unmarried"
+            it216Allowed: false, it216Line7: 'own',       // R16 sec 5 (S6): not "considered unmarried"
+            escc: { threshold: 55000 }     // R18 S6 line 7, S16 (C), S25 (separate)
           }
         }
       },
@@ -409,6 +419,7 @@
         careTiers: [ { upTo: 30000, pct: 0.50 }, { upTo: 60000, pct: 0.40 }, { upTo: 90000, pct: 0.30 },
                      { upTo: 120000, pct: 0.20 }, { upTo: 150000, pct: 0.10 } ],
         cojDecimals: 7,                                  // R04 7a line 3
+        nrIncomePctDecimals: 4,                          // R20 S1, S2 line 41 ('Carry your result to four decimal places'; example .6667)
         // Filing-status amounts and rule flags (draft spec sections 9, 14.3), identical 2025/2026 (R15 answer 9,
         // S2 diff). The Tax Table below $100,000 is the bracket sum at the row midpoint (njTax); for Table A that
         // equals the printed schedule, so it needs no 70,000-80,000 correction (R15 C1, all 2,000 rows "1 or 3").
@@ -468,6 +479,109 @@
             ctcAllowed: false             // R15 S1 line 65, S9, S11, sec 7
           }
         }
+      },
+      // New York City resident tax and credits (NY residents draft sections 8D, 14.5; research/19 = R19).
+      nyc: {
+        // R19 S1 line 47a, S2: Tax Table below 65,000 of line 47; bands [0,18), [18,25), [25,50), [50,100), then $50
+        // wide; cell = round(schedule at the band midpoint, published bases) (R19 S2 reproduction check, 0 mismatches)
+        tableLimit: 65000, tableFirstBands: [0, 18, 25, 50, 100], tableBand: 50,
+        // R19 S1 line 69, A2b: fixed school tax credit when federal AGI ("income") is at most 250,000
+        schoolFixedAgiMax: 250000,
+        // R19 S1 line 69a, A2c: 0.171% to T1, then base + 0.228% of the excess; only when line 47 is at most 500,000
+        schoolRateLow: 0.00171, schoolRateHigh: 0.00228, schoolRateMaxTi: 500000,
+        // R26 item A, IT-201-I 2025 line 69a: no rate reduction when "income" (federal AGI) is more than 500,000
+        schoolRateAgiMax: 500000,
+        // R19 S3 NYC EIC rate table and rate worksheet, A2d: "Equal to or over / But under"; ramp rows subtract
+        // round4((line 33 - rampFrom) x 0.00002)
+        eicRampRate: 0.00002,
+        eicRates: [
+          { under: 5000, rate: 0.30, rampFrom: null }, { under: 7500, rate: 0.30, rampFrom: 4999 },
+          { under: 15000, rate: 0.25, rampFrom: null }, { under: 17500, rate: 0.25, rampFrom: 14999 },
+          { under: 20000, rate: 0.20, rampFrom: null }, { under: 22500, rate: 0.20, rampFrom: 19999 },
+          { under: 40000, rate: 0.15, rampFrom: null }, { under: 42500, rate: 0.15, rampFrom: 39999 },
+          { under: Infinity, rate: 0.10, rampFrom: null }
+        ],
+        // R19 S4 Worksheet 2 and the page 7 limitation table ("Over / But not over"; the first row covers any amount up
+        // to 25,000 including zero or negative), A2e: child under 4 on December 31
+        careChildAgeLimit: 4,
+        careTable: [
+          [25000, 0.750], [25200, 0.735], [25400, 0.705], [25600, 0.675], [25800, 0.645], [26000, 0.615], [26200, 0.585],
+          [26400, 0.555], [26600, 0.525], [26800, 0.495], [27000, 0.465], [27200, 0.435], [27400, 0.405], [27600, 0.375],
+          [27800, 0.345], [28000, 0.315], [28200, 0.285], [28400, 0.255], [28600, 0.225], [28800, 0.195], [29000, 0.165],
+          [29200, 0.135], [29400, 0.105], [29600, 0.075], [29800, 0.045], [30000, 0.015], [Infinity, 0]
+        ],
+        // R19 S5 lines A to E and 1 to 11, S8 (B): investment income limit, phase-out width
+        elimInvestmentLimit: 10000, elimWidth: 5000,
+        provisional: false,
+        byStatus: {
+          joint: {
+            // R19 S1 p.40 NYC rate schedule (MFJ), published whole-dollar bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.03078 }, { over: 21600, base: 665, rate: 0.03762 },
+              { over: 45000, base: 1545, rate: 0.03819 }, { over: 90000, base: 3264, rate: 0.03876 }
+            ],
+            // R19 S1 table 5, A2a: per person in the household ("over / not over"); over 22,500 no credit
+            householdCredit: [
+              { upTo: 15000, vals: [30, 60, 90, 120, 150, 180, 210], extra: 30 },
+              { upTo: 17500, vals: [25, 50, 75, 100, 125, 150, 175], extra: 25 },
+              { upTo: 20000, vals: [15, 30, 45, 60, 75, 90, 105], extra: 15 },
+              { upTo: 22500, vals: [10, 20, 30, 40, 50, 60, 70], extra: 10 }
+            ],
+            schoolFixed: 125,                              // R19 S1 line 69, A2b
+            schoolRateT1: 21600, schoolRateBase: 37,       // R19 S1 line 69a, A2c
+            // R19 S5 line 2, S8 (B): thresholds by number of dependents (last entry: 7 or more)
+            elimThresholds: [36789, 46350, 54545, 61071, 68403, 75204, 91902]
+          },
+          single: {
+            // R19 S1 p.40 NYC rate schedule (single and married filing separately), published bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.03078 }, { over: 12000, base: 369, rate: 0.03762 },
+              { over: 25000, base: 858, rate: 0.03819 }, { over: 50000, base: 1813, rate: 0.03876 }
+            ],
+            // R19 S1 table 4, A2a: flat amounts; over 12,500 no credit
+            householdCredit: [
+              { upTo: 10000, vals: [15, 15, 15, 15, 15, 15, 15], extra: 0 },
+              { upTo: 12500, vals: [10, 10, 10, 10, 10, 10, 10], extra: 0 }
+            ],
+            schoolFixed: 63,                               // R19 S1 line 69, A2b
+            schoolRateT1: 12000, schoolRateBase: 21,       // R19 S1 line 69a, A2c
+            // R19 S5 line 2, S8 (B): single, head of household, separate (last entry: 8 or more)
+            elimThresholds: [31503, 36824, 46512, 53711, 59928, 65712, 74565, 88361]
+          },
+          hoh: {
+            // R19 S1 p.40 NYC rate schedule (head of household), published bases
+            schedule: [
+              { over: 0, base: 0, rate: 0.03078 }, { over: 14400, base: 443, rate: 0.03762 },
+              { over: 30000, base: 1030, rate: 0.03819 }, { over: 60000, base: 2176, rate: 0.03876 }
+            ],
+            householdCredit: null,                         // R19 S1, A2a: table 5, the joint table (set below PARAMS)
+            schoolFixed: 63,                               // R19 S1 line 69, A2b
+            schoolRateT1: 14400, schoolRateBase: 25,       // R19 S1 line 69a, A2c
+            elimThresholds: null                           // R19 S5 line 2: the single column (set below PARAMS)
+          },
+          separate: {
+            schedule: null,                                // R19 S1 p.40: the single schedule (set below PARAMS)
+            // R19 S1 table 6, A2a (note 5 "The credit amounts have been rounded"; printed values): combined federal AGI
+            // of both spouses, household size = dependents on both returns + 2
+            householdCredit: [
+              { upTo: 15000, vals: [15, 30, 45, 60, 75, 90, 105], extra: 15 },
+              { upTo: 17500, vals: [13, 25, 38, 50, 63, 75, 88], extra: 13 },
+              { upTo: 20000, vals: [8, 15, 23, 30, 38, 45, 53], extra: 8 },
+              { upTo: 22500, vals: [5, 10, 15, 20, 25, 30, 35], extra: 5 }
+            ],
+            schoolFixed: 63,                               // R19 S1 line 69, A2b
+            schoolRateT1: 12000, schoolRateBase: 21,       // R19 S1 line 69a, A2c ("as Single")
+            elimThresholds: null                           // R19 S5 line 2: the single column (set below PARAMS)
+          }
+        }
+      },
+      // Yonkers resident surcharge and nonresident earnings tax (NY residents draft sections 8E, 14.4).
+      yonkers: {
+        surchargeRate: 0.1675,                             // R19 S1 line 55 worksheet line n, S20
+        earningsRate: 0.005,                               // R19 S23 line 6, S20, S22; R16 S7
+        // R19 S23 exclusion table, 12 months ("over $0 but not over $10,000 ... over $30,000 no exclusion"), S22
+        exclusion: [ { upTo: 10000, amt: 3000 }, { upTo: 20000, amt: 2000 }, { upTo: 30000, amt: 1000 } ],
+        provisional: false
       },
       // R08 Part 2 items 7a, 8e (validation warnings only)
       limits: { k401: 23500, dcfsa: 5000 },
@@ -657,13 +771,21 @@
         phaseInWidth: 50000, ws6Agi: 25000000, ws6Rate: 0.109,   // R16 sec 2.3 (S8)
         dependentExemption: 1000,                        // R03 sec 4 (statute 616 unchanged); R16 sec 3
         eicRate: 0.30,                                   // R03 sec 6; 2026 not re-verified (R03 UNVERIFIED 4); R16 sec 5 (S16 606(d)(1))
-        care: null,                                      // R08 1c: no NY credit for nonresidents in 2026 (R16 sec 5)
+        // R08 1c: no NY credit for nonresidents in 2026 (R16 sec 5). standalone true: the resident-only 606(c-2) credit
+        // (R18 S17 (c-2): caps (D)(iii), percentage (E) "twenty-five hundred thousandths of a percentage point for each
+        // dollar", floor 4%, high-income reduction (3); NY residents draft section 8B.4). Provisional (no 2026 form).
+        care: { standalone: true, caps: [3000, 6000, 7500, 8500, 9000], childAgeLimit: 13,
+                maxPct: 0.55, startAgi: 15000, phasePerDollar: 0.0000025, floorPct: 0.04,
+                highStart: 750000, highPerThousand: 20, highStep: 1000 },
         // R05 ambiguity 6: use 2025 NY itemized mechanics, provisional (R03 UNVERIFIED 3)
         itemized: { peaseRate: 0.03, peaseMaxShare: 0.80 },
         // R08 Part 2 item 3b / spec "Options": NY gifts follow the federal 0.5% floor only when the
         // option is explicitly true (2026 only); by default IT-196 line 16 is the cash gift with no floor (R05 NY)
         giftsFollowFederalFloorOption: true,
         provisional: true,
+        // R18 S6, S16 (B) (500 for 2026 and after), S20, S25 (Department page, updated March 10, 2026; not provisional)
+        escc: { youngChild: 1000, youngMaxAge: 3, olderChild: 500, olderMaxAge: 16, rate: 0.0165, agiStep: 1000 },
+        it112rDecimals: 4,                               // R18 S13 line 26 (2025 form; no 2026 form, provisional)
         byStatus: {
           joint: {
             // R03 sec 2: Tax Law 601(a)(1)(B)(vii) as amended by Ch. 59 L.2025 Part B sec 1
@@ -692,7 +814,8 @@
             householdCredit: null,                       // filled below from 2025 (R03 UNVERIFIED 4)
             householdSizePlus: 2, householdCreditUsesBothSpouses: false,
             itemized: { peaseThreshold: 408850, ws3Threshold: 200000 },    // R05 ambiguity 6 (R03 UNVERIFIED 3)
-            it216Allowed: true, it216Line7: 'spouse'     // no effect in 2026 (care null)
+            it216Allowed: true, it216Line7: 'spouse',     // 2026: allows the 606(c-2) credit (R18 S17 (c-2)(1)(A)); line 7 unused
+            escc: { threshold: 110000 }    // R18 S16 (C), S25 (Department page, updated March 10, 2026): same as 2025 (joint)
           },
           single: {
             // R16 sec 2.2 (S8 p.10, S9 601(c)(1)(B)(vii)): 2026 single and separate schedule, published bases
@@ -721,7 +844,8 @@
             householdCredit: null,                       // R16 sec 4: statute unchanged, 2025 table 1 (set below PARAMS)
             householdSizePlus: 1, householdCreditUsesBothSpouses: false,
             itemized: { peaseThreshold: 340700, ws3Threshold: 100000 },    // R16 sec 3: 2026 not published (draft [OPEN 10])
-            it216Allowed: true, it216Line7: 'own'        // no effect in 2026 (care null)
+            it216Allowed: true, it216Line7: 'own',        // 2026: allows the 606(c-2) credit (R18 S17 (c-2)(1)(A))
+            escc: { threshold: 75000 }     // R18 S16 (C), S25 (Department page, updated March 10, 2026): same as 2025 (single)
           },
           hoh: {
             // R16 sec 2.2 (S8 p.10, S9 601(b)(vii)): 2026 head of household schedule, published bases
@@ -749,7 +873,8 @@
             householdCredit: null,                       // R16 sec 4: table 2, the joint table (set below PARAMS)
             householdSizePlus: 1, householdCreditUsesBothSpouses: false,
             itemized: { peaseThreshold: 374800, ws3Threshold: 150000 },    // draft [OPEN 10]
-            it216Allowed: true, it216Line7: 'own'
+            it216Allowed: true, it216Line7: 'own',
+            escc: { threshold: 75000 }     // R18 S16 (C), S25 (Department page, updated March 10, 2026): same as 2025 (hoh)
           },
           separate: {
             schedule: null, tableUsesPublishedBases: true, wsFirstNumber: 7, ws1: null, wsHigh: null,   // single (set below PARAMS)
@@ -757,7 +882,8 @@
             householdCredit: null,                       // R16 sec 4: statute unchanged, 2025 table 3 (set below PARAMS)
             householdSizePlus: 2, householdCreditUsesBothSpouses: true,
             itemized: { peaseThreshold: 204400, ws3Threshold: 100000 },    // draft [OPEN 10]
-            it216Allowed: false, it216Line7: 'own'
+            it216Allowed: false, it216Line7: 'own',       // R18 S17 (c-2)(1)(A): separate filers living together not eligible
+            escc: { threshold: 55000 }     // R18 S16 (C), S25 (Department page, updated March 10, 2026): same as 2025 (separate)
           }
         }
       },
@@ -771,7 +897,34 @@
                     { upTo: 60000, amt: 500 }, { upTo: 80000, amt: 250 } ],
         eitcRate: 0.40,
         careTiers: null,                                 // R08 1d: identical both years (filled below)
-        cojDecimals: 7
+        cojDecimals: 7,
+        nrIncomePctDecimals: 4                           // R20 S2 line 41 (2026 NJ-1040NR instructions, published)
+      },
+      // 2026 New York City: rates by statute (R19 S10 Tax Law 1304 Table A "after two thousand sixteen", S11 1304-B);
+      // table, household, school, EIC and care values assumed unchanged from 2025 (draft [OPEN 16]); all provisional.
+      nyc: {
+        tableLimit: 65000, tableFirstBands: [0, 18, 25, 50, 100], tableBand: 50,
+        schoolFixedAgiMax: 250000, schoolRateLow: 0.00171, schoolRateHigh: 0.00228, schoolRateMaxTi: 500000,
+        schoolRateAgiMax: 500000,                          // R26 item A, IT-201-I 2025 line 69a (2026 same, P)
+        eicRampRate: 0.00002, eicRates: null,              // R19 S12 1310(f): same table (set below PARAMS)
+        careChildAgeLimit: 4, careTable: null,             // R19 S9 "have not attained the age of four"; table set below
+        elimInvestmentLimit: 10000, elimWidth: 5000,       // R19 S8 (B), S5
+        provisional: true,
+        byStatus: {
+          // schedule, householdCredit, schoolFixed, schoolRate*: the 2025 values (set below PARAMS). Elimination
+          // thresholds: R19 A2f, 2025 x 1.0265312 (BLS CPI-U, S29; S8 (B)(iii), (3)(A)), rounded half up (draft [OPEN 17])
+          joint: { elimThresholds: [37765, 47580, 55992, 62691, 70218, 77199, 94340] },
+          single: { elimThresholds: [32339, 37801, 47746, 55136, 61518, 67455, 76543, 90705] },
+          hoh: { elimThresholds: null },
+          separate: { elimThresholds: null }
+        }
+      },
+      // R19 S21 NYS-50-T-Y (1/26): surcharge 16.75%, earnings tax "has not changed", same exclusion bands; S19 cap 19.25%
+      // through 2027. Provisional (no 2026 IT-201-I or Y-203-I; draft [OPEN 19]).
+      yonkers: {
+        surchargeRate: 0.1675, earningsRate: 0.005,
+        exclusion: [ { upTo: 10000, amt: 3000 }, { upTo: 20000, amt: 2000 }, { upTo: 30000, amt: 1000 } ],
+        provisional: true
       },
       limits: { k401: 24500, dcfsa: 7500 },              // R08 Part 2 items 7a, 8e
       // R12 sec 1a / Table A: RP25-19 sec 2.01(1) self-only $4,400, family $8,750; IRC 223(b)(3)(B) catch-up $1,000
@@ -798,6 +951,23 @@
     Y25.nj.byStatus.separate.schedule = Y25.nj.byStatus.single.schedule;
     Y26.nj.byStatus = Y25.nj.byStatus;                // R15 answer 9, S2 diff: same in 2025 and 2026
     Y26.nj.careTiers = Y25.nj.careTiers;
+    // R19 S1 p.40, table 5, S5: separate uses the single schedule; head of household the joint household table and
+    // the single elimination column. 2026 New York City: the 2025 values except the elimination thresholds (R19 S9 to
+    // S12, A1; draft [OPEN 16], [OPEN 17]).
+    var n25 = Y25.nyc.byStatus, n26 = Y26.nyc.byStatus;
+    n25.separate.schedule = n25.single.schedule;
+    n25.hoh.householdCredit = n25.joint.householdCredit;
+    n25.hoh.elimThresholds = n25.single.elimThresholds;
+    n25.separate.elimThresholds = n25.single.elimThresholds;
+    n26.hoh.elimThresholds = n26.single.elimThresholds;
+    n26.separate.elimThresholds = n26.single.elimThresholds;
+    ['joint', 'single', 'hoh', 'separate'].forEach(function (st) {
+      ['schedule', 'householdCredit', 'schoolFixed', 'schoolRateT1', 'schoolRateBase'].forEach(function (k) {
+        n26[st][k] = n25[st][k];
+      });
+    });
+    Y26.nyc.eicRates = Y25.nyc.eicRates;
+    Y26.nyc.careTable = Y25.nyc.careTable;
   })();
 
   // ---------------------------------------------------------------------------
@@ -812,7 +982,23 @@
     hoh: { returns: [[0]], dropsSpouse2: true, pairRule: false, needsQualifyingPerson: true },
     separate: { returns: [[0], [1]], dropsSpouse2: false, pairRule: true, needsQualifyingPerson: false }
   };
-  var STATUS_GROUPS = ['fed', 'ny', 'nj'];
+  var STATUS_GROUPS = ['fed', 'ny', 'nj', 'nyc'];
+
+  // ---------------------------------------------------------------------------
+  // HOME (where the household lives all year)
+  // ---------------------------------------------------------------------------
+  // NY residents draft sections 1 and 2: the returns each home builds. This is the only place the code looks at the
+  // home itself. nyResident: IT-201 on every return (else IT-203 when a person works in New York); njResident: NJ-1040
+  // on every return (else NJ-1040NR when a person works in New Jersey); nycResident: city lines 47 to 70a;
+  // yonkersResident: the IT-201 line 55 surcharge, and no Y-203 for its own residents; credit: which state credits
+  // the other ('NJ-COJ': New Jersey credits New York and Yonkers; 'IT-112-R': New York credits New Jersey).
+  var HOME_LAYOUT = {
+    NJ: { nyResident: false, njResident: true, nycResident: false, yonkersResident: false, credit: 'NJ-COJ' },
+    NY: { nyResident: true, njResident: false, nycResident: false, yonkersResident: false, credit: 'IT-112-R' },
+    NYC: { nyResident: true, njResident: false, nycResident: true, yonkersResident: false, credit: 'IT-112-R' },
+    Yonkers: { nyResident: true, njResident: false, nycResident: false, yonkersResident: true, credit: 'IT-112-R' }
+  };
+  var DEFAULT_HOME = 'NJ';
 
   // One status's view of a year: each group's common values overlaid with byStatus[status]; an object value
   // that both define (eic, amt, qdcgt, care, itemized, itemizedLimitation) is merged one level deep.
@@ -847,6 +1033,8 @@
 
   // R09 sec 1c (IRC 152(c)(3)(A)): EIC qualifying child is under 19, or a student under 24.
   var EIC_CHILD_AGE_LIMIT = 19, EIC_STUDENT_AGE_LIMIT = 24;
+  // Federal and state loop limit per run of rules L2 to L4 (research 27 rule L7; NY residents draft ruling 12).
+  var ITERATION_LIMIT = 100;
 
   // ---------------------------------------------------------------------------
   // FEDERAL TAX FUNCTIONS
@@ -1017,6 +1205,178 @@
   }
   function nyCareLine10(fagi, C) { return nyCareTableLookup(fagi, C.line10Table); }
   function nyCareDecimal(nyagi, C) { return nyCareTableLookup(nyagi, C.limitationTable); }
+
+  // R09 sec 2 IT-216 (2025): lines 3a to 14 for one return (IT-203 line 41 at a NJ home; IT-201 line 64 state part,
+  // NY residents draft section 8B.3). agi = line 9 (federal AGI), nyagi = line 13 (IT-203 line 32 / IT-201 line 33).
+  // Earned income: each person's share of Form 1040 line 1z (IT-203 line 1 federal column, IT-201 line 1).
+  function it216Credit(R, agi, nyagi, N) {
+    var care = { 14: 0 };
+    if (N.care.standalone || !N.it216Allowed || R.careKids === 0) return care;
+    var NC = N.care, cap = NC.caps[Math.min(R.careKids, 5) - 1];
+    var nyEarned = [R.ownWages[0], N.it216Line7 === 'spouse' ? R.ownWages[1] : R.ownWages[0]];
+    care['3a'] = R.qualifiedCare;
+    if (R.dcfsa > 0) {                               // Worksheet 1 (benefits received)
+      var w1 = {};
+      w1[7] = Math.min(roundHalfUp(R.dcfsa), R.qualifiedCare);
+      w1[8] = nyEarned[0]; w1[9] = nyEarned[1];
+      w1[10] = Math.min(w1[7], w1[8], w1[9]);
+      w1[11] = NC.worksheet1PlanMax;
+      w1[12] = cap;
+      w1[13] = Math.min(w1[10], w1[11]);
+      w1[14] = w1[12] - w1[13];
+      w1[15] = max0(R.qualifiedCare - w1[13]);
+      w1[16] = w1[14] > 0 ? Math.min(w1[14], w1[15]) : 0;
+      care.worksheet1 = w1; care['3b'] = w1[16];
+    }
+    care[5] = Math.min(care['3a'], cap, care['3b'] === undefined ? Infinity : care['3b']);
+    care[6] = nyEarned[0]; care[7] = nyEarned[1];
+    care[8] = max0(Math.min(care[5], care[6], care[7]));
+    care[9] = agi;
+    care[10] = nyCareLine10(care[9], NC);
+    care[11] = roundHalfUp(care[8] * care[10]); care[12] = care[11];
+    care[13] = nyCareDecimal(nyagi, NC);
+    care[14] = roundHalfUp(care[12] * care[13]);
+    return care;
+  }
+
+  // NY residents draft section 8B.4 (R18 S17 Tax Law 606(c-2)): 2026 resident credit, refundable. nyagi = IT-201
+  // line 33. Expenses exclude dependent care FSA money ((D)(ii)); earned income cap: one person's federal wages,
+  // joint the lesser of the two ((C), [OPEN 6]); percentage not rounded; reduction per full 1,000 over the start.
+  function nyCare2026(R, nyagi, N) {
+    var C = N.care, d = { kids: R.careKids, credit: 0 };
+    if (!C.standalone || !N.it216Allowed || R.careKids === 0) return d;
+    // Ruling 1: cost inputs in whole dollars, as on IT-216 (qualifiedCare is already rounded).
+    d.expenses = max0(R.qualifiedCare - roundHalfUp(R.dcfsa));
+    d.cap = C.caps[Math.min(R.careKids, C.caps.length) - 1];
+    d.earned = R.ownWages.length > 1 ? Math.min(R.ownWages[0], R.ownWages[1]) : R.ownWages[0];
+    d.capped = max0(Math.min(d.expenses, d.cap, d.earned));
+    d.pct = Math.max(C.floorPct, C.maxPct - C.phasePerDollar * max0(nyagi - C.startAgi));
+    d.before = roundHalfUp(d.capped * d.pct);
+    d.reduction = C.highPerThousand * Math.floor(max0(nyagi - C.highStart) / C.highStep);
+    d.credit = max0(d.before - d.reduction);
+    return d;
+  }
+
+  // The state child care credit of a resident return (IT-201 line 64 state part): IT-216 (2025) or 606(c-2) (2026),
+  // chosen by PARAMS[year].ny.care.standalone. line14 is the amount the city credit and the Yonkers worksheet read.
+  function nyResidentCare(R, agi, nyagi, N) {
+    if (N.care.standalone) { var d = nyCare2026(R, nyagi, N); return { line14: d.credit, c2: d }; }
+    var c = it216Credit(R, agi, nyagi, N);
+    return { line14: c[14], it216: c };
+  }
+
+  // NY residents draft section 8B.1 (R18 S6, S7): IT-213 Empire State child credit on the return's dependents.
+  function esccCredit(deps, fagi, N) {
+    var E = N.escc, L = {};
+    L[1] = deps.filter(function (x) { return x.age <= E.youngMaxAge; }).length; L[2] = L[1] * E.youngChild;
+    L[3] = deps.filter(function (x) { return x.age > E.youngMaxAge && x.age <= E.olderMaxAge; }).length;
+    L[4] = L[3] * E.olderChild;
+    L[5] = L[2] + L[4];
+    L[6] = max0(Math.floor(fagi / E.agiStep) * E.agiStep);   // R18 S7 line 6: rounded down to the nearest 1,000
+    L[7] = max0(L[6] - E.threshold);
+    L[8] = roundHalfUp(L[7] * E.rate);
+    L[9] = max0(L[5] - L[8]);
+    return L;
+  }
+
+  // NY residents draft section 8B.2 (R18 S8, S9): IT-215 for a resident. Worksheet B line 2 = IT-112-R line 30.
+  function it215Resident(fedEic, line39, it112rLine30, line40, N) {
+    var t = { 10: fedEic, 11: N.eicRate };
+    t[12] = roundHalfUp(t[10] * t[11]);
+    t.wsB = { 1: line39, 2: it112rLine30 }; t.wsB[5] = max0(t.wsB[1] - t.wsB[2]);
+    t[13] = t.wsB[5]; t[14] = line40;
+    t[15] = Math.min(t[13], t[14]);
+    t[16] = max0(t[12] - t[15]);
+    return t;
+  }
+
+  // NY residents draft section 8E.1 (R19 S1 line 55 worksheet, B1): the Yonkers resident surcharge on an IT-201 whose
+  // line 46 and refundable state credits are given (lines c, f to i, k are 0 in scope). Floored at 0 [OPEN 8].
+  function yonkersSurchargeOf(line46, line63, line64, line65, Y) {
+    var m = line46 - line63 - line64 - line65;
+    return line46 > 0 ? roundHalfUp(max0(m) * Y.surchargeRate) : 0;
+  }
+
+  // NY residents draft section 8E.2 (R19 S23, B2): Form Y-203 for each Yonkers worker on the return, then the cap C.
+  // workers = [{ index, fedWagesRaw }].
+  function yonkersEarnings(workers, capC, Y) {
+    var d = { people: [], sum: 0, cap: capC };
+    workers.forEach(function (w) {
+      var L = { index: w.index };
+      L[1] = roundHalfUp(w.fedWagesRaw); L[3] = L[1]; L['3b'] = L[3];
+      L[4] = tierLookup(L['3b'], Y.exclusion, 'amt');
+      L[5] = max0(L['3b'] - L[4]);
+      L[6] = roundHalfUp(L[5] * Y.earningsRate);
+      d.people.push(L); d.sum += L[6];
+    });
+    d.tax = Math.min(d.sum, capC);
+    d.capped = d.tax < d.sum;
+    return d;
+  }
+
+  // NY residents draft section 8D (R19 S1 lines 47 to 70a, A1, A2): New York City tax and credits for one return.
+  // it201 = the return's IT-201 lines; stateCare = IT-201 line 64 state part (IT-216 line 14 or 606(c-2)).
+  function nycSchedule(x, C) { return nySchedulePublished(x, C); }
+  function nycTableMidpoint(x, C) {
+    var b = C.tableFirstBands;
+    for (var i = 1; i < b.length; i++) if (x < b[i]) return (b[i - 1] + b[i]) / 2;
+    return Math.floor(x / C.tableBand) * C.tableBand + C.tableBand / 2;
+  }
+  function nycTax(x, C) {
+    return roundHalfUp(nycSchedule(x < C.tableLimit ? nycTableMidpoint(x, C) : x, C));
+  }
+  function nycEicRate(nyagi, C) {
+    for (var i = 0; i < C.eicRates.length; i++) {
+      var row = C.eicRates[i];
+      if (nyagi < row.under) return row.rampFrom === null ? row.rate : r4(row.rate - r4((nyagi - row.rampFrom) * C.eicRampRate));
+    }
+    return 0;
+  }
+  function nycElimThreshold(n, C) { return C.elimThresholds[Math.min(n, C.elimThresholds.length) - 1]; }
+  // IT-270 income tax elimination credit (R19 S5, S8; draft section 8D.1); null when a gate fails. Line 11 is 0
+  // when the excess is over 5,000 or the base (line 54 - city care - city EIC) is at most 0.
+  function nycElimination(agi, nDeps, investment, line54, cityCare, cityEic, C) {
+    if (!(nDeps >= 1 && investment <= C.elimInvestmentLimit && line54 > 0)) return null;
+    var el = { 1: agi, 2: nycElimThreshold(nDeps, C) };
+    el[3] = max0(el[1] - el[2]);
+    el[11] = 0;
+    if (el[3] <= C.elimWidth) {
+      el[4] = C.elimWidth - el[3]; el[5] = r4(el[4] / C.elimWidth);
+      el[6] = line54; el[7] = cityCare; el[8] = cityEic; el[9] = el[7] + el[8]; el[10] = el[6] - el[9];
+      el[11] = el[10] > 0 ? roundHalfUp(el[10] * el[5]) : 0;
+    }
+    return el;
+  }
+  function nycReturn(R, it201, stateCare, C) {
+    var L = {}, agi = R.agi;
+    L[47] = it201[38];
+    L['47a'] = nycTax(L[47], C);
+    L[48] = Math.min(nyHouseholdCredit(R.nyHousehold.income, R.nyHousehold.size, C), L['47a']);
+    L[49] = max0(L['47a'] - L[48]); L[52] = L[49]; L[54] = L[52];
+    L[69] = agi <= C.schoolFixedAgiMax ? C.schoolFixed : 0;
+    L['69a'] = L[47] > C.schoolRateMaxTi || agi > C.schoolRateAgiMax ? 0
+      : L[47] <= C.schoolRateT1 ? roundHalfUp(C.schoolRateLow * L[47])
+      : roundHalfUp(C.schoolRateBase + C.schoolRateHigh * (L[47] - C.schoolRateT1));
+    L.eicRate = R.fedEic > 0 ? nycEicRate(it201[33], C) : 0;
+    L[70] = R.fedEic > 0 ? roundHalfUp(R.fedEic * L.eicRate) : 0;
+    // IT-216 Worksheet 2: expenses assumed split equally among the return's children under 13 [OPEN 15].
+    var under4 = R.deps.filter(function (x) { return x.age < C.careChildAgeLimit; }).length;
+    var pct = nyCareTableLookup(agi, C.careTable), w2 = null;
+    L.care = 0;
+    if (under4 > 0 && stateCare > 0 && pct > 0) {
+      w2 = { 1: stateCare, 2: under4, 3: R.careKids };
+      w2[4] = r4(Math.min(1, under4 / R.careKids));
+      w2[5] = w2[1] * w2[4];
+      w2[6] = pct;
+      w2[7] = roundHalfUp(w2[5] * w2[6]);
+      L.care = w2[7];
+    }
+    // Ruling 9 (R19 S8 line D): Form 1040 lines 2b + 3b + line 7 if more than zero, each as its rounded form line.
+    var el = nycElimination(agi, R.deps.length, R.line2b + R.line3b + max0(R.line7), L[54], L.care, L[70], C);
+    L['70a'] = el ? el[11] : 0;
+    var tax = L[54] - L.care - L[69] - L['69a'] - L[70] - L['70a'];
+    return { L: L, worksheet2: w2, it270: el, tax: tax };
+  }
 
   // R03 sec 5 / R05 NY: IT-196 for this couple (taxes, mortgage interest, cash gifts).
   function nyItemized(a, N) {
@@ -1221,6 +1581,13 @@
       if (typeof fsIn === 'string' && Object.prototype.hasOwnProperty.call(STATUS_LAYOUT, fsIn)) status = fsIn;
       else warn('Unknown filing status "' + String(fsIn) + '"; married filing jointly used.');
     }
+    // NY residents draft section 3 check 0b: the home, matched exactly; anything else is New Jersey with a warning.
+    var home = DEFAULT_HOME, homeIn = input.home;
+    if (homeIn !== undefined && homeIn !== null) {
+      if (typeof homeIn === 'string' && Object.prototype.hasOwnProperty.call(HOME_LAYOUT, homeIn)) home = homeIn;
+      else warn('Unknown home "' + String(homeIn) + '"; New Jersey used.');
+    }
+    var homeLayout = HOME_LAYOUT[home];
     var layout = STATUS_LAYOUT[status], onePerson = layout.dropsSpouse2;
     if (onePerson) input = Object.assign({}, input, { spouses: [(input.spouses && input.spouses[0]) || {}] });
     var P = statusParams(year, status);
@@ -1258,6 +1625,9 @@
       var ws = s.workState === 'NY' || s.workState === 'NJ' ? s.workState : 'none';
       var salary = num(s.salary, tag + ' salary');
       if (ws === 'none' && salary > 0) { warn(tag + ' has no work state; salary ignored.'); salary = 0; }
+      // NY residents draft section 3 check 5b: a Yonkers job counts only for a New York job.
+      var yonkersJob = s.workInYonkers === true;
+      if (yonkersJob && ws !== 'NY') { warn(tag + ' has a Yonkers job marked but does not work in New York; ignored.'); yonkersJob = false; }
       var k401 = num(s.k401, tag + ' 401(k)'), health = num(s.healthPremiums, tag + ' health premiums');
       // decisions 2026-12-09 "Health FSA limit is per plan year": the limit is per plan year, so an amount above it is used as entered (warning only).
       var healthFsa = num(s.healthFsa, tag + ' health FSA');
@@ -1285,6 +1655,12 @@
         workState: ws, salary: salary, k401: k401, health: health, healthFsa: healthFsa, hsa: hsa, dcfsa: dc,
         withheld: { fed: optNum(w.fed, tag + ' federal withholding'), ny: optNum(w.ny, tag + ' NY withholding'), nj: optNum(w.nj, tag + ' NJ withholding') }
       });
+      // NY residents draft section 2: city and Yonkers withholding (W-2 box 19); check 1 applies to them.
+      spouses[i].withheld.nyc = optNum(w.nyc, tag + ' New York City withholding');
+      spouses[i].withheld.yonkers = optNum(w.yonkers, tag + ' Yonkers withholding');
+      // Section 4 "Yonkers worker": a Yonkers job at a home other than Yonkers files Form Y-203.
+      spouses[i].workInYonkers = yonkersJob;
+      spouses[i].yonkersWorker = yonkersJob && !homeLayout.yonkersResident;
     }
     dcfsa = spouses[0].dcfsa + spouses[1].dcfsa;
     // spec "Validation and clamps" check 9: one household warning, numbers unchanged (draft spec section 3: one-person wording).
@@ -1302,7 +1678,7 @@
     var qualDiv = num(input.qualDividends, 'Qualified dividends');
     if (qualDiv > ordDiv) { warn('Qualified dividends exceed ordinary dividends; clamped.'); qualDiv = ordDiv; }
     var h = {
-      year: year, P: P, status: status, layout: layout, opt: opt, spouses: spouses, dcfsa: dcfsa, dcSpouse: dcSpouse, deps: deps, hsaInfo: hsaInfo,
+      year: year, P: P, status: status, layout: layout, home: home, homeLayout: homeLayout, opt: opt, spouses: spouses, dcfsa: dcfsa, dcSpouse: dcSpouse, deps: deps, hsaInfo: hsaInfo,
       childcare: num(input.childcare, 'Childcare'), interest: num(input.interest, 'Interest'),
       ordDiv: ordDiv, qualDiv: qualDiv, st: num(input.stGains, 'Short-term gains'), lt: num(input.ltGains, 'Long-term gains'),
       donations: num(input.donations, 'Donations'), propertyTax: num(input.propertyTax, 'Property tax'),
@@ -1313,6 +1689,7 @@
     if (layout.needsQualifyingPerson && deps.length === 0) {
       warn('Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway.');
     }
+    localWithholdingChecks(h, warn);
     return h;
   }
 
@@ -1355,8 +1732,28 @@
     var ccs = zeroOrOne(al.childcareSpouse);
     h.childcareSpouse = ccs !== null ? ccs : (under13[0] !== under13[1] ? (under13[1] > under13[0] ? 1 : 0) : h.dcSpouse);
     if (h.deps.length > 0 || h.childcare > 0) {
-      warn('Filing separately while living together: no earned income credit, no child and dependent care credit, and no New Jersey child tax credit.');
+      // NY residents draft section 3: an NJ-1040NR has no New Jersey child tax credit, so that clause is for a NJ home only.
+      warn(h.homeLayout.njResident
+        ? 'Filing separately while living together: no earned income credit, no child and dependent care credit, and no New Jersey child tax credit.'
+        : 'Filing separately while living together: no earned income credit and no child and dependent care credit.');
     }
+  }
+
+  // NY residents draft section 3 checks 17 to 19 (last): withholding for a tax nobody on the return owes is refunded
+  // in full; numbers unchanged.
+  function localWithholdingChecks(h, warn) {
+    var sp = h.spouses, H = h.homeLayout;
+    function above0(key) { return function (i) { return sp[i].withheld[key] !== null && sp[i].withheld[key] > 0; }; }
+    if (!H.nycResident && h.layout.returns.some(function (people) { return people.some(above0('nyc')); })) {
+      warn('New York City tax withheld, but the household does not live in New York City; it is all refunded.');
+    }
+    if (h.layout.returns.some(function (people) {
+      var owes = H.yonkersResident || people.some(function (i) { return sp[i].yonkersWorker; });
+      return !owes && people.some(above0('yonkers'));
+    })) warn('Yonkers tax withheld, but nobody on this return owes Yonkers tax; it is all refunded.');
+    if (!H.njResident && h.layout.returns.some(function (people) {
+      return !people.some(function (i) { return sp[i].workState === 'NJ'; }) && people.some(above0('nj'));
+    })) warn('New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded.');
   }
 
   // ---------------------------------------------------------------------------
@@ -1461,6 +1858,19 @@
     R.stateContribs = cents(R.payroll.reduce(function (a, p) { return a + p.stateContribs; }, 0));
     // A return has a NY return exactly when one of its people has workState "NY", whatever the pay (draft spec section 1 table).
     R.anyNY = R.sp.some(isNY);
+    // NY residents draft sections 1, 4, 5: which returns this return has, and the new wage measures.
+    var H = h.homeLayout;
+    function isNJ(s) { return s.workState === 'NJ'; }
+    function isYonkersWorker(s) { return s.yonkersWorker; }
+    R.home = H;
+    R.hasNyReturn = H.nyResident || R.anyNY;                               // IT-201 always, else IT-203 (today)
+    R.hasNjNonresident = !H.njResident && R.sp.some(isNJ);                // NJ-1040NR
+    R.fedWagesOfNjWorkers = roundHalfUp(rawSumOf('fedWagesRaw', isNJ));    // IT-112-R line 22 column B
+    R.njWagesOfNjWorkers = roundHalfUp(rawSumOf('njWages', isNJ));         // NJ-1040NR line 15 column B
+    R.yonkersWorkers = people.filter(function (i) { return sp[i].yonkersWorker; })
+      .map(function (i) { return { index: i, fedWagesRaw: sp[i].fedWagesRaw }; });
+    R.fedWagesOfYonkersWorkers = roundHalfUp(rawSumOf('fedWagesRaw', isYonkersWorker));   // NJ-COJ W_Y
+    R.njWagesOfYonkersWorkers = roundHalfUp(rawSumOf('njWages', isYonkersWorker));
 
     // ---- Federal income (Form 1040 lines 1-11) ----
     R.line2b = roundHalfUp(R.interest); R.line3a = roundHalfUp(R.qualDiv); R.line3b = roundHalfUp(R.ordDiv);
@@ -1506,16 +1916,27 @@
     }
     function rounded(x) { return x === null ? null : roundHalfUp(x); }
     R.rawNy = rawWithheld('ny'); R.rawNj = rawWithheld('nj');
+    R.rawNyc = rawWithheld('nyc'); R.rawYonkers = rawWithheld('yonkers');
+    // Local amounts enter the result detail only where they can be non-zero, so a NJ home keeps today's detail.
+    R.localApplies = H.nyResident || R.yonkersWorkers.length > 0 || R.rawNyc !== null || R.rawYonkers !== null;
     R.whFed = rounded(rawWithheld('fed')); R.whNy = rounded(R.rawNy); R.whNj = rounded(R.rawNj);
     return R;
   }
 
   // Schedule A line 5a: one total of this return's state income tax paid (raw cents) + its people's state payroll
   // contributions, rounded once (spec "Withholding and balances"). Blank withholding is replaced by the computed tax.
-  function statePaid(R, nyTax, njTax) {
-    var nyP = R.rawNy === null ? max0(nyTax) : R.rawNy;
-    var njP = R.rawNj === null ? max0(njTax) : R.rawNj;
-    return { ny: nyP, nj: njP, line5a: roundHalfUp(nyP + njP + R.stateContribs) };
+  // NY residents draft section 6: New York City and Yonkers taxes are local income taxes on the same line, with the
+  // same blank-withholding rule; t = { ny, nyc, yonkers, nj } computed taxes of this return.
+  // Research 27 rule L1: the four tax-paid values of one return (New York State, New Jersey, New York City, Yonkers).
+  function taxPaidParts(R, t) {
+    return [R.rawNy === null ? max0(t.ny) : R.rawNy, R.rawNj === null ? max0(t.nj) : R.rawNj,
+            R.rawNyc === null ? max0(t.nyc) : R.rawNyc, R.rawYonkers === null ? max0(t.yonkers) : R.rawYonkers];
+  }
+  function statePaid(R, t) {
+    var parts = taxPaidParts(R, t), nyP = parts[0], njP = parts[1], nycP = parts[2], ykP = parts[3];
+    var out = { ny: nyP, nj: njP, line5a: roundHalfUp(nyP + njP + nycP + ykP + R.stateContribs) };
+    if (R.localApplies) { out.nyc = nycP; out.yonkers = ykP; }
+    return out;
   }
 
   // ------------------------------------------------------------------ NY (IT-203 for one return)
@@ -1549,36 +1970,8 @@
       // R09 sec 3; R16 sec 4: status table, income and household size set by the caller (nyHousehold).
       L[39] = nyHouseholdCredit(R.nyHousehold.income, R.nyHousehold.size, N);
       L[40] = max0(L[38] - L[39]);
-      // IT-216 (R09 sec 2: 2025; R08 1c: 0 for nonresidents in 2026, N.care null; R16 S6: not on a separate return)
-      var care = { 14: 0 };
-      if (N.care && N.it216Allowed && R.careKids > 0) {
-        var NC = N.care, cap = NC.caps[Math.min(R.careKids, 5) - 1];
-        // Earned income: IT-203 line 1 Federal column per spouse, incl. Form 1040 line 1e (spec "New York nonresident rules",
-        // IT-216); line 7 is the filer's own again for a one-person return (R16 sec 5).
-        var nyEarned = [R.ownWages[0], N.it216Line7 === 'spouse' ? R.ownWages[1] : R.ownWages[0]];
-        care['3a'] = R.qualifiedCare;
-        if (R.dcfsa > 0) {                               // Worksheet 1 (benefits received)
-          var w1 = {};
-          w1[7] = Math.min(roundHalfUp(R.dcfsa), R.qualifiedCare);
-          w1[8] = nyEarned[0]; w1[9] = nyEarned[1];
-          w1[10] = Math.min(w1[7], w1[8], w1[9]);
-          w1[11] = NC.worksheet1PlanMax;
-          w1[12] = cap;
-          w1[13] = Math.min(w1[10], w1[11]);
-          w1[14] = w1[12] - w1[13];
-          w1[15] = max0(R.qualifiedCare - w1[13]);
-          w1[16] = w1[14] > 0 ? Math.min(w1[14], w1[15]) : 0;
-          care.worksheet1 = w1; care['3b'] = w1[16];
-        }
-        care[5] = Math.min(care['3a'], cap, care['3b'] === undefined ? Infinity : care['3b']);
-        care[6] = nyEarned[0]; care[7] = nyEarned[1];
-        care[8] = max0(Math.min(care[5], care[6], care[7]));
-        care[9] = agi;
-        care[10] = nyCareLine10(care[9], NC);
-        care[11] = roundHalfUp(care[8] * care[10]); care[12] = care[11];
-        care[13] = nyCareDecimal(L[32], NC);
-        care[14] = roundHalfUp(care[12] * care[13]);
-      }
+      // IT-216 (R09 sec 2: 2025; R08 1c: none for nonresidents in 2026, N.care.standalone; R16 S6: not on a separate return)
+      var care = it216Credit(R, agi, L[32], N);
       d.it216 = care;
       L[41] = care[14];
       L[42] = max0(L[40] - L[41]);
@@ -1602,7 +1995,8 @@
   }
 
   // ------------------------------------------------------------------ NJ (NJ-1040 and NJ-COJ for one return)
-  function njReturn(R, ny, fedCareAllowed) {
+  // yk = the return's Yonkers earnings tax (section 8E.2) or null.
+  function njReturn(R, ny, fedCareAllowed, yk) {
     var J = R.P.nj, L = {}, d = {};
     L[6] = J.personalExemption * (J.spouseExemption ? 2 : 1);      // R04 sec 3; R15 sec 4: no spouse exemption off joint
     L[10] = R.deps.length * J.dependentExemption;                  // lines 10 + 11 (both $1,500)
@@ -1619,7 +2013,8 @@
     var cojs = [], line1 = 0;
     if (R.anyNY && ny.L && ny.L['31NY'] > 0) {
       line1 = Math.min(ny.L['31NY'], R.njWagesOfNyWorkers);
-      cojs.push({ line1: line1, box9a: ny.tax, incomeTaxedThere: ny.L['31NY'] });
+      if (yk && yk.tax > 0) cojs = njCojWithYonkers(R, ny, line1, yk.tax);
+      else cojs.push({ line1: line1, box9a: ny.tax, incomeTaxedThere: ny.L['31NY'] });
     }
     d.cojInputs = cojs;
     var pc = njPropertyAndCoj({ line29: L[29], line39: L[39], propertyTax: R.njPropertyTax, cojs: cojs }, J);
@@ -1639,6 +2034,126 @@
     d.lines = L; d.cojLine1 = Math.min(line1, L[29]);
     var total = L[54] - L[56] - L[58] - L[64] - L[65];
     return { d: d, L: L, total: total };
+  }
+
+  // NY residents draft section 9A (R19 S25, S26, B3): Schedule NJ-COJ when the return owes Yonkers earnings tax Y.
+  // Schedule 1: income taxed by New York and Yonkers; Schedule 2: the rest of line 1, taxed by New York only. Each
+  // jurisdiction's tax is prorated once by GIT-3W p.7; box 9a is final (incomeTaxedThere 0 skips today's proration).
+  // Yonkers-taxed income is measured before the Y-203 exclusion [OPEN 11].
+  function njCojWithYonkers(R, ny, line1, Y) {
+    var W = ny.L['31NY'], T = ny.tax, wy = R.fedWagesOfYonkersWorkers;
+    var l1y = Math.min(wy, R.njWagesOfYonkersWorkers);
+    var ty = W > 0 ? roundHalfUp(T * l1y / W) : 0;
+    var out = [{ jurisdictions: 'New York State and Yonkers', line1: l1y,
+                 box9a: ty + (wy > 0 ? roundHalfUp(Y * l1y / wy) : 0), incomeTaxedThere: 0 }];
+    if (line1 - l1y > 0) {
+      out.push({ jurisdictions: 'New York State', line1: line1 - l1y,
+                 box9a: W > 0 ? roundHalfUp(T * (line1 - l1y) / W) : 0, incomeTaxedThere: 0 });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------------ NJ-1040NR (NY home; draft section 9B)
+  // Column A as the resident NJ-1040 lines 15 to 29 for the people on the return; column B the New Jersey wages of
+  // its New Jersey workers (R20 S1 lines 15 to 49, sections 2 to 4). Status: the federal status [OPEN 1].
+  function njNonresidentReturn(R) {
+    var J = R.P.nj, L = {}, d = {};
+    L[6] = J.personalExemption * (J.spouseExemption ? 2 : 1);      // R20 section 3, S5 54A:3-1 (resident amounts)
+    L[10] = R.deps.length * J.dependentExemption;
+    var college = R.deps.filter(function (x) { return x.student && x.age < J.collegeAgeLimit; }).length;
+    L[12] = college * J.collegeExemption;
+    L[13] = L[6] + L[10] + L[12];
+    L['15A'] = R.njWagesTotal; L['16A'] = R.line2b; L['17A'] = R.line3b; L['19A'] = R.njLine19;
+    L['29A'] = L['15A'] + L['16A'] + L['17A'] + L['19A'];
+    L['15B'] = R.njWagesOfNjWorkers;                               // R20 S1 line 15; lines 16, 17, 19 column B are 0
+    L['29B'] = L['15B'];
+    L[30] = L[13]; L[38] = L[30];
+    // R20 section 1, S5 54A:2-4: line 29 column A at or below the resident no-tax threshold means no tax.
+    if (L['29A'] <= J.noTaxGrossThreshold) { L[39] = 0; L[40] = 0; }
+    else { L[39] = max0(L['29A'] - L[38]); L[40] = njTax(L[39], J); }   // R20 section 4 [OPEN 20]
+    L[41] = L['29A'] > 0 ? roundHalfUp(L['29B'] / L['29A'], J.nrIncomePctDecimals) : 0;
+    L[42] = L['29A'] <= J.noTaxGrossThreshold ? 0 : roundHalfUp(L[40] * L[41]);
+    L[47] = L[42]; L[49] = L[47];                                   // R20 section 5: no credits on this return
+    d.lines = L;
+    return { d: d, L: L, total: L[49] };
+  }
+
+  // NY residents draft section 8C (R18 S12, S13): IT-112-R for New Jersey. it201 = IT-201 lines through 40.
+  function it112r(R, it201, nr, N) {
+    var c = {};
+    c['22A'] = it201[33];
+    c['22B'] = R.fedWagesOfNjWorkers;                              // [OPEN 12]: federal wages, interest never counts
+    // Line 24 leaves out New Jersey tax on New Jersey wages New York does not tax (IT-112-R-I 2025 p.2) [OPEN 26].
+    c.njTax = max0(nr.total);
+    c[24] = nr.L['29B'] > 0 ? roundHalfUp(c.njTax * Math.min(1, c['22B'] / nr.L['29B'])) : c.njTax;
+    c[25] = it201[39] - it201[40];
+    c[26] = c['22A'] > 0 ? roundHalfUp(c['22B'] / c['22A'], N.it112rDecimals) : 0;   // [OPEN 13]; not capped at 1
+    c[27] = roundHalfUp(c[25] * c[26]);
+    c[28] = Math.min(c[24], c[27]); c[30] = c[28];
+    c[31] = it201[39]; c[32] = it201[40]; c[33] = c[31] - c[32];
+    c[34] = Math.min(c[30], c[33]);
+    return c;
+  }
+
+  // ------------------------------------------------------------------ IT-201 (NY home; draft sections 8B to 8E)
+  // One resident return with its IT-112-R, refundable credits, city lines and Yonkers taxes. nr = the return's
+  // NJ-1040NR or null. mode as nyReturn. Lines 2 to 18 are not built (nothing reads them).
+  function nyResidentReturn(R, line5a, mode, nr) {
+    var N = R.P.ny, H = R.home, L = {}, d = {}, agi = R.agi;
+    L[1] = R.line1z; L[19] = agi; L[33] = L[19];                    // lines 20 to 32 are 0 in scope [OPEN 2]
+    var nyGifts = R.donations;
+    if (N.giftsFollowFederalFloorOption && R.opt.ny2026CharityUsesFederalFloor) nyGifts = R.fedGifts; // R08 Part 2 item 3b
+    var it196 = nyItemized({ fagi: agi, nyagi: L[33], incomeTaxes: line5a, realEstate: roundHalfUp(R.propertyTax),
+                             mortgage: roundHalfUp(R.mortgage), gifts: nyGifts }, N);
+    d.it196 = it196;
+    if (mode === 'standard') { L[34] = N.stdDeduction; d.itemizes = false; }
+    else if (mode === 'itemize') { L[34] = it196.deduction; d.itemizes = true; }
+    else { L[34] = Math.max(N.stdDeduction, it196.deduction); d.itemizes = it196.deduction > N.stdDeduction; }
+    L[35] = max0(L[33] - L[34]);
+    L[36] = R.deps.length * N.dependentExemption;
+    L[37] = max0(L[35] - L[36]); L[38] = L[37];
+    var t = nyLine38(L[38], L[33], N); d.line39Method = t.method; d.worksheet = t.lines;
+    L[39] = t.tax;
+    L[40] = Math.min(nyHouseholdCredit(R.nyHousehold.income, R.nyHousehold.size, N), L[39]);
+    var cr = nr ? it112r(R, L, nr, N) : null;
+    d.it112r = cr;
+    L[41] = cr ? cr[34] : 0;
+    L[42] = 0; L[43] = L[40] + L[41] + L[42];
+    L[44] = max0(L[39] - L[43]); L[45] = 0; L[46] = L[44] + L[45];
+    var escc = esccCredit(R.deps, agi, N); d.it213 = escc;
+    L[63] = escc[9];
+    var care = nyResidentCare(R, agi, L[33], N); d.care = care;
+    L['64state'] = care.line14;
+    var t215 = it215Resident(R.fedEic, L[39], cr ? cr[30] : 0, L[40], N); d.it215 = t215;
+    L[65] = t215[16];
+    var nyTax = L[46] - L[63] - L['64state'] - L[65];
+    // City lines (section 8D), Yonkers surcharge (8E.1), then Y-203 and its cap (8E.2), as the step 4 order says.
+    var nyc = H.nycResident ? nycReturn(R, L, care.line14, R.P.nyc) : null;
+    var Y = R.P.yonkers;
+    L[55] = H.yonkersResident ? yonkersSurchargeOf(L[46], L[63], L['64state'], L[65], Y) : 0;
+    var yk = R.yonkersWorkers.length ? yonkersEarnings(R.yonkersWorkers, yonkersSurchargeOf(L[46], L[63], L['64state'], L[65], Y), Y) : null;
+    L[56] = yk ? yk.tax : 0;
+    L[54] = nyc ? nyc.L[54] : 0;
+    L[58] = L[54] + L[55] + L[56];
+    L[61] = L[46] + L[58]; L[62] = L[61];
+    d.lines = L; d.nyc = nyc; d.yonkers = yk;
+    return { d: d, L: L, tax: nyTax, nycTax: nyc ? nyc.tax : 0, surcharge: L[55], yk: yk,
+             yonkersTax: L[55] + L[56], resident: true };
+  }
+
+  // NY residents draft section 8E.3 [OPEN 10]: the surcharge a NJ-home return would owe as Yonkers residents, built
+  // from its IT-203 resident-basis lines (line 41 = 0). Caps the Y-203 tax of a NJ home.
+  function yonkersResidentBasisCap(R, ny) {
+    var N = R.P.ny, L = ny.L || {};
+    if (!(L[38] > 0)) return { 46: 0, cap: 0 };
+    var b = { 33: R.agi, 39: L[38] };
+    b[40] = Math.min(L[39], L[38]); b[41] = 0;
+    b[46] = max0(b[39] - b[40] - b[41]);
+    b[63] = esccCredit(R.deps, R.agi, N)[9];
+    b[64] = N.care.standalone ? nyCare2026(R, b[33], N).credit : ny.d.it216[14];
+    b[65] = ny.d.it215[16];
+    b.cap = yonkersSurchargeOf(b[46], b[63], b[64], b[65], R.P.yonkers);
+    return b;
   }
 
   // ------------------------------------------------------------------ Federal (Form 1040 for one return)
@@ -1863,7 +2378,21 @@
     v.payroll_total = ptotal;
 
     var NL = ny.L || {};
-    if (R.anyNY) {
+    if (ny.resident) {                                              // NY residents draft section 11: IT-201 lines
+      v.ny_federal_agi = NL[19];
+      v.ny_source_income = NL[33];
+      v.ny_deduction = NL[34];
+      v.ny_itemizes = !!ny.d.itemizes;
+      v.ny_exemptions = NL[36];
+      v.ny_taxable_income = NL[38];
+      v.ny_tax_before_credits = NL[39];
+      v.ny_credits = NL[39] - NL[44];
+      v.ny_base_tax = NL[46];
+      v.ny_income_pct = null;
+      v.ny_tax = ny.tax;
+      v.ny_withheld = R.whNy === null ? max0(v.ny_tax) : R.whNy;
+      v.ny_balance = v.ny_tax - v.ny_withheld;
+    } else if (R.anyNY) {
       v.ny_federal_agi = NL['31F'];
       v.ny_source_income = NL['31NY'];
       v.ny_deduction = NL[33];
@@ -1885,6 +2414,23 @@
     }
 
     var JL = nj.L;
+    if (nj.nonresident !== undefined) {                             // NY home: NJ-1040NR lines, or no New Jersey return
+      var NR = nj.nonresident ? JL : {};
+      v.nj_gross_income = NR['29A'] || 0;
+      v.nj_exemptions = NR[30] || 0;
+      v.nj_property_deduction = 0;
+      v.nj_uses_property_deduction = false;
+      v.nj_taxable_income = NR[39] || 0;
+      v.nj_tax_before_credits = NR[40] || 0;
+      v.nj_coj_credit = 0;
+      v.nj_property_credit = 0;
+      v.nj_ctc = 0;
+      v.nj_eitc = 0;
+      v.nj_care_credit = 0;
+      v.nj_total_tax = nj.total;
+      v.nj_withheld = R.whNj === null ? max0(nj.total) : R.whNj;
+      v.nj_balance = v.nj_total_tax - v.nj_withheld;
+    } else {
     v.nj_gross_income = JL[29];
     v.nj_exemptions = JL[13];
     v.nj_property_deduction = JL[41];
@@ -1899,16 +2445,18 @@
     v.nj_total_tax = nj.total;
     v.nj_withheld = R.whNj === null ? max0(nj.total) : R.whNj;
     v.nj_balance = v.nj_total_tax - v.nj_withheld;
+    }
 
-    // spec "Outputs": income tagged by state; display only, each round(own raw amount).
+    // spec "Outputs": income tagged by state; display only, each round(own raw amount). NY home: a resident's federal
+    // wages from any job (NY residents draft section 11).
     sp.forEach(function (s, i) {
       var fw = on(i) ? roundHalfUp(s.fedWagesRaw) : 0;
       v['fed_wages' + sfx[i]] = fw;
-      v['ny_source_wages' + sfx[i]] = on(i) && s.workState === 'NY' ? fw : 0;
+      v['ny_source_wages' + sfx[i]] = on(i) && (ny.resident ? s.workState !== 'none' : s.workState === 'NY') ? fw : 0;
       v['nj_wages' + sfx[i]] = on(i) ? roundHalfUp(s.njWages) : 0;
     });
     v.investment_income = R.investmentIncome;
-    v.nj_income_taxed_by_ny = nj.d.cojInputs.length ? nj.d.cojLine1 : 0;
+    v.nj_income_taxed_by_ny = nj.d.cojInputs && nj.d.cojInputs.length ? nj.d.cojLine1 : 0;
     // spec "Outputs": counted payroll HSA after both clamps; per spouse display only, total = round(raw sum).
     v.hsa_a = on(0) ? roundHalfUp(sp[0].hsa) : 0;
     v.hsa_b = on(1) ? roundHalfUp(sp[1].hsa) : 0;
@@ -1918,7 +2466,40 @@
     v.health_fsa_b = on(1) ? roundHalfUp(sp[1].healthFsa) : 0;
     v.health_fsa_total = roundHalfUp(R.sp.reduce(function (a, s) { return a + s.healthFsa; }, 0));
 
-    v.total_tax = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
+    // NY residents draft section 11, new keys (NJ-home values: 0, null, or the withholding rule of section 10).
+    var it201 = ny.resident ? NL : null, cr = ny.resident ? ny.d.it112r : null;
+    v.ny_household_credit = it201 ? it201[40] : 0;
+    v.ny_resident_credit = it201 ? it201[41] : 0;
+    v.ny_income_taxed_by_nj = cr ? cr['22B'] : 0;
+    v.ny_escc = it201 ? it201[63] : 0;
+    v.ny_care_credit = it201 ? it201['64state'] : 0;
+    v.ny_eitc = it201 ? it201[65] : 0;
+    v.nj_nr_source_income = nj.nonresident ? JL['29B'] : 0;
+    v.nj_nr_income_pct = nj.nonresident ? JL[41] : null;
+    var C = ny.resident && ny.d.nyc ? ny.d.nyc.L : null;
+    v.nyc_taxable_income = C ? C[47] : 0;
+    v.nyc_tax_before_credits = C ? C['47a'] : 0;
+    v.nyc_household_credit = C ? C[48] : 0;
+    v.nyc_base_tax = C ? C[54] : 0;
+    v.nyc_school_credit = C ? C[69] + C['69a'] : 0;
+    v.nyc_eitc = C ? C[70] : 0;
+    v.nyc_care_credit = C ? C.care : 0;
+    v.nyc_elimination_credit = C ? C['70a'] : 0;
+    v.nyc_tax = C ? ny.nycTax : 0;
+    v.nyc_withheld = R.rawNyc === null ? max0(v.nyc_tax) : roundHalfUp(R.rawNyc);
+    v.nyc_balance = v.nyc_tax - v.nyc_withheld;
+    var yk = ny.yk || null;
+    v.yonkers_surcharge = ny.resident ? ny.surcharge : 0;
+    sp.forEach(function (s, i) { v['yonkers_wages' + sfx[i]] = on(i) && s.yonkersWorker ? roundHalfUp(s.fedWagesRaw) : 0; });
+    v.yonkers_earnings_tax = yk ? yk.tax : 0;
+    v.yonkers_tax = v.yonkers_surcharge + v.yonkers_earnings_tax;
+    v.yonkers_withheld = R.rawYonkers === null ? max0(v.yonkers_tax) : roundHalfUp(R.rawYonkers);
+    v.yonkers_balance = v.yonkers_tax - v.yonkers_withheld;
+    if (yk && yk.capped) {                                          // draft section 8E.2 (R19 S23 "Limitation on tax")
+      warn('Yonkers earnings tax reduced to $' + withThousands(yk.tax) + ', the most a Yonkers resident would pay.');
+    }
+
+    v.total_tax = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nyc_tax + v.yonkers_tax + v.nj_total_tax;
     v.gross_income = roundHalfUp(R.sp.reduce(function (a, s) { return a + s.salary; }, 0) + R.interest + R.ordDiv + R.st + R.lt);
     v.effective_rate = v.gross_income > 0 ? r4(v.total_tax / v.gross_income) : 0;
     // Grouped per spouse so the float sum is the same when the spouses are swapped (spec "Invariants").
@@ -1938,19 +2519,28 @@
   }
 
   function returnDetail(R, ny, nj, fed, paid) {
-    return {
+    var out = {
       wages: R.sp.map(function (s) { return { workState: s.workState, salary: s.salary, box1: s.box1, ssMedicareWages: s.ssWages, njWages: s.njWages, taxableDcfsa: s.taxableBenefits }; }),
       payroll: R.payroll,
       federal: Object.assign({ line1z: R.line1z, line2b: R.line2b, line3a: R.line3a, line3b: R.line3b, line7: R.line7, agi: R.agi,
                                donationsAllowed: R.donations, eic: { kids: R.eicKids, qualifyingChildren: R.eicKidsAll, investmentIncome: R.eicInvest, worksheetA: R.eicWs, credit: R.fedEic } }, fed.d),
-      stateIncomeTaxPaid: paid,
-      ny: ny.d, nj: nj.d
+      stateIncomeTaxPaid: paid
     };
+    if (ny.resident) {                                              // NY residents draft section 11: detail parts
+      var it201 = {};
+      Object.keys(ny.d).forEach(function (k) { if (['it112r', 'nyc', 'yonkers'].indexOf(k) < 0) it201[k] = ny.d[k]; });
+      out.it201 = it201; out.it112r = ny.d.it112r; out.nyc = ny.d.nyc; out.yonkers = ny.d.yonkers;
+      out.nj1040nr = nj.nonresident ? nj.d : null;
+    } else {
+      out.ny = ny.d; out.nj = nj.d;
+      if (ny.yk) out.yonkers = { residentBasis: ny.basis, y203: ny.yk };   // NJ home with a Yonkers worker only
+    }
+    return out;
   }
 
   // Draft spec section 11: household values of a separate pair.
   var NOT_SUMMED = ['gross_income', 'total_tax', 'take_home', 'effective_rate', 'donation_savings',
-                    'fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction', 'ny_income_pct'];
+                    'fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction', 'ny_income_pct', 'nj_nr_income_pct'];
   function householdValues(rv, h) {
     var sp = h.spouses, v = {};
     Object.keys(rv[0]).forEach(function (k) {
@@ -1960,7 +2550,8 @@
     v.ny_itemizes = rv[0].ny_itemizes || rv[1].ny_itemizes;
     v.nj_uses_property_deduction = rv[0].nj_uses_property_deduction || rv[1].nj_uses_property_deduction;
     v.ny_income_pct = null;                                         // [OPEN 16]
-    v.total_tax = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
+    v.nj_nr_income_pct = null;                                      // NY residents draft section 11
+    v.total_tax = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nyc_tax + v.yonkers_tax + v.nj_total_tax;
     v.gross_income = roundHalfUp(sp[0].salary + sp[1].salary + h.interest + h.ordDiv + h.st + h.lt);
     v.effective_rate = v.gross_income > 0 ? r4(v.total_tax / v.gross_income) : 0;
     var pretax = (sp[0].k401 + sp[0].health + sp[0].healthFsa + sp[0].hsa) +
@@ -1972,7 +2563,7 @@
   // ---------------------------------------------------------------------------
   // CORE
   // ---------------------------------------------------------------------------
-  function computeCore(input) {
+  function computeCore(input, iterationLimit) {
     var warnings = [];
     function warn(m) { if (warnings.indexOf(m) < 0) warnings.push(m); }
     var h = prepare(input, warn);
@@ -1998,29 +2589,63 @@
 
     // ---- Fixed-point iteration: federal SALT depends on state tax; NJ care credit depends on the federal
     // credit allowed; NY IT-196 line 5 depends on state tax paid. Separate: both returns in one loop. ----
-    var pairRule = h.layout.pairRule;
-    var nyPair = pairRule && returns.every(function (R) { return R.anyNY; });
-    var ny = null, nj = null, fed = null, prevKey = null, iterations = 0;
-    var careGuess = returns.map(function () { return 0; });
+    var pairRule = h.layout.pairRule, H = h.homeLayout, Y = P.yonkers;
+    // At a NY home every return has an IT-201, so the separate pair rule always applies (draft section 8B).
+    var nyPair = pairRule && returns.every(function (R) { return R.hasNyReturn; });
+    var ny = null, nj = null, fed = null, iterations = 0;
+    var careGuess = null;
     // Written where the first NY return is computed, as before filing statuses (warning order).
-    if (N.provisional && returns.some(function (R) { return R.anyNY; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
-    var paid = returns.map(function (R) { return statePaid(R, 0, 0); });
+    // Ruling 8: not for IT-201 (NY home); the page carries that note.
+    if (N.provisional && !H.nyResident && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
+    // NY residents draft section 14: the city and Yonkers provisional notes, once each, when that part is computed.
+    if (P.nyc.provisional && H.nycResident) warn('New York City 2026 tax is provisional: 2026 forms not yet published.');
+    if (Y.provisional && (H.yonkersResident || returns.some(function (R) { return R.yonkersWorkers.length > 0; }))) {
+      warn('Yonkers 2026 tax is provisional: 2026 forms not yet published.');
+    }
+    // Step 2 at a NY home: the NJ-1040NR reads no other return, so it is the same in every pass.
+    var nonres = returns.map(function (R) {
+      if (H.njResident) return null;
+      var nr = R.hasNjNonresident ? njNonresidentReturn(R) : { d: {}, L: {}, total: 0 };
+      nr.nonresident = R.hasNjNonresident;
+      return nr;
+    });
+    function taxes(i) {
+      var x = ny[i];
+      return { ny: x.tax, nyc: x.nycTax || 0, yonkers: x.resident ? x.yonkersTax : (x.yk ? x.yk.tax : 0), nj: nj[i].total };
+    }
+    var paid = null;
     var choice = { federal: null, ny: null };
-    // One pass over every return. fixed: reuse the pair choices of the previous pass instead of choosing again.
-    function runPass(fixed) {
-      if (nyPair && fixed) {
-        ny = returns.map(function (R, i) { return nyReturn(R, paid[i].line5a, choice.ny); });
+    // New York part of one return for one deduction mode (section 1 steps 2 to 4). NJ home: IT-203, then Y-203 and
+    // its cap for a Yonkers worker. NY home: IT-201 with IT-112-R, city lines and Yonkers taxes.
+    function nyPart(R, i, mode) {
+      if (H.nyResident) return nyResidentReturn(R, paid[i].line5a, mode, nonres[i].nonresident ? nonres[i] : null);
+      var x = nyReturn(R, paid[i].line5a, mode);
+      if (R.yonkersWorkers.length) {
+        x.basis = yonkersResidentBasisCap(R, x);
+        x.yk = yonkersEarnings(R.yonkersWorkers, x.basis.cap, Y);
+      }
+      return x;
+    }
+    // Pair comparison: a NJ home compares IT-203 tax (today); a NY home state, city and Yonkers tax (section 8B).
+    function nyPairTax(x) { return x.resident ? x.tax + x.nycTax + x.yonkersTax : x.tax; }
+    // Research 27 rule L3, one pass: reads c(k-1) (paid[i].line5a for IT-196 line 5, careGuess for the NJ care credit),
+    // runs the state and local returns (New York pair choice made here), sets c(k)'s tax-paid values, then the federal
+    // returns on c(k) (federal pair choice made here) and c(k)'s care credit. fix: both pair choices fixed (rule L6).
+    function runPass(fix) {
+      if (nyPair && fix) {
+        ny = returns.map(function (R, i) { return nyPart(R, i, fix.ny); });
+        choice.ny = fix.ny;
       } else if (nyPair) {
-        var nyc = pairChoose(function (m) { return returns.map(function (R, i) { return nyReturn(R, paid[i].line5a, m); }); },
-                             function (x) { return x.tax; });
+        var nyc = pairChoose(function (m) { return returns.map(function (R, i) { return nyPart(R, i, m); }); }, nyPairTax);
         ny = nyc.results; choice.ny = nyc.choice;
       } else {
-        ny = returns.map(function (R, i) { return nyReturn(R, paid[i].line5a, 'auto'); });
+        ny = returns.map(function (R, i) { return nyPart(R, i, 'auto'); });
       }
-      nj = returns.map(function (R, i) { return njReturn(R, ny[i], careGuess[i]); });
-      paid = returns.map(function (R, i) { return statePaid(R, ny[i].tax, nj[i].total); });
-      if (pairRule && fixed) {
-        fed = returns.map(function (R, i) { return fedReturn(R, paid[i], choice.federal); });
+      nj = returns.map(function (R, i) { return H.njResident ? njReturn(R, ny[i], careGuess[i], ny[i].yk || null) : nonres[i]; });
+      paid = returns.map(function (R, i) { return statePaid(R, taxes(i)); });
+      if (pairRule && fix) {
+        fed = returns.map(function (R, i) { return fedReturn(R, paid[i], fix.federal); });
+        choice.federal = fix.federal;
       } else if (pairRule) {
         var fc = pairChoose(function (m) { return returns.map(function (R, i) { return fedReturn(R, paid[i], m); }); },
                             function (x) { return x.total; });
@@ -2030,27 +2655,80 @@
       }
       careGuess = fed.map(function (f) { return f.careAllowed; });
     }
-    var converged = false;
-    for (var it = 0; it < 50; it++) {
-      iterations = it + 1;
-      runPass(false);
-      var key = returns.map(function (R, i) {
-        return [ny[i].tax, nj[i].total, fed[i].total, fed[i].careAllowed, paid[i].line5a].join('|');
-      }).join('/') + '/' + choice.federal + '/' + choice.ny;
-      if (key === prevKey) { converged = true; break; }
-      prevKey = key;
+    // Rule L1: per return, the four tax-paid values then the federal care credit allowed, in cents; A's then B's.
+    function carried(t) {
+      var c = [];
+      returns.forEach(function (R, i) {
+        taxPaidParts(R, t ? t(i) : { ny: 0, nj: 0, nyc: 0, yonkers: 0 }).forEach(function (x) { c.push(cents(x)); });
+        c.push(t ? cents(careGuess[i]) : 0);
+      });
+      return c;
     }
-    if (!converged) {
-      warn('Federal / state interaction did not converge.');
-      // Draft spec section 1 step 3: a separate pair that does not settle gets one more pass with both pair
-      // choices fixed as the last pass made them; that pass is reported. Joint and one-person returns keep today's rule.
-      if (pairRule) { runPass(true); iterations++; }
+    // Rules L2 to L4 (and L7): one run from c(0), stopping at the first c(k) equal in cents to an earlier c(j).
+    function runLoop(fix) {
+      careGuess = returns.map(function () { return 0; });                       // L2: care credit 0
+      paid = returns.map(function (R) { return statePaid(R, { ny: 0, nyc: 0, yonkers: 0, nj: 0 }); });
+      var seen = {}, passes = [];
+      seen[carried(null).join('|')] = 0;
+      for (var k = 1; k <= iterationLimit; k++) {
+        runPass(fix); iterations++;
+        var c = carried(taxes);
+        passes.push({ pass: k, c: c, ny: ny, nj: nj, fed: fed, paid: paid, choice: { federal: choice.federal, ny: choice.ny } });
+        var key = c.join('|');
+        if (seen[key] !== undefined) return { cycle: passes.slice(seen[key]), limitHit: false };
+        seen[key] = k;
+      }
+      return { cycle: null, last: passes[passes.length - 1], limitHit: true };
     }
+    // Rule L5: every carried value spans at most 1.00 over the passes of the cycle.
+    function withinDollar(cycle) {
+      return cycle[0].c.every(function (x, e) {
+        var lo = x, hi = x;
+        cycle.forEach(function (p) { lo = Math.min(lo, p.c[e]); hi = Math.max(hi, p.c[e]); });
+        return hi - lo <= 1.00 + 1e-9;
+      });
+    }
+    function quiet() {}
+    function passTaxes(p) {
+      var rv = returns.map(function (R, i) { return returnValues(R, h, p.ny[i], p.nj[i], p.fed[i], quiet); });
+      var total = returns.length === 1 ? rv[0].total_tax : householdValues(rv, h).total_tax;
+      return { total: total, fed: rv.reduce(function (a, v) { return a + v.fed_total_tax; }, 0) };
+    }
+    // Lowest household total_tax; equal: lowest sum of fed_total_tax; equal: the earlier candidate in list order.
+    function lowestTax(candidates) {
+      var best = null, bestT = null;
+      candidates.forEach(function (p) {
+        var t = passTaxes(p);
+        if (best === null || t.total < bestT.total || (t.total === bestT.total && t.fed < bestT.fed)) { best = p; bestT = t; }
+      });
+      return best;
+    }
+    var report, didNotConverge = false;
+    var first = runLoop(null);
+    if (first.limitHit) {                                                       // L7: pass at the limit, warning
+      report = first.last; didNotConverge = true;
+    } else if (withinDollar(first.cycle)) {                                     // L5 (a settled loop is a cycle of one)
+      report = lowestTax(first.cycle);
+    } else if (!pairRule) {                                                     // L6, one return
+      report = lowestTax(first.cycle); didNotConverge = true;
+    } else {                                                                    // L6, married filing separately
+      var qualifying = [];
+      ['standard', 'itemize'].forEach(function (fc) {
+        (nyPair ? ['standard', 'itemize'] : [null]).forEach(function (nc) {
+          var run = runLoop({ federal: fc, ny: nc });
+          if (!run.limitHit && withinDollar(run.cycle)) qualifying = qualifying.concat(run.cycle);
+        });
+      });
+      report = qualifying.length ? lowestTax(qualifying) : lowestTax(first.cycle);
+      didNotConverge = true;
+    }
+    if (didNotConverge) warn('Federal / state interaction did not converge.');
+    ny = report.ny; nj = report.nj; fed = report.fed; paid = report.paid; choice = report.choice;
 
     var rv = returns.map(function (R, i) { return returnValues(R, h, ny[i], nj[i], fed[i], warn); });
     var rd = returns.map(function (R, i) { return returnDetail(R, ny[i], nj[i], fed[i], paid[i]); });
     var donations = returns.reduce(function (a, R) { return a + R.donations; }, 0);
-    var out = { filingStatus: h.status, values: null, warnings: warnings, detail: null };
+    var out = { filingStatus: h.status, home: h.home, values: null, warnings: warnings, detail: null };
     if (returns.length === 1) {
       out.values = rv[0];
       out.detail = Object.assign({ year: h.year, iterations: iterations }, rd[0]);
@@ -2070,13 +2748,15 @@
     return out;
   }
 
-  function computeTaxes(input) {
-    var res = computeCore(input);
+  function computeTaxes(input) { return computeTaxesWithLimit(input, ITERATION_LIMIT); }
+  // Tests only: the loop limit of rule L7 injected; the public input contract is unchanged.
+  function computeTaxesWithLimit(input, iterationLimit) {
+    var res = computeCore(input, iterationLimit);
     var saving = 0, rerun = null;
     if (res._donations > 0) {
       var copy = JSON.parse(JSON.stringify(input));
       copy.donations = 0;
-      rerun = computeCore(copy);
+      rerun = computeCore(copy, iterationLimit);                               // rule L8: the loop rule on its own
       saving = rerun.values.total_tax - res.values.total_tax;
     }
     res.values.donation_savings = saving;
@@ -2098,7 +2778,11 @@
       nyTableTax: nyTableTax, nyLine38: nyLine38, nyHouseholdCredit: nyHouseholdCredit, nyIncomePct: nyIncomePct,
       nyItemized: nyItemized, nyCareDecimal: nyCareDecimal, nyCareLine10: nyCareLine10,
       njTax: njTax, njCojSchedule: njCojSchedule, njPropertyAndCoj: njPropertyAndCoj, tierLookup: tierLookup,
-      statusParams: statusParams, STATUS_LAYOUT: STATUS_LAYOUT
+      statusParams: statusParams, STATUS_LAYOUT: STATUS_LAYOUT, HOME_LAYOUT: HOME_LAYOUT,
+      esccCredit: esccCredit, nyCare2026: nyCare2026, it215Resident: it215Resident, it112r: it112r,
+      yonkersSurchargeOf: yonkersSurchargeOf, yonkersEarnings: yonkersEarnings, nycTax: nycTax, nycEicRate: nycEicRate,
+      nycElimination: nycElimination, nyCareTableLookup: nyCareTableLookup,
+      computeTaxesWithLimit: computeTaxesWithLimit, ITERATION_LIMIT: ITERATION_LIMIT
     }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
