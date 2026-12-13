@@ -166,23 +166,18 @@
   .nav-btn.next { background: var(--accent); border-color: var(--accent); color: var(--panel); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (min-width: 720px) { .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; } }
-  /* Six steps: full labels from 1100px, short labels below, and below 820px icons only with the label of the current step. */
-  @media (max-width: 1099px) {
-    .lbl-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .lbl-short { display: inline; }
-  }
-  /* Phone: icons only, with the label of the current step. A step's warning sits as a small badge on its icon. */
-  @media (max-width: 819px) {
-    .tabbar { gap: 4px; }
-    .tab { --notch: 9px; gap: 4px; padding: 7px calc(var(--notch) + 2px) 7px calc(var(--notch) + 4px); margin-left: -7px; flex: 0 0 auto; font-size: 0.88rem; }
-    .tab:first-child { padding-left: 7px; }
-    .tab:last-child { padding-right: 7px; }
-    .tab[aria-selected=true] { flex: 1 1 auto; }
-    .tab:not([aria-selected=true]) .lbl-short { display: none; }
-    .tab:not([aria-selected=true]) .tab-status.lvl-ok, .tab:not([aria-selected=true]) .tab-status.lvl-empty { display: none; }
-    .tab:not([aria-selected=true]) .tab-status { position: absolute; top: 2px; left: calc(50% + 2px); background: var(--panel); border-radius: 999px; padding: 1px; line-height: 0; }
-    .tab:not([aria-selected=true]) .tab-status .icon { width: 11px; height: 11px; }
-  }
+  /* Six steps. fitTabs() picks the widest form that fits without cutting a label: full labels, then short labels (fit-short),
+     then icons only with the label of the current step (fit-icons), where a step's warning sits as a small badge on its icon. */
+  .tabs.fit-short .lbl-full, .tabs.fit-icons .lbl-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tabs.fit-short .lbl-short, .tabs.fit-icons .lbl-short { display: inline; }
+  .tabs.fit-icons .tab { --notch: 9px; gap: 4px; padding: 7px calc(var(--notch) + 2px) 7px calc(var(--notch) + 4px); margin-left: -7px; flex: 0 0 auto; font-size: 0.88rem; }
+  .tabs.fit-icons .tab:first-child { padding-left: 7px; margin-left: 0; }
+  .tabs.fit-icons .tab:last-child { padding-right: 7px; }
+  .tabs.fit-icons .tab[aria-selected=true] { flex: 1 1 auto; }
+  .tabs.fit-icons .tab:not([aria-selected=true]) .lbl-short { display: none; }
+  .tabs.fit-icons .tab:not([aria-selected=true]) .tab-status.lvl-ok, .tabs.fit-icons .tab:not([aria-selected=true]) .tab-status.lvl-empty { display: none; }
+  .tabs.fit-icons .tab:not([aria-selected=true]) .tab-status { position: absolute; top: 2px; left: calc(50% + 2px); background: var(--panel); border-radius: 999px; padding: 1px; line-height: 0; }
+  .tabs.fit-icons .tab:not([aria-selected=true]) .tab-status .icon { width: 11px; height: 11px; }
   /* Header overflow menu and the confirm dialog. */
   .band-wrap { position: relative; }
   .band { position: relative; }
@@ -879,6 +874,32 @@
     }).join('');
   }
 
+  // The step bar takes the widest form in which nothing is cut off or scrolls: full labels, short labels, then icons only.
+  // Measured rather than set by screen width, so a wider font or a step's warning mark never cuts a label.
+  var TAB_FITS = ['', 'fit-short', 'fit-icons'];
+  function tabsCut(bar) {
+    if (bar.scrollWidth > bar.clientWidth + 0.5) return true;
+    var labels = bar.querySelectorAll('.step-label');
+    for (var i = 0; i < labels.length; i++) {
+      var l = labels[i], showsText = l.getClientRects().length && (l.textContent || '').trim() && l.offsetHeight > 2;
+      if (showsText && root.getComputedStyle) {
+        var shown = Array.prototype.some.call(l.children, function (c) { return root.getComputedStyle(c).position !== 'absolute' && root.getComputedStyle(c).display !== 'none'; });
+        if (shown && (l.clientWidth === 0 || l.scrollWidth > l.clientWidth + 0.5)) return true;
+      }
+    }
+    return false;
+  }
+  function fitTabs() {
+    var bar = $('tabs');
+    if (!bar || !bar.classList || !bar.classList.remove || !bar.querySelectorAll) return null;
+    for (var i = 0; i < TAB_FITS.length; i++) {
+      TAB_FITS.forEach(function (c) { if (c) bar.classList.remove(c); });
+      if (TAB_FITS[i]) bar.classList.add(TAB_FITS[i]);
+      if (!tabsCut(bar)) return TAB_FITS[i];
+    }
+    return TAB_FITS[TAB_FITS.length - 1];
+  }
+
   // Shows one tab panel; every panel stays in the DOM. Steps before the current one are marked as passed.
   function selectTab(id, opts) {
     if (TAB_IDS.indexOf(id) < 0) id = DEFAULT_TAB;
@@ -892,6 +913,7 @@
       }
       if (panel) panel.hidden = !on;
     });
+    fitTabs();
     var cur = $('tab-' + id);
     if (opts && opts.focus) { if (cur && cur.focus) cur.focus(); }
     var bar = cur && cur.parentNode;
@@ -3596,6 +3618,7 @@
       el.innerHTML = icon(STATUS_ICON[tabs[id]]) + '<span class="sr"> (' + STATUS_TEXT[tabs[id]] + ')</span>';
     });
     st.tabs = tabs;
+    fitTabs();
     SECTIONS.forEach(function (x) {
       var sum = $(x.id + '-sum'), status = $(x.id + '-status');
       if (sum) sum.textContent = st[x.id].summary;
@@ -3866,6 +3889,7 @@
       if (id) selectTab(id);
     });
     $('tabs').addEventListener('keydown', onTabKey);
+    if (root.addEventListener) root.addEventListener('resize', fitTabs);
     form.addEventListener('click', function (e) {
       onNavClick(e);
       var t = e && e.target, id = t && t.getAttribute && t.getAttribute('data-step');

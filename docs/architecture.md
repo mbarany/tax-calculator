@@ -120,6 +120,7 @@ One `<script id="engine-script">` (the inlined engine) and one `<script id="ui-s
 | `CATEGORIES` | the six steps in order: About you (`about`: where you live and filing status, section `sec-about`), Income, Family, Expenses and deductions, Taxes already paid, Full breakdown. Each input step lists its collapsible `SECTIONS`; its footer button goes to the next step |
 | `DEFAULT_TAB`, `RETURNING_TAB` | a first visit starts on About you; saved data starts on its saved tab, or on Income when the saved tab cannot be read |
 | `SECTION_OF_FIELD` | the section (and so the step) of each field, used by the "go to" links of the check list; `home` and `filing-status` focus the picked radio button |
+| `fitTabs` | the step bar takes the widest form that fits without a cut label or sideways scroll: full labels, short labels (`fit-short`), then icons with the current step's label (`fit-icons`). Measured on load, on resize, on each step change and status change, so wider fonts and warning marks never cut a label |
 | `choiceGroupHtml`, `syncChoiceHints` | the two four-way choices (where you live, filing status): one compact row of radio buttons writing a hidden saved field, with only the picked choice's hint shown under the row |
 
 ### Inputs to engine keys
