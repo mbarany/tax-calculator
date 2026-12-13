@@ -1,0 +1,378 @@
+{
+ "meta": {
+  "tax_year": 2025,
+  "source": "IRS Publication 15-T (2025), Worksheet 1A and the Annual Percentage Method tables for automated payroll systems",
+  "source_url": "https://www.irs.gov/pub/irs-prior/p15t--2025.pdf",
+  "pages": "Worksheet 1A page 9; tables page 11",
+  "fetched": "2026-12-12",
+  "note": "Transcribed by hand from the text of the official PDF. Column E (of_excess_over) equals column A in every row.",
+  "continuity_note": "Values are as printed. In the single checkbox schedule the printed bracket starts are whole dollars while the tentative amounts are exactly half of the standard schedule's, so tentative(n) differs from tentative(n-1)+(start(n)-start(n-1))*rate(n-1) by up to 0.18 (2025 rows 13,463, 59,175, 132,763, 320,675; 2026 rows 108,938, 328,350). Use the printed numbers."
+ },
+ "pay_periods_per_year": {
+  "semiannually": 2,
+  "quarterly": 4,
+  "monthly": 12,
+  "semimonthly": 24,
+  "biweekly": 26,
+  "weekly": 52,
+  "daily": 260
+ },
+ "line_1g_when_step2_box_not_checked": {
+  "joint": 12900,
+  "other": 8600
+ },
+ "line_1g_when_step2_box_checked": 0,
+ "line_1k_per_allowance_pre2020_w4": 4300,
+ "standard": {
+  "joint": [
+   {
+    "at_least": 0,
+    "but_less_than": 17100,
+    "tentative": 0,
+    "rate": 0,
+    "of_excess_over": 0
+   },
+   {
+    "at_least": 17100,
+    "but_less_than": 40950,
+    "tentative": 0,
+    "rate": 0.1,
+    "of_excess_over": 17100
+   },
+   {
+    "at_least": 40950,
+    "but_less_than": 114050,
+    "tentative": 2385,
+    "rate": 0.12,
+    "of_excess_over": 40950
+   },
+   {
+    "at_least": 114050,
+    "but_less_than": 223800,
+    "tentative": 11157,
+    "rate": 0.22,
+    "of_excess_over": 114050
+   },
+   {
+    "at_least": 223800,
+    "but_less_than": 411700,
+    "tentative": 35302,
+    "rate": 0.24,
+    "of_excess_over": 223800
+   },
+   {
+    "at_least": 411700,
+    "but_less_than": 518150,
+    "tentative": 80398,
+    "rate": 0.32,
+    "of_excess_over": 411700
+   },
+   {
+    "at_least": 518150,
+    "but_less_than": 768700,
+    "tentative": 114462,
+    "rate": 0.35,
+    "of_excess_over": 518150
+   },
+   {
+    "at_least": 768700,
+    "but_less_than": null,
+    "tentative": 202154.5,
+    "rate": 0.37,
+    "of_excess_over": 768700
+   }
+  ],
+  "single_or_separate": [
+   {
+    "at_least": 0,
+    "but_less_than": 6400,
+    "tentative": 0,
+    "rate": 0,
+    "of_excess_over": 0
+   },
+   {
+    "at_least": 6400,
+    "but_less_than": 18325,
+    "tentative": 0,
+    "rate": 0.1,
+    "of_excess_over": 6400
+   },
+   {
+    "at_least": 18325,
+    "but_less_than": 54875,
+    "tentative": 1192.5,
+    "rate": 0.12,
+    "of_excess_over": 18325
+   },
+   {
+    "at_least": 54875,
+    "but_less_than": 109750,
+    "tentative": 5578.5,
+    "rate": 0.22,
+    "of_excess_over": 54875
+   },
+   {
+    "at_least": 109750,
+    "but_less_than": 203700,
+    "tentative": 17651,
+    "rate": 0.24,
+    "of_excess_over": 109750
+   },
+   {
+    "at_least": 203700,
+    "but_less_than": 256925,
+    "tentative": 40199,
+    "rate": 0.32,
+    "of_excess_over": 203700
+   },
+   {
+    "at_least": 256925,
+    "but_less_than": 632750,
+    "tentative": 57231,
+    "rate": 0.35,
+    "of_excess_over": 256925
+   },
+   {
+    "at_least": 632750,
+    "but_less_than": null,
+    "tentative": 188769.75,
+    "rate": 0.37,
+    "of_excess_over": 632750
+   }
+  ],
+  "hoh": [
+   {
+    "at_least": 0,
+    "but_less_than": 13900,
+    "tentative": 0,
+    "rate": 0,
+    "of_excess_over": 0
+   },
+   {
+    "at_least": 13900,
+    "but_less_than": 30900,
+    "tentative": 0,
+    "rate": 0.1,
+    "of_excess_over": 13900
+   },
+   {
+    "at_least": 30900,
+    "but_less_than": 78750,
+    "tentative": 1700,
+    "rate": 0.12,
+    "of_excess_over": 30900
+   },
+   {
+    "at_least": 78750,
+    "but_less_than": 117250,
+    "tentative": 7442,
+    "rate": 0.22,
+    "of_excess_over": 78750
+   },
+   {
+    "at_least": 117250,
+    "but_less_than": 211200,
+    "tentative": 15912,
+    "rate": 0.24,
+    "of_excess_over": 117250
+   },
+   {
+    "at_least": 211200,
+    "but_less_than": 264400,
+    "tentative": 38460,
+    "rate": 0.32,
+    "of_excess_over": 211200
+   },
+   {
+    "at_least": 264400,
+    "but_less_than": 640250,
+    "tentative": 55484,
+    "rate": 0.35,
+    "of_excess_over": 264400
+   },
+   {
+    "at_least": 640250,
+    "but_less_than": null,
+    "tentative": 187031.5,
+    "rate": 0.37,
+    "of_excess_over": 640250
+   }
+  ]
+ },
+ "step2_checkbox": {
+  "joint": [
+   {
+    "at_least": 0,
+    "but_less_than": 15000,
+    "tentative": 0,
+    "rate": 0,
+    "of_excess_over": 0
+   },
+   {
+    "at_least": 15000,
+    "but_less_than": 26925,
+    "tentative": 0,
+    "rate": 0.1,
+    "of_excess_over": 15000
+   },
+   {
+    "at_least": 26925,
+    "but_less_than": 63475,
+    "tentative": 1192.5,
+    "rate": 0.12,
+    "of_excess_over": 26925
+   },
+   {
+    "at_least": 63475,
+    "but_less_than": 118350,
+    "tentative": 5578.5,
+    "rate": 0.22,
+    "of_excess_over": 63475
+   },
+   {
+    "at_least": 118350,
+    "but_less_than": 212300,
+    "tentative": 17651,
+    "rate": 0.24,
+    "of_excess_over": 118350
+   },
+   {
+    "at_least": 212300,
+    "but_less_than": 265525,
+    "tentative": 40199,
+    "rate": 0.32,
+    "of_excess_over": 212300
+   },
+   {
+    "at_least": 265525,
+    "but_less_than": 390800,
+    "tentative": 57231,
+    "rate": 0.35,
+    "of_excess_over": 265525
+   },
+   {
+    "at_least": 390800,
+    "but_less_than": null,
+    "tentative": 101077.25,
+    "rate": 0.37,
+    "of_excess_over": 390800
+   }
+  ],
+  "single_or_separate": [
+   {
+    "at_least": 0,
+    "but_less_than": 7500,
+    "tentative": 0,
+    "rate": 0,
+    "of_excess_over": 0
+   },
+   {
+    "at_least": 7500,
+    "but_less_than": 13463,
+    "tentative": 0,
+    "rate": 0.1,
+    "of_excess_over": 7500
+   },
+   {
+    "at_least": 13463,
+    "but_less_than": 31738,
+    "tentative": 596.25,
+    "rate": 0.12,
+    "of_excess_over": 13463
+   },
+   {
+    "at_least": 31738,
+    "but_less_than": 59175,
+    "tentative": 2789.25,
+    "rate": 0.22,
+    "of_excess_over": 31738
+   },
+   {
+    "at_least": 59175,
+    "but_less_than": 106150,
+    "tentative": 8825.5,
+    "rate": 0.24,
+    "of_excess_over": 59175
+   },
+   {
+    "at_least": 106150,
+    "but_less_than": 132763,
+    "tentative": 20099.5,
+    "rate": 0.32,
+    "of_excess_over": 106150
+   },
+   {
+    "at_least": 132763,
+    "but_less_than": 320675,
+    "tentative": 28615.5,
+    "rate": 0.35,
+    "of_excess_over": 132763
+   },
+   {
+    "at_least": 320675,
+    "but_less_than": null,
+    "tentative": 94384.88,
+    "rate": 0.37,
+    "of_excess_over": 320675
+   }
+  ],
+  "hoh": [
+   {
+    "at_least": 0,
+    "but_less_than": 11250,
+    "tentative": 0,
+    "rate": 0,
+    "of_excess_over": 0
+   },
+   {
+    "at_least": 11250,
+    "but_less_than": 19750,
+    "tentative": 0,
+    "rate": 0.1,
+    "of_excess_over": 11250
+   },
+   {
+    "at_least": 19750,
+    "but_less_than": 43675,
+    "tentative": 850,
+    "rate": 0.12,
+    "of_excess_over": 19750
+   },
+   {
+    "at_least": 43675,
+    "but_less_than": 62925,
+    "tentative": 3721,
+    "rate": 0.22,
+    "of_excess_over": 43675
+   },
+   {
+    "at_least": 62925,
+    "but_less_than": 109900,
+    "tentative": 7956,
+    "rate": 0.24,
+    "of_excess_over": 62925
+   },
+   {
+    "at_least": 109900,
+    "but_less_than": 136500,
+    "tentative": 19230,
+    "rate": 0.32,
+    "of_excess_over": 109900
+   },
+   {
+    "at_least": 136500,
+    "but_less_than": 324425,
+    "tentative": 27742,
+    "rate": 0.35,
+    "of_excess_over": 136500
+   },
+   {
+    "at_least": 324425,
+    "but_less_than": null,
+    "tentative": 93515.75,
+    "rate": 0.37,
+    "of_excess_over": 324425
+   }
+  ]
+ }
+}
