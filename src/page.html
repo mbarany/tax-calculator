@@ -343,6 +343,7 @@
   .split-note { margin: 8px 0 0; }
   .sp-wh-head { margin: 4px 0 6px; font-weight: 700; }
   /* W-4 helper: each person's pay stub, then the plan. */
+  #sec-w4 .sec-title { white-space: normal; }
   .w4-person { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .w4-basics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; }
   @media (min-width: 600px) { .w4-basics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
@@ -838,7 +839,7 @@
     var p = 's' + i + '-ps-', sr = '<span class="sr">' + PEOPLE[i] + ', </span>';
     return '<fieldset class="w4-person" id="w4-p' + i + '"><legend>' + PEOPLE[i] + '</legend>' +
       '<p class="hint" id="' + p + 'none" hidden></p><div id="' + p + 'boxes"><div class="w4-basics">' +
-      selectField(p + 'freq', sr + 'How often you are paid', [['', 'Pick one']].concat(W4_FREQUENCIES)) +
+      selectField(p + 'freq', sr + 'How often paid', [['', 'Pick one']].concat(W4_FREQUENCIES)) +
       moneyField(p + 'pay', sr + 'Pay per paycheck', 'Gross pay on a regular paycheck, before anything is taken out') +
       wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub. Count the paychecks you will actually get. ' +
         'In some years there are 27 every-two-weeks or 53 weekly paydays.') +
@@ -3937,7 +3938,7 @@
   var PART_IDS = ['band-numbers', 'band-checks', 'checks-drop', 'res-income', 'res-family', 'res-expenses', 'res-paid', 'res-full', 'all-numbers', 'res-notes', 'w4-plan'];
   // Puts each rendered part where it belongs. Without parts (an error message) the message goes on every tab.
   function placeParts(html) {
-    var parts = {}, re = /<!--part:([a-z-]+)-->/g, m, last = null, lastEnd = 0;
+    var parts = {}, re = /<!--part:([a-z0-9-]+)-->/g, m, last = null, lastEnd = 0;
     while ((m = re.exec(html))) {
       if (last) parts[last] = html.slice(lastEnd, m.index);
       last = m[1]; lastEnd = re.lastIndex;
@@ -4072,7 +4073,7 @@
         rows.push(w4Who(input, x.i) + ': about ' + w4Num(x.key + '.over_per_check', fmtMoney(x.pp.over_per_check)) +
           ' too much is taken out of each paycheck; you get it back when you file.');
       });
-      notes.noAllowances = true;
+      if (rows.length) notes.noAllowances = true;
       return block(list(rows) + '<p>' + back + '</p>');
     }
     return '';
@@ -4091,7 +4092,7 @@
       if (v === null || v === undefined || !shortOf(x[1])) return;
       var key = r + '.penalty.' + x[0];
       out.push(x[2] + ': ' + (v > 0 ? 'paying at least ' + w4Num(key, fmtMoney(v)) + ' more through withholding is enough to avoid a penalty.'
-        : 'no more withholding is needed to avoid a penalty (' + w4Num(key, '$0') + ').') + ' To owe nothing, use the amounts above.');
+        : 'what is already on track avoids a penalty, so the extra needed for that is ' + w4Num(key, '$0') + '.') + ' To owe nothing, use the amounts above.');
       if (x[0] !== 'nj' && pf.provisional) notes.provisional = true;
     });
     return out;
@@ -4123,7 +4124,9 @@
     }
     var blocks = W4_TAXES.map(function (k) {
       var t = rp[k];
-      return t && t.status !== 'NOT_APPLICABLE' ? w4TaxHtml(r, k, t, rp, input, notes) : '';
+      // A tax with nothing to say (optional, nothing entered, no tax) is left out like one that does not apply.
+      var quiet = t && t.status === 'BALANCED' && t.tax === 0 && t.projected_withheld === 0;
+      return t && t.status !== 'NOT_APPLICABLE' && !quiet ? w4TaxHtml(r, k, t, rp, input, notes) : '';
     }).join('');
     if (inputHome(input) === 'Yonkers' && ['ny', 'yonkers'].some(function (k) { return rp[k] && rp[k].status === 'INCREASE'; })) notes.yonkersLine = true;
     var pen = w4PenaltyHtml(r, rp, notes);
