@@ -3548,6 +3548,42 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     c.engine.forEach((exp, i) => pinEngine(`W4 research 32 case ${c.name} return ${i}`, r.returns ? r.returns[i].values : r.values, exp));
     checkPlan(`W4 research 32 case ${c.name}`, r.withholdingPlan, c.returns, c.warnings);
   }
+  // ---- Draft ruling 1 (exact arithmetic): huge per-paycheck entries, single NJ home, NJ job, 2026, by hand from sections 7.2 to 8.
+  // NJ: P = 150,000 + 5,000 x n cents. Pay 153,846 cents; PW12 since E_sum x 100 + W_sum > p.
+  const huge = (n, fedToDate, fedPerCheck) => ({ year: 2026, filingStatus: 'single', home: 'NJ', spouses: [{ workState: 'NJ', salary: 80000,
+    paystub: { frequency: 'weekly', checksLeft: n, payPerCheck: 1538.46, withheldToDate: { fed: fedToDate, nj: 1500 }, withheldPerCheck: { fed: fedPerCheck, nj: 50 } } }] });
+  const hugeEngine = { fed_total_tax: 8776, fed_addl_medicare_withheld: 0, ny_tax: 0, nyc_tax: 0, yonkers_tax: 0, nj_total_tax: 2908,
+    nj_property_credit: 0, nj_eitc: 0, nj_care_credit: 0, nj_ctc: 0 };
+  const PW12_1 = 'Spouse 1 extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.';
+  {
+    // 1e15 per check, n = m = 10, N = 52. P = 500,000 + 1e17 x 10 = 1,000,000,000,000,500,000 cents; projected = 10,000,000,000,005,000;
+    // remaining = 8,776 - that = -9,999,999,999,996,224 = -X. Uncapped (X x 100 <= 1e18). step3 = floor(X x 52 / 10) = 51,999,999,999,980,364
+    // (reported as Number of the exact value); applied = floor(step3 x 10 / 52) = 9,999,999,999,996,223; balance_after = -1.
+    // NJ: P = 200,000 -> 2,000; remaining 908; e = ceil(908 / 10) = 91; extra_total 910; balance -2; penalty nj = min(2,327 - 2,000, 2,908 - 2,000 - 400 + 1) = 327.
+    const t0 = Date.now();
+    const r = E.computeTaxes(huge(10, 5000, 1e15));
+    check('W4 ruling 1 per-check 1e15 finishes under 1 second', Date.now() - t0 < 1000, true);
+    pinEngine('W4 ruling 1 per-check 1e15', r.values, hugeEngine);
+    checkPlan('W4 ruling 1 per-check 1e15', r.withholdingPlan, [rp([0], {
+      fed: tp('DECREASE_STEP3', 'NONE', 8776, 10000000000005000, -9999999999996224, 0, 0, null, -1,
+        [pp(0, 'W4_STEP3', 9999999999996224, 10, 0, Number(BigInt('51999999999980364')))]),
+      ny: na([0, 10]), nyc: na([0, 10]), yonkers: na([0, 10]),
+      nj: tp('INCREASE', 'NONE', 2908, 2000, 908, 910, 0, null, -2, [pp(0, 'NJW4_LINE5', 908, 10, 91)])
+    }, pf(0, 0, 327, true))], [PW12_1]);
+  }
+  {
+    // 1e13 per check, n = m = 27. P = 116,600 + 1e15 x 27 = 27,000,000,000,116,600 cents (above 2^53); projected = 270,000,000,001,166;
+    // remaining = -269,999,999,992,390. step3 = floor(X x 52 / 27) = 519,999,999,985,343; applied = floor(step3 x 27 / 52) = 269,999,999,992,389.
+    // NJ: P = 285,000 -> 2,850; remaining 58; e = ceil(58 / 27) = 3; extra_total 81; balance -23; penalty nj 0 (paid 2,850 > 2,327).
+    const r = E.computeTaxes(huge(27, 1166, 1e13));
+    pinEngine('W4 ruling 1 per-check 1e13', r.values, hugeEngine);
+    checkPlan('W4 ruling 1 per-check 1e13', r.withholdingPlan, [rp([0], {
+      fed: tp('DECREASE_STEP3', 'NONE', 8776, 270000000001166, -269999999992390, 0, 0, null, -1,
+        [pp(0, 'W4_STEP3', 269999999992390, 27, 0, 519999999985343)]),
+      ny: na([0, 27]), nyc: na([0, 27]), yonkers: na([0, 27]),
+      nj: tp('INCREASE', 'NONE', 2908, 2850, 58, 81, 0, null, -23, [pp(0, 'NJW4_LINE5', 58, 27, 3)])
+    }, pf(0, 0, 0, true))], [PW12_1]);
+  }
   // Research/32 case 8: the existing warnings are unchanged by the helper.
   check('W4 research 32 case 8 existing warning', E.computeTaxes(R32[7].input).warnings.includes(
     'Spouse 1 owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $125,000).'), true);

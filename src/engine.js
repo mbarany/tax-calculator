@@ -2802,15 +2802,22 @@
   function isJsonObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
   function isFiniteNumber(v) { return typeof v === 'number' && isFinite(v); }
   function isBlankEntry(v) { return v === undefined || v === null || v === ''; }
-  // Exact floor of a / b for integers a >= 0, b > 0 (a float quotient can round across an integer).
-  function floorDiv(a, b) {
-    var q = Math.floor(a / b);
-    while (q * b > a) q--;
-    while ((q + 1) * b <= a) q++;
-    return q;
+  // Ruling 1 (exact arithmetic): helper amounts are BigInt cents or dollars; Number only for the reported value.
+  var B0 = BigInt(0), B1 = BigInt(1), B2 = BigInt(2), B10 = BigInt(10), B50 = BigInt(50), B99 = BigInt(99), B100 = BigInt(100);
+  function big(x) { return BigInt(x); }
+  function bmax(a, b) { return a > b ? a : b; }
+  function bmin(a, b) { return a < b ? a : b; }
+  // Exact floor of a / b for BigInt a >= 0, b > 0 (BigInt division truncates, which is floor here).
+  function floorDiv(a, b) { return a / b; }
+  function ceilDiv(a, b) { return (a + b - B1) / b; }
+  // Draft terms "Cents": half up to the cent of the number's decimal value (its shortest round-trip string), exact.
+  function toCentsInt(v) {
+    var m = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(v));
+    var digits = m[1] + (m[2] || ''), exp = (m[3] ? Number(m[3]) : 0) - (m[2] || '').length + 2;
+    if (exp >= 0) return big(digits) * B10 ** big(exp);
+    var div = B10 ** big(-exp);
+    return (big(digits) + div / B2) / div;
   }
-  function ceilDiv(a, b) { return floorDiv(a + b - 1, b); }
-  function toCentsInt(v) { return Math.round(cents(v) * 100) + 0; }
 
   // Draft section 3: a paystub is given when it is a JSON object with at least one of its 14 entries not blank.
   function paystubGiven(s) {
@@ -2843,24 +2850,23 @@
     if (E.length === 1) { d[E[0].index] = D; return d; }
     var w1, w2;
     if (a === null) {
-      w1 = E[0].pay * E[0].n; w2 = E[1].pay * E[1].n;
-      if (w1 === 0 && w2 === 0) { w1 = 1; w2 = 1; }
-    } else { w1 = a; w2 = 10000 - a; }
+      w1 = E[0].pay * big(E[0].n); w2 = E[1].pay * big(E[1].n);
+      if (w1 === B0 && w2 === B0) { w1 = B1; w2 = B1; }
+    } else { w1 = big(a); w2 = big(10000 - a); }
     var small = w1 <= w2 ? 0 : 1, ws = small === 0 ? w1 : w2, W = w1 + w2;
-    var two = BigInt(2);
-    var dSmall = Number((two * BigInt(D) * BigInt(ws) + BigInt(W)) / (two * BigInt(W)));
+    var dSmall = (B2 * D * ws + W) / (B2 * W);
     d[E[small].index] = dSmall;
     d[E[1 - small].index] = D - dSmall;
     return d;
   }
 
   // Draft section 8 general form; null when a parameter is null.
-  function penaltyFigure(Tp, paid, pct, floorAmt) {
+  function penaltyFigure(Tp, paid, pct, floorAmt) {   // Tp, paid: BigInt dollars
     if (pct === null || pct === undefined || floorAmt === null || floorAmt === undefined) return null;
-    var required = Tp > 0 ? floorDiv(Tp * pct + 99, 100) : 0;
-    var byPercent = Math.max(0, required - paid);
-    var bySmall = Math.max(0, Tp - paid - floorAmt + 1);
-    return Math.min(byPercent, bySmall);
+    var required = Tp > B0 ? floorDiv(Tp * big(pct) + B99, B100) : B0;
+    var byPercent = bmax(B0, required - paid);
+    var bySmall = bmax(B0, Tp - paid - big(floorAmt) + B1);
+    return Number(bmin(byPercent, bySmall));
   }
 
   // Draft sections 3 to 9. args: { year, filingStatus, home, people: [{ workState, salary, yonkersWorker, paystub }],
@@ -2875,7 +2881,7 @@
       var c = (args.people && args.people[i]) || {};
       people[i] = { index: i, workState: c.workState === 'NY' || c.workState === 'NJ' ? c.workState : 'none',
                     salary: c.salary || 0, yonkersWorker: c.yonkersWorker === true, raw: c.paystub, given: paystubGiven(c.paystub),
-                    noJob: false, active: false, n: 0, b: 0, m: 0, N: 0, pay: 0, toDate: {}, perCheck: {} };
+                    noJob: false, active: false, n: 0, b: 0, m: 0, N: 0, pay: B0, toDate: {}, perCheck: {} };
     });
     // Section 4 "Helper requested".
     if (!onReturns.some(function (i) { return people[i].given; })) return null;
@@ -2915,7 +2921,7 @@
       function money(v, label) {                                                                                      // V5, V6
         if (isBlankEntry(v)) return null;
         if (!isFiniteNumber(v)) { warn(label + ' is not a number; left blank.'); return null; }
-        if (v < 0) { warn(label + ' was negative; set to 0.'); return 0; }
+        if (v < 0) { warn(label + ' was negative; set to 0.'); return B0; }
         return toCentsInt(v);
       }
       pay = money(s.payPerCheck, tag + ' pay per paycheck');
@@ -2954,17 +2960,19 @@
     });
 
     function planReturn(out, ppl, vals) {
-      function v(k) { return vals[k] || 0; }
+      // Every amount below is a BigInt (cents for stub sums, whole dollars after 7.2); Number() only when stored.
+      function v(k) { return big(vals[k] || 0); }
       var act = ppl.map(function (i) { return people[i]; }).filter(function (p) { return p.active; });
       var T = { fed: v('fed_total_tax') - v('fed_addl_medicare_withheld'), ny: v('ny_tax'), nyc: v('nyc_tax'),
                 yonkers: v('yonkers_tax'), nj: v('nj_total_tax') };
+      var projected = {};
       HELPER_TAXES.forEach(function (j) {
         var personPlans = {};
         ppl.forEach(function (i) {
           var p = people[i];
           personPlans[i] = { spouse: i, line: 'NONE', share: 0, checks: p.active ? p.m : 0, extra_per_check: 0, step3_add: 0, over_per_check: 0 };
         });
-        var plan = { status: null, reason: 'NONE', tax: T[j], projected_withheld: null, remaining: null, extra_total: 0,
+        var plan = { status: null, reason: 'NONE', tax: Number(T[j]), projected_withheld: null, remaining: null, extra_total: 0,
                      direct_payment: 0, due_date: null, balance_after: null, people: null };
         out[j] = plan;
         function finish() { plan.people = ppl.map(function (i) { return personPlans[i]; }); }
@@ -2980,28 +2988,31 @@
         });
         if (missing) { plan.status = 'MISSING_INPUT'; finish(); return; }
         // Section 7.2.
-        var P = act.reduce(function (sum, p) { return sum + (p.toDate[j] || 0) + (p.perCheck[j] || 0) * p.n; }, 0);
-        plan.projected_withheld = floorDiv(P + 50, 100);
-        var remaining = T[j] - plan.projected_withheld;
-        plan.remaining = remaining;
+        var P = act.reduce(function (sum, p) { return sum + (p.toDate[j] || B0) + (p.perCheck[j] || B0) * big(p.n); }, B0);
+        var projectedWithheld = floorDiv(P + B50, B100);
+        projected[j] = projectedWithheld;
+        plan.projected_withheld = Number(projectedWithheld);
+        var remaining = T[j] - projectedWithheld;
+        plan.remaining = Number(remaining);
         var applicable = act.some(function (p) { return roles[p.index].kind !== null; });
         var E = act.filter(function (p) { return roles[p.index].line !== null && p.m > 0; });               // 7.3
         var anyLine = act.some(function (p) { return roles[p.index].line !== null; });
-        if (!applicable && T[j] === 0 && P === 0) { plan.status = 'NOT_APPLICABLE'; plan.balance_after = remaining; finish(); return; }
-        if (remaining === 0) { plan.status = 'BALANCED'; plan.balance_after = 0; finish(); return; }
-        if (remaining > 0) {                                                                                      // 7.5
+        if (!applicable && T[j] === B0 && P === B0) { plan.status = 'NOT_APPLICABLE'; plan.balance_after = Number(remaining); finish(); return; }
+        if (remaining === B0) { plan.status = 'BALANCED'; plan.balance_after = 0; finish(); return; }
+        if (remaining > B0) {                                                                                     // 7.5
           if (E.length) {
             plan.status = 'INCREASE';
-            var d = helperSplit(remaining, E, a), extraTotal = 0;
+            var d = helperSplit(remaining, E, a), extraTotal = B0;
             E.forEach(function (p) {
-              var pp = personPlans[p.index], s = d[p.index];
-              pp.share = s;
-              pp.extra_per_check = s > 0 ? ceilDiv(s, p.m) : 0;
-              if (pp.extra_per_check > 0) pp.line = roles[p.index].line;
-              extraTotal += pp.extra_per_check * p.m;
+              var pp = personPlans[p.index], s = d[p.index], m = big(p.m);
+              var e = s > B0 ? ceilDiv(s, m) : B0;
+              pp.share = Number(s);
+              pp.extra_per_check = Number(e);
+              if (e > B0) pp.line = roles[p.index].line;
+              extraTotal += e * m;
             });
-            plan.extra_total = extraTotal;
-            plan.balance_after = remaining - extraTotal;
+            plan.extra_total = Number(extraTotal);
+            plan.balance_after = Number(remaining - extraTotal);
           } else {
             if (anyLine) { plan.status = 'PAY_DIRECTLY_TOO_LATE'; plan.reason = 'TOO_LATE'; }
             else {
@@ -3010,7 +3021,7 @@
               else if (act.some(function (p) { return roles[p.index].kind === 'O'; })) plan.reason = 'OUT_OF_STATE_EMPLOYER';
               else plan.reason = 'NO_JOB_FOR_TAX';
             }
-            plan.direct_payment = remaining;
+            plan.direct_payment = Number(remaining);
             var due = WP[HELPER_DUE_DATE_KEYS[j]];
             plan.due_date = due === undefined ? null : due;
             plan.balance_after = 0;
@@ -3019,54 +3030,54 @@
         }
         var X = -remaining;
         plan.status = 'OVER_WITHHELD';
-        plan.balance_after = remaining;
+        plan.balance_after = Number(remaining);
         if (!E.length) { plan.reason = anyLine ? 'TOO_LATE' : 'NONE'; finish(); return; }   // 7.6 / 7.7 E empty
         var x = helperSplit(X, E, a);
-        E.forEach(function (p) { personPlans[p.index].share = x[p.index]; });
+        E.forEach(function (p) { personPlans[p.index].share = Number(x[p.index]); });
         if (j === 'fed') {                                                                                        // 7.6
-          var stepSum = 0, capped = false, applied = 0, steps = {};
+          var stepSum = B0, capped = false, applied = B0, steps = {};
           E.forEach(function (p) {
-            var xi = x[p.index], step = 0;
-            if (xi > 0) {
-              var wpc = p.perCheck.fed || 0;
-              if (xi * 100 <= wpc * p.m) step = floorDiv(xi * p.N, p.m);
-              else { step = floorDiv(wpc * p.N, 100); capped = true; }
-              applied += floorDiv(step * p.m, p.N);
+            var xi = x[p.index], step = B0, m = big(p.m), N = big(p.N);
+            if (xi > B0) {
+              var wpc = p.perCheck.fed || B0;
+              if (xi * B100 <= wpc * m) step = floorDiv(xi * N, m);
+              else { step = floorDiv(wpc * N, B100); capped = true; }
+              applied += floorDiv(step * m, N);
             }
             steps[p.index] = step;
             stepSum += step;
           });
-          if (stepSum > 0) {
+          if (stepSum > B0) {
             plan.status = capped ? 'DECREASE_STEP3_CAPPED' : 'DECREASE_STEP3';
             E.forEach(function (p) {
               var pp = personPlans[p.index];
-              pp.step3_add = steps[p.index];
-              if (pp.step3_add > 0) pp.line = 'W4_STEP3';
+              pp.step3_add = Number(steps[p.index]);
+              if (steps[p.index] > B0) pp.line = 'W4_STEP3';
             });
-            plan.balance_after = remaining + applied;
+            plan.balance_after = Number(remaining + applied);
             finish(); return;
           }
         }
-        E.forEach(function (p) { personPlans[p.index].over_per_check = floorDiv(x[p.index], p.m); });          // 7.6, 7.7
+        E.forEach(function (p) { personPlans[p.index].over_per_check = Number(floorDiv(x[p.index], big(p.m))); });   // 7.6, 7.7
         finish();
       });
 
       // Section 7.9: large-extra warnings.
       act.forEach(function (p) {
-        var eSum = 0, wSum = 0;
+        var eSum = B0, wSum = B0;
         HELPER_TAXES.forEach(function (j) {
-          out[j].people.forEach(function (pp) { if (pp.spouse === p.index) eSum += pp.extra_per_check; });
-          wSum += p.perCheck[j] || 0;
+          out[j].people.forEach(function (pp) { if (pp.spouse === p.index) eSum += big(pp.extra_per_check); });
+          wSum += p.perCheck[j] || B0;
         });
-        if (eSum <= 0) return;
-        if (eSum * 100 + wSum > p.pay) warn(spouseTag(p.index) + ' extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.');
-        else if (eSum * 100 * 100 > HELPER_EXTRA_WARN_PERCENT * p.pay) warn(spouseTag(p.index) + ' extra withholding is more than half of each paycheck.');
+        if (eSum <= B0) return;
+        if (eSum * B100 + wSum > p.pay) warn(spouseTag(p.index) + ' extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.');
+        else if (eSum * B100 * B100 > big(HELPER_EXTRA_WARN_PERCENT) * p.pay) warn(spouseTag(p.index) + ' extra withholding is more than half of each paycheck.');
       });
 
       // Section 8: penalty-free amounts.
       var pf = { fed: null, ny: null, nj: null, provisional: WP.safeHarbourProvisional === true };
       if (out.fed.status !== 'MISSING_INPUT') {
-        pf.fed = penaltyFigure(v('fed_total_tax'), out.fed.projected_withheld + v('fed_addl_medicare_withheld'),
+        pf.fed = penaltyFigure(v('fed_total_tax'), projected.fed + v('fed_addl_medicare_withheld'),
                                WP.fedSafeHarbourPercent, WP.fedNoPenaltyBelow);
       }
       if (['ny', 'nyc', 'yonkers'].every(function (j) { return out[j].status !== 'MISSING_INPUT'; })) {
@@ -3074,13 +3085,12 @@
         var k = (H.nyResident || all.some(function (p) { return p.workState === 'NY'; }) ? 1 : 0) + (H.nycResident ? 1 : 0) +
                 (H.yonkersResident || all.some(function (p) { return p.yonkersWorker; }) ? 1 : 0);
         var perTax = WP.nyNoPenaltyBelowPerTax;
-        pf.ny = penaltyFigure(v('ny_tax') + v('nyc_tax') + v('yonkers_tax'),
-                              out.ny.projected_withheld + out.nyc.projected_withheld + out.yonkers.projected_withheld,
+        pf.ny = penaltyFigure(v('ny_tax') + v('nyc_tax') + v('yonkers_tax'), projected.ny + projected.nyc + projected.yonkers,
                               WP.nySafeHarbourPercent, perTax === null || perTax === undefined ? null : perTax * k);
       }
       if (out.nj.status !== 'MISSING_INPUT') {
         var credits = v('nj_property_credit') + v('nj_eitc') + v('nj_care_credit') + v('nj_ctc');
-        pf.nj = penaltyFigure(v('nj_total_tax') + credits, out.nj.projected_withheld + credits,
+        pf.nj = penaltyFigure(v('nj_total_tax') + credits, projected.nj + credits,
                               WP.njSafeHarbourPercent, WP.njNoPenaltyBelow);
       }
       out.penalty_free = pf;
