@@ -258,6 +258,34 @@ const STATUS_SCENARIOS = [
     sep: { 'claim-dep-adult': '0', 'sp-wh-fed': '8,700', 'sp-wh-nj': '2,400' }, deps: [{ age: '40' }] }
 ];
 for (const sc of STATUS_SCENARIOS) sc.name = `${sc.year} ${sc.status}: ${sc.name}`;
+// ---------------------------------------------------------------- W-4 helper
+// Research 32 households typed into the helper: case 1 (New Jersey couple working in New York, short), case 5 (New York City single,
+// city over-withheld), case 6 (Yonkers, all of the extra on you) and case 8 (married filing separately, only you enter a stub).
+const W4_SCENARIOS = [
+  { name: 'case 1: 2025 New Jersey couple, both in New York, federal short', year: 2025, home: 'NJ', status: 'joint',
+    f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '150,000', 's1-salary': '90,000' },
+    stubs: [{ frequency: 'biweekly', checksLeft: 8, payPerCheck: 5769.23, withheldToDate: { fed: 15400, ny: 6300 }, withheldPerCheck: { fed: 850, ny: 350 } },
+      { frequency: 'semimonthly', checksLeft: 8, checksBeforeChange: 2, payPerCheck: 3750, withheldToDate: { fed: 5800, ny: 2900 }, withheldPerCheck: { fed: 360, ny: 180 } }],
+    expect: { '0.fed.s0.extra_per_check': '$368', '0.fed.s0.checks': '8', '0.fed.s1.extra_per_check': '$319', '0.fed.s1.checks': '6', '0.fed.balance_after': '$4',
+      '0.ny.remaining': '$3', '0.penalty.fed': '$1,281' }, summary: 'Changes for federal' },
+  { name: 'case 5: 2026 New York City single, city over-withheld', year: 2026, home: 'NYC', status: 'single',
+    f: { 's0-work': 'NY', 's0-salary': '120,000' },
+    stubs: [{ frequency: 'monthly', checksLeft: 3, checksBeforeChange: 1, payPerCheck: 10000, withheldToDate: { fed: 14100, ny: 4500, nyc: 3300 }, withheldPerCheck: { fed: 1150, ny: 500, nyc: 280 } }],
+    expect: { '0.fed.s0.extra_per_check': '$10', '0.ny.s0.extra_per_check': '$91', '0.nyc.s0.over_per_check': '$118', '0.nyc.remaining': '$236' },
+    summary: 'Changes for federal and New York State' },
+  { name: 'case 6: 2026 Yonkers couple, all of the extra on you', year: 2026, home: 'Yonkers', status: 'joint', share: 'you',
+    f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '160,000', 's1-salary': '60,000' },
+    stubs: [{ frequency: 'biweekly', checksLeft: 7, payPerCheck: 6153.85, withheldToDate: { fed: 19000, ny: 7000, yonkers: 1150 }, withheldPerCheck: { fed: 900, ny: 380, yonkers: 63 } },
+      { frequency: 'weekly', checksLeft: 14, checksBeforeChange: 2, payPerCheck: 1153.85, withheldToDate: { fed: 3300, ny: 1700, yonkers: 280 }, withheldPerCheck: { fed: 85, ny: 45, yonkers: 7.5 } }],
+    expect: { '0.fed.s0.extra_per_check': '$136', '0.ny.s0.extra_per_check': '$7', '0.yonkers.s0.extra_per_check': '$6', '0.yonkers.s0.checks': '7' },
+    summary: 'Changes for federal, New York State and Yonkers' },
+  { name: 'case 8: 2026 New York State home, married filing separately, only you enter a stub', year: 2026, home: 'NY', status: 'separate',
+    f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '140,000', 's1-salary': '60,000' },
+    stubs: [{ frequency: 'biweekly', checksLeft: 4, payPerCheck: 5384.62, withheldToDate: { fed: 17800, ny: 6200 }, withheldPerCheck: { fed: 780, ny: 300 } }],
+    expect: { '0.fed.s0.extra_per_check': '$388', '0.fed.s0.checks': '4', '0.ny.s0.extra_per_check': '$47', '0.fed.balance_after': '$3' },
+    summary: 'Changes for federal and New York State' }
+];
+
 // ---------------------------------------------------------------- New York homes
 // Households typed into the page with a home picked by clicking its radio button. x: the city and Yonkers withholding boxes;
 // yonkers: who has a Yonkers job (ticked box); sep: filing separately inputs. A child aged 4 or 5 is also counted in "How many of them are 4 or 5".
@@ -1003,6 +1031,74 @@ function checkHsa(dom, input, eng, label) {
       assert.strictEqual(await page.evalJs("document.getElementById('fs-hoh').checked && document.getElementById('filing-status').value"), 'hoh', 'saved and restored');
       assert.strictEqual(await page.evalJs("document.getElementById('share-invest').value"), '30', 'split entries kept');
     });
+
+    console.log(`W-4 helper (${W4_SCENARIOS.length} research 32 households)`);
+    for (const sc of W4_SCENARIOS) {
+      await test(sc.name, async () => {
+        const before = page.problems.length;
+        await page.load();
+        await page.chooseYear(sc.year);
+        await page.click('#home-' + sc.home);
+        if (sc.status !== 'joint') await page.click('#fs-' + sc.status);
+        for (const [id, v] of Object.entries(sc.f)) {
+          if (/-work$/.test(id)) await page.choose(id, v); else if (v === true) await page.tick(id); else await page.type(id, v);
+        }
+        for (const [i, s] of sc.stubs.entries()) {
+          const p = 's' + i + '-ps-';
+          await page.choose(p + 'freq', s.frequency);
+          if (s.checksLeft !== undefined) await page.type(p + 'left', String(s.checksLeft));
+          if (s.checksBeforeChange !== undefined) await page.type(p + 'before', String(s.checksBeforeChange));
+          await page.type(p + 'pay', String(s.payPerCheck));
+          for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) {
+            if (s.withheldToDate[k] !== undefined) await page.type(p + 'td-' + k, String(s.withheldToDate[k]));
+            if (s.withheldPerCheck[k] !== undefined) await page.type(p + 'pc-' + k, String(s.withheldPerCheck[k]));
+          }
+        }
+        if (sc.share) await page.choose('w4-share-mode', sc.share);
+        await page.blur(); await page.settle();
+        const sent = await page.pageInput();
+        // What was typed reaches the engine as the research input.
+        assert.deepStrictEqual(sent.spouses.map(s => s.paystub || null), sc.stubs.map(s => s).concat(sc.stubs.length < sent.spouses.length ? [null] : []), 'pay stubs sent');
+        assert.deepStrictEqual(sent.withholdingPlan, sc.share === 'you' ? { extraShareA: 1 } : undefined, 'share sent');
+        const plan = Engine.computeTaxes(sent).withholdingPlan;
+        const shown = JSON.parse(await page.evalJs(`JSON.stringify((() => { const o = {};
+          document.querySelectorAll('#w4-plan [data-w4]').forEach(e => { const r = e.getBoundingClientRect();
+            o[e.getAttribute('data-w4')] = { text: e.textContent, visible: r.width > 0 && r.height > 0 }; });
+          return o; })())`));
+        assert.ok(Object.keys(shown).length >= 8, 'plan shown: ' + Object.keys(shown).join(' '));
+        for (const [key, { text, visible }] of Object.entries(shown)) {
+          assert.ok(visible, key + ' visible');
+          const parts = key.split('.'), last = parts[parts.length - 1];
+          let v;
+          if (parts[0] === 'copy') { const k = parts[1].replace(/^(sp-)?wh-/, ''), i = /^sp-/.test(parts[1]) ? 1 : 0;
+            // The copy box shows the projected yearly total per withheld box; with separate returns sp-wh- is your spouse's return.
+            v = plan.returns.find(x => sc.status !== 'separate' || x.people[0] === i)[k].projected_withheld; }
+          else {
+            const rp = plan.returns[Number(parts[0])];
+            v = parts[1] === 'penalty' ? rp.penalty_free[parts[2]] : parts.length === 4 ? rp[parts[1]].people[rp.people.indexOf(Number(parts[2].slice(1)))][last] : rp[parts[1]][parts[2]];
+          }
+          const want = last === 'checks' ? String(v) : last === 'due_date'
+            ? new Date(v + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+            : (/^(remaining|balance_after)$/.test(last) ? money(Math.abs(v)) : money(v));
+          assert.strictEqual(text, want, `${key}: page "${text}", engine ${v}`);
+        }
+        for (const [k, v] of Object.entries(sc.expect)) assert.strictEqual((shown[k] || {}).text, v, `research 32: ${k}`);
+        assert.strictEqual(await page.evalJs("document.getElementById('sec-w4-sum').textContent"), sc.summary, 'section summary');
+        // Every layout: nothing wider than the screen.
+        try {
+          for (const W of [360, 390, 768, 1280]) {
+            await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
+            const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
+              bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5) })`));
+            assert.ok(m.sw <= W && !m.bad.length, `${W}px: ${JSON.stringify(m)}`);
+          }
+        } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+        // Saved: the plan comes back after a reload.
+        await page.load({ keep: true });
+        assert.deepStrictEqual(await page.pageInput(), sent, 'restored after reload');
+        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+      });
+    }
 
     console.log('NY 2026 gifts and NJ no-tax threshold');
     await test('2026 New York itemizer with donations: every engine call sends the floor option false; totals equal the engine and the reference', async () => {
