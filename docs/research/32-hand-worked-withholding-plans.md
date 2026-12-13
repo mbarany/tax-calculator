@@ -1,6 +1,6 @@
 # 32. Hand-worked withholding plans and the official text behind the helper's open checks
 
-Prepared 2026-12-13 for `docs/spec-w4-helper-draft.md` (the withholding helper rules). Two parts:
+Prepared 2026-12-13 for the withholding helper draft (since folded into `docs/spec.md` section 16) (the withholding helper rules). Two parts:
 
 1. Official text that settles the draft's open checks (CHECK 2, 3, 6, 7, 9). Every document was fetched on 2026-12-13 into a fresh folder and read from its text (pypdf, plain extraction mode); fill-in field formats were read from the PDF form fields.
 2. Thirteen households worked by hand under the final rules of the draft (sections 3 to 9 as revised on 2026-12-13), for both builders to use as fixed tests. The year's tax comes from the existing engine; everything after that is arithmetic shown here. These cases were worked before the draft's own section 12 cases were read; section 4 compares the two.

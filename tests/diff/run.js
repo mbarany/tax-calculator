@@ -514,7 +514,7 @@ function main() {
   const MU = mfsUnsettledSection(scen, eng, ref, mism);
   L.push(...MU.md);
   L.push(...planSection(scen, eng, ref, mism));
-  L.push('## Withholding helper invariants (docs/spec-w4-helper-draft.md section 11; engine and reference)', '');
+  L.push('## Withholding helper invariants (docs/spec.md section 16.11; engine and reference)', '');
   L.push(...PI.md, '');
   L.push('## New York home invariants (docs/spec.md section 13, home invariants; engine and reference)', '');
   L.push(...HI.md, '');
@@ -1299,7 +1299,7 @@ function homeInvariants(scen, eng, ref) {
   });
   return { md, summary, json };
 }
-// ---------------------------------------------------------------- withholding helper (docs/spec-w4-helper-draft.md)
+// ---------------------------------------------------------------- withholding helper (docs/spec.md section 16)
 // result.withholdingPlan is compared whole: every key on either side, nested; arrays by index in the order the draft
 // fixes (returns by return index, people by ReturnPlan.people); warnings as a set (section 9.1). One side having the
 // key and the other not is a mismatch (key "withholdingPlan").

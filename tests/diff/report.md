@@ -278,7 +278,7 @@ Every key of `withholdingPlan` is compared on both sides (nested; `returns` and 
 None.
 
 
-## Withholding helper invariants (docs/spec-w4-helper-draft.md section 11; engine and reference)
+## Withholding helper invariants (docs/spec.md section 16.11; engine and reference)
 
 - 1. no helper input (every scenario outside plan-*, and plan-none): no withholdingPlan key: engine 188772/188772 hold; reference 188772/188772 hold.
 - 2. helper sets rerun without paystub and withholdingPlan: filingStatus, home, values, returns and warnings identical, and no withholdingPlan key: engine 27768/27768 hold; reference 27768/27768 hold.

@@ -3193,7 +3193,7 @@ checkeq("ruling 6: unknown home shown by its string form", sorted(_u["warnings"]
 
 
 # =====================================================================================================
-# Withholding helper (docs/spec-w4-helper-draft.md). Expected numbers are the hand-worked ones of research 32
+# Withholding helper (docs/spec.md section 16). Expected numbers are the hand-worked ones of research 32
 # section 3 (cases 1 to 13, whole households) and the draft's section 12 (stage level). Row shape as their tables:
 # (status, reason, tax, projected_withheld, remaining, extra_total, direct_payment, due_date, balance_after,
 #  [(line, share, checks, extra_per_check, step3_add, over_per_check) per person]).

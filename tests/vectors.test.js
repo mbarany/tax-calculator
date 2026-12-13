@@ -3179,7 +3179,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
-// ============================================================ withholding helper (docs/spec-w4-helper-draft.md)
+// ============================================================ withholding helper (docs/spec.md section 16)
 // Expected values are the hand-worked numbers of draft section 12 and research/32 section 3, never engine output.
 {
   const assert = require('assert');

@@ -2535,7 +2535,7 @@ def compute(inp, _with_savings=True, pass_limit=None):
 
 
 # ---------------------------------------------------------------------------
-# Withholding helper (docs/spec-w4-helper-draft.md, sections 3 to 10). Integer arithmetic only: cents until
+# Withholding helper (docs/spec.md section 16). Integer arithmetic only: cents until
 # section 7.2 step 2, whole dollars after. Python ints are exact, so the section 7.4 split needs no special care.
 # ---------------------------------------------------------------------------
 WH_TAXES = ("fed", "ny", "nyc", "yonkers", "nj")

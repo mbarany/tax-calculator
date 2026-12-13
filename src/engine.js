@@ -2789,7 +2789,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // WITHHOLDING HELPER (docs/spec-w4-helper-draft.md, Pub 505 Worksheet 1-5 per tax). Runs on the finished result and
+  // WITHHOLDING HELPER (docs/spec.md section 16, Pub 505 Worksheet 1-5 per tax). Runs on the finished result and
   // never changes it. Every amount is an integer: cents for stub entries and projections, whole dollars after.
   // ---------------------------------------------------------------------------
   // R30 decision 7 (draft D2, section 7.9): warn above this share of gross pay per paycheck; a page choice, every year.

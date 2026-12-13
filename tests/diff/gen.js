@@ -1621,7 +1621,7 @@ function schoolAgiSets() {
   return out;
 }
 
-// ---------------------------------------------------------------- withholding helper (docs/spec-w4-helper-draft.md)
+// ---------------------------------------------------------------- withholding helper (docs/spec.md section 16)
 // Sets plan-*: paystub and withholdingPlan inputs on households of every status, home, work state and year. Appended
 // after every earlier set with its own seed. Withholding is steered with the engine's year tax (values only; the
 // helper never changes them) so that each tax lands on a chosen remaining amount: shortfall, excess, zero or a pinned
@@ -2048,7 +2048,7 @@ function generate(opts) {
   if (!opts || opts.homes !== false) all.push(...mfsUnsettledSets());
   // City school credit federal AGI limit (ruling 13): appended last, no random draws.
   if (!opts || opts.homes !== false) all.push(...schoolAgiSets());
-  // Withholding helper (docs/spec-w4-helper-draft.md): appended last, own seed. generate({ plan: false }) leaves them out.
+  // Withholding helper (docs/spec.md section 16): appended last, own seed. generate({ plan: false }) leaves them out.
   if (!opts || opts.plan !== false) all.push(...planSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
