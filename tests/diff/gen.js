@@ -1818,7 +1818,7 @@ function planShare(R, n) {
 function planPartial(R, n) {
   const out = [];
   const bad = [() => 'abc', () => '12', () => ' ', () => true, () => false, () => [], () => ({}), () => -R.int(1, 5000),
-    () => -0.01, () => R.int(1, 99) + 0.5, () => 1e13, () => 0.001, () => 0.005];
+    () => -0.01, () => R.int(1, 99) + 0.5, () => 1e13, () => 0.001, () => 0.005, () => 1e15];
   const keys = ['frequency', 'checksLeft', 'checksBeforeChange', 'payPerCheck', 'td', 'pc'];
   for (let i = 0; i < n; i++) {
     const year = R.pick(PL_YEARS), status = R.pick(PL_STATUSES), home = R.pick(PL_HOMES);
