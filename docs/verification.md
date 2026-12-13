@@ -98,6 +98,24 @@ Tool against tool: 10,038 comparisons, 2,670 differ, all diagnosed. The househol
 
 The three 2026 items that cannot be decided (`research/26` section 6; `docs/decisions.md` Open questions): New York gifts and the federal 0.5% floor; the IT-196 line 40 threshold; the federal itemized limitation rate (5.4% against 2/37, 1 to 4 dollars).
 
+## Withholding helper (the W-4 helper)
+
+State in the repo on 2026-12-13. Rules: `docs/spec.md` section 16; choices: `docs/decisions.md` "Helper" entries.
+
+No outside calculator computes a withholding plan: none takes pay stub entries and returns what to put on Form W-4, IT-2104 or NJ-W4 for federal, New York and New Jersey together (`research/29` section 7). The IRS Tax Withholding Estimator follows the same Publication 505 worksheet for federal only and is an interactive tool, so it was not run (`research/31` section 5 item 2). The evidence is therefore the official worksheets and form instructions quoted in `research/29`, the independent review of that research (`research/31`), the hand-worked households (`research/32`) and the two builds. The helper does not simulate employer payroll (`docs/decisions.md` Helper 1), so nothing here checks what an employer's payroll system would actually withhold.
+
+| Check | Result | Source |
+|---|---|---|
+| Engine vs reference, all sets | 214,540 of 214,540 generated households agree on every key. 27,768 are helper households (sets `plan-*`): 27,768 of 27,768 agree on the whole `withholdingPlan` (warnings compared as a set), 0 threw. The other 186,772 are unchanged and neither build gives them a `withholdingPlan` key | `tests/diff/report.md` (summary line "Withholding helper (sets plan-*)" and section "Withholding helper") |
+| Helper invariants (spec section 16.11) | hold on both builds: 1 (no helper input, no `withholdingPlan` key) 188,772 of 188,772 (the 186,772 above plus the 2,000 of `plan-none`); 2 (existing outputs unchanged with the helper keys removed) 27,768 of 27,768; 3 (split sums) 60,566 of 60,566; 4 (increase covers the shortfall) 20,917 of 20,917; 5 (decrease never causes owing) 5,951 of 5,951; 6 (whole dollars, signs) 114,930 of 114,930; 7 (pay directly covers it) 8,811 of 8,811; 8 (no line where none is supported) 114,930 of 114,930; 10 (penalty-free bounds) 22,986 of 22,986. Invariants 9 and 11 to 14 are not run on generated households | `tests/diff/report.md` section "Withholding helper invariants" |
+| Exact arithmetic at any size | per-paycheck entries up to 1e15 dollars are in the generated sets; both builds agree. Before the ruling, the JavaScript build lost 1 to 3 dollars at 1e13 and did not return at 1e15 | `docs/decisions.md` Helper 19 |
+| Hand-worked households | `research/32` cases 1 to 13 (10a to 10c included), worked from the official text before either build existed, with every key of `withholdingPlan` and the engine's year tax: pass in both builds | `tests/vectors.test.js`, `tests/reference/test_ref.py` |
+| Fixed stage cases | spec section 16.12 cases 1 to 11 (with 1b, 3b, 3c) and the Publication 505 example ($4,459 over 49 paydays is $91): pass in both builds. Cases 1 and 2 are the `research/30` worked examples, reproduced independently in `research/31` section 4 | same |
+| Withholding tables in the research | 1,024 table cells (federal 491, New York 338, New Jersey 193) compared with the official text: 0 mismatches. 399 quoted fragments of `research/29` found in the official text | `research/31` "Result in brief" and section 7 |
+| Year parameters | every `PARAMS[year].withholding` value quotes its official line (spec section 16.10). The 2026 federal and New York penalty values are provisional: the 2026 Form 2210 is only a draft and the 2026 IT-2105.9 is not published | `research/32` section 1; `docs/decisions.md` Helper 18 |
+
+Run state on 2026-12-13: `node tests/vectors.test.js` 3,665 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 5,606 passed, 0 failed, 6 expected failures. `node tests/diff/run.js --sets plan-` reruns only the helper sets.
+
 ## What no outside tool can check
 
 These rest only on the two independent implementations, the research quotes and the blind returns:
@@ -114,6 +132,7 @@ These rest only on the two independent implementations, the research quotes and 
 - New York 2026. New York has published no 2026 IT-203, IT-203-I, IT-196, IT-216 or tax tables (HTTP 404 on 2026-12-09 and 2026-12-10, `docs/sources.md`). Four joint values formerly unconfirmed are now confirmed (`tests/audit/parameter-audit-2026-12-10.md`): the first worksheet (5.40%, taxable income 161,550 or less) and the standard deduction 16,050 by the published 2026 IT-2105-I (estimated tax instructions), and the IT-196 line 46 and 47 bands and the household credit table by statute. Four remain unconfirmed: the tax table limit and method (65,000), the IT-196 overall limitation (408,850, 3%, 80%), the donation floor option, and the provisional flag. For single, separate and head of household the 2026 tax table method and the IT-196 line 40 thresholds (2025 values reused) are also unconfirmed. The engine flags 2026 New York (`provisional` adds a "Provisional" warning); the page hides that warning (`WARNING_REWRITES`).
 - 2026 federal amounts that come only from IRS draft forms (separate SALT worksheet, Form 2441 non-joint table, itemized limitation starts, separate AMT amounts, Form 8959 and 8960 thresholds) until the final forms are published.
 - The HSA legal-limit clamp and family split: no outside-tool household exceeds the limit.
+- The withholding helper, every part of it (section above). Behind it: the official worksheets quoted in `research/29`, the review in `research/31`, the 13 hand-worked households of `research/32`, and the two builds.
 
 ## Documented disputes and expected failures
 
@@ -145,5 +164,6 @@ This is a judgement, not a measurement: the chance that a household inside the c
 | 2026 | Federal and New Jersey | 93% | Federal values from IRS draft forms (Form 6251, Schedule A, Form 2441, Form 8960, 1040 instructions) changing when final; NJ-COJ unchecked by any tool for 2026 |
 | 2026 | New York | 80% | New York's 2026 forms, tables or credit worksheets differing from the 2025 layout the engine assumes; the donation floor decision going the other way |
 | 2025 and 2026 | New York homes: NJ-1040NR, IT-112-R, Yonkers earnings tax for New Jersey residents, NJ-COJ with Yonkers | lower than the rest of the year's figure | No outside tool checks them; they rest on hand-worked returns and the two builds. 2026 city and Yonkers values are provisional (`docs/spec.md` section 14.10) |
+| 2025 and 2026 | Withholding helper | as the year's tax it starts from, for the arithmetic of the plan; the plan is only as good as the pay stub entries | It assumes each remaining paycheck withholds what the latest one did and does not simulate employer payroll; no outside tool checks it; 2026 penalty-free figures are provisional |
 
 What would raise 2026 New York: the 2026 IT-203-I, IT-201-I, tax tables, IT-196-I, IT-216-I, IT-270 and Y-203-I. When they are published, rerun the source audit for New York and the outside-tool comparison, and set `PARAMS[2026].ny.provisional` to false if everything matches.
