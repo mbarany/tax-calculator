@@ -14,6 +14,7 @@ Worked example: the payroll health FSA (`spouses[i].healthFsa`), added to `docs/
   - One household warning when a health FSA and an HSA are both entered.
   - Swapping the spouses leaves household values identical.
 - [ ] Say how the input behaves for every filing status and every home (`docs/spec.md` section 2 "How each status reads the existing keys"; a home difference is a flag in `HOME_LAYOUT`, never a home test elsewhere). An input that is missing or at its default must leave every existing result unchanged (filing status invariant 1, home invariant 1 in `docs/spec.md` section 13). `workInYonkers` and `withheld.nyc` / `withheld.yonkers` are recent examples.
+- [ ] An input for the withholding helper (pay stub entries) follows `docs/spec.md` section 16 instead: key in 16.3, checks in 16.4, its warnings in `withholdingPlan.warnings` (16.9.4), never in `warnings`. The existing validation of section 3 must not read it, so every result without it stays byte-identical (16.11 invariant 1).
 - [ ] Add a dated `docs/decisions.md` entry with the reason.
 
 ## 2. Engine and reference, by independent workers
