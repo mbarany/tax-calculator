@@ -12,6 +12,11 @@ It estimates federal income tax, payroll taxes, and the state and local taxes th
   New Jersey job, and the credit New York gives for it.
 - A job in Yonkers, for someone who does not live there: the Yonkers tax on that pay.
 
+If you enter what is on your latest pay stub, it also tells you what to change for the rest of the year so you owe
+nothing when you file: how much extra to have taken out of each paycheck and on which line of your federal W-4, New York
+IT-2104 or New Jersey NJ-W4, or how much to pay directly and by when if no form can fix it in time. It also shows the
+smallest extra that avoids an underpayment penalty.
+
 Use it here: https://mbarany.github.io/tax-calculator/
 
 This is an estimate, not tax advice and not a filed return.
@@ -60,6 +65,8 @@ The tests also need Python 3 and, for the end-to-end test, Google Chrome.
 - Outside calculators: results are compared with tools this project did not write, plus every row of the official tax
   tables (`tests/oracles/`).
 - Hand-prepared returns: worked returns done line by line from the official forms before reading the engine.
+- Withholding plans: no outside calculator works these out, so they rest on the official IRS, New York and New Jersey
+  worksheets, an independent review of that research, households worked by hand, and the two implementations.
 
 The details and current results are in [docs/verification.md](docs/verification.md).
 
