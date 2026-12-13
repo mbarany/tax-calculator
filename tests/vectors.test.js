@@ -3179,6 +3179,380 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
+// ============================================================ withholding helper (docs/spec-w4-helper-draft.md)
+// Expected values are the hand-worked numbers of draft section 12 and research/32 section 3, never engine output.
+{
+  const assert = require('assert');
+  const DUE25 = '2026-01-15', DUE26 = '2027-01-15';
+  // PersonPlan: spouse, line, share, checks, extra_per_check, step3_add, over_per_check
+  const pp = (spouse, line, share, checks, extra, step3, over) =>
+    ({ spouse, line, share, checks, extra_per_check: extra || 0, step3_add: step3 || 0, over_per_check: over || 0 });
+  // TaxPlan: status, reason, tax, projected_withheld, remaining, extra_total, direct_payment, due_date, balance_after, people
+  const tp = (status, reason, tax, projected, remaining, extra, direct, due, balance, people) =>
+    ({ status, reason, tax, projected_withheld: projected, remaining, extra_total: extra, direct_payment: direct,
+       due_date: due, balance_after: balance, people });
+  // Research/32 sec 2: an unlisted tax is NOT_APPLICABLE with zeros and each person (NONE, 0, m, 0, 0, 0).
+  const na = (...checks) => tp('NOT_APPLICABLE', 'NONE', 0, 0, 0, 0, 0, null, 0, checks.map(([s, m]) => pp(s, 'NONE', 0, m)));
+  const pf = (fed, ny, nj, provisional) => ({ fed, ny, nj, provisional });
+  const rp = (people, plans, penalty) => Object.assign({ status: 'READY', people }, plans, { penalty_free: penalty });
+  const emptyRp = (status, people) => ({ status, people, fed: null, ny: null, nyc: null, yonkers: null, nj: null, penalty_free: null });
+  function same(name, actual, expected) {
+    try { assert.deepStrictEqual(actual, expected); check(name, 'same', 'same'); }
+    catch (e) { check(name, JSON.stringify(actual), JSON.stringify(expected)); }
+  }
+  function checkPlan(name, plan, returns, warnings) {
+    if (!plan) { check(`${name} withholdingPlan present`, false, true); return; }
+    check(`${name} return count`, plan.returns.length, returns.length);
+    returns.forEach((r, i) => {
+      for (const k of Object.keys(r)) same(`${name} return ${i} ${k}`, plan.returns[i][k], r[k]);
+      same(`${name} return ${i} keys`, Object.keys(plan.returns[i]).sort(), Object.keys(r).sort());
+    });
+    same(`${name} warnings`, plan.warnings.slice().sort(), warnings.slice().sort());
+  }
+  const stage = (year, filingStatus, home, people, returns, withholdingPlan) =>
+    I.planWithholding({ year, filingStatus, home, withholdingPlan, returns,
+      people: people.map(p => Object.assign({ workState: 'none', salary: 0, yonkersWorker: false }, p)) });
+  const vals = o => Object.assign({ fed_total_tax: 0, fed_addl_medicare_withheld: 0, ny_tax: 0, nyc_tax: 0, yonkers_tax: 0,
+    nj_total_tax: 0, nj_property_credit: 0, nj_eitc: 0, nj_care_credit: 0, nj_ctc: 0 }, o);
+  const pinEngine = (name, v, exp) => { for (const k of Object.keys(exp)) check(`${name} engine ${k}`, v[k], exp[k]); };
+
+  // ---- Draft section 10: year parameters
+  for (const [y, prov, due] of [[2025, false, DUE25], [2026, true, DUE26]]) {
+    const W = P[y].withholding;
+    same(`W4 params ${y} periodsPerYear`, W.periodsPerYear, { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 });
+    same(`W4 params ${y} maxChecksLeft`, W.maxChecksLeft, { weekly: 53, biweekly: 27, semimonthly: 24, monthly: 12 });
+    same(`W4 params ${y} rest`, [W.safeHarbourProvisional, W.fedSafeHarbourPercent, W.fedNoPenaltyBelow, W.fedLastDueDate,
+      W.nySafeHarbourPercent, W.nyNoPenaltyBelowPerTax, W.nyLastDueDate, W.njSafeHarbourPercent, W.njNoPenaltyBelow, W.njLastDueDate],
+      [prov, 90, 1000, due, 90, 300, due, 80, 400, due]);
+  }
+  check('W4 HELPER_EXTRA_WARN_PERCENT', I.HELPER_EXTRA_WARN_PERCENT, 50);
+
+  // ---- Draft section 12 case 1 (research/30 worked example 1), whole household
+  const d1 = { year: 2026, filingStatus: 'joint', home: 'NJ', spouses: [
+    { workState: 'NY', salary: 119999.88, paystub: { frequency: 'biweekly', checksLeft: 6, payPerCheck: 4615.38,
+      withheldToDate: { fed: 7723.00, ny: 4743.60 }, withheldPerCheck: { fed: 386.15, ny: 237.18 } } },
+    { workState: 'NY', salary: 79999.92, paystub: { frequency: 'semimonthly', checksLeft: 6, payPerCheck: 3333.33,
+      withheldToDate: { fed: 3929.94, ny: 2794.86 }, withheldPerCheck: { fed: 218.33, ny: 155.27 } } }] };
+  {
+    const r = E.computeTaxes(d1);
+    pinEngine('W4 draft case 1', r.values, { fed_total_tax: 26340, fed_addl_medicare_withheld: 0, ny_tax: 10666, nj_total_tax: 0 });
+    checkPlan('W4 draft case 1', r.withholdingPlan, [rp([0, 1], {
+      fed: tp('INCREASE', 'NONE', 26340, 15280, 11060, 11064, 0, null, -4, [pp(0, 'W4_STEP4C', 6422, 6, 1071), pp(1, 'W4_STEP4C', 4638, 6, 773)]),
+      ny: tp('INCREASE', 'NONE', 10666, 9893, 773, 774, 0, null, -1, [pp(0, 'IT2104_LINE3', 449, 6, 75), pp(1, 'IT2104_LINE3', 324, 6, 54)]),
+      nyc: na([0, 6], [1, 6]), yonkers: na([0, 6], [1, 6]),
+      nj: tp('BALANCED', 'NONE', 0, 0, 0, 0, 0, null, 0, [pp(0, 'NONE', 0, 6), pp(1, 'NONE', 0, 6)])
+    }, pf(8426, 0, 0, true))], []);
+    // Case 1b: extraShareA 1, all on Spouse 1 (research/30: "W-4 Step 4(c): 0 + 1,844", "IT-2104 line 3: 129").
+    const r1b = E.computeTaxes(Object.assign({}, d1, { withholdingPlan: { extraShareA: 1 } }));
+    const p1b = r1b.withholdingPlan.returns[0];
+    same('W4 draft case 1b fed', p1b.fed, tp('INCREASE', 'NONE', 26340, 15280, 11060, 11064, 0, null, -4,
+      [pp(0, 'W4_STEP4C', 11060, 6, 1844), pp(1, 'NONE', 0, 6)]));
+    same('W4 draft case 1b ny', p1b.ny, tp('INCREASE', 'NONE', 10666, 9893, 773, 774, 0, null, -1,
+      [pp(0, 'IT2104_LINE3', 773, 6, 129), pp(1, 'NONE', 0, 6)]));
+    same('W4 draft case 1b warnings', r1b.withholdingPlan.warnings, []);
+  }
+
+  // ---- Draft section 12 case 2 (research/30 worked example 2), whole household
+  {
+    const r = E.computeTaxes({ year: 2026, filingStatus: 'single', home: 'NYC', spouses: [{ workState: 'NY', salary: 99999.96,
+      paystub: { frequency: 'semimonthly', checksLeft: 6, payPerCheck: 4583.33, withheldToDate: { fed: 9327.48, ny: 3540.60, nyc: 2686.44 },
+        withheldPerCheck: { fed: 640.42, ny: 231.30, nyc: 172.86 } } }] });
+    pinEngine('W4 draft case 2', r.values, { fed_total_tax: 13176, fed_addl_medicare_withheld: 0, ny_tax: 4861, nyc_tax: 3175 });
+    checkPlan('W4 draft case 2', r.withholdingPlan, [rp([0], {
+      fed: tp('INCREASE', 'NONE', 13176, 13170, 6, 6, 0, null, 0, [pp(0, 'W4_STEP4C', 6, 6, 1)]),
+      ny: tp('OVER_WITHHELD', 'NONE', 4861, 4928, -67, 0, 0, null, -67, [pp(0, 'NONE', 67, 6, 0, 0, 11)]),
+      nyc: tp('OVER_WITHHELD', 'NONE', 3175, 3724, -549, 0, 0, null, -549, [pp(0, 'NONE', 549, 6, 0, 0, 91)]),
+      yonkers: na([0, 6]), nj: na([0, 6])
+    }, pf(0, 0, 0, true))], []);
+  }
+
+  // ---- Draft section 12 cases 3 to 11 and the Pub 505 outside check, helper stage alone
+  {
+    const s3 = (fedToDate, fedPerCheck) => [{ workState: 'NJ', salary: 78000, paystub: { frequency: 'biweekly', checksLeft: 10, payPerCheck: 3000,
+      withheldToDate: { fed: fedToDate, nj: 1500 }, withheldPerCheck: { fed: fedPerCheck, nj: 60 } } }];
+    const v3 = [vals({ fed_total_tax: 9000, nj_total_tax: 2000 })];
+    const nj3 = tp('OVER_WITHHELD', 'NONE', 2000, 2100, -100, 0, 0, null, -100, [pp(0, 'NONE', 100, 10, 0, 0, 10)]);
+    const rest3 = { ny: na([0, 10]), nyc: na([0, 10]), yonkers: na([0, 10]), nj: nj3 };
+    checkPlan('W4 draft case 3', stage(2026, 'single', 'NJ', s3(6400, 400), v3), [rp([0], Object.assign({
+      fed: tp('DECREASE_STEP3', 'NONE', 9000, 10400, -1400, 0, 0, null, 0, [pp(0, 'W4_STEP3', 1400, 10, 0, 3640)]) }, rest3), pf(0, 0, 0, true))], []);
+    checkPlan('W4 draft case 3b', stage(2026, 'single', 'NJ', s3(9600, 50), v3), [rp([0], Object.assign({
+      fed: tp('DECREASE_STEP3_CAPPED', 'NONE', 9000, 10100, -1100, 0, 0, null, -600, [pp(0, 'W4_STEP3', 1100, 10, 0, 1300)]) }, rest3), pf(0, 0, 0, true))], []);
+    checkPlan('W4 draft case 3c', stage(2026, 'single', 'NJ', s3(10400, 0), v3), [rp([0], Object.assign({
+      fed: tp('OVER_WITHHELD', 'NONE', 9000, 10400, -1400, 0, 0, null, -1400, [pp(0, 'NONE', 1400, 10, 0, 0, 140)]) }, rest3), pf(0, 0, 0, true))], []);
+
+    // Case 4: separate, NY home; extraShareA has no effect and gives no warning (invariant 12).
+    checkPlan('W4 draft case 4', stage(2026, 'separate', 'NY', [
+      { workState: 'NY', salary: 60000, paystub: { frequency: 'monthly', checksLeft: 3, payPerCheck: 5000,
+        withheldToDate: { fed: 4000, ny: 1500 }, withheldPerCheck: { fed: 300, ny: 150 } } },
+      { workState: 'NJ', salary: 78000, paystub: { frequency: 'weekly', checksLeft: 4, checksBeforeChange: 1, payPerCheck: 1500,
+        withheldToDate: { fed: 2400, nj: 1600 }, withheldPerCheck: { fed: 50, nj: 30 } } }],
+      [vals({ fed_total_tax: 5000, ny_tax: 2000 }), vals({ fed_total_tax: 3000, ny_tax: 200, nj_total_tax: 1800 })], { extraShareA: 0.3 }), [
+      rp([0], { fed: tp('INCREASE', 'NONE', 5000, 4900, 100, 102, 0, null, -2, [pp(0, 'W4_STEP4C', 100, 3, 34)]),
+        ny: tp('INCREASE', 'NONE', 2000, 1950, 50, 51, 0, null, -1, [pp(0, 'IT2104_LINE3', 50, 3, 17)]),
+        nyc: na([0, 3]), yonkers: na([0, 3]), nj: na([0, 3]) }, pf(0, 0, 0, true)),
+      rp([1], { fed: tp('INCREASE', 'NONE', 3000, 2600, 400, 402, 0, null, -2, [pp(1, 'W4_STEP4C', 400, 3, 134)]),
+        ny: tp('PAY_DIRECTLY_NO_LINE', 'OUT_OF_STATE_EMPLOYER', 200, 0, 200, 0, 200, DUE26, 0, [pp(1, 'NONE', 0, 3)]),
+        nyc: na([1, 3]), yonkers: na([1, 3]),
+        nj: tp('INCREASE', 'NONE', 1800, 1720, 80, 81, 0, null, -1, [pp(1, 'NJW4_LINE5', 80, 3, 27)]) }, pf(0, 0, 0, true))], []);
+
+    // Case 5: joint, NJ home, Spouse 2 not working and without a paystub.
+    checkPlan('W4 draft case 5', stage(2026, 'joint', 'NJ', [
+      { workState: 'NJ', salary: 144000, paystub: { frequency: 'semimonthly', checksLeft: 8, checksBeforeChange: 2, payPerCheck: 6000,
+        withheldToDate: { fed: 7000.40, nj: 2200.00 }, withheldPerCheck: { fed: 300.00, nj: 90.00 } } }, {}],
+      [vals({ fed_total_tax: 12000, nj_total_tax: 3000 })]), [rp([0, 1], {
+        fed: tp('INCREASE', 'NONE', 12000, 9400, 2600, 2604, 0, null, -4, [pp(0, 'W4_STEP4C', 2600, 6, 434), pp(1, 'NONE', 0, 0)]),
+        ny: na([0, 6], [1, 0]), nyc: na([0, 6], [1, 0]), yonkers: na([0, 6], [1, 0]),
+        nj: tp('INCREASE', 'NONE', 3000, 2920, 80, 84, 0, null, -4, [pp(0, 'NJW4_LINE5', 80, 6, 14), pp(1, 'NONE', 0, 0)])
+      }, pf(1400, 0, 0, true))], []);
+
+    // Case 6: NYC resident, large extra (half-pay warning only).
+    checkPlan('W4 draft case 6', stage(2026, 'single', 'NYC', [{ workState: 'NY', salary: 48000, paystub: { frequency: 'monthly', checksLeft: 2,
+      payPerCheck: 4000, withheldToDate: { fed: 15000, ny: 3800, nyc: 2300 }, withheldPerCheck: { fed: 900, ny: 300, nyc: 200 } } }],
+      [vals({ fed_total_tax: 20000, ny_tax: 5000, nyc_tax: 3000 })]), [rp([0], {
+        fed: tp('INCREASE', 'NONE', 20000, 16800, 3200, 3200, 0, null, 0, [pp(0, 'W4_STEP4C', 3200, 2, 1600)]),
+        ny: tp('INCREASE', 'NONE', 5000, 4400, 600, 600, 0, null, 0, [pp(0, 'IT2104_LINE3', 600, 2, 300)]),
+        nyc: tp('INCREASE', 'NONE', 3000, 2700, 300, 300, 0, null, 0, [pp(0, 'IT2104_LINE4', 300, 2, 150)]),
+        yonkers: na([0, 2]), nj: na([0, 2])
+      }, pf(1200, 100, 0, true))], ['Spouse 1 extra withholding is more than half of each paycheck.']);
+
+    // Case 7: Yonkers job for a New Jersey resident.
+    checkPlan('W4 draft case 7', stage(2026, 'single', 'NJ', [{ workState: 'NY', salary: 65000, yonkersWorker: true, paystub: { frequency: 'biweekly',
+      checksLeft: 5, payPerCheck: 2500, withheldToDate: { fed: 6500, ny: 2400, yonkers: 180 }, withheldPerCheck: { fed: 300, ny: 110, yonkers: 10 } } }],
+      [vals({ fed_total_tax: 8000, ny_tax: 3000, yonkers_tax: 250, nj_total_tax: 30 })]), [rp([0], {
+        fed: tp('BALANCED', 'NONE', 8000, 8000, 0, 0, 0, null, 0, [pp(0, 'NONE', 0, 5)]),
+        ny: tp('INCREASE', 'NONE', 3000, 2950, 50, 50, 0, null, 0, [pp(0, 'IT2104_LINE3', 50, 5, 10)]),
+        nyc: na([0, 5]),
+        yonkers: tp('PAY_DIRECTLY_NO_LINE', 'ASK_EMPLOYER_YONKERS', 250, 230, 20, 0, 20, DUE26, 0, [pp(0, 'NONE', 0, 5)]),
+        nj: tp('PAY_DIRECTLY_NO_LINE', 'OUT_OF_STATE_EMPLOYER', 30, 0, 30, 0, 30, DUE26, 0, [pp(0, 'NONE', 0, 5)])
+      }, pf(0, 0, 0, true))], []);
+
+    // Case 8: zero paychecks left, with and without the per-check entries.
+    for (const withPerCheck of [true, false]) {
+      const pc = o => (withPerCheck ? o : {});
+      checkPlan(`W4 draft case 8 per-check ${withPerCheck ? 'entered' : 'blank'}`, stage(2026, 'joint', 'NJ', [
+        { workState: 'NY', salary: 130000, paystub: { frequency: 'biweekly', checksLeft: 0, payPerCheck: 5000,
+          withheldToDate: { fed: 18000, ny: 6100 }, withheldPerCheck: pc({ fed: 600, ny: 250 }) } },
+        { workState: 'NJ', salary: 48000, paystub: { frequency: 'monthly', checksLeft: 0, payPerCheck: 4000,
+          withheldToDate: { fed: 9000, nj: 2000 }, withheldPerCheck: pc({ fed: 700, nj: 100 }) } }],
+        [vals({ fed_total_tax: 30000, ny_tax: 6000, nj_total_tax: 2500 })]), [rp([0, 1], {
+          fed: tp('PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 30000, 27000, 3000, 0, 3000, DUE26, 0, [pp(0, 'NONE', 0, 0), pp(1, 'NONE', 0, 0)]),
+          ny: tp('OVER_WITHHELD', 'TOO_LATE', 6000, 6100, -100, 0, 0, null, -100, [pp(0, 'NONE', 0, 0), pp(1, 'NONE', 0, 0)]),
+          nyc: na([0, 0], [1, 0]), yonkers: na([0, 0], [1, 0]),
+          nj: tp('PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 2500, 2000, 500, 0, 500, DUE26, 0, [pp(0, 'NONE', 0, 0), pp(1, 'NONE', 0, 0)])
+        }, pf(0, 0, 0, true))], []);
+    }
+
+    // Case 10: Yonkers resident, state and Yonkers each on their own line (R4).
+    checkPlan('W4 draft case 10', stage(2026, 'single', 'Yonkers', [{ workState: 'NY', salary: 60000, paystub: { frequency: 'monthly', checksLeft: 4,
+      payPerCheck: 5000, withheldToDate: { fed: 10000, ny: 2800, yonkers: 500 }, withheldPerCheck: { fed: 500, ny: 250, yonkers: 40 } } }],
+      [vals({ fed_total_tax: 12000, ny_tax: 4000, yonkers_tax: 700 })]), [rp([0], {
+        fed: tp('BALANCED', 'NONE', 12000, 12000, 0, 0, 0, null, 0, [pp(0, 'NONE', 0, 4)]),
+        ny: tp('INCREASE', 'NONE', 4000, 3800, 200, 200, 0, null, 0, [pp(0, 'IT2104_LINE3', 200, 4, 50)]),
+        nyc: na([0, 4]),
+        yonkers: tp('INCREASE', 'NONE', 700, 660, 40, 40, 0, null, 0, [pp(0, 'IT2104_LINE5', 40, 4, 10)]),
+        nj: na([0, 4])
+      }, pf(0, 0, 0, true))], []);
+
+    // Case 11: New Jersey refundable credit in the penalty test (projected 1,845 from P = 184,500 cents).
+    const c11 = stage(2026, 'joint', 'NJ', [
+      { workState: 'NJ', salary: 90000, paystub: { frequency: 'biweekly', checksLeft: 0, payPerCheck: 3461.54, withheldToDate: { fed: 0, nj: 1845 } } },
+      { workState: 'NJ', salary: 25000, paystub: { frequency: 'weekly', checksLeft: 0, payPerCheck: 480.77, withheldToDate: { fed: 0, nj: 0 } } }],
+      [vals({ nj_total_tax: 2883, nj_care_credit: 420 })]);
+    check('W4 draft case 11 nj remaining', c11.returns[0].nj.remaining, 1038);
+    check('W4 draft case 11 penalty_free.nj', c11.returns[0].penalty_free.nj, 378);
+
+    // Outside check: Pub 505 "$4,459 / 49 remaining paydays" gives "$91" (research/29 2a, W7 page 5).
+    const pub = stage(2026, 'single', 'NJ', [{ workState: 'NJ', salary: 98000, paystub: { frequency: 'weekly', checksLeft: 49, payPerCheck: 2000,
+      withheldToDate: { fed: 0, nj: 0 }, withheldPerCheck: { fed: 0, nj: 0 } } }], [vals({ fed_total_tax: 4459 })]);
+    same('W4 Pub 505 outside check', pub.returns[0].fed,
+      tp('INCREASE', 'NONE', 4459, 0, 4459, 4459, 0, null, 0, [pp(0, 'W4_STEP4C', 4459, 49, 91)]));
+  }
+
+  // ---- Draft section 12 case 9 and invariants 1, 2: no helper input, no change; helper keys never change existing outputs
+  {
+    const homes = ['NJ', 'NY', 'NYC', 'Yonkers'], statuses = ['joint', 'single', 'hoh', 'separate'];
+    const noOps = [undefined, {}, [], 'x', { frequency: '' }, { unknownKey: 5 }, { withheldToDate: [], withheldPerCheck: 'y' }];
+    let seed = 20261213, bad = [];
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let t = 0; t < 120; t++) {
+      const sp = [0, 1].map(k => ({ workState: ['NY', 'NJ', 'none'][Math.floor(rnd() * 3)], salary: Math.round(rnd() * 250000),
+        workInYonkers: rnd() < 0.2, withheld: { fed: rnd() < 0.3 ? 12000 : null, ny: null, nj: null } }));
+      const base = { year: 2025 + (t % 2), filingStatus: statuses[t % 4], home: homes[Math.floor(t / 4) % 4], spouses: sp,
+        dependents: t % 3 ? [{ age: 6 }] : [], interest: t % 5 ? 0 : 4000, donations: t % 7 ? 0 : 2500, propertyTax: t % 2 ? 8000 : 0 };
+      const plain = JSON.stringify(E.computeTaxes(JSON.parse(JSON.stringify(base))));
+      if (JSON.parse(plain).withholdingPlan !== undefined) bad.push(`${t} plain has withholdingPlan`);
+      const noop = JSON.parse(JSON.stringify(base));
+      noop.spouses.forEach((s, k) => { const z = noOps[(t + k) % noOps.length]; if (z !== undefined) s.paystub = z; });
+      noop.withholdingPlan = { extraShareA: [0.3, 2, -1, 'x'][t % 4] };
+      if (JSON.stringify(E.computeTaxes(noop)) !== plain) bad.push(`${t} no-op helper keys changed the result`);
+      const real = JSON.parse(JSON.stringify(base));
+      real.spouses[0].paystub = { frequency: 'biweekly', checksLeft: 5, payPerCheck: -3000, withheldToDate: { fed: 4000, ny: 900, nj: 700, nyc: 'q' },
+        withheldPerCheck: { fed: 250, ny: 60, nj: 40, yonkers: -3 } };
+      const withPlan = E.computeTaxes(real);
+      if (!withPlan.withholdingPlan) bad.push(`${t} real paystub gave no plan`);
+      delete withPlan.withholdingPlan;
+      if (JSON.stringify(withPlan) !== plain) bad.push(`${t} helper changed existing outputs`);
+    }
+    check('W4 case 9 / invariants 1, 2 on 120 households', JSON.stringify(bad), '[]');
+    // Existing keys pinned on one household with and without helper keys (fixed expected values from the 01-C1 vector).
+    const c = run(2025, { spouses: [{ workState: 'NJ', salary: 120000 }], dependents: kids(5, 8) });
+    const cIn = buildInput(2025, { spouses: [{ workState: 'NJ', salary: 120000, paystub: { unknownKey: 5 } }], dependents: kids(5, 8), withholdingPlan: { extraShareA: 2 } });
+    const c2 = E.computeTaxes(cIn);
+    check('W4 case 9 no withholdingPlan key', 'withholdingPlan' in c2, false);
+    same('W4 case 9 top-level keys', Object.keys(c2), Object.keys(c));
+    checkVals('W4 case 9 existing values', c2, { fed_taxable_income: 88500, fed_regular_tax: 10146, fed_ctc_nonrefundable: 4400, fed_actc: 0 });
+  }
+
+  // ---- Research/32 section 3: thirteen hand-worked households, whole household
+  const R32 = [];
+  const r32 = (name, input, engine, returns, warnings) => R32.push({ name, input, engine, returns, warnings });
+  r32('1', { year: 2025, filingStatus: 'joint', home: 'NJ', spouses: [
+    { workState: 'NY', salary: 150000, paystub: { frequency: 'biweekly', checksLeft: 8, payPerCheck: 5769.23, withheldToDate: { fed: 15400, ny: 6300 }, withheldPerCheck: { fed: 850, ny: 350 } } },
+    { workState: 'NY', salary: 90000, paystub: { frequency: 'semimonthly', checksLeft: 8, checksBeforeChange: 2, payPerCheck: 3750, withheldToDate: { fed: 5800, ny: 2900 }, withheldPerCheck: { fed: 360, ny: 180 } } }] },
+    [{ fed_total_tax: 35734, fed_addl_medicare_withheld: 0, ny_tax: 13437, nyc_tax: 0, yonkers_tax: 0, nj_total_tax: 0 }],
+    [rp([0, 1], {
+      fed: tp('INCREASE', 'NONE', 35734, 30880, 4854, 4858, 0, null, -4, [pp(0, 'W4_STEP4C', 2942, 8, 368), pp(1, 'W4_STEP4C', 1912, 6, 319)]),
+      ny: tp('OVER_WITHHELD', 'NONE', 13437, 13440, -3, 0, 0, null, -3, [pp(0, 'NONE', 2, 8), pp(1, 'NONE', 1, 6)]),
+      nyc: na([0, 8], [1, 6]), yonkers: na([0, 8], [1, 6]),
+      nj: tp('BALANCED', 'NONE', 0, 0, 0, 0, 0, null, 0, [pp(0, 'NONE', 0, 8), pp(1, 'NONE', 0, 6)])
+    }, pf(1281, 0, 0, false))], []);
+  r32('2', { year: 2026, filingStatus: 'joint', home: 'NJ', withholdingPlan: { extraShareA: 0.25 }, spouses: [
+    { workState: 'NY', salary: 130000, paystub: { frequency: 'weekly', checksLeft: 10, payPerCheck: 2500, withheldToDate: { fed: 18000, ny: 5600 }, withheldPerCheck: { fed: 400, ny: 125 } } },
+    { workState: 'NJ', salary: 70000, paystub: { frequency: 'biweekly', checksLeft: 5, checksBeforeChange: 1, payPerCheck: 2692.31, withheldToDate: { fed: 4400, nj: 1900 }, withheldPerCheck: { fed: 210, nj: 85 } } }] },
+    [{ fed_total_tax: 26340, fed_addl_medicare_withheld: 0, ny_tax: 6933, nj_total_tax: 2999 }],
+    [rp([0, 1], {
+      fed: tp('DECREASE_STEP3', 'NONE', 26340, 27450, -1110, 0, 0, null, -1, [pp(0, 'W4_STEP3', 278, 10, 0, 1445), pp(1, 'W4_STEP3', 832, 4, 0, 5408)]),
+      ny: tp('INCREASE', 'NONE', 6933, 6850, 83, 90, 0, null, -7, [pp(0, 'IT2104_LINE3', 83, 10, 9), pp(1, 'NONE', 0, 4)]),
+      nyc: na([0, 10], [1, 4]), yonkers: na([0, 10], [1, 4]),
+      nj: tp('INCREASE', 'NONE', 2999, 2325, 674, 676, 0, null, -2, [pp(0, 'NONE', 0, 10), pp(1, 'NJW4_LINE5', 674, 4, 169)])
+    }, pf(0, 0, 75, true))], []);
+  r32('3', { year: 2026, filingStatus: 'single', home: 'NJ', interest: 40000, spouses: [
+    { workState: 'NY', salary: 95000, paystub: { frequency: 'semimonthly', checksLeft: 4, checksBeforeChange: 1, payPerCheck: 3958.33, withheldToDate: { fed: 12600, ny: 4000 }, withheldPerCheck: { fed: 600, ny: 190 } } }] },
+    [{ fed_total_tax: 21134, fed_addl_medicare_withheld: 0, ny_tax: 5092, nj_total_tax: 1899 }],
+    [rp([0], {
+      fed: tp('INCREASE', 'NONE', 21134, 15000, 6134, 6135, 0, null, -1, [pp(0, 'W4_STEP4C', 6134, 3, 2045)]),
+      ny: tp('INCREASE', 'NONE', 5092, 4760, 332, 333, 0, null, -1, [pp(0, 'IT2104_LINE3', 332, 3, 111)]),
+      nyc: na([0, 3]), yonkers: na([0, 3]),
+      nj: tp('PAY_DIRECTLY_NO_LINE', 'OUT_OF_STATE_EMPLOYER', 1899, 0, 1899, 0, 1899, DUE26, 0, [pp(0, 'NONE', 0, 3)])
+    }, pf(4021, 0, 1500, true))], ['Spouse 1 extra withholding is more than half of each paycheck.']);
+  r32('4', { year: 2025, filingStatus: 'hoh', home: 'NY', dependents: [{ age: 8 }], spouses: [
+    { workState: 'NJ', salary: 85000, paystub: { frequency: 'biweekly', checksLeft: 6, checksBeforeChange: 2, payPerCheck: 3269.23, withheldToDate: { fed: 6200, nj: 1500 }, withheldPerCheck: { fed: 300, nj: 70 } } }] },
+    [{ fed_total_tax: 4825, fed_addl_medicare_withheld: 0, ny_tax: 1806, nyc_tax: 0, yonkers_tax: 0, nj_total_tax: 1785 }],
+    [rp([0], {
+      fed: tp('DECREASE_STEP3_CAPPED', 'NONE', 4825, 8000, -3175, 0, 0, null, -1975, [pp(0, 'W4_STEP3', 3175, 4, 0, 7800)]),
+      ny: tp('PAY_DIRECTLY_NO_LINE', 'OUT_OF_STATE_EMPLOYER', 1806, 0, 1806, 0, 1806, DUE25, 0, [pp(0, 'NONE', 0, 4)]),
+      nyc: na([0, 4]), yonkers: na([0, 4]),
+      nj: tp('OVER_WITHHELD', 'NONE', 1785, 1920, -135, 0, 0, null, -135, [pp(0, 'NONE', 135, 4, 0, 0, 33)])
+    }, pf(0, 1507, 0, false))], []);
+  r32('5', { year: 2026, filingStatus: 'single', home: 'NYC', spouses: [
+    { workState: 'NY', salary: 120000, paystub: { frequency: 'monthly', checksLeft: 3, checksBeforeChange: 1, payPerCheck: 10000, withheldToDate: { fed: 14100, ny: 4500, nyc: 3300 }, withheldPerCheck: { fed: 1150, ny: 500, nyc: 280 } } }] },
+    [{ fed_total_tax: 17570, fed_addl_medicare_withheld: 0, ny_tax: 6181, nyc_tax: 3904 }],
+    [rp([0], {
+      fed: tp('INCREASE', 'NONE', 17570, 17550, 20, 20, 0, null, 0, [pp(0, 'W4_STEP4C', 20, 2, 10)]),
+      ny: tp('INCREASE', 'NONE', 6181, 6000, 181, 182, 0, null, -1, [pp(0, 'IT2104_LINE3', 181, 2, 91)]),
+      nyc: tp('OVER_WITHHELD', 'NONE', 3904, 4140, -236, 0, 0, null, -236, [pp(0, 'NONE', 236, 2, 0, 0, 118)]),
+      yonkers: na([0, 2]), nj: na([0, 2])
+    }, pf(0, 0, 0, true))], []);
+  r32('6', { year: 2026, filingStatus: 'joint', home: 'Yonkers', withholdingPlan: { extraShareA: 1 }, spouses: [
+    { workState: 'NY', salary: 160000, paystub: { frequency: 'biweekly', checksLeft: 7, payPerCheck: 6153.85, withheldToDate: { fed: 19000, ny: 7000, yonkers: 1150 }, withheldPerCheck: { fed: 900, ny: 380, yonkers: 63 } } },
+    { workState: 'NY', salary: 60000, paystub: { frequency: 'weekly', checksLeft: 14, checksBeforeChange: 2, payPerCheck: 1153.85, withheldToDate: { fed: 3300, ny: 1700, yonkers: 280 }, withheldPerCheck: { fed: 85, ny: 45, yonkers: 7.50 } } }] },
+    [{ fed_total_tax: 30740, fed_addl_medicare_withheld: 0, ny_tax: 12033, yonkers_tax: 2016 }],
+    [rp([0, 1], {
+      fed: tp('INCREASE', 'NONE', 30740, 29790, 950, 952, 0, null, -2, [pp(0, 'W4_STEP4C', 950, 7, 136), pp(1, 'NONE', 0, 12)]),
+      ny: tp('INCREASE', 'NONE', 12033, 11990, 43, 49, 0, null, -6, [pp(0, 'IT2104_LINE3', 43, 7, 7), pp(1, 'NONE', 0, 12)]),
+      nyc: na([0, 7], [1, 12]),
+      yonkers: tp('INCREASE', 'NONE', 2016, 1976, 40, 42, 0, null, -2, [pp(0, 'IT2104_LINE5', 40, 7, 6), pp(1, 'NONE', 0, 12)]),
+      nj: na([0, 7], [1, 12])
+    }, pf(0, 0, 0, true))], []);
+  r32('7', { year: 2025, filingStatus: 'joint', home: 'NJ', spouses: [
+    { workState: 'NY', workInYonkers: true, salary: 110000, paystub: { frequency: 'semimonthly', checksLeft: 6, checksBeforeChange: 1, payPerCheck: 4583.33, withheldToDate: { fed: 6000, ny: 3600, yonkers: 300 }, withheldPerCheck: { fed: 400, ny: 200, yonkers: 20 } } },
+    { workState: 'none', paystub: { frequency: 'weekly' } }] },
+    [{ fed_total_tax: 8946, fed_addl_medicare_withheld: 0, ny_tax: 4850, yonkers_tax: 550, nj_total_tax: 0 }],
+    [rp([0, 1], {
+      fed: tp('INCREASE', 'NONE', 8946, 8400, 546, 550, 0, null, -4, [pp(0, 'W4_STEP4C', 546, 5, 110), pp(1, 'NONE', 0, 0)]),
+      ny: tp('INCREASE', 'NONE', 4850, 4800, 50, 50, 0, null, 0, [pp(0, 'IT2104_LINE3', 50, 5, 10), pp(1, 'NONE', 0, 0)]),
+      nyc: na([0, 5], [1, 0]),
+      yonkers: tp('PAY_DIRECTLY_NO_LINE', 'ASK_EMPLOYER_YONKERS', 550, 420, 130, 0, 130, DUE25, 0, [pp(0, 'NONE', 0, 5), pp(1, 'NONE', 0, 0)]),
+      nj: tp('BALANCED', 'NONE', 0, 0, 0, 0, 0, null, 0, [pp(0, 'NONE', 0, 5), pp(1, 'NONE', 0, 0)])
+    }, pf(0, 0, 0, false))], ['Spouse 2 has no job; pay stub entries ignored.']);
+  r32('8', { year: 2026, filingStatus: 'separate', home: 'NY', spouses: [
+    { workState: 'NY', salary: 140000, paystub: { frequency: 'biweekly', checksLeft: 4, payPerCheck: 5384.62, withheldToDate: { fed: 17800, ny: 6200 }, withheldPerCheck: { fed: 780, ny: 300 } } },
+    { workState: 'NJ', salary: 60000 }] },
+    [{ fed_total_tax: 22469, fed_addl_medicare_withheld: 0, ny_tax: 7588, nj_total_tax: 0 }, { fed_total_tax: 5023, ny_tax: 876, nj_total_tax: 1769 }],
+    [rp([0], {
+      fed: tp('INCREASE', 'NONE', 22469, 20920, 1549, 1552, 0, null, -3, [pp(0, 'W4_STEP4C', 1549, 4, 388)]),
+      ny: tp('INCREASE', 'NONE', 7588, 7400, 188, 188, 0, null, 0, [pp(0, 'IT2104_LINE3', 188, 4, 47)]),
+      nyc: na([0, 4]), yonkers: na([0, 4]), nj: na([0, 4])
+    }, pf(0, 0, 0, true)), emptyRp('NO_INPUT', [1])], []);
+  r32('9', { year: 2025, filingStatus: 'single', home: 'NJ', spouses: [
+    { workState: 'NJ', salary: 75000, paystub: { frequency: 'weekly', checksLeft: 0, payPerCheck: 1442.31, withheldToDate: { fed: 7400, nj: 2200 } } }] },
+    [{ fed_total_tax: 7955, fed_addl_medicare_withheld: 0, nj_total_tax: 2597 }],
+    [rp([0], {
+      fed: tp('PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 7955, 7400, 555, 0, 555, DUE25, 0, [pp(0, 'NONE', 0, 0)]),
+      ny: na([0, 0]), nyc: na([0, 0]), yonkers: na([0, 0]),
+      nj: tp('PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 2597, 2200, 397, 0, 397, DUE25, 0, [pp(0, 'NONE', 0, 0)])
+    }, pf(0, 0, 0, false))], []);
+  const c10a = { year: 2025, filingStatus: 'joint', home: 'NYC', withholdingPlan: { extraShareA: 1.7 }, spouses: [
+    { workState: 'NY', salary: 100000, paystub: { frequency: 'semimonthly', checksLeft: 30.7, checksBeforeChange: '2', payPerCheck: 4166.67, withheldToDate: { fed: 2000, ny: 800, nyc: 400 }, withheldPerCheck: { fed: 300, ny: 160 } } },
+    { workState: 'none' }] };
+  const w10 = ['withholdingPlan.extraShareA must be between 0 and 1; set to 1.', 'Spouse 1 paychecks left must be a whole number from 0 to 24; set to 24.',
+    'Spouse 1 paychecks before the change is not a number; left blank.'];
+  r32('10a', c10a, [{ fed_total_tax: 7746, fed_addl_medicare_withheld: 0, ny_tax: 4285, nyc_tax: 2729 }],
+    [rp([0, 1], {
+      fed: tp('DECREASE_STEP3', 'NONE', 7746, 9200, -1454, 0, 0, null, 0, [pp(0, 'W4_STEP3', 1454, 24, 0, 1454), pp(1, 'NONE', 0, 0)]),
+      ny: tp('OVER_WITHHELD', 'NONE', 4285, 4640, -355, 0, 0, null, -355, [pp(0, 'NONE', 355, 24, 0, 0, 14), pp(1, 'NONE', 0, 0)]),
+      nyc: tp('MISSING_INPUT', 'NONE', 2729, null, null, 0, 0, null, null, [pp(0, 'NONE', 0, 24), pp(1, 'NONE', 0, 0)]),
+      yonkers: na([0, 24], [1, 0]), nj: na([0, 24], [1, 0])
+    }, pf(0, null, 0, false))], w10.concat(['Spouse 1 New York City withheld so far and withheld per paycheck are both needed.']));
+  const c10b = JSON.parse(JSON.stringify(c10a));
+  c10b.spouses[1] = { workState: 'NY', salary: 40000, paystub: { frequency: 'biweekly', checksLeft: 10, payPerCheck: '1538.46' } };
+  r32('10b', c10b, [{ fed_total_tax: 13698, ny_tax: 6700, nyc_tax: 4185 }], [emptyRp('INCOMPLETE', [0, 1])],
+    w10.concat(['Spouse 2 pay per paycheck is not a number; left blank.', 'Spouse 2 withholding plan needs pay frequency, paychecks left and pay per paycheck.']));
+  const c10c = JSON.parse(JSON.stringify(c10b));
+  delete c10c.spouses[1].paystub;
+  r32('10c', c10c, [{}], [emptyRp('INCOMPLETE', [0, 1])],
+    w10.concat(['Spouse 2 works but has no pay stub entries; the withholding plan for this return is incomplete.']));
+  r32('11', { year: 2026, filingStatus: 'hoh', home: 'NJ', dependents: [{ age: 4 }, { age: 9 }], spouses: [
+    { workState: 'NJ', salary: 50000, paystub: { frequency: 'weekly', checksLeft: 4, payPerCheck: 961.54, withheldToDate: { fed: 2400, nj: 600 }, withheldPerCheck: { fed: 50, nj: 12 } } }] },
+    [{ fed_total_tax: -3461, fed_addl_medicare_withheld: 0, nj_total_tax: -740, nj_property_credit: 0, nj_eitc: 725, nj_ctc: 750, nj_care_credit: 0 }],
+    [rp([0], {
+      fed: tp('DECREASE_STEP3_CAPPED', 'NONE', -3461, 2600, -6061, 0, 0, null, -5861, [pp(0, 'W4_STEP3', 6061, 4, 0, 2600)]),
+      ny: na([0, 4]), nyc: na([0, 4]), yonkers: na([0, 4]),
+      nj: tp('OVER_WITHHELD', 'NONE', -740, 648, -1388, 0, 0, null, -1388, [pp(0, 'NONE', 1388, 4, 0, 0, 347)])
+    }, pf(0, 0, 0, true))], []);
+  r32('12', { year: 2025, filingStatus: 'separate', home: 'NJ', withholdingPlan: { extraShareA: 0.3 }, spouses: [
+    { workState: 'NJ', salary: 90000, paystub: { frequency: 'biweekly', checksLeft: 3, checksBeforeChange: 1, payPerCheck: 3461.54, withheldToDate: { fed: 9900, nj: 3500 }, withheldPerCheck: { fed: 420, nj: 140 } } },
+    { workState: 'NY', salary: 70000, paystub: { frequency: 'monthly', checksLeft: 2, payPerCheck: 5833.33, withheldToDate: { fed: 5900, ny: 2700 }, withheldPerCheck: { fed: 480, ny: 230 } } }] },
+    [{ fed_total_tax: 11255, nj_total_tax: 3545, ny_tax: 0, fed_addl_medicare_withheld: 0 }, { fed_total_tax: 6855, ny_tax: 3247, nj_total_tax: 0, fed_addl_medicare_withheld: 0 }],
+    [rp([0], {
+      fed: tp('INCREASE', 'NONE', 11255, 11160, 95, 96, 0, null, -1, [pp(0, 'W4_STEP4C', 95, 2, 48)]),
+      ny: na([0, 2]), nyc: na([0, 2]), yonkers: na([0, 2]),
+      nj: tp('OVER_WITHHELD', 'NONE', 3545, 3920, -375, 0, 0, null, -375, [pp(0, 'NONE', 375, 2, 0, 0, 187)])
+    }, pf(0, 0, 0, false)), rp([1], {
+      fed: tp('DECREASE_STEP3', 'NONE', 6855, 6860, -5, 0, 0, null, 0, [pp(1, 'W4_STEP3', 5, 2, 0, 30)]),
+      ny: tp('INCREASE', 'NONE', 3247, 3160, 87, 88, 0, null, -1, [pp(1, 'IT2104_LINE3', 87, 2, 44)]),
+      nyc: na([1, 2]), yonkers: na([1, 2]),
+      nj: tp('BALANCED', 'NONE', 0, 0, 0, 0, 0, null, 0, [pp(1, 'NONE', 0, 2)])
+    }, pf(0, 0, 0, false))], []);
+  r32('13', { year: 2026, filingStatus: 'joint', home: 'NJ', dependents: [{ age: 2 }, { age: 7 }], childcare: 8000, withholdingPlan: { extraShareA: 0 }, spouses: [
+    { workState: 'NJ', salary: 90000, paystub: { frequency: 'biweekly', checksLeft: 3, payPerCheck: 3461.54, withheldToDate: { fed: 2900, nj: 1500 }, withheldPerCheck: { fed: 110, nj: 60 } } },
+    { workState: 'NJ', salary: 25000, paystub: { frequency: 'weekly', checksLeft: 3, checksBeforeChange: 1, payPerCheck: 480.77, withheldToDate: { fed: 100, nj: 150 }, withheldPerCheck: { fed: 0, nj: 5 } } }] },
+    [{ fed_total_tax: 2943, fed_addl_medicare_withheld: 0, nj_total_tax: 2883, nj_property_credit: 0, nj_eitc: 0, nj_ctc: 0, nj_care_credit: 420 }],
+    [rp([0, 1], {
+      fed: tp('OVER_WITHHELD', 'NONE', 2943, 3330, -387, 0, 0, null, -387, [pp(0, 'NONE', 0, 3), pp(1, 'NONE', 387, 2, 0, 0, 193)]),
+      ny: na([0, 3], [1, 2]), nyc: na([0, 3], [1, 2]), yonkers: na([0, 3], [1, 2]),
+      nj: tp('INCREASE', 'NONE', 2883, 1845, 1038, 1038, 0, null, 0, [pp(0, 'NONE', 0, 3), pp(1, 'NJW4_LINE5', 1038, 2, 519)])
+    }, pf(0, 0, 378, true))], ['Spouse 2 extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.']);
+  for (const c of R32) {
+    const r = E.computeTaxes(c.input);
+    c.engine.forEach((exp, i) => pinEngine(`W4 research 32 case ${c.name} return ${i}`, r.returns ? r.returns[i].values : r.values, exp));
+    checkPlan(`W4 research 32 case ${c.name}`, r.withholdingPlan, c.returns, c.warnings);
+  }
+  // Research/32 case 8: the existing warnings are unchanged by the helper.
+  check('W4 research 32 case 8 existing warning', E.computeTaxes(R32[7].input).warnings.includes(
+    'Spouse 1 owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $125,000).'), true);
+}
+
 // ============================================================ structural checks (contract)
 {
   const r = run(2025, { spouses: [{ workState: 'NJ', salary: 100000 }] });
