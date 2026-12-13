@@ -70,7 +70,7 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | 1 | Filing statuses: single, head of household, married filing separately with a "joint or separate, which is cheaper" comparison | done |
 | 2 | New York State residents working in New York or New Jersey | done |
 | 3 | New York City and Yonkers, including the Yonkers earnings tax for commuters | done (built with phase 2) |
-| 4 | Withholding helper: what to change on the withholding forms for the rest of the year. No outside tool computes a plan, so the comparison with outside tools is replaced by the review of the research (`research/31`) | done (rules, engine, reference); page in progress |
+| 4 | Withholding helper: what to change on the withholding forms for the rest of the year. No outside tool computes a plan, so the comparison with outside tools is replaced by the review of the research (`research/31`) | done |
 
 ## Ideas not built
 
