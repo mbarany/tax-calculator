@@ -1,0 +1,28 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-13",
+  "years": {
+    "2025": {
+      "filing": "joint",
+      "home": "NJ",
+      "you": { "salary": 150000,
+        "paystub": { "frequency": "biweekly", "checksLeft": 8, "payPerCheck": 5769.23,
+          "withheldToDate": { "fed": 15400, "ny": 6300 }, "withheldPerCheck": { "fed": 850, "ny": 350 } } },
+      "spouse": { "work": "NY", "salary": 90000,
+        "paystub": { "frequency": "semimonthly", "checksLeft": 8, "checksBeforeChange": 2, "payPerCheck": 3750,
+          "withheldToDate": { "fed": 5800, "ny": 2900 }, "withheldPerCheck": { "fed": 360, "ny": 180 } } }
+    },
+    "2026": {
+      "filing": "joint",
+      "home": "Yonkers",
+      "you": { "salary": 160000,
+        "paystub": { "frequency": "biweekly", "checksLeft": 7, "payPerCheck": 6153.85,
+          "withheldToDate": { "fed": 19000, "ny": 7000, "yonkers": 1150 }, "withheldPerCheck": { "fed": 900, "ny": 380, "yonkers": 63 } } },
+      "spouse": { "work": "NY", "salary": 60000,
+        "paystub": { "frequency": "weekly", "checksLeft": 14, "checksBeforeChange": 2, "payPerCheck": 1153.85,
+          "withheldToDate": { "fed": 3300, "ny": 1700, "yonkers": 280 }, "withheldPerCheck": { "fed": 85, "ny": 45, "yonkers": 7.5 } } },
+      "withholdingPlan": { "extraShareA": 1 }
+    }
+  }
+}

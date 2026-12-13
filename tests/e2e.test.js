@@ -1382,14 +1382,14 @@ function checkHsa(dom, input, eng, label) {
       await page.load();
       const sums = () => page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('.sec-sum')].map(e => [e.id, e.textContent])))`).then(JSON.parse);
       assert.deepStrictEqual(await sums(), { 'sec-about-sum': 'Living in New Jersey · Married filing jointly', 'sec-jobs-sum': 'You $0 in New York · Spouse $0 in New Jersey', 'sec-deps-sum': 'None', 'sec-donations-sum': 'None',
-        'sec-paycheck-sum': 'None', 'sec-childcare-sum': 'None', 'sec-home-sum': 'None', 'sec-invest-sum': 'None', 'sec-withheld-sum': 'Not entered' });
+        'sec-paycheck-sum': 'None', 'sec-childcare-sum': 'None', 'sec-home-sum': 'None', 'sec-invest-sum': 'None', 'sec-withheld-sum': 'Not entered', 'sec-w4-sum': 'Not entered' });
       await page.fill({ year: 2026, f: { 's0-salary': '180,000', 's1-salary': '95,000', 'donations': '5,000', 's0-k401': '23,500', 's1-health': '4,800',
         'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '9,000', 'interest': '8,200',
         'wh-fed': '41,000', 'wh-ny': '9,800', 'wh-nj': '2,100' }, deps: [{ age: '2' }, { age: '8' }] });
       assert.deepStrictEqual(await sums(), { 'sec-about-sum': 'Living in New Jersey · Married filing jointly', 'sec-jobs-sum': 'You $180,000 in New York · Spouse $95,000 in New Jersey',
         'sec-deps-sum': '2 kids: 1 under 6, 1 age 6 to 12', 'sec-donations-sum': '$5,000', 'sec-paycheck-sum': '401(k) $23,500 · Health premiums $4,800',
         'sec-childcare-sum': '$12,000 paid · $5,000 dependent care FSA', 'sec-home-sum': 'Property tax $14,000 · Mortgage interest $9,000',
-        'sec-invest-sum': '$8,200 total', 'sec-withheld-sum': 'Federal $41,000 · New York $9,800 · New Jersey $2,100' });
+        'sec-invest-sum': '$8,200 total', 'sec-withheld-sum': 'Federal $41,000 · New York $9,800 · New Jersey $2,100', 'sec-w4-sum': 'Not entered' });
       // Picking a home and a status changes the About you summary; the Income summary does not repeat them.
       await page.click('#home-NYC'); await page.click('#fs-separate'); await page.settle();
       const after = await sums();

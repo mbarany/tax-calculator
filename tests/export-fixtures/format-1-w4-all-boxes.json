@@ -1,0 +1,20 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-13",
+  "years": {
+    "2026": {
+      "filing": "joint",
+      "home": "NYC",
+      "you": { "salary": 142000,
+        "paystub": { "frequency": "semimonthly", "checksLeft": 6, "checksBeforeChange": 1, "payPerCheck": 5916.67,
+          "withheldToDate": { "fed": 17500, "ny": 6100, "nyc": 3900, "yonkers": 40, "nj": 75 },
+          "withheldPerCheck": { "fed": 950, "ny": 330, "nyc": 210, "yonkers": 2, "nj": 4 } } },
+      "spouse": { "salary": 68000,
+        "paystub": { "frequency": "biweekly", "checksLeft": 5, "checksBeforeChange": 0, "payPerCheck": 2615.38,
+          "withheldToDate": { "fed": 5200, "ny": 0, "nyc": 0, "yonkers": 25, "nj": 1700 },
+          "withheldPerCheck": { "fed": 240, "ny": 0, "nyc": 0, "yonkers": 1, "nj": 80 } } },
+      "withholdingPlan": { "extraShareA": 0.6 }
+    }
+  }
+}

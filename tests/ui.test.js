@@ -131,7 +131,9 @@ function makeElement(id) {
     el.classList.add('money-input');
   }
   if (/^sp-wh-(fed|ny|nj|nyc|yonkers)$/.test(id)) el.classList.add('money-input');
-  if (/^share-/.test(id)) el.classList.add('pct-input');
+  if (/^s[01]-ps-(pay|td-\w+|pc-\w+)$/.test(id)) el.classList.add('money-input');
+  if (/^s[01]-ps-(left|before)$/.test(id)) el.classList.add('whole-input');
+  if (/^share-/.test(id) || id === 'w4-share-pct') el.classList.add('pct-input');
   if (/^dep-/.test(id)) el.classList.add('count-input');
   return el;
 }
@@ -2245,13 +2247,13 @@ test('menu lists Export, Import, then Clear; dialogs match the clear dialog', ()
   assert.ok(!/copy to clipboard|clipboard|share link/i.test(template), 'no clipboard or share-link export');
 });
 test('fixtures: every format-N-*.json in tests/export-fixtures imports to the expected entries and results', () => {
-  const files = fs.readdirSync(FIXTURE_DIR).filter(f => /^format-\d+-.+\.json$/.test(f) && !/-expected(-[a-z-]+)?\.json$/.test(f));
+  const files = fs.readdirSync(FIXTURE_DIR).filter(f => /^format-\d+-.+\.json$/.test(f) && !/-expected(-[a-z0-9-]+)?\.json$/.test(f));
   assert.ok(files.includes('format-1-full.json') && files.includes('format-1-minimal.json'), files.join(', '));
   assert.ok(files.includes('format-1-separate.json') && files.includes('format-1-head-of-household.json'), files.join(', '));
   // Expectations live in format-N-expected.json and in later format-N-expected-<topic>.json files; a fixture is recorded in exactly one.
   const expectedFor = fmt => {
     const all = {};
-    for (const f of fs.readdirSync(FIXTURE_DIR).filter(f => new RegExp('^format-' + fmt + '-expected(-[a-z-]+)?\\.json$').test(f))) {
+    for (const f of fs.readdirSync(FIXTURE_DIR).filter(f => new RegExp('^format-' + fmt + '-expected(-[a-z0-9-]+)?\\.json$').test(f))) {
       for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).fixtures)) {
         assert.ok(!(k in all), k + ' recorded twice'); all[k] = v;
       }
@@ -2279,6 +2281,12 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
         want.returns.forEach((r, i) => { for (const [k, v] of Object.entries(r)) assert.strictEqual(run.result.returns[i].values[k], v, `${name} ${y} return ${i}: ${k}`); });
         assert.strictEqual(run.joint.values.total_tax, want.jointTotalTax, `${name} ${y}: filed jointly instead`);
       }
+      if ('withholdingPlan' in want) assert.deepStrictEqual(plain(run.result.withholdingPlan), want.withholdingPlan, `${name} ${y}: withholding plan`);
+      else {
+        // A file from before the W-4 helper: no helper box filled, no plan.
+        assert.ok(!('withholdingPlan' in run.result), `${name} ${y}: no withholding plan`);
+        for (const id of p.ui.W4_IDS) assert.ok(String(p.el(id).value).trim() === '', `${name} ${y}: helper box ${id} empty`);
+      }
     }
   }
   // The filing status fixtures use every field added with the filing statuses.
@@ -2286,6 +2294,7 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
   const walkUsed = (o, prefix) => { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walkUsed(v, p2); else usedNew.add(p2); } };
   for (const f of ['format-1-separate.json', 'format-1-head-of-household.json']) for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) walkUsed(y, '');
   const allPaths = plain(loadPage().ui.FILE_FIELDS).map(f => f.path), firstHome = allPaths.indexOf('dependents.age4to5');
+  const firstW4 = allPaths.indexOf('you.paystub.frequency');
   const newNames = allPaths.slice(FILE_FIELD_NAMES_V1.length, firstHome).filter(n => !/^claimedBy\.(age17to18|college22to23|other|age6to12)$/.test(n));
   for (const n of newNames.concat(['filing'])) assert.ok(usedNew.has(n), 'filing status fixtures use ' + n);
   // The New York home fixtures use every field added with the New York homes, and every New York home.
@@ -2299,7 +2308,16 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
     }
   }
   assert.ok(firstHome > FILE_FIELD_NAMES_V1.length, 'New York home fields come after the filing status fields');
-  for (const n of allPaths.slice(firstHome)) assert.ok(usedHome.has(n), 'New York home fixtures use ' + n);
+  assert.ok(firstW4 > firstHome, 'W-4 helper fields come after the New York home fields');
+  for (const n of allPaths.slice(firstHome, firstW4)) assert.ok(usedHome.has(n), 'New York home fixtures use ' + n);
+  // The W-4 helper fixtures use every field added with the helper.
+  const usedW4 = new Set();
+  for (const f of ['format-1-w4-couple-shortfall.json', 'format-1-w4-single-over-withheld.json', 'format-1-w4-all-boxes.json']) {
+    for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')).years)) {
+      (function walk(o, prefix) { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p2); else usedW4.add(p2); } })(y, '');
+    }
+  }
+  for (const n of allPaths.slice(firstW4)) assert.ok(usedW4.has(n), 'W-4 helper fixtures use ' + n);
   for (const h of ['NY', 'NYC', 'Yonkers']) assert.ok(homes.has(h), 'New York home fixtures cover ' + h);
   assert.ok(usedNew.has('claimedBy.under6') && usedNew.has('claimedBy.college17to21'), 'claimants of several groups');
   const full = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-full.json'), 'utf8'));

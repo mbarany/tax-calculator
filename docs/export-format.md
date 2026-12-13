@@ -10,7 +10,7 @@ The calculator's menu has **Export** and **Import**. Export writes a JSON file w
 4. Field names are the calculation's own input names, grouped as `you`, `spouse` and household. They are never the page's element ids, so a redesign of the page never breaks an old file.
 5. When a format change is ever needed, the page gets an upgrade step `upgrade[n]: format n -> n+1` (`FILE_UPGRADES` in `src/page.html`). Import runs every step from the file's format up to the current one. Format 1 has no steps.
 6. A file whose `format` is higher than the page knows is refused: "This file was made by a newer version of the calculator. Open the newest version of the calculator to import it."
-7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`, the New York home fixtures `format-1-expected-new-york-homes.json`). Fixtures and expectation files are only ever added, never edited or deleted.
+7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`, the New York home fixtures `format-1-expected-new-york-homes.json`, the W-4 helper fixtures `format-1-expected-w4-helper.json`). Fixtures and expectation files are only ever added, never edited or deleted.
 
 ## Top level
 
@@ -116,6 +116,22 @@ Added with the filing statuses (format 1, added fields only). They are saved and
 | `spouse.withheld.nyc` | money | New York City income tax taken out of your spouse's pay. Used only while `home` is `"NYC"`. Added with the New York homes. | empty (not entered) |
 | `spouse.withheld.yonkers` | money | Yonkers income tax taken out of your spouse's pay. Used only while `home` is `"Yonkers"` or your spouse's `workInYonkers` is used. Added with the New York homes. | empty (not entered) |
 
+### W-4 helper: `you.paystub`, `spouse.paystub` and `withholdingPlan`
+
+Added with the W-4 helper (format 1, added fields only). The pay stub entries are each person's own in every filing status (unlike `withheld`, which is the household total). They never change the refund or amount owed shown elsewhere; the calculation uses them only for the plan of what to change on the withholding forms. A file without them imports exactly as before, with an empty helper. A page from before them skips them as unknown fields and lists them.
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.paystub.frequency` / `spouse.paystub.frequency` | `"weekly"`, `"biweekly"`, `"semimonthly"` or `"monthly"` | How often paid: every week, every two weeks, twice a month, every month | empty |
+| `you.paystub.checksLeft` / `spouse.paystub.checksLeft` | whole number | Paychecks still to come this year after the latest pay stub. `0` is written when typed (no paychecks left). | empty |
+| `you.paystub.checksBeforeChange` / `spouse.paystub.checksBeforeChange` | whole number | Of those, how many come before a new form could take effect | empty (0) |
+| `you.paystub.payPerCheck` / `spouse.paystub.payPerCheck` | money | Gross pay on each remaining paycheck | empty |
+| `you.paystub.withheldToDate.fed`, `you.paystub.withheldToDate.ny`, `you.paystub.withheldToDate.nyc`, `you.paystub.withheldToDate.yonkers`, `you.paystub.withheldToDate.nj`, `spouse.paystub.withheldToDate.fed`, `spouse.paystub.withheldToDate.ny`, `spouse.paystub.withheldToDate.nyc`, `spouse.paystub.withheldToDate.yonkers`, `spouse.paystub.withheldToDate.nj` | money | Income tax taken out so far this year, per tax, from the latest pay stub (the year-to-date column). Empty is different from `0`. | empty |
+| `you.paystub.withheldPerCheck.fed`, `you.paystub.withheldPerCheck.ny`, `you.paystub.withheldPerCheck.nyc`, `you.paystub.withheldPerCheck.yonkers`, `you.paystub.withheldPerCheck.nj`, `spouse.paystub.withheldPerCheck.fed`, `spouse.paystub.withheldPerCheck.ny`, `spouse.paystub.withheldPerCheck.nyc`, `spouse.paystub.withheldPerCheck.yonkers`, `spouse.paystub.withheldPerCheck.nj` | money | Income tax taken out of the latest regular paycheck, per tax | empty |
+| `withholdingPlan.extraShareA` | number, 0 to 1 | Joint only: your share of each extra amount when both of you add to the same tax (`1` all on you, `0` all on your spouse). The page shows it as "Split by pay", "All on you", "All on your spouse" or a percentage you choose. A value above 1 is kept as typed; the calculation caps it at 1 and says so. | empty (split by pay) |
+
+The page sends a pay stub only for someone who works, and only the taxes that can apply to that person's job and home; entries for other taxes stay in the file and are restored when they apply again. `withholdingPlan.extraShareA` is sent only for a joint return with two people working and some pay stub entry.
+
 ### Notes marked as checked: `confirmed`
 
 A list of the "Check this" notes the person marked "I checked this, it is right" for that year. Each item:
@@ -130,7 +146,7 @@ A note is shown as checked only while the page shows a note with the same kind, 
 
 ## How the calculation's names map
 
-The names follow the input the page sends to the calculation (`spouses[0]` is `you`, `spouses[1]` is `spouse`), with three differences where the page asks in a different shape:
+The names follow the input the page sends to the calculation (`spouses[0]` is `you`, `spouses[1]` is `spouse`), with these differences where the page asks in a different shape:
 
 - `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group. At a New York home, `age4to5` of the `under6` children are sent at age 4 and the rest at age 3.
 - `home` becomes the calculation's `home` (left out for `"NJ"`). `workInYonkers` is sent as `true` only when it is used.
@@ -138,6 +154,7 @@ The names follow the input the page sends to the calculation (`spouses[0]` is `y
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.
 - `allocation.*Share*` are the calculation's own names; the page shows and saves them as percentages.
+- `you.paystub` and `spouse.paystub` go on the person (`spouses[i].paystub`), with only the entries that are filled in; `withholdingPlan` is the calculation's own name.
 - `allocation.childcareSpouse` and `claimedBy.*` are `"you"` or `"spouse"`; the calculation gets 0 or 1 (`"auto"`: left out, or the split the page found cheapest, on each dependent's `claimedBy`).
 
 ## Import
