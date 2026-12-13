@@ -142,8 +142,8 @@
   .tabbar { display: flex; align-items: center; gap: 6px; }
   /* One joined strip of chevron steps; every step stays clickable. */
   .tabs { display: flex; flex: 1 1 auto; min-width: 0; overflow-x: auto; padding: 2px 0; scrollbar-width: none; }
-  .tab { --notch: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 1 auto; min-width: 0;
-    padding: 8px calc(var(--notch) + 8px) 8px calc(var(--notch) + 10px); margin-left: -10px; border: 0; border-radius: 0;
+  .tab { --notch: 12px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 auto; min-width: 0;
+    padding: 8px calc(var(--notch) + 4px) 8px calc(var(--notch) + 6px); margin-left: -10px; border: 0; border-radius: 0;
     background: var(--line); color: var(--text); font-weight: 600; font-size: 0.92rem; white-space: nowrap;
     clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% 50%, calc(100% - var(--notch)) 100%, 0 100%, var(--notch) 50%); }
   .tab:first-child { margin-left: 0; padding-left: 12px; border-radius: 8px 0 0 8px;
@@ -166,12 +166,13 @@
   .nav-btn.next { background: var(--accent); border-color: var(--accent); color: var(--panel); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (min-width: 720px) { .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; } }
-  @media (max-width: 899px) {
+  /* Six steps: full labels from 1100px, short labels below, and below 820px icons only with the label of the current step. */
+  @media (max-width: 1099px) {
     .lbl-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .lbl-short { display: inline; }
   }
-  /* Phone: icons only, with the label of the current step. */
-  @media (max-width: 599px) {
+  /* Phone: icons only, with the label of the current step. A step's warning sits as a small badge on its icon. */
+  @media (max-width: 819px) {
     .tabbar { gap: 4px; }
     .tab { --notch: 9px; gap: 4px; padding: 7px calc(var(--notch) + 2px) 7px calc(var(--notch) + 4px); margin-left: -7px; flex: 0 0 auto; font-size: 0.88rem; }
     .tab:first-child { padding-left: 7px; }
@@ -179,6 +180,8 @@
     .tab[aria-selected=true] { flex: 1 1 auto; }
     .tab:not([aria-selected=true]) .lbl-short { display: none; }
     .tab:not([aria-selected=true]) .tab-status.lvl-ok, .tab:not([aria-selected=true]) .tab-status.lvl-empty { display: none; }
+    .tab:not([aria-selected=true]) .tab-status { position: absolute; top: 2px; left: calc(50% + 2px); background: var(--panel); border-radius: 999px; padding: 1px; line-height: 0; }
+    .tab:not([aria-selected=true]) .tab-status .icon { width: 11px; height: 11px; }
   }
   /* Header overflow menu and the confirm dialog. */
   .band-wrap { position: relative; }
@@ -323,16 +326,19 @@
   .notes p { margin: 4px 0; }
   .notes ul { margin: 6px 0 0; padding-left: 20px; }
   .notes details > summary { font-weight: normal; }
-  /* Filing status: four choices, each with its plain-words hint. */
-  .filing-field { margin: 0 0 6px; }
-  .filing-msg { margin: 0 0 14px; }
-  .filing-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 16px; margin-top: 2px; }
-  @media (min-width: 720px) { .filing-choices { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-  .fs-choice { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; min-width: 0; }
-  .fs-choice input { width: 18px; height: 18px; margin: 3px 0 0; flex: 0 0 auto; accent-color: var(--accent); }
-  .fs-choice .fs-text { min-width: 0; }
-  .fs-choice .fs-name { display: block; font-weight: 600; }
+  /* Where you live and filing status: four compact choices in a row (2 x 2 on a phone); only the picked one's hint shows below. */
+  .filing-field { margin: 0; }
+  .filing-msg { margin: 0 0 12px; }
+  .filing-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 2px; }
+  @media (min-width: 720px) { .filing-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .fs-choice { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; min-width: 0;
+    font-weight: 600; font-size: 0.95rem; line-height: 1.3; }
+  .fs-choice input { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; accent-color: var(--accent); }
+  .fs-choice input:focus-visible { outline: none; }
+  .fs-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fs-choice .fs-name { min-width: 0; }
   .fs-choice:has(input:checked) { border-color: var(--accent); background: var(--band-bg); }
+  .choice-help { margin: 6px 0 0; }
   /* Percentage boxes (filing separately): the % sign sits at the right end. */
   .pct { position: relative; display: block; }
   .pct span { position: absolute; right: 10px; top: 50%; transform: translateY(-38%); color: var(--muted); pointer-events: none; }
@@ -341,8 +347,7 @@
   .count-group .claim-row .field { margin: 0; }
   .split-note { margin: 8px 0 0; }
   .sp-wh-head { margin: 4px 0 6px; font-weight: 700; }
-  /* Where you live: four choices like the filing status. A Yonkers job box sits under a New York job. */
-  .home-hint { margin: 0 0 6px; }
+  /* A Yonkers job box sits under a New York job. */
   .yonkers-field { margin-top: -4px; }
   .yonkers-field .hint { margin-left: 24px; }
   /* Children 4 or 5, asked only for a New York home: a sub-row under "Under 6". */
@@ -638,28 +643,36 @@
     }).join('') + '</div>';
   }
 
-  // The filing status: four radio buttons that write one saved value (the hidden field filing-status).
+  // Four radio buttons that write one saved value (a hidden field), in one compact row. Each choice's hint sits in the
+  // line under the row and only the picked one shows (syncChoiceHints); each radio stays described by its own hint.
+  // prefix: radio ids (prefix + value) and hint ids (prefix + value + '-hint'); extra: more text after the hint, always shown.
+  function choiceGroupHtml(o) {
+    return '<fieldset class="filing-field" id="' + o.fieldId + '" aria-describedby="' + o.describedBy + '"><legend>' + o.legend + '</legend>' +
+      '<input type="hidden" id="' + o.saveId + '" value="' + o.def + '"><div class="filing-choices">' + o.choices.map(function (c) {
+        return '<label class="fs-choice" for="' + o.prefix + c[0] + '"><input type="radio" name="' + o.name + '" id="' + o.prefix + c[0] + '" value="' + c[0] + '"' +
+          (c[0] === o.def ? ' checked' : '') + ' aria-describedby="' + o.prefix + c[0] + '-hint"><span class="fs-name">' + c[1] + '</span></label>';
+      }).join('') + '</div><p class="hint choice-help" id="' + o.saveId + '-help">' + o.choices.map(function (c) {
+        return '<span id="' + o.prefix + c[0] + '-hint"' + (c[0] === o.def ? '' : ' hidden') + '>' + c[2] + '</span>';
+      }).join('') + (o.extra || '') + '</p></fieldset><div class="field filing-msg">' + fieldMsg(o.saveId) + '</div>';
+  }
+  // The filing status: writes the hidden field filing-status.
   function filingHtml() {
-    return '<fieldset class="filing-field" id="filing-field" aria-describedby="filing-status-msg"><legend>Filing status</legend>' +
-      '<input type="hidden" id="filing-status" value="joint"><div class="filing-choices">' + FILING_CHOICES.map(function (c) {
-        return '<label class="fs-choice" for="fs-' + c[0] + '"><input type="radio" name="filing-pick" id="fs-' + c[0] + '" value="' + c[0] + '"' +
-          (c[0] === 'joint' ? ' checked' : '') + ' aria-describedby="fs-' + c[0] + '-hint"><span class="fs-text"><span class="fs-name">' + c[1] + '</span>' +
-          '<span class="hint" id="fs-' + c[0] + '-hint">' + c[2] + '</span></span></label>';
-      }).join('') + '</div></fieldset><div class="field filing-msg">' + fieldMsg('filing-status') + '</div>';
+    return choiceGroupHtml({ fieldId: 'filing-field', describedBy: 'filing-status-msg', legend: 'Filing status', saveId: 'filing-status', def: 'joint',
+      name: 'filing-pick', prefix: 'fs-', choices: FILING_CHOICES });
   }
-
-  // Where you live: four radio buttons that write one saved value (the hidden field home), like the filing status.
+  // Where you live: writes the hidden field home, like the filing status.
   function homeChoiceHtml() {
-    return '<fieldset class="filing-field" id="home-field" aria-describedby="home-hint home-msg"><legend>Where you live</legend>' +
-      '<p class="hint home-hint" id="home-hint">All year. The calculator assumes everyone on your return lives there.</p>' +
-      '<input type="hidden" id="home" value="NJ"><div class="filing-choices">' + HOME_CHOICES.map(function (c) {
-        return '<label class="fs-choice" for="home-' + c[0] + '"><input type="radio" name="home-pick" id="home-' + c[0] + '" value="' + c[0] + '"' +
-          (c[0] === 'NJ' ? ' checked' : '') + ' aria-describedby="home-' + c[0] + '-hint"><span class="fs-text"><span class="fs-name">' + c[1] + '</span>' +
-          '<span class="hint" id="home-' + c[0] + '-hint">' + c[2] + '</span></span></label>';
-      }).join('') + '</div></fieldset><div class="field filing-msg">' + fieldMsg('home') + '</div>';
+    return choiceGroupHtml({ fieldId: 'home-field', describedBy: 'home-hint home-msg', legend: 'Where you live', saveId: 'home', def: 'NJ',
+      name: 'home-pick', prefix: 'home-', choices: HOME_CHOICES,
+      extra: ' <span id="home-hint">All year. The calculator assumes everyone on your return lives there.</span>' });
   }
+  // Shows the hint of the picked choice only.
+  function syncChoiceHints(prefix, values, picked) {
+    values.forEach(function (v) { var h = $(prefix + v + '-hint'); if (h) h.hidden = v !== picked; });
+  }
+  function aboutHtml() { return homeChoiceHtml() + filingHtml(); }
   function jobsHtml() {
-    return homeChoiceHtml() + filingHtml() + '<div class="pair" id="spouses">' + [0, 1].map(function (i) {
+    return '<div class="pair" id="spouses">' + [0, 1].map(function (i) {
       var p = 's' + i + '-';
       return '<fieldset id="jobs-p' + i + '"><legend>' + PEOPLE[i] + '</legend>' +
         moneyField(p + 'salary', 'Yearly salary', 'Before deductions') +
@@ -775,6 +788,7 @@
     problem: '<path d="M6 6l12 12M18 6L6 18"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'
   };
+  ICON_PATHS.person = ICON_PATHS.childcare;
   function icon(name, cls) {
     return '<svg class="icon' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" ' +
       'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON_PATHS[name] + '</svg>';
@@ -782,6 +796,7 @@
 
   // Input sections: each is a collapsible <details> with a live one-line summary and a status.
   var SECTIONS = [
+    { id: 'sec-about', title: 'About you', icon: 'person', html: aboutHtml, required: true },
     { id: 'sec-jobs', title: 'Income and jobs', icon: 'jobs', html: jobsHtml, open: true, required: true },
     { id: 'sec-deps', title: 'Kids and dependents', icon: 'deps', html: depsHtml, open: true },
     { id: 'sec-donations', title: 'Donations', icon: 'donations', html: donationsHtml, open: true },
@@ -800,17 +815,21 @@
     'property-tax': 'sec-home', 'mortgage': 'sec-home',
     'interest': 'sec-invest', 'ord-div': 'sec-invest', 'qual-div': 'sec-invest', 'st-gains': 'sec-invest', 'lt-gains': 'sec-invest',
     'wh-fed': 'sec-withheld', 'wh-ny': 'sec-withheld', 'wh-nj': 'sec-withheld',
-    'filing-status': 'sec-jobs', 'share-invest': 'sec-invest', 'share-property': 'sec-home', 'share-mortgage': 'sec-home',
+    'filing-status': 'sec-about', 'share-invest': 'sec-invest', 'share-property': 'sec-home', 'share-mortgage': 'sec-home',
     'share-donations': 'sec-donations', 'childcare-return': 'sec-childcare',
     'sp-wh-fed': 'sec-withheld', 'sp-wh-ny': 'sec-withheld', 'sp-wh-nj': 'sec-withheld',
-    'home': 'sec-jobs', 's0-yonkers': 'sec-jobs', 's1-yonkers': 'sec-jobs',
+    'home': 'sec-about', 's0-yonkers': 'sec-jobs', 's1-yonkers': 'sec-jobs',
     'wh-nyc': 'sec-withheld', 'wh-yonkers': 'sec-withheld', 'sp-wh-nyc': 'sec-withheld', 'sp-wh-yonkers': 'sec-withheld'
   };
   COUNT_GROUPS.forEach(function (g) { SECTION_OF_FIELD[g.id] = 'sec-deps'; SECTION_OF_FIELD['claim-' + g.id] = 'sec-deps'; });
   var DEFAULT_OPEN_SECTIONS = SECTIONS.filter(function (x) { return x.open; }).map(function (x) { return x.id; });
+  // Sections whose open state is not saved (About you, alone on its tab): open on every load.
+  var ALWAYS_OPEN_SECTIONS = SECTIONS.filter(function (x) { return INPUT_DETAILS.indexOf(x.id) < 0; }).map(function (x) { return x.id; });
+  function openUnsavedSections() { ALWAYS_OPEN_SECTIONS.forEach(function (id) { var el = $(id); if (el) el.open = true; }); }
 
-  // Navigation: four input categories (inputs, then what they mean for the tax) and the full breakdown.
+  // Navigation: where you live and the filing status, four input categories (inputs, then what they mean for the tax) and the full breakdown.
   var CATEGORIES = [
+    { id: 'about', title: 'About you', short: 'About you', icon: 'person', sections: ['sec-about'], noResult: true },
     { id: 'income', title: 'Income', short: 'Income', icon: 'jobs', sections: ['sec-jobs', 'sec-invest'] },
     { id: 'family', title: 'Family', short: 'Family', icon: 'deps', sections: ['sec-deps', 'sec-childcare'] },
     { id: 'expenses', title: 'Expenses and deductions', short: 'Expenses', icon: 'home', sections: ['sec-donations', 'sec-home', 'sec-paycheck'] },
@@ -818,7 +837,9 @@
     { id: 'full', title: 'Full breakdown', short: 'Breakdown', icon: 'table', sections: [] }
   ];
   var TAB_IDS = CATEGORIES.map(function (c) { return c.id; });
-  var DEFAULT_TAB = 'income';
+  // A first visit starts on About you; saved data with no readable tab starts on Income, as before the About you tab.
+  var DEFAULT_TAB = 'about';
+  var RETURNING_TAB = 'income';
   var selectedTab = DEFAULT_TAB;
   function categoryOfSection(secId) {
     for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].sections.indexOf(secId) >= 0) return CATEGORIES[i].id;
@@ -826,7 +847,7 @@
   }
 
   function sectionHtml(x) {
-    return '<details class="panel sec" id="' + x.id + '" data-section="' + x.id + '">' +
+    return '<details class="panel sec" id="' + x.id + '" data-section="' + x.id + '"' + (ALWAYS_OPEN_SECTIONS.indexOf(x.id) >= 0 ? ' open' : '') + '>' +
       '<summary><span class="sec-head">' + icon(x.icon, 'sec-icon') + '<span class="sec-title">' + x.title + '</span>' +
       '<span class="sec-status" id="' + x.id + '-status"></span></span>' +
       '<span class="sec-sum" id="' + x.id + '-sum"></span></summary>' +
@@ -841,7 +862,7 @@
     return CATEGORIES.map(function (c, i) {
       var body = c.sections.length
         ? '<div class="cat-inputs">' + c.sections.map(function (id) { return sectionHtml(SECTIONS.filter(function (x) { return x.id === id; })[0]); }).join('') + '</div>' +
-          '<div class="cat-result" id="res-' + c.id + '"></div>'
+          (c.noResult ? '' : '<div class="cat-result" id="res-' + c.id + '"></div>')
         : '<div id="res-full"></div><div id="all-numbers"></div><div id="res-notes"></div>';
       return '<div class="cat" role="tabpanel" id="panel-' + c.id + '" aria-labelledby="tab-' + c.id + '"' + (c.id === DEFAULT_TAB ? '' : ' hidden') + '>' +
         body + navButtons(i) + '</div>';
@@ -909,11 +930,8 @@
       if (s.workState === 'none') return who + (isZero(s.salary) ? ' not working' : ' ' + fmtMoney(s.salary) + ', marked not working');
       return who + ' ' + fmtMoney(s.salary) + ' in ' + (s.workInYonkers === true ? 'Yonkers' : WORK_STATE_NAME[s.workState]);
     }).join(SUMMARY_SEP);
-    if (isNyHome(input)) out['sec-jobs'] = 'Living in ' + HOME_NAME[inputHome(input)] + SUMMARY_SEP + out['sec-jobs'];
-    if (input.filingStatus) {
-      var fsName = FILING_CHOICES.filter(function (c) { return c[0] === input.filingStatus; })[0];
-      if (fsName) out['sec-jobs'] = fsName[1] + SUMMARY_SEP + out['sec-jobs'];
-    }
+    var fsName = FILING_CHOICES.filter(function (c) { return c[0] === (input.filingStatus || 'joint'); })[0];
+    out['sec-about'] = 'Living in ' + HOME_NAME[inputHome(input)] + SUMMARY_SEP + (fsName ? fsName[1] : FILING_CHOICES[0][1]);
     // A New York home splits "Under 6" into under 4 and 4 or 5, as the engine gets them.
     var depCount = depCountsFor(input);
     var counts = DEP_GROUPS.map(function (g) { return [g.id, depCount[g.id]]; }).filter(function (c) { return c[1] > 0; });
@@ -977,6 +995,7 @@
   function syncFilingFields(input) {
     var status = input.filingStatus || 'joint', one = isOnePerson(input), separate = status === 'separate';
     FILING_STATUSES.forEach(function (s) { var r = $('fs-' + s); if (r) r.checked = s === status; });
+    syncChoiceHints('fs-', FILING_STATUSES, status);
     ['jobs-p1', 'paycheck-p1', 'dcfsa-spouse-field'].forEach(function (id) { var e = $(id); if (e) e.hidden = one; });
     PCT_IDS.concat(['childcare-return']).forEach(function (id) { var e = $(id + '-field'); if (e) e.hidden = !separate; });
     var hh = $('home-share-hint');
@@ -999,6 +1018,7 @@
   function syncHomeFields(input) {
     var home = inputHome(input), nyHome = home !== 'NJ', one = isOnePerson(input);
     HOMES.forEach(function (h) { var r = $('home-' + h); if (r) r.checked = h === home; });
+    syncChoiceHints('home-', HOMES, home);
     [0, 1].forEach(function (i) {
       var f = $('s' + i + '-yonkers-field');
       if (f) f.hidden = !(val('s' + i + '-work') === 'NY' && home !== 'Yonkers' && !(one && i === 1));
@@ -1418,7 +1438,7 @@
   }
   function applyState(data) {
     var tab = data.tab === 'numbers' ? 'full' : data.tab;
-    selectTab(TAB_IDS.indexOf(tab) >= 0 ? tab : DEFAULT_TAB, { quiet: true });
+    selectTab(TAB_IDS.indexOf(tab) >= 0 ? tab : RETURNING_TAB, { quiet: true });
     yearFields = {};
     confirmedByYear = {};
     otherSavedYears = {};
@@ -1431,6 +1451,7 @@
     applyFields(yearFields[currentYear]);
     var open = data.open && typeof data.open === 'object' ? data.open : {};
     INPUT_DETAILS.forEach(function (id) { var el = $(id); if (el) el.open = open[id] === true; });
+    openUnsavedSections();
     lastSavedOpen = snapshot().open;
     openDetails = {};
     if (data.results && typeof data.results === 'object') {
@@ -1494,6 +1515,7 @@
 
   function setDefaultOpen() {
     INPUT_DETAILS.forEach(function (id) { var el = $(id); if (el) el.open = DEFAULT_OPEN_SECTIONS.indexOf(id) >= 0; });
+    openUnsavedSections();
   }
   // Empties the selected year only, in the form and in storage. Other years, the tab and open sections stay as they are.
   function clearYear() {
@@ -3604,7 +3626,8 @@
 
   // Open the section holding a field and put the cursor in it.
   function goTo(id) {
-    var secId = SECTION_OF_FIELD[id], sec = secId && $(secId), el = $(id), cat = categoryOfSection(secId);
+    var secId = SECTION_OF_FIELD[id], sec = secId && $(secId), cat = categoryOfSection(secId);
+    var el = id === 'home' ? $('home-' + homeNow()) : id === 'filing-status' ? $('fs-' + filingStatusNow()) : $(id);
     if (cat && cat !== selectedTab) selectTab(cat, { quiet: true });
     if (sec && !sec.open) sec.open = true;
     setChecksOpen(false);

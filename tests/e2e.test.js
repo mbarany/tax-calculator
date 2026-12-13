@@ -459,7 +459,7 @@ const READ_DOM = `JSON.stringify((() => {
   return o;
 })())`;
 
-const TAB_ORDER = ['income', 'family', 'expenses', 'paid', 'full'];
+const TAB_ORDER = ['about', 'income', 'family', 'expenses', 'paid', 'full'];
 async function openPage(s) {
   const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
@@ -1381,15 +1381,19 @@ function checkHsa(dom, input, eng, label) {
     await test('section summaries show what is entered, and the empty wording when blank', async () => {
       await page.load();
       const sums = () => page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('.sec-sum')].map(e => [e.id, e.textContent])))`).then(JSON.parse);
-      assert.deepStrictEqual(await sums(), { 'sec-jobs-sum': 'You $0 in New York · Spouse $0 in New Jersey', 'sec-deps-sum': 'None', 'sec-donations-sum': 'None',
+      assert.deepStrictEqual(await sums(), { 'sec-about-sum': 'Living in New Jersey · Married filing jointly', 'sec-jobs-sum': 'You $0 in New York · Spouse $0 in New Jersey', 'sec-deps-sum': 'None', 'sec-donations-sum': 'None',
         'sec-paycheck-sum': 'None', 'sec-childcare-sum': 'None', 'sec-home-sum': 'None', 'sec-invest-sum': 'None', 'sec-withheld-sum': 'Not entered' });
       await page.fill({ year: 2026, f: { 's0-salary': '180,000', 's1-salary': '95,000', 'donations': '5,000', 's0-k401': '23,500', 's1-health': '4,800',
         'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '9,000', 'interest': '8,200',
         'wh-fed': '41,000', 'wh-ny': '9,800', 'wh-nj': '2,100' }, deps: [{ age: '2' }, { age: '8' }] });
-      assert.deepStrictEqual(await sums(), { 'sec-jobs-sum': 'You $180,000 in New York · Spouse $95,000 in New Jersey',
+      assert.deepStrictEqual(await sums(), { 'sec-about-sum': 'Living in New Jersey · Married filing jointly', 'sec-jobs-sum': 'You $180,000 in New York · Spouse $95,000 in New Jersey',
         'sec-deps-sum': '2 kids: 1 under 6, 1 age 6 to 12', 'sec-donations-sum': '$5,000', 'sec-paycheck-sum': '401(k) $23,500 · Health premiums $4,800',
         'sec-childcare-sum': '$12,000 paid · $5,000 dependent care FSA', 'sec-home-sum': 'Property tax $14,000 · Mortgage interest $9,000',
         'sec-invest-sum': '$8,200 total', 'sec-withheld-sum': 'Federal $41,000 · New York $9,800 · New Jersey $2,100' });
+      // Picking a home and a status changes the About you summary; the Income summary does not repeat them.
+      await page.click('#home-NYC'); await page.click('#fs-separate'); await page.settle();
+      const after = await sums();
+      assert.deepStrictEqual([after['sec-about-sum'], after['sec-jobs-sum']], ['Living in New York City · Married filing separately', 'You $180,000 in New York · Spouse $95,000 in New Jersey']);
     });
 
     await test('collapsing every input section never changes the results', async () => {
@@ -1549,7 +1553,7 @@ function checkHsa(dom, input, eng, label) {
     await test('tabs: click and keyboard switching, one panel at a time, roving focus', async () => {
       await page.load();
       let t = await tabState();
-      assert.deepStrictEqual([t.selected, t.panels, t.tabindex], ['tab-income', ['panel-income'], '0-1-1-1-1']);
+      assert.deepStrictEqual([t.selected, t.panels, t.tabindex], ['tab-about', ['panel-about'], '0-1-1-1-1-1'], 'a first visit starts on About you');
       await page.click('#tab-family');
       t = await tabState();
       assert.deepStrictEqual([t.selected, t.panels], ['tab-family', ['panel-family']]);
@@ -1566,15 +1570,15 @@ function checkHsa(dom, input, eng, label) {
       assert.strictEqual(await page.evalJs("document.querySelector('#tab-full .lbl-full').textContent"), 'Full breakdown');
       assert.strictEqual(await page.evalJs("document.querySelectorAll('#tab-full svg.tab-icon').length"), 1, 'icon, no number');
       await key('ArrowRight');
-      assert.strictEqual((await tabState()).selected, 'tab-income', 'wraps around');
+      assert.strictEqual((await tabState()).selected, 'tab-about', 'wraps around');
       await key('ArrowLeft');
       assert.strictEqual((await tabState()).selected, 'tab-full');
       await key('Home');
-      assert.strictEqual((await tabState()).selected, 'tab-income');
-      // Back / Next walk through the categories in order; "Full breakdown" has only Back.
+      assert.strictEqual((await tabState()).selected, 'tab-about');
+      // Next walks through the categories in order, from About you; "Full breakdown" has none.
       const order = [];
-      for (let i = 0; i < 4; i++) { await page.click('[role=tabpanel]:not([hidden]) .nav-btn.next'); order.push((await tabState()).selected); }
-      assert.deepStrictEqual(order, ['tab-family', 'tab-expenses', 'tab-paid', 'tab-full']);
+      for (let i = 0; i < 5; i++) { await page.click('[role=tabpanel]:not([hidden]) .nav-btn.next'); order.push((await tabState()).selected); }
+      assert.deepStrictEqual(order, ['tab-income', 'tab-family', 'tab-expenses', 'tab-paid', 'tab-full']);
       assert.strictEqual(await page.evalJs("document.querySelectorAll('[role=tabpanel] .nav-btn:not(.next)').length"), 0, 'no Back buttons');
       assert.strictEqual(await page.evalJs("document.querySelectorAll('#panel-full .nav-btn').length"), 0, 'nothing after the last step');
     });
@@ -1583,7 +1587,7 @@ function checkHsa(dom, input, eng, label) {
       await page.load();
       await page.fill({ year: 2025, f: { 's0-salary': '150,000', 's1-salary': '90,000', 'interest': 'abc', 'childcare': '5,000', 'mortgage': '9,000' } });
       const t = await tabState();
-      assert.deepStrictEqual(t.statuses, { 'tab-income-status': 'problem', 'tab-family-status': 'caution', 'tab-expenses-status': 'ok', 'tab-paid-status': 'empty' });
+      assert.deepStrictEqual(t.statuses, { 'tab-about-status': 'ok', 'tab-income-status': 'problem', 'tab-family-status': 'caution', 'tab-expenses-status': 'ok', 'tab-paid-status': 'empty' });
       assert.ok(await page.evalJs("[...document.querySelectorAll('.tab-status')].every(e => e.querySelector('svg') && e.textContent.trim().length > 3)"), 'icon plus words');
     });
 
@@ -1599,6 +1603,16 @@ function checkHsa(dom, input, eng, label) {
         assert.deepStrictEqual([t.selected, t.focused], [tab, field]);
         assert.strictEqual(await page.evalJs(`document.getElementById('${sec}').open`), true);
       }
+      // Head of household with no dependent: the note links to the filing status on About you and focuses the picked choice.
+      await page.click('#fs-hoh');
+      await page.click('#tab-full');
+      await page.evalJs("document.getElementById('sec-about').open = false, true");
+      await page.openChecks();
+      assert.ok(await page.evalJs("!!document.querySelector('#checks [data-goto=\"filing-status\"]')"), 'a check links to the filing status');
+      await page.click('#checks [data-goto="filing-status"]');
+      const t = await tabState();
+      assert.deepStrictEqual([t.selected, t.panels, t.focused], ['tab-about', ['panel-about'], 'fs-hoh']);
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-about').open"), true);
     });
 
     await test('navigating between tabs never changes the results or the inputs', async () => {
@@ -1663,7 +1677,7 @@ function checkHsa(dom, input, eng, label) {
       const dom = await page.read();
       assert.deepStrictEqual(dom.defaultOpen, []);
       const open = JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#inputs details[open]')].map(d => d.id))"));
-      assert.deepStrictEqual(open, ['sec-jobs', 'sec-deps', 'sec-donations'], 'input sections open on first visit');
+      assert.deepStrictEqual(open, ['sec-about', 'sec-jobs', 'sec-deps', 'sec-donations'], 'input sections open on first visit');
     });
 
     await test('reload restores every field, count, open section and result exactly', async () => {
@@ -2208,13 +2222,13 @@ function checkHsa(dom, input, eng, label) {
     });
 
     console.log('Step bar');
-    await test('step bar: one strip, icons, any step reachable from any other, passed steps marked, no end arrows, fits at 390', async () => {
+    await test('step bar: one strip, icons, any step reachable from any other, passed steps marked, no end arrows, fits at 390 and 360', async () => {
       await page.load();
       const bar = () => page.evalJs(`JSON.stringify({ sel: document.querySelector('[role=tab][aria-selected=true]').id,
         passed: [...document.querySelectorAll('.tab.passed')].map(t => t.id), icons: document.querySelectorAll('[role=tab] svg.tab-icon').length,
         nums: document.querySelectorAll('.step-num').length, arrows: document.querySelectorAll('.step-arrow, #step-prev, #step-next').length })`).then(JSON.parse);
       let b = await bar();
-      assert.deepStrictEqual([b.icons, b.nums, b.arrows], [5, 0, 0]);
+      assert.deepStrictEqual([b.sel, b.icons, b.nums, b.arrows], ['tab-about', 6, 0, 0]);
       for (const from of TAB_ORDER) for (const to of TAB_ORDER) {
         await page.click('#tab-' + from); await page.click('#tab-' + to);
         b = await bar();
@@ -2226,16 +2240,16 @@ function checkHsa(dom, input, eng, label) {
       await page.click('#tab-paid'); await page.settle();
       await page.load({ keep: true });
       assert.strictEqual((await bar()).sel, 'tab-paid', 'selected step persists after reload');
-      await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
       try {
-        for (const t of TAB_ORDER) {
+        for (const W of [390, 360]) for (const t of TAB_ORDER) {
+          await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 844, deviceScaleFactor: 1, mobile: true });
           await page.click('#tab-' + t);
           const m = JSON.parse(await page.evalJs(`JSON.stringify((() => { const tabs = document.getElementById('tabs'), sel = document.querySelector('[role=tab][aria-selected=true]');
             const rows = new Set([...document.querySelectorAll('[role=tab]')].map(e => Math.round(e.getBoundingClientRect().top)));
             const lbl = sel.querySelector('.lbl-short').getBoundingClientRect();
             return { rows: rows.size, overflow: tabs.scrollWidth - tabs.clientWidth, label: lbl.width > 0 && lbl.right <= sel.getBoundingClientRect().right + 0.5,
               page: document.documentElement.scrollWidth }; })())`));
-          assert.deepStrictEqual([m.rows, m.overflow <= 0, m.label, m.page <= 390], [1, true, true, true], t + ': ' + JSON.stringify(m));
+          assert.deepStrictEqual([m.rows, m.overflow <= 0, m.label, m.page <= W], [1, true, true, true], W + ' ' + t + ': ' + JSON.stringify(m));
         }
       } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
     });
