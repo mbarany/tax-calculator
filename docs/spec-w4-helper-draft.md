@@ -666,3 +666,7 @@ Adversarial review of 2026-12-13. Each change and why:
 Each CHECK and how it was settled: see section 17 (sources and quotes in `research/32` section 1).
 
 Still provisional: the 2026 federal safe-harbour values (only the early release draft of the 2026 Form 2210, P3, is published) and the 2026 New York values (IT-2105.9 and IT-2105.9-I for 2026 not published; IT-2105-I (2026) is). Both are flagged by `safeHarbourProvisional` and the page note.
+
+### Orchestrator rulings after the two builds were compared (2026-12-13)
+
+1. Exact arithmetic. Every helper amount is computed in whole cents with exact integers of any size, from the cleaned inputs to the last output. No step may lose precision or fail to finish, however large a valid input is (a per-paycheck entry of 1e15 dollars is valid and must give the exact result). Evidence: the JavaScript build lost 1 to 3 dollars on `projected_withheld` when a per-paycheck entry was 1e13 (cents sum above 2^53) and did not return at 1e15; the Python build was exact. Outputs that exceed the safe integer range are still reported as plain numbers, as the nearest representable value of the exact result; the comparison treats two builds as equal when both report that same value.
