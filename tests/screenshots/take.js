@@ -40,6 +40,10 @@ function cdp() {
 const HOUSEHOLD = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '185,000', 's1-salary': '96,000', 's0-k401': '23,500', 's1-health': '4,800',
   'dep-u6': '1', 'dep-6-12': '1', 'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '16,000',
   'donations': '6,000', 'interest': '2,400', 'wh-fed': '38,000', 'wh-ny': '9,800', 'wh-nj': '2,100', 's0-hsa': '4,300', 's1-hsa': '4,250' };
+// The pay stubs for the W-4 helper screenshot: both short on federal, New York and New Jersey.
+const W4_STUBS = { 's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-pay': '7,115.38', 's0-ps-td-fed': '15,500', 's0-ps-pc-fed': '780',
+  's0-ps-td-ny': '6,000', 's0-ps-pc-ny': '280', 's1-ps-freq': 'semimonthly', 's1-ps-left': '6', 's1-ps-before': '1', 's1-ps-pay': '4,000',
+  's1-ps-td-fed': '4,800', 's1-ps-pc-fed': '240', 's1-ps-td-nj': '2,500', 's1-ps-pc-nj': '120' };
 
 (async () => {
   const s = cdp();
@@ -56,6 +60,7 @@ const HOUSEHOLD = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '185,000', 's
     };
     const fill = f => js(`(() => { localStorage.clear(); const f = ${JSON.stringify(f)};
       document.querySelectorAll('.money-input').forEach(e => { e.value = ''; }); document.querySelectorAll('.count-input').forEach(e => { e.value = '0'; });
+      document.querySelectorAll('.whole-input, [id$="-ps-freq"], #w4-share-mode, #w4-share-pct').forEach(e => { e.value = ''; });
       for (const [k, v] of Object.entries(f)) document.getElementById(k).value = v;
       document.getElementById('inputs').dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('donations').dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
@@ -99,6 +104,15 @@ const HOUSEHOLD = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '185,000', 's
         await shot(`${names[t]}-${W}.png`);
         if (W === 390 && (t === 'income' || t === 'full')) await shot(`phone-${t === 'income' ? 'income' : 'full-breakdown'}-390.png`);
       }
+      // The W-4 helper on the Paid tab, filled from both pay stubs: just that section.
+      await fill(Object.assign({}, HOUSEHOLD, W4_STUBS));
+      await js(`document.getElementById('tab-paid').click(), document.getElementById('sec-w4').open = true, 1`);
+      await new Promise(r => setTimeout(r, 120));
+      const box = await js(`(() => { const r = document.getElementById('sec-w4').getBoundingClientRect();
+        return { x: 0, y: r.top + window.scrollY - 8, width: document.documentElement.clientWidth, height: r.height + 16, scale: 1 }; })()`);
+      const { data: w4png } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: box });
+      fs.writeFileSync(path.join(OUT, `w4-helper-${W}.png`), Buffer.from(w4png, 'base64')); console.log(`wrote w4-helper-${W}.png`);
+      await fill(HOUSEHOLD);
       if (W === 1280) {
         await js(`document.getElementById('tab-income').click(), window.scrollTo(0, 0), 1`);
         await shot('band-1280-clean.png', false);
