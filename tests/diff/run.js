@@ -1398,10 +1398,13 @@ function statusInvariantResults(scen, eng, ref, V, engV, refV) {
       const b = base[i];
       if (b.error || !Array.isArray(b.returns) || b.returns.length !== 2) { note(side, 'sums', null, s.id); note(side, 'pair', null, s.id); return; }
       const [r0, r1] = b.returns.map(x => x.values);
-      // the spec 17.6 keys: all three places or none; cent keys (and fed_balance) added in cents (spec 17.6)
+      // the spec 17.6 keys: all three places or none; cent keys (and fed_balance) added in cents (spec 17.6); with the
+      // three keys present, the section 17 keys follow spec 17.5 past 2^50 cents (ssSumHolds), every other key as before
+      const ssOn = hasOwn(b.values, 'fed_excess_ss_credit');
       note(side, 'sums', ORDER.every(k => SEPARATE_SPECIAL.has(k) ||
-        (OPTIONAL_KEYS.has(k) ? [b.values, r0, r1].every(v => !hasOwn(v, k)) || ([b.values, r0, r1].every(v => hasOwn(v, k)) && centsSumHolds(b.values[k], r0[k], r1[k]))
-          : k === 'fed_balance' && [b.values[k], r0[k], r1[k]].some(v => !Number.isInteger(v) || Math.abs(v) >= CENTS_EXACT_LIMIT) ? centsSumHolds(b.values[k], r0[k], r1[k])
+        (OPTIONAL_KEYS.has(k) ? [b.values, r0, r1].every(v => !hasOwn(v, k)) || ([b.values, r0, r1].every(v => hasOwn(v, k)) && ssSumHolds(s.input, k, b.values[k], r0, r1))
+          : k === 'fed_balance' && [b.values[k], r0[k], r1[k]].some(v => !Number.isInteger(v) || Math.abs(v) >= CENTS_EXACT_LIMIT)
+            ? (ssOn ? ssSumHolds(s.input, k, b.values[k], r0, r1) : centsSumHolds(b.values[k], r0[k], r1[k]))
             : b.values[k] === r0[k] + r1[k])), s.id);
       // spec section 1: a separate spouse has a New York return exactly when workState is "NY", whatever the pay
       const sp = Array.isArray(s.input.spouses) ? s.input.spouses : [];
@@ -1413,7 +1416,7 @@ function statusInvariantResults(scen, eng, ref, V, engV, refV) {
     'joint-explicit': '1. filingStatus "joint" and a missing filingStatus give identical values and warnings',
     'one-person': '2. single / head of household ignore spouses[1], dcfsa.spouse, allocation and claimedBy',
     swap: '3. separate: swapping spouses, shares (s -> 1 - s), claimants, dcfsa.spouse and childcareSpouse swaps the returns (_a/_b exchanged) and leaves household values the same (households with every claimant given)',
-    sums: '4. separate: household value = returns[0] + returns[1] (except the section 11 exceptions)',
+    sums: '4. separate: household value = returns[0] + returns[1] (except the section 11 exceptions; the section 17 keys in exact cents, reported per spec 17.5 past 2^50 cents)',
     'as-joint': '5. separate: household gross_income and payroll keys equal the joint result',
     pair: '6. separate: both returns make the same federal choice, and the same New York choice when both spouses have workState "NY"'
   };
@@ -1916,8 +1919,22 @@ function ssEntryCents(sp) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
   return v < 0 ? 0n : decimalToCents(String(v));
 }
-// spec 17.5 "Reporting a cent amount"
-const ssReport = c => (c % 100n === 0n ? Number(c / 100n) : Number(c) / 100);
+// spec 17.5 "Reporting a cent amount" (SS 14, SS 16): whole dollars as Number of the BigInt dollars, else the double
+// nearest to c / 100 from its decimal string; past the largest finite double, that double with the sign of c.
+function ssReport(c) {
+  const a = c < 0n ? -c : c;
+  let v = a % 100n === 0n ? Number(a / 100n) : Number(`${a / 100n}.${String(a % 100n).padStart(2, '0')}`);
+  if (!Number.isFinite(v)) v = Number.MAX_VALUE;
+  return c < 0n ? -v : v;
+}
+// Whole cents of a reported dollar amount by the Cents rule (spec 16.2: its shortest decimal string, half up), any size.
+const ssCentsRule = v => (v < 0 ? -decimalToCents(String(-v)) : decimalToCents(String(v)));
+// spec 17.5 step 3 before the credit: 100 x (fed_total_tax - fed_withheld - fed_addl_medicare_withheld), exact cents.
+// null when one of the three is not a finite number.
+const SS_BALANCE_PARTS = ['fed_total_tax', 'fed_withheld', 'fed_addl_medicare_withheld'];
+const ssBalanceBeforeCents = v => (SS_BALANCE_PARTS.every(k => typeof v[k] === 'number' && Number.isFinite(v[k]))
+  ? SS_BALANCE_PARTS.map(k => ssCentsRule(v[k])).reduce((a, b, i) => (i ? a - b : b)) : null);
+const ssAllSmall = vals => vals.every(v => typeof v === 'number' && Math.abs(v) < CENTS_EXACT_LIMIT);
 // spec 17.3 <E> / <S>
 const ssMoneyText = c => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
 // Per person: given cents (null when not given or not on a return) and credit cents.
@@ -1935,6 +1952,19 @@ function centsSumHolds(h, a, b) {
   if (h === a + b) return true;
   if ([h, a, b].every(v => Math.abs(v) < CENTS_EXACT_LIMIT)) return Math.round(h * 100) === Math.round(a * 100) + Math.round(b * 100);
   return Math.abs(h - (a + b)) <= 4 * Number.EPSILON * Math.max(Math.abs(h), Math.abs(a), Math.abs(b));
+}
+// The same for a section 17 key (the three credit keys, and fed_balance when they exist) of a separate household:
+// exact as above while every value is below 2^50 cents; otherwise each return's exact cents (credits from the entries,
+// fed_balance from section 17.5 step 3) and their sum must each report as the value shown (spec 17.5, 17.7 inv. 10).
+function ssSumHolds(inp, k, h, r0, r1) {
+  const a = r0[k], b = r1[k];
+  if (ssAllSmall([h, a, b])) return centsSumHolds(h, a, b);
+  if ([r0, r1].some(r => ssBalanceBeforeCents(r) === null)) return false;
+  const { credit } = ssExpected(inp);
+  const exact = (r, j) => ({ fed_excess_ss_credit: credit[j], fed_excess_ss_credit_a: j === 0 ? credit[0] : 0n,
+    fed_excess_ss_credit_b: j === 1 ? credit[1] : 0n, fed_balance: ssBalanceBeforeCents(r) - credit[j] })[k];
+  const c0 = exact(r0, 0), c1 = exact(r1, 1);
+  return a === ssReport(c0) && b === ssReport(c1) && h === ssReport(c0 + c1);
 }
 const ssW3 = /^Spouse ([12]) Social Security withheld \(\$(0|[1-9]\d*)\.(\d\d)\) differs from the \$(0|[1-9]\d*)\.\d\d figured from the salary entered; check box 4 of each W-2\.$/;
 const ssW4 = /^Spouse ([12]) Social Security withheld \(\$(0|[1-9]\d*)\.(\d\d)\) is more than the \$(0|[1-9]\d*)\.\d\d figured from the salary entered; the salary may leave out a job\.$/;
@@ -2024,7 +2054,7 @@ function ssInvariants(scen, eng, ref) {
         note(side, '5', ok, s.id);
       }
       // 10: separate household sums in cents
-      if (st === 'separate' && x.given && rv !== null) note(side, '10', ['fed_balance', ...SS_KEYS].every(k => centsSumHolds(b.values[k], rv[0][k], rv[1][k])), s.id);
+      if (st === 'separate' && x.given && rv !== null) note(side, '10', ['fed_balance', ...SS_KEYS].every(k => ssSumHolds(inp, k, b.values[k], rv[0], rv[1])), s.id);
       // 12 and the W1 to W4 part of 4 that needs no rerun
       const w = Array.isArray(b.warnings) ? b.warnings.map(String) : [];
       const sw = w.filter(t => SS_WARNING.test(t));
@@ -2059,11 +2089,19 @@ function ssInvariants(scen, eng, ref) {
         if (blankEverywhere) note(side, '1', whole(b) === whole(x), id);
         note(side, '2', b.filingStatus === x.filingStatus && b.home === x.home && otherKeysSame(b.values, x.values) &&
           rb.every((r, k) => otherKeysSame(r, rx[k])), id);
-        // 3: fed_balance(X) = fed_balance(X0) - fed_excess_ss_credit(X), in cents, per return and household
+        // 3: fed_balance(X) = fed_balance(X0) - fed_excess_ss_credit(X), in cents, per return and household. On exact
+        // cents: X0's balance is its whole dollars, or past 2^53 dollars its section 17.5 step 3 cents (which must
+        // report as X0's value); the credit is read from X below 2^50 cents, else from the entries; X must show the
+        // section 17.5 report of the difference (equal to the reported difference while every value is below 2^53 cents).
         const shift = (vb, vx, expC) => {
           if (!Number.isInteger(vx.fed_balance)) return false;
+          let B0 = BigInt(vx.fed_balance) * 100n;
+          if (!Number.isSafeInteger(vx.fed_balance)) {
+            B0 = ssBalanceBeforeCents(vx);
+            if (B0 === null || ssReport(B0) !== vx.fed_balance) return false;
+          }
           const C = hasOwn(vb, 'fed_excess_ss_credit') ? ssCentsOf(vb.fed_excess_ss_credit, expC) : 0n;
-          return vb.fed_balance === ssReport(BigInt(vx.fed_balance) * 100n - C);
+          return vb.fed_balance === ssReport(B0 - C);
         };
         note(side, '3', shift(b.values, x.values, ex.credit[0] + ex.credit[1]) &&
           (st !== 'separate' || (shift(rb[0], rx[0], ex.credit[0]) && shift(rb[1], rx[1], ex.credit[1]))), id);
@@ -2093,14 +2131,14 @@ function ssInvariants(scen, eng, ref) {
     presence: '17.6 presence: the three keys exist (in values and, for separate, in both returns) exactly when someone on the returns has a given entry (every scenario)',
     1: '1. every entry blank (missing, null, ""): byte-identical to the input without the key (filingStatus, home, values, warnings, returns, withholdingPlan)',
     2: '2. X and X0 (every entry removed): every key of values and of each return other than fed_balance and the three new keys identical; filingStatus and home identical',
-    3: '3. fed_balance(X) = fed_balance(X0) - fed_excess_ss_credit(X) in cents, per return and household',
+    3: '3. fed_balance(X) = fed_balance(X0) - fed_excess_ss_credit(X) in exact cents, per return and household; X shows the spec 17.5 report of that value (nearest double, saturated past the largest double; the reported difference itself while every value is below 2^53 cents)',
     4: '4. warnings(X) = warnings(X0) plus only W1 to W4; W1 and W2 exactly for the entries that are not numbers or negative; W3 only for 0 < E < M and W4 only for E > M, quoting E; each string once',
-    5: '5. per person, never pooled: _a = max(0, E_a - M), _b = max(0, E_b - M) (0 when not given or not on a return), credit = _a + _b; the other spouse\'s key 0 on each separate return',
+    5: '5. per person, never pooled: _a = max(0, E_a - M), _b = max(0, E_b - M) (0 when not given or not on a return), credit = _a + _b, each shown as the spec 17.5 report of its exact cents (nearest double, saturated past the largest double); the other spouse\'s key 0 on each separate return',
     6: '6. every given entry at most M: every credit key 0, fed_balance unchanged from X0, no W4',
     7: '7. independence: the credit keys are unchanged with another home, other work states and other salaries (every 4th ssx scenario)',
     8: '8. joint swap (with the entries): _a and _b exchange, every household value identical (every 2nd joint ssx scenario)',
     9: '9. single and head of household: removing spouses[1].socialSecurityWithheld changes nothing (byte-identical result)',
-    10: '10. separate: household fed_excess_ss_credit, _a, _b and fed_balance = returns[0] + returns[1] in cents',
+    10: '10. separate: household fed_excess_ss_credit, _a, _b and fed_balance = returns[0] + returns[1] in cents (past 2^50 cents: each return\'s exact cents and their sum, each shown as its spec 17.5 report)',
     11: '11. withholdingPlan differs from X0 only in each return\'s fed plan, penalty_free.fed and the PW11 / PW12 paycheck warnings (16.7.9: they add the fed extra; the spec sentence leaves them out)',
     12: '12. no W3 and W4 with the same spouse tag'
   };
@@ -2147,7 +2185,7 @@ function ssSection(scen, eng, ref, mism) {
     if (SS_KEYS.some(k => hasOwn(eng[i].values, k))) o.keys++;
     if (ssWarnings(eng[i]).length) o.warn++;
   });
-  L.push('Every key is compared, including the three new keys (`fed_excess_ss_credit`, `_a`, `_b`, after `fed_withheld`), per return for separate; a key on one side only is a mismatch. The warnings W1 to W4 of spec 17.3 are compared as exact strings (key `warnings(social security)`). Sets: ssx-cases (spec 17.11 cases 1 to 24 and H1 to H3), ssx-none, ssx-grid, ssx-check, ssx-clean, ssx-large, ssx-helper, ssx-fuzz; own seed, appended last.', '');
+  L.push('Every key is compared, including the three new keys (`fed_excess_ss_credit`, `_a`, `_b`, after `fed_withheld`), per return for separate; a key on one side only is a mismatch. The warnings W1 to W4 of spec 17.3 are compared as exact strings (key `warnings(social security)`). Sets: ssx-cases (spec 17.11 cases 1 to 24 and H1 to H3), ssx-none, ssx-grid, ssx-check, ssx-clean, ssx-large, ssx-helper, ssx-fuzz, ssx-cases-large (cases 25 to 29, pinned, after every other scenario); own seed, appended last.', '');
   L.push('| Set, status, year | Scenarios | Full agreement | Engine has the keys | Engine gives a W1 to W4 note | Engine threw | Reference threw |');
   L.push('|---|---|---|---|---|---|---|');
   Object.keys(G).sort().forEach(k => { const o = G[k]; L.push(`| ${k} | ${o.n} | ${o.agree} | ${o.keys} | ${o.warn} | ${o.eThrew} | ${o.rThrew} |`); });

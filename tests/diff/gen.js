@@ -2285,9 +2285,24 @@ function ssFuzz(R, n) {
   }
   return out;
 }
+// ssx-cases-large: spec 17.11 cases 25 to 29 (credits and balances past the largest double, SS 14 and SS 16) as pinned
+// households. A set of its own after ssx-fuzz, no random draws, so every earlier scenario keeps its input and position.
+function ssLargeCases() {
+  const out = [];
+  const MAXD = 1.7976931348623157e308;
+  const sp = (fedWithheld, entry) => { const p = spouse('NJ', 200000); p.withheld = { fed: fedWithheld, ny: null, nj: null }; return ssSet(p, entry); };
+  const push = (label, year, status, sps) => out.push({ set: 'ssx-cases-large', label: `case ${label}`, input: ssHousehold(year, status, 'NJ', sps, {}) });
+  push('25 (very large entry)', 2025, 'single', [sp(10000, 1e307), spouse('none', 0)]);
+  push('26 (entry at the largest double)', 2025, 'single', [sp(10000, MAXD), spouse('none', 0)]);
+  push('27 (joint sum above the largest double)', 2025, 'joint', [sp(10000, MAXD), ssSet(spouse('NJ', 200000), MAXD)]);
+  push('28 (separate household sum above the largest double)', 2025, 'separate', [sp(10000, MAXD), sp(10000, MAXD)]);
+  push('29 (balance above the largest double)', 2025, 'single', [sp(MAXD, MAXD), spouse('none', 0)]);
+  return out;
+}
 function ssSets() {
   const R = rng(20361214);
-  return [].concat(ssCases(), ssNone(R, 4), ssGrid(R, 3), ssCheck(R), ssClean(R), ssLarge(R), ssHelper(R, 3000), ssFuzz(R, 8000));
+  return [].concat(ssCases(), ssNone(R, 4), ssGrid(R, 3), ssCheck(R), ssClean(R), ssLarge(R), ssHelper(R, 3000), ssFuzz(R, 8000),
+    ssLargeCases());
 }
 
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
