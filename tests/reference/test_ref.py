@@ -3643,6 +3643,34 @@ def ssc(x):
         return int(D(str(x)) * 100)
 
 
+from fractions import Fraction as _Fr  # noqa: E402
+_SS_MAXD = sys.float_info.max
+
+
+def ss_rule(c):
+    """Spec 17.5 reporting (SS 14, SS 16) from the exact rational c / 100, written independently of ref: a whole
+    number up to 2^53 as an int, above the largest double that double with the sign, else the nearest double."""
+    x = _Fr(c, 100)
+    if x.denominator == 1 and abs(x) <= 2 ** 53:
+        return int(x)
+    if abs(x) > _Fr(_SS_MAXD):
+        return _SS_MAXD if x > 0 else -_SS_MAXD
+    return float(x)
+
+
+def ss_shape(x):
+    """Exact structure with types: checkeq rounds numbers to 28 digits, too coarse for these amounts."""
+    if isinstance(x, dict):
+        return {k: ss_shape(y) for k, y in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [ss_shape(y) for y in x]
+    return (type(x).__name__, x)
+
+
+def ss_same(got, want):
+    return ss_shape(got) == ss_shape(want)
+
+
 def ssp(ws="NJ", salary=200000, e=_SS_NOKEY, **extra):
     p = {"workState": ws, "salary": salary}
     p.update(extra)
@@ -3720,15 +3748,13 @@ def ss_inv(name, inp):
             ok &= v["fed_balance"] == v0["fed_balance"] and type(v["fed_balance"]) is type(v0["fed_balance"])
             continue
         want = parts if n == 0 else [parts[0] if n == 1 else 0, parts[1] if n == 2 else 0]
-        ok &= [ssc(v[k]) for k in SS_KEYS] == [want[0] + want[1]] + want                # invariant 5
-        ok &= ssc(v["fed_balance"]) == ssc(v0["fed_balance"]) - (want[0] + want[1])     # invariant 3
+        # invariants 5 and 3 in exact cents, each reported per 17.5 (SS 14, SS 16): value and int/float type
+        ok &= ss_same([v[k] for k in SS_KEYS], [ss_rule(x) for x in [want[0] + want[1]] + want])      # invariant 5
+        ok &= ss_same(v["fed_balance"], ss_rule(ssc(v0["fed_balance"]) - (want[0] + want[1])))       # invariant 3
         ok &= list(v).index("fed_excess_ss_credit") == list(v).index("fed_withheld") + 1  # key order
         ok &= list(v).index("fed_balance") == list(v).index("fed_excess_ss_credit_b") + 1
-        for k in SS_KEYS + ("fed_balance",):                                            # 17.5 reporting
-            c = ssc(v[k])
-            ok &= (type(v[k]) is int) if c % 100 == 0 else (v[k] == c / 100)        # ruling SS 14
-    if sep and given:                                                                   # invariant 10
-        ok &= all(ssc(places[0][k]) == ssc(places[1][k]) + ssc(places[2][k]) for k in SS_KEYS + ("fed_balance",))
+    if sep and given:                                    # invariant 10: household = sum of the returns in exact cents
+        ok &= ssc(places0[0]["fed_balance"]) == ssc(places0[1]["fed_balance"]) + ssc(places0[2]["fed_balance"])
     w, w0 = set(r["warnings"]), set(r0["warnings"])
     ok &= w0 <= w and all(_SS_RE.match(x) for x in w - w0)                               # invariant 4
     ok &= len(r["warnings"]) == len(w) or not sep
@@ -4000,134 +4026,135 @@ for _n in range(160):
     _r2 = ref.compute(_x2)
     checkeq("SSX inv 7 sample %d" % _n, [_r2["values"].get(k) for k in SS_KEYS], [_r["values"].get(k) for k in SS_KEYS])
 
-# ---------------- ruling SS 14: a cent amount is the double nearest c / 100, any size; whole dollars stay exact integers
-import math as _math
-from fractions import Fraction as _Fr
-_SS_MAXD = 1.7976931348623157e308
+# ---------------- rulings SS 14 and SS 16: reporting a cent amount of any size (spec 17.5), helper C (spec 17.8)
+import math as _math  # noqa: E402
 
 
-def _ss14_shape(x):
-    """Exact structure for comparison: checkeq rounds numbers to 28 digits, too coarse for these amounts."""
-    if isinstance(x, dict):
-        return {k: _ss14_shape(v) for k, v in x.items()}
-    if isinstance(x, (list, tuple)):
-        return [_ss14_shape(v) for v in x]
-    return (type(x).__name__, x)
-
-
-def ss14eq(name, got, want):
-    check(name, _ss14_shape(got) == _ss14_shape(want), True)
-
-
-def _ss14_want(c):
-    """Ruling SS 14 written independently: exact integer when whole, else the double nearest the rational c / 100."""
-    return c // 100 if c % 100 == 0 else float(_Fr(c, 100))
-
-
-def _ss14_entry_cents(e):
-    """Cents of an entry from its shortest decimal string, exactly (half up; these entries have no third decimal)."""
+def _ss16_entry_cents(e):
+    """Cents of an entry from its shortest decimal string, exactly (half up)."""
     q = _Fr(repr(e)) * 100
     return (q.numerator * 2 + q.denominator) // (2 * q.denominator)
 
 
-def _ss14_finite(x):
-    return type(x) is int or (type(x) is float and _math.isfinite(x))
+def _ss16_finite(x):
+    """Every number in a structure is an int or a finite float."""
+    if isinstance(x, dict):
+        return all(_ss16_finite(y) for y in x.values())
+    if isinstance(x, (list, tuple)):
+        return all(_ss16_finite(y) for y in x)
+    return not isinstance(x, float) or _math.isfinite(x)
 
 
-def _ss14_vals(r):
-    out = [r["values"]] + [x["values"] for x in r.get("returns", [])]
-    return out
+def _ss16_run(inp):
+    try:
+        return ref.compute(inp), None
+    except Exception as ex:                                                                 # noqa: BLE001
+        return None, repr(ex)
+
+
+def _ss16_values(r):
+    return [r["values"]] + [x["values"] for x in r.get("returns", [])]
+
+
+def ss14eq(name, got, want):
+    check(name, ss_same(got, want), True)
+
+
+_SS16_STUB = stub("biweekly", 10, 8000, {"fed": 30000, "nj": 9000}, {"fed": 1500, "nj": 400})
+SS16_RESULTS = []
+
+
+def _ss16_check(nm, inp, people_cents):
+    """people_cents: the exact credit cents of Spouse 1 and Spouse 2 computed here. Checks every place against
+    ss_rule of exact cents, finiteness, JSON, and the helper (with a pay stub on every person) reading the double."""
+    r, err = _ss16_run(inp)
+    _r0, err0 = _ss16_run(ss_strip(inp))
+    ss14eq(nm + " no exception", [err, err0], [None, None])
+    if r is None or _r0 is None:
+        return
+    sep = "returns" in r
+    ca, cb = people_cents
+    want_parts = [[ca, cb]] + ([[ca, 0], [0, cb]] if sep else [])
+    for v, v0, (pa, pb), where in zip(_ss16_values(r), _ss16_values(_r0), want_parts, ("household", "return 1", "return 2")):
+        ss14eq("%s %s credit keys" % (nm, where), [v[k] for k in SS_KEYS], [ss_rule(pa + pb), ss_rule(pa), ss_rule(pb)])
+        ss14eq("%s %s fed_balance" % (nm, where), v["fed_balance"], ss_rule(100 * v0["fed_balance"] - (pa + pb)))
+        ss14eq("%s %s finite" % (nm, where), _ss16_finite([v[k] for k in SS_KEYS + ("fed_balance",)]), True)
+        SS16_RESULTS.append((nm, where, [v[k] for k in SS_KEYS + ("fed_balance",)]))
+    ss14eq(nm + " every value finite", _ss16_finite(_ss16_values(r)), True)
+    ss14eq(nm + " JSON round trip", json.loads(json.dumps(r["values"])), r["values"])
+    ss14eq(nm + " JSON strict (no Infinity, no NaN)", isinstance(json.dumps(_ss16_values(r), allow_nan=False), str), True)
+    # the helper with pay stub entries: no exception, finite or exact values, F from the Cents of the reported double
+    xp = copy.deepcopy(inp)
+    for sp in xp["spouses"]:
+        sp["paystub"] = copy.deepcopy(_SS16_STUB)
+    rp, errp = _ss16_run(xp)
+    ss14eq(nm + " helper no exception", errp, None)
+    if rp is None:
+        return
+    ss14eq(nm + " helper present", "withholdingPlan" in rp, True)
+    ss14eq(nm + " helper finite", _ss16_finite(rp["withholdingPlan"]), True)
+    for vv, plan in zip(_ss16_values(rp)[1:] if sep else _ss16_values(rp), rp["withholdingPlan"]["returns"]):
+        F = _ss16_entry_cents(vv["fed_excess_ss_credit"]) // 100
+        ss14eq(nm + " helper tax = T - floor(Cents(reported) / 100)", plan["fed"]["tax"],
+               vv["fed_total_tax"] - vv["fed_addl_medicare_withheld"] - F)
 
 
 for _y in (2025, 2026):
+    _M = SS_M[_y]
     for _e in (1e306, 1e307, _SS_MAXD):
-        _nm = "SSX ruling 14 %d single %r" % (_y, _e)
+        _c = _ss16_entry_cents(_e) - _M
         _x = ss_inp(_y, "single", [ssp(salary=200000, e=_e)])
-        try:
-            _r, _r0 = ref.compute(_x), ref.compute(ss_strip(_x))
-            _err = None
-        except Exception as _ex:                                                            # noqa: BLE001
-            _r, _err = None, repr(_ex)
-        ss14eq(_nm + " no exception", _err, None)
-        if _r is None:
-            continue
-        _c = _ss14_entry_cents(_e) - SS_M[_y]
-        _v, _v0 = _r["values"], _r0["values"]
-        ss14eq(_nm + " every value finite", all(_ss14_finite(x) for x in _v.values() if not isinstance(x, bool)
-                                                 and x is not None), True)
-        ss14eq(_nm + " credit", [_v[k] for k in SS_KEYS], [_ss14_want(_c), _ss14_want(_c), 0])
-        ss14eq(_nm + " fed_balance", _v["fed_balance"], _ss14_want(100 * _v0["fed_balance"] - _c))
-        ss14eq(_nm + " JSON round trip", json.loads(json.dumps(_r["values"]))["fed_excess_ss_credit"], _v["fed_excess_ss_credit"])
-        ss14eq(_nm + " JSON plain number", json.dumps(_v["fed_excess_ss_credit"]), str(_ss14_want(_c)))
-        if _c % 100 == 0:                                                               # ssc() is exact only for these
-            ss_inv("ruling 14 %d single %r" % (_y, _e), _x)
-        # with a pay stub: the helper's F = floor(C / 100) stays exact
-        _xp = ss_inp(_y, "single", [ssp(salary=200000, e=_e, paystub=stub("biweekly", 10, 8000, {"fed": 30000, "nj": 9000},
-                                                                           {"fed": 1500, "nj": 400}))])
-        _rp = ref.compute(_xp)
-        _vp = _rp["values"]
-        ss14eq(_nm + " helper tax = T - floor(C / 100)", _rp["withholdingPlan"]["returns"][0]["fed"]["tax"],
-                _vp["fed_total_tax"] - _vp["fed_addl_medicare_withheld"] - _c // 100)
-    # married filing separately household: one huge entry per spouse
-    for _e in (1e306, 1e307, _SS_MAXD):
-        _nm = "SSX ruling 14 %d separate %r" % (_y, _e)
+        _ss16_check("SSX SS14 %d single %r" % (_y, _e), _x, [_c, 0])
+        ss_inv("SS14 %d single %r" % (_y, _e), _x)
         _x = ss_inp(_y, "separate", [ssp(salary=200000, e=_e), ssp("NY", 90000, e=13299.55)])
-        try:
-            _r, _r0 = ref.compute(_x), ref.compute(ss_strip(_x))
-            _err = None
-        except Exception as _ex:                                                            # noqa: BLE001
-            _r, _err = None, repr(_ex)
-        ss14eq(_nm + " no exception", _err, None)
-        if _r is None:
-            continue
-        _ca, _cb = (_ss14_entry_cents(z) - SS_M[_y] for z in (_e, 13299.55))
-        ss14eq(_nm + " every value finite", all(_ss14_finite(x) for v in _ss14_vals(_r) for x in v.values()
-                                                 if not isinstance(x, bool) and x is not None), True)
-        _hv, _hv0 = _r["values"], _r0["values"]
-        ss14eq(_nm + " household credit", [_hv[k] for k in SS_KEYS], [_ss14_want(_ca + _cb), _ss14_want(_ca), _ss14_want(_cb)])
-        _b0 = [100 * x["values"]["fed_balance"] for x in _r0["returns"]]
-        ss14eq(_nm + " household fed_balance", _hv["fed_balance"], _ss14_want(_b0[0] - _ca + _b0[1] - _cb))
-        ss14eq(_nm + " return credits", [[x["values"][k] for k in SS_KEYS] for x in _r["returns"]],
-                [[_ss14_want(_ca), _ss14_want(_ca), 0], [_ss14_want(_cb), 0, _ss14_want(_cb)]])
-        ss14eq(_nm + " return fed_balance", [x["values"]["fed_balance"] for x in _r["returns"]],
-                [_ss14_want(_b0[0] - _ca), _ss14_want(_b0[1] - _cb)])
-        ss14eq(_nm + " JSON round trip", json.loads(json.dumps(_r["values"])), _r["values"])
-# the reporting helper itself on huge cent amounts that are not whole dollars, up to the largest finite double
-_cmax = int(_Fr(_SS_MAXD)) * 100
-for _c in (10 ** 309 + 7, -(10 ** 309) - 7, 10 ** 310 + 50, _cmax + 37, -_cmax - 49, 2 ** 53 + 1, 2 ** 60 + 3, 2 ** 1000 + 1):
+        _ss16_check("SSX SS14 %d separate %r" % (_y, _e), _x, [_c, _ss16_entry_cents(13299.55) - _M])
+        ss_inv("SS14 %d separate %r" % (_y, _e), _x)
+    # SS 16: sums past the largest double saturate
+    _c = _ss16_entry_cents(_SS_MAXD) - _M
+    _x = ss_inp(_y, "joint", [ssp(salary=200000, e=_SS_MAXD), ssp(e=_SS_MAXD)])
+    _ss16_check("SSX SS16 %d joint both largest" % _y, _x, [_c, _c])
+    ss_inv("SS16 %d joint both largest" % _y, _x)
+    _x = ss_inp(_y, "separate", [ssp(salary=200000, e=_SS_MAXD), ssp(e=_SS_MAXD)])
+    _ss16_check("SSX SS16 %d separate both largest" % _y, _x, [_c, _c])
+    ss_inv("SS16 %d separate both largest" % _y, _x)
+    _x = ss_inp(_y, "single", [ssp(salary=200000, e=_SS_MAXD, withheld={"fed": _SS_MAXD})])
+    _ss16_check("SSX SS16 %d single largest plus largest withholding" % _y, _x, [_c, 0])
+    ss_inv("SS16 %d single largest plus largest withholding" % _y, _x)
+
+# the reporting helper itself
+_cmax = int(_SS_MAXD) * 100
+for _c in (10 ** 309 + 7, -(10 ** 309) - 7, 10 ** 310 + 50, _cmax - 63, -_cmax + 49, _cmax + 1, -_cmax - 1, _cmax + 37,
+           (int(_SS_MAXD) + 2 ** 970) * 100, -(int(_SS_MAXD) + 2 ** 970) * 100, 10 ** 320, -(10 ** 320), 10 ** 320 + 1,
+           _cmax, -_cmax, 2 ** 53 * 100, -(2 ** 53) * 100, (2 ** 53 + 1) * 100, (2 ** 53 + 3) * 100, 2 ** 53 + 1, 2 ** 60 + 3,
+           2 ** 1000 + 1, 10 ** 20 * 100, 0, 100, -29994, 7):
     _got = ref._ss_report(_c)
-    ss14eq("SSX ruling 14 report %d finite" % _c, type(_got) is float and _math.isfinite(_got), True)
-    ss14eq("SSX ruling 14 report %d nearest" % _c, _got, float(_Fr(_c, 100)))
-ss14eq("SSX ruling 14 report whole huge", [ref._ss_report(_cmax), type(ref._ss_report(10 ** 320))], [int(_Fr(_SS_MAXD)), int])
-_lim = (int(_Fr(_SS_MAXD)) + 2 ** 970) * 100
-ss14eq("SSX ruling 14 report just below overflow", ref._ss_report(_lim - 1), _SS_MAXD)
-# two people at the largest entry: the sum passes the largest double; nothing raises
-for _y in (2025, 2026):
-    for _st in ("joint", "separate"):
-        try:
-            ref.compute(ss_inp(_y, _st, [ssp(salary=200000, e=_SS_MAXD), ssp(e=_SS_MAXD)]))
-            _err = None
-        except Exception as _ex:                                                            # noqa: BLE001
-            _err = repr(_ex)
-        ss14eq("SSX ruling 14 %d %s two largest entries no exception" % (_y, _st), _err, None)
-ss14eq("SSX ruling 14 whole huge JSON", json.dumps(ref._ss_report(10 ** 320)), "1" + "0" * 318)
-# stage: exact credit C passed straight in, not whole, beyond 2^53 cents; credit and fed_balance under the rule
+    ss14eq("SSX SS16 report %d" % _c, _got, ss_rule(_c))
+    ss14eq("SSX SS16 report %d finite" % _c, _ss16_finite(_got), True)
+ss14eq("SSX SS16 report saturates", [ref._ss_report(10 ** 320), ref._ss_report(-(10 ** 320)), ref._ss_report(_cmax + 1)],
+       [_SS_MAXD, -_SS_MAXD, _SS_MAXD])
+ss14eq("SSX SS14 whole above 2^53 is the double", [ref._ss_report((2 ** 53 + 1) * 100), ref._ss_report(10 ** 22)],
+       [float(2 ** 53), 1e20])
+ss14eq("SSX SS14 whole at 2^53 stays an int", ref._ss_report(2 ** 53 * 100), 2 ** 53)
+# stage: credit and balance past the largest double
 _v = dict(fbv(10000, 10000))
 ref.apply_ss_credit(2026, "single", {0: _cmax + 37 + SS_M[2026]}, _v)
-ss14eq("SSX ruling 14 stage near max", [_v["fed_excess_ss_credit"], _v["fed_balance"]],
-        [float(_Fr(_cmax + 37, 100)), float(_Fr(-_cmax - 37, 100))])
-# below 2^53 the new rule equals the old float(c) / 100
-_ss14_rng = _random.Random(1400014)
-_ss14_ok, _ss14_n = True, 0
+ss14eq("SSX SS16 stage near max", [_v["fed_excess_ss_credit"], _v["fed_balance"]], [_SS_MAXD, -_SS_MAXD])
+# below 2^53 the new rule equals the old float(c) / 100 (not whole) and the int c // 100 (whole)
+_ss16_rng = _random.Random(1400016)
+_ss16_ok, _ss16_n = True, 0
 for _k in range(2500):
-    _c = _ss14_rng.choice([_ss14_rng.randrange(-2 ** 53 + 1, 2 ** 53), _ss14_rng.randrange(-10 ** 6, 10 ** 6),
-                           _ss14_rng.randrange(2 ** 52, 2 ** 53)])
+    _c = _ss16_rng.choice([_ss16_rng.randrange(-2 ** 53 + 1, 2 ** 53), _ss16_rng.randrange(-10 ** 6, 10 ** 6),
+                           _ss16_rng.randrange(2 ** 52, 2 ** 53)])
+    _ss16_n += 1
     if _c % 100 == 0:
-        _c += 1
-    _ss14_n += 1
-    _ss14_ok &= ref._ss_report(_c) == float(_c) / 100 == float(_Fr(_c, 100))
-ss14eq("SSX ruling 14 sweep below 2^53 (%d amounts) equals float(c) / 100" % _ss14_n, _ss14_ok, True)
-ss14eq("SSX ruling 14 sweep size", _ss14_n >= 2000, True)
+        _ss16_ok &= ss_same(ref._ss_report(_c), _c // 100)
+    else:
+        _ss16_ok &= ss_same(ref._ss_report(_c), float(_c) / 100) and ss_same(ss_rule(_c), float(_c) / 100)
+check("SSX SS14 sweep below 2^53 (%d amounts) equals the old rule" % _ss16_n, _ss16_ok, True)
+check("SSX SS14 sweep size", _ss16_n >= 2000, True)
+if os.environ.get("SS16_SHOW"):
+    for _row in SS16_RESULTS:
+        print("SS16", _row)
 
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
