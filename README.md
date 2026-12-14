@@ -36,7 +36,7 @@ On a phone:
 
 <img src="tests/screenshots/tab-1-about-390.png" alt="About you tab on a phone" width="260"> <img src="tests/screenshots/tab-2-income-390.png" alt="Income tab on a phone" width="260"> <img src="tests/screenshots/tab-6-full-breakdown-390.png" alt="Full breakdown on a phone" width="260">
 
-The W-4 helper on the Taxes already paid tab: what to change on each withholding form, from each person's latest pay stub.
+The W-4 helper on the Taxes already paid tab: what to change on each withholding form, from each person's latest pay stub. Pay per paycheck comes from the yearly salary unless typed under the closed "Fine-tune" fold.
 
 <img src="tests/screenshots/w4-helper-1280.png" alt="W-4 helper with a plan for a couple" width="640">
 
