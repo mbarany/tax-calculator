@@ -66,7 +66,7 @@ The tests also need Python 3 and, for the end-to-end test, Google Chrome.
 ## How accuracy is checked
 
 - Two independent implementations: `src/engine.js` and a separate Python reference in `tests/reference/`.
-  `tests/diff/run.js` generates tens of thousands of households from a fixed seed (bracket edges, grids and random
+  `tests/diff/run.js` generates hundreds of thousands of households from a fixed seed (bracket edges, grids and random
   draws) and requires both to agree on every output.
 - Official-source audit: every rate, limit and table was checked against the published IRS, New York, New York City,
   Yonkers and New Jersey documents (`tests/audit/`).
@@ -75,6 +75,8 @@ The tests also need Python 3 and, for the end-to-end test, Google Chrome.
 - Hand-prepared returns: worked returns done line by line from the official forms before reading the engine.
 - Withholding plans: no outside calculator works these out, so they rest on the official IRS, New York and New Jersey
   worksheets, an independent review of that research, households worked by hand, and the two implementations.
+- Extra Social Security from two or more employers: no outside calculator was run for this credit; it rests on the
+  IRS instructions quoted in the research, examples worked by hand, and the two implementations.
 
 The details and current results are in [docs/verification.md](docs/verification.md).
 

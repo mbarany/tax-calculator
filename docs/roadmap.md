@@ -1,6 +1,6 @@
 # Roadmap: wider coverage
 
-**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4) is done in `docs/spec.md` section 16, the engine and the Python reference; its page is being built. The optional box for extra Social Security taken out by two or more employers (phase 5) is in progress: its rules are in `docs/spec.md` section 17; the engine, the reference and the page are not built yet. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
+**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4, `docs/spec.md` section 16) and the optional box for extra Social Security taken out by two or more employers (phase 5, `docs/spec.md` section 17) are done in the rules, the engine, the Python reference and the page. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
 
 ## Coverage
 
@@ -26,7 +26,7 @@ Each rests on research with quoted official sources (see `CLAUDE.md` hard rules)
 | New Jersey nonresident return | NJ-1040NR for a New York resident working in New Jersey | done |
 | New York credit for tax paid to New Jersey | IT-112-R, the mirror of the New Jersey credit for tax paid to New York | done |
 | Federal and state loop | One rule for every home and status (`docs/spec.md` section 1, rules L1 to L8) | done |
-| Extra Social Security from two or more employers | One optional box per person; the federal credit for Social Security taken out above the year's maximum, refundable, lowering only the federal balance (`docs/spec.md` section 17). New Jersey's NJ-2450 credit is not computed | in progress |
+| Extra Social Security from two or more employers | One optional box per person; the federal credit for Social Security taken out above the year's maximum, refundable, lowering only the federal balance (`docs/spec.md` section 17). What it leaves out is under Ideas not built | done |
 | Withholding helper (the W-4 helper) | From optional pay stub entries, per tax and person: what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly and by when, so the year ends owing nothing; plus the least extra that avoids the underpayment penalty (`docs/spec.md` section 16) | done |
 
 ## Code structure
@@ -73,13 +73,16 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | 2 | New York State residents working in New York or New Jersey | done |
 | 3 | New York City and Yonkers, including the Yonkers earnings tax for commuters | done (built with phase 2) |
 | 4 | Withholding helper: what to change on the withholding forms for the rest of the year. No outside tool computes a plan, so the comparison with outside tools is replaced by the review of the research (`research/31`) | done |
-| 5 | Extra Social Security from two or more employers: one box per person and the federal credit (`research/33`) | in progress: rules written |
+| 5 | Extra Social Security from two or more employers: one box per person and the federal credit (`research/33`). No outside calculator was run for it; see `docs/verification.md` | done |
 
 ## Ideas not built
 
 | Idea | Why it is not built yet |
 |---|---|
-| New Jersey's credit for extra unemployment, disability and family leave amounts from two or more employers (Form NJ-2450) | Researched (`research/33` B1 to B4) but left out by the owner's choice (`docs/decisions.md` SS 2); it needs per-person amounts for three contributions |
+| New Jersey's credit for extra unemployment, disability and family leave amounts from two or more employers (Form NJ-2450) | Researched (`research/33` B1 to B4) but left out by the owner's choice (`docs/decisions.md` SS 2): it needs three more boxes per person (one per contribution), and the amount at stake is small: the three yearly maxima add to $1,110.26 per person for 2025 and $909.02 for 2026 (`research/33` B2), and the research examples give back between $28.48 and $269.78 (N1 to N6) |
+| Anything for New York disability or paid family leave taken by two employers | Nothing is claimed on the New York return: disability is settled between the employers, and no refund route for paid family leave was found (`research/33` C1 to C3) |
+| Extra Social Security taken out by a single employer | It does not come back on the tax return: the employer pays it back, or the person claims it with Form 843 (`research/33` A2). The page says so and does not count it |
+| Social Security owed at filing on tips, on group-term life insurance, or as a worker treated as a contractor | Uncollected tax (W-2 box 12 codes A, B, M, N), Form 8919 and Form 4137 are outside the page's wage-earner scope (`research/33` A3); the page lists them as not covered |
 | A "work it out from my W-2" helper | The page asks for salary and pre-tax amounts; a helper would derive them from W-2 boxes |
 | Simulating employer payroll in the withholding helper | The helper spreads what is still owed over the paychecks left (`docs/decisions.md` Helper 1). Simulating each employer's withholding tables (`research/30` Design B) could later serve as a check of the stub figures the person enters |
 | Employer HSA money (and HSA contributions made outside payroll) | New Jersey and New York treatment is not settled by an official source (`docs/decisions.md` Open questions) |

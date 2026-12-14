@@ -36,12 +36,13 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 | `options` | `ny2026CharityUsesFederalFloor` (only `true` turns it on), `niitStateTaxAllocation` (`prorate` or `none`) |
 | `spouses[i].paystub` | withholding helper, optional: `frequency`, `checksLeft`, `checksBeforeChange`, `payPerCheck`, `withheldToDate` and `withheldPerCheck` (each `{ fed, ny, nyc, yonkers, nj }`). Each person's own, in every filing status (`docs/spec.md` section 16.3) |
 | `withholdingPlan` | withholding helper, optional: `extraShareA` (joint: Spouse 1's share of each extra, 0 to 1; blank splits by pay) |
+| `spouses[i].socialSecurityWithheld` | optional money: the Social Security taken out of that person's pay for the year, all employers added (W-2 box 4 summed). Each person's own in every filing status; single and head of household never read `spouses[1]`'s. Blank (missing, `null`, `""`) changes nothing (`docs/spec.md` section 17.2) |
 
 | Output | Shape |
 |---|---|
 | `filingStatus` | the status used |
 | `home` | the home used |
-| `values` | flat object of numbers and booleans, keys prefixed `fed_`, `ny_`, `nyc_`, `yonkers_`, `nj_`, payroll keys suffixed `_a` / `_b` per spouse, totals (`total_tax`, `take_home`, `effective_rate`, `donation_savings`, ...). For separate: household values, mostly the sum of the two returns |
+| `values` | flat object of numbers and booleans, keys prefixed `fed_`, `ny_`, `nyc_`, `yonkers_`, `nj_`, payroll keys suffixed `_a` / `_b` per spouse, totals (`total_tax`, `take_home`, `effective_rate`, `donation_savings`, ...). For separate: household values, mostly the sum of the two returns. `fed_excess_ss_credit`, `fed_excess_ss_credit_a`, `fed_excess_ss_credit_b` (the extra Social Security credit, per person and added) exist only when someone on the returns gave a `socialSecurityWithheld` entry, sit right before `fed_balance`, and may carry cents, as may `fed_balance` then (`docs/spec.md` sections 17.5 and 17.6) |
 | `returns` | separate only: `[{ spouse, values }, ...]`, each spouse's own return with the same keys as a one-person result |
 | `warnings` | list of English strings, each once. The page matches them by text (see Page), so changing a warning's wording needs a page change too |
 | `withholdingPlan` | only when the helper is requested: `{ returns: [ReturnPlan], warnings }`. Per return a status (`READY`, `INCOMPLETE`, `NO_INPUT`), a plan per tax (`fed`, `ny`, `nyc`, `yonkers`, `nj`: status, reason, amounts, and per person the form line and amount per paycheck) and `penalty_free`. Its warnings are separate from `warnings`. Shape: `docs/spec.md` section 16.9 |
@@ -59,6 +60,7 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 | `buildReturn`, `nyReturn`, `njReturn`, `fedReturn`, `pairChoose` | one return's people and amounts, then its New York, New Jersey and federal parts (by home); `pairChoose` runs both deduction choices for a separate pair and keeps the cheaper |
 | `taxPaidParts`, `statePaid` | state and local income tax paid on a return (withholding, or the computed tax when blank), read by Schedule A line 5a and IT-196 line 5 |
 | `computeCore(input)` | wages and payroll per person, the returns of the status, then the federal and state loop over all returns (`docs/spec.md` section 1, rules L1 to L8): `runPass` runs one pass, `carried` holds the values passed between passes (four taxes paid and the federal care credit per return, in cents), `runLoop` stops at the first repeated state, `withinDollar` and `lowestTax` pick the pass to report; separate households whose cycle is wider rerun each pair-choice combination fixed. Limit `ITERATION_LIMIT` (100); `computeTaxesWithLimit(input, limit)` is for tests only. `returnValues`, `returnDetail` and `householdValues` build the output |
+| `cleanSocialSecurityWithheld`, `socialSecurityNotes`, `excessSocialSecurityCents`, `reportCents` | the extra Social Security credit (`docs/spec.md` section 17): `prepare` cleans each entry (warnings W1, W2); `computeCore` adds the two check notes (W3, W4, tolerance `SS_CHECK_TOLERANCE_CENTS`); `returnValues` computes each person's credit in exact `BigInt` cents against `PARAMS[year].payroll.ssMaxTax`, subtracts it from `fed_balance` and adds the three keys; `computeCore` adds the two separate returns in cents. `reportCents` turns cents into the reported number (nearest double, the largest double when beyond it). Nothing else reads the credit; `planWithholding` counts it, rounded down to whole dollars, as federal withholding |
 | `computeTaxes(input)` | `computeCore`, then reruns with `donations: 0` to fill `donation_savings`, then runs `planWithholding` once on the final result (never inside the rerun) and adds `withholdingPlan` when it returns one |
 | `planWithholding(args)` | the withholding helper (`docs/spec.md` section 16): takes the year, status, home, the cleaned people (`workState`, `salary`, Yonkers worker flag) with their raw `paystub`, the raw `withholdingPlan`, and each return's `values`; returns the plan or null. Reads the status only through `STATUS_LAYOUT` and the home only through `HOME_LAYOUT` (`helperRole` picks required, optional and form line per tax). Every amount is a `BigInt` (cents, then whole dollars; `toCentsInt`, `floorDiv`, `ceilDiv`, `helperSplit`, `penaltyFigure`), converted to a number only when stored. Never changes `values`, `warnings` or `returns` |
 | `fedTax`, `fedTableTax`, `fedTcw`, `qdcgtWorksheet`, `saltLimit`, `eicTable`, `amt2628` | federal forms and tables |
@@ -76,7 +78,7 @@ form fields --gatherInput()--> engine input --TaxEngine.computeTaxes()--> { valu
 | Group | Contents |
 |---|---|
 | `fed` | brackets, Tax Computation Worksheet rows (`tcw`), Tax Table limit, standard deduction, child credits and phase-out, ACTC, SALT cap and phase-down (`saltCap`, `saltThreshold`, `saltPhaseRate`, `saltFloor`), charity limits and floor, `itemizedLimitation`, `care` (care credit), `dcfsaLimit`, `eic`, `amt`, `qdcgt`, NIIT and Additional Medicare thresholds |
-| `payroll` | Social Security rate and base, Medicare, NY disability (`nyDbl*`) and paid family leave (`nyPfl*`), NJ UI, WF, TDI, FLI rates and bases |
+| `payroll` | Social Security rate and base, `ssMaxTax` (the year's maximum Social Security tax, 10,918.20 for 2025 and 11,439.00 for 2026; the extra credit starts above it), Medicare, NY disability (`nyDbl*`) and paid family leave (`nyPfl*`), NJ UI, WF, TDI, FLI rates and bases |
 | `ny` | rate `schedule`, table and worksheet limits (`tableTiLimit`, `worksheetAgi`, `ws1`, `wsHigh`, ...), standard deduction, dependent exemption, EITC rate, `householdCredit`, `care` (IT-216 2025; `care.standalone` and the 606(c-2) values for 2026), `escc` (Empire State child credit), `it112rDecimals`, `itemized`, `giftsFollowFederalFloorOption`, `provisional` |
 | `nj` | rate `schedule`, table limits, exemptions, property tax deduction and credit, `filingThreshold`, `noTaxGrossThreshold`, child credit tiers, EITC rate, `careTiers`, `cojDecimals` |
 | `nyc` | New York City rate schedules, Tax Table limit and bands, household credit tables, school credits (`schoolFixed`, `schoolRate*`, `schoolFixedAgiMax`, `schoolRateAgiMax`), earned income credit rates, care table (`careTable`, `careChildAgeLimit`), elimination credit (`elimThresholds`, `elimInvestmentLimit`, `elimWidth`), `provisional` |
@@ -93,7 +95,7 @@ Rules for PARAMS:
 - A difference between filing statuses is a value or a flag in `byStatus`. Code compares the status only to choose the returns and the pair rule (`STATUS_LAYOUT`).
 - A difference between homes is a flag in `HOME_LAYOUT`. Code compares the home only there, to choose which returns to build.
 - When a table is identical across years, the later year points at the earlier one after the object literal (for example `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule`). The research must say the table is unchanged.
-- Constants that are not year-specific (`EIC_CHILD_AGE_LIMIT`, `EIC_STUDENT_AGE_LIMIT`, `HELPER_EXTRA_WARN_PERCENT`) sit outside PARAMS with their citation.
+- Constants that are not year-specific (`EIC_CHILD_AGE_LIMIT`, `EIC_STUDENT_AGE_LIMIT`, `HELPER_EXTRA_WARN_PERCENT`, `SS_CHECK_TOLERANCE_CENTS`) sit outside PARAMS with their citation.
 
 ## Build (`build.js`)
 
@@ -143,6 +145,7 @@ One `<script id="engine-script">` (the inlined engine) and one `<script id="ui-s
 | `hsa-coverage` | `hsaCoverage` |
 | `dcfsa-amount`, `dcfsa-spouse` | `dcfsa.amount`, `dcfsa.spouse` |
 | `DEP_GROUPS` count fields, `AGE45` (`dep-4-5`, New York home only) | `dependents` via `dependentsFromCounts`: each count expands to that many `{ age, student }` entries at the group's age. "Under 6" is sent at age 3; at a New York home the children counted as 4 or 5 are sent at age 4 instead |
+| `s0-ssw`, `s1-ssw` (section `sec-ss`, "Less common situations" on the "Taxes already paid" tab, folded by default) | `spouses[i].socialSecurityWithheld`, each person's own, sent only while the box is shown (the person's work is not "none"; single and head of household show only `s0-ssw`) and holds an amount. `SS_IDS` lists them; the year's maximum in the hint comes from `PARAMS[year].payroll.ssMaxTax`. A credit above 0 adds the line "Extra Social Security coming back" to the federal balance (`docs/spec.md` section 17.10) |
 | `childcare`, `interest` (at a New York home with the `interest-ny-note` note on Treasury interest), `ord-div`, `qual-div`, `st-gains`, `lt-gains`, `donations`, `property-tax`, `mortgage` | the household amount keys |
 
 Field lists used by save, restore and "nothing entered" checks: `MONEY_IDS`, `CHECK_IDS`, `SELECT_OPTIONS` / `SELECT_DEFAULTS`, `DEP_GROUPS`, combined in `FIELD_IDS`.
@@ -163,6 +166,7 @@ Stored in `localStorage` under `STORAGE_KEY = 'nj-ny-tax-calculator'`, written b
 ```
 
 - Field values are saved as the typed strings; checkboxes as `"true"` or `""`. `confirmed` is left out when empty.
+- The extra Social Security boxes `s0-ssw` and `s1-ssw` are in `MONEY_IDS`, so they are saved per year like every other field. Older saved data simply has no value for them, so `STORAGE_VERSION` stayed 3.
 - `readSaved()` upgrades old data one step at a time through `STORAGE_UPGRADES` (`migrateV1`: per-person withholding to household totals; `migrateV2`: one set of fields to per-year fields). Anything unreadable is discarded (`forgetState()`).
 - Saved years not in `SUPPORTED_YEARS` (such as 2024) are kept in `otherSavedYears` and written back untouched, never shown.
 - "Clear <year> data" in the menu removes one year only.
@@ -186,7 +190,7 @@ Adding an engine warning means adding a `WARNING_REWRITES` entry (plain words) a
 |---|---|---|---|
 | Vectors | `tests/vectors.test.js` | engine differs from a worked example or official table row in the research; documented disputes are printed, not failed | < 1 s |
 | Reference unit tests | `tests/reference/test_ref.py` | Python reference differs from the same kind of cases; `XFAIL` = research example shown wrong, with the reason | about 1 s |
-| Differential | `tests/diff/gen.js` (seeded households in named sets: boundary, grid, fuzz, hsa-*, nj-low-*, ny10-*, hfsa-*, amt-limit-*, per filing status fs-single-*, fs-hoh-*, fs-separate-*, fs-unknown, fs-joint-explicit, and per home home-ny-*, home-nyc-*, home-yonkers-*, nj-yonkers-*, home-unknown, mfs-unsettled-*, home-nyc-*-school-agi-pin, and for the withholding helper plan-*, generated last with their own seed), `run.js`, `ref_runner.py`, `diagnoses.js` | any output key where engine and reference disagree (every key of `withholdingPlan` too, warnings as a set), grouped by first differing key and root cause; checks the helper invariants on both sides; writes `report.md` and `mismatches.json`. `node tests/diff/run.js --sets plan-` runs only the sets whose name starts with a given prefix (comma-separated list allowed); scenario ids are renumbered for that run and the report says it is partial | slow (largest suite) |
+| Differential | `tests/diff/gen.js` (seeded households in named sets: boundary, grid, fuzz, hsa-*, nj-low-*, ny10-*, hfsa-*, amt-limit-*, per filing status fs-single-*, fs-hoh-*, fs-separate-*, fs-unknown, fs-joint-explicit, and per home home-ny-*, home-nyc-*, home-yonkers-*, nj-yonkers-*, home-unknown, mfs-unsettled-*, home-nyc-*-school-agi-pin, and for the withholding helper plan-*, then for the extra Social Security box ssx-*, each generated after the earlier ones with its own seed), `run.js`, `ref_runner.py`, `diagnoses.js` | any output key where engine and reference disagree (every key of `withholdingPlan` too, warnings as a set), grouped by first differing key and root cause; checks every invariant group on both sides (filing status, home, helper, extra Social Security, the New Jersey no-tax threshold, the New York 2026 gift floor option reruns, the engine invariants); writes `report.md` and `mismatches.json`. `node tests/diff/run.js --sets plan-` runs only the sets whose name starts with a given prefix (comma-separated list allowed); scenario ids are renumbered for that run and the report says it is partial. Exits 1 on any mismatching scenario, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"; engine invariants 3b, 7a and 7b fail only on an exception no known rule explains) | slow (largest suite) |
 | Outside tools | `tests/oracles/` (`run_all.sh`, `check_tables.js`, `compare.py`, `status_checks.py`, `home_checks.py`, `home_diagnoses.py`, `results.md`) | engine vs every dollar of official IRS, NJ, NY, New York City, EIC, IT-216, IT-270 and Y-203 tables, and vs OpenTaxSolver, PolicyEngine-US, Tax-Calculator on fixed households, per filing status (separate returns one by one) and per home (`results.md` section H) | about 70 min, needs a Python venv; not in npm scripts |
 | Official table data | `tests/oracle-data/*.json`, `tests/reference/nj_table_*.json`, `tests/oracles/data/official_tables.json` | extracted official tables the tests compare against | data |
 | Source audit | `tests/audit/*.md` | PARAMS values checked against freshly fetched official documents; blind hand-prepared returns | manual |
@@ -195,6 +199,27 @@ Adding an engine warning means adding a `WARNING_REWRITES` entry (plain words) a
 | Screenshots | `tests/screenshots/` | reference images of the page | n/a |
 
 `tests/diff/gen.js` reads `PARAMS` from the engine only to place households at thresholds; the expected values always come from the two implementations.
+
+### Comparison in shards
+
+`node tests/diff/run.js` can split its work so several machines run it at once:
+
+- `--shard i/n [--out <dir>]` runs the engine and the reference for every scenario whose index is i-1 modulo n, plus every rerun built from them (invariant and option reruns), and writes `<dir>/shard-i-of-n.ndjson` (default `tests/diff/shards/`). It writes no report.
+- `--assemble <dir>` reads all n shard files and runs the full comparison with each result answered from the files, in the same order, so `report.md` and the exit code are the same as a normal run. Only the donation rerun runs live. It stops if a file is missing, the files come from different shard counts, a file was made by other code or another scenario list (a fingerprint of `run.js`, `engine.js`, `ref.py`, `ref_runner.py`, `--sets` and the scenarios), or a result is missing or unused. Pass the same `--sets` to the shards and the assemble step.
+
+## Continuous integration (`.github/workflows/ci.yml`)
+
+One run per push, on every branch; there is no pull request run. A newer push to the same branch cancels the run in progress, except on `main`.
+
+| Job | Runs when | What |
+|---|---|---|
+| Detect changes | always | Lists the changed files (on `main`: what the push added; elsewhere: everything the branch adds on top of `main`). `code` is false only when every file is docs (`docs/`, `tests/screenshots/`, any `.md` except `docs/export-format.md`, which the page tests read, `LICENSE`, `.gitignore`). `engine` is false when every file is docs or page-only (`src/page.html`, `tests/ui.test.js`, `tests/e2e.test.js`, `tests/ui-fixtures/`, `tests/export-fixtures/`). Any doubt (no base, a failed diff, an empty list) counts as a code and engine change |
+| Vectors and reference, Page tests, End-to-end (headless Chrome) | `code` | `node build.js`, then `node tests/vectors.test.js && python3 tests/reference/test_ref.py`, `node tests/ui.test.js`, `node tests/e2e.test.js` (Node 26, Python 3.14) |
+| Comparison shard 1 of 4 to 4 of 4 | `engine` | `node tests/diff/run.js --shard i/4 --out shards`, each uploading its shard file |
+| Engine vs reference comparison | `engine`, after the four shards | `node tests/diff/run.js --assemble shards`; uploads `report.md` and `mismatches.json` even when it fails |
+| Final check | always | Passes only when change detection succeeded and every other job either passed or was skipped because change detection asked for it: docs only (everything skipped) or page only (shards and comparison skipped) |
+
+`Final check` is the one check to mark as required: it is the only job whose result covers every other.
 
 ## Directory map
 
@@ -214,4 +239,5 @@ tests/ui.test.js          page logic and layout
 tests/e2e.test.js         real-browser end-to-end
 tests/screenshots/        page screenshots
 docs/                     see docs/INDEX.md
+.github/workflows/ci.yml  CI: change detection, checks, comparison shards, Final check
 ```
