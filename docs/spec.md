@@ -1,6 +1,6 @@
 # Tax calculator rules (current)
 
-The contract that both implementations must follow exactly: the JavaScript engine (`src/engine.js`, `computeTaxes(input) -> result`) and the Python reference (`tests/reference/ref.py`). Every figure comes from the research files (`research/01` to `research/32`), each with a source and quote; never use a figure from memory. If a needed figure is missing or marked UNVERIFIED in research, stop and report it. Choices and their reasons are logged in `docs/decisions.md`; "Homes n" below names the entry "2026-12-10: Homes n" there, and "Helper n" the entry "2026-12-13: Helper n".
+The contract that both implementations must follow exactly: the JavaScript engine (`src/engine.js`, `computeTaxes(input) -> result`) and the Python reference (`tests/reference/ref.py`). Every figure comes from the research files (`research/01` to `research/33`), each with a source and quote; never use a figure from memory. If a needed figure is missing or marked UNVERIFIED in research, stop and report it. Choices and their reasons are logged in `docs/decisions.md`; "Homes n" below names the entry "2026-12-10: Homes n" there, "Helper n" the entry "2026-12-13: Helper n", and "SS n" the entry "2026-12-14: SS n".
 
 How to read the rules:
 
@@ -30,6 +30,7 @@ How to read the rules:
 14. Year parameters
 15. Files and verification
 16. Withholding helper (the W-4 helper: inputs, validation, form lines by home and job, computation, penalty-free amount, outputs, warnings, year parameters, invariants, fixed cases, what it does not cover)
+17. Extra Social Security from two or more employers (the optional per-person box: input, checks, parameter, credit, outputs, unchanged outputs, helper changes, export, page, worked cases)
 
 ## 1. Scope and what is not covered
 
@@ -39,7 +40,7 @@ Covered:
 - Married filing separately: the spouses lived together all year in one main home they both maintained (`research/17` scope). So neither spouse is "considered unmarried" (`research/14` S19, S24 7703(b); `research/17` S1, S17). That assumption switches off, on every separate return: head of household, the federal earned income credit and New Jersey's (`research/14` S27 32(d); `research/15` S1 line 58), the federal child and dependent care credit and New Jersey's and New York's IT-216 and 606(c-2) credits (`research/14` S12, S25 21(e); `research/15` S1 line 64; `research/16` S6; `research/18` S17 (c-2)(1)(A)), and the full dependent care FSA exclusion, which drops to the separate-return limit measured against the other spouse's earned income (`research/14` S12 Part III, S25 129). New Jersey's "same main home" halving applies (`research/15` S1 line 40a).
 - New Jersey filing status equals the federal status, on the resident NJ-1040 (`research/15` S1, S5) and on the nonresident NJ-1040NR (Homes 1; `research/20` section 6). New York filing status equals the federal status, on IT-203 and IT-201: joint = status 2, single = 1, separate = 3, head of household = 4 (`research/16` S1 item A, S13 651(b); `research/18` S1 item A).
 - Tax years 2025 and 2026. New York, New York City and Yonkers 2026 are computed from enacted law and withholding publications and shown as provisional (section 14.10).
-- W-2 salary per person (each person works in NY, works in NJ, or has no job). One employer per person. A New York job means all work is physically done in New York; a New Jersey job means all work is physically done in New Jersey (`research/20` section 2b). A New York job may be marked as located in Yonkers: all wages from it are Yonkers wages, with no split by days (Homes 4).
+- W-2 salary per person (each person works in NY, works in NJ, or has no job). One employer per person, except that a person may enter the Social Security taken out by all employers together, for the federal credit of section 17. A New York job means all work is physically done in New York; a New Jersey job means all work is physically done in New Jersey (`research/20` section 2b). A New York job may be marked as located in Yonkers: all wages from it are Yonkers wages, with no split by days (Homes 4).
 - Interest, ordinary and qualified dividends, short-term and long-term gains (gains only, never negative).
 - Dependents, cash donations to public charities, property tax on the home, mortgage interest, 401(k), section 125 health premiums, health FSA, HSA through payroll, dependent care FSA, childcare costs.
 - Payroll taxes. Total tax owed and refund or balance due per jurisdiction: federal, New York State, New York City, Yonkers, New Jersey.
@@ -108,7 +109,7 @@ Not covered (the page lists these in a "Not covered" note):
 
 | Item | Note |
 |---|---|
-| Part-year residents, self-employment, capital losses, tips / overtime / car-loan deductions, multiple employers per person, non-cash and donor-advised-fund gifts, donation carryovers, medical deductions, NJ college / 529 deductions, private disability or family-leave plans | |
+| Part-year residents, self-employment, capital losses, tips / overtime / car-loan deductions, multiple employers per person (apart from the federal Social Security credit, section 17), non-cash and donor-advised-fund gifts, donation carryovers, medical deductions, NJ college / 529 deductions, private disability or family-leave plans | |
 | Spouses with different homes, moving during the year (including between a city and the rest of the state) | one home for the whole household all year (`research/19` A5; `research/18` section 7) |
 | Married filing separately while living apart, legally separated or "considered unmarried" | the separate-return rules assume the couple lived together all year |
 | Head of household eligibility test | the page offers a hint; the engine trusts the chosen status |
@@ -121,7 +122,9 @@ Not covered (the page lists these in a "Not covered" note):
 | New York resident working from home for a New Jersey employer (New Jersey's convenience rule) | a New Jersey job means all work physically in New Jersey (`research/20` S8, open question 5; `research/18` open question 8) |
 | Interest on U.S. Treasury bonds (subtracted by New York) and other states' municipal bond interest (added by New York) | all interest is treated as ordinary bank interest taxed by New York; the page says so next to the interest field (Homes 2) |
 | New York real property tax credit (IT-214), STAR credit and reconciliation, college tuition credit, noncustodial parent credit, sales and use tax line, New York City unincorporated business tax and pass-through entity tax credits, MCTMT (self-employed only), Charitable Gifts Trust Fund | `research/18` sections 1 and 4.5; `research/19` A2g, A4 |
-| Excess New Jersey payroll contributions from two or more employers (NJ-1040NR lines 53 to 55) | one employer per person |
+| Excess New Jersey payroll contributions from two or more employers (Form NJ-2450; NJ-1040 lines 59 to 61, NJ-1040NR lines 53 to 55) | not computed (SS 2; `research/33` B1) |
+| New York disability and paid family leave taken by two employers | nothing is claimed on the New York return (`research/33` C1 to C3) |
+| Social Security or Medicare over-withheld by one employer; Social Security owed at filing on tips, group-term life insurance or as a worker treated as a contractor (Forms 843, 4137, 8919; W-2 box 12 codes A, B, M, N) | not on the return, or out of scope (`research/33` A2, A3) |
 | HSA employer contributions and contributions made outside payroll | NJ and NY treatment not settled by an official source |
 | HSA excess contribution 6% excise | warned, not computed |
 | Health FSA employer money, carryovers, forfeited balances | |
@@ -147,6 +150,7 @@ Input is one JSON object. Spouses are A (index 0) and B (index 1); the page call
 | `spouses[i].withheld.fed` / `.ny` / `.nj` | number or null | null | Income tax withheld: federal, New York State, New Jersey (the New Jersey job's); null means blank (see section 10) |
 | `spouses[i].withheld.nyc` | number or null | null | New York City income tax withheld (W-2 box 19, locality "NYC", `research/19` S27) |
 | `spouses[i].withheld.yonkers` | number or null | null | Yonkers income tax withheld (W-2 box 19, locality "Yonkers", `research/19` S27) |
+| `spouses[i].socialSecurityWithheld` | number or null | null (blank) | Social Security taken out of this person's pay for the year, all employers added (W-2 box 4 summed). Per person in every status. Section 17 |
 | `hsaCoverage` | "family" or "self" | "family" | "family": couple on a family high-deductible plan. "self": each contributing spouse has self-only coverage. Any value other than "self" means "family" |
 | `dcfsa.amount` | number | 0 | Dependent care FSA |
 | `dcfsa.spouse` | 0 or 1 | 0 | Whose payroll the dependent care FSA runs through |
@@ -174,6 +178,7 @@ How each status reads the existing keys:
 | `spouses[0]` | Spouse 1 | the filer | Spouse 1, return A |
 | `spouses[1]` | Spouse 2 | ignored entirely: treated as absent, never validated, no warning about it (including `spouses[1].workInYonkers`) | Spouse 2, return B |
 | `spouses[i].withheld` (all five jurisdictions) | household (section 10) | `spouses[0].withheld` only | each spouse's own, on own return (`research/17` S3) |
+| `spouses[i].socialSecurityWithheld` | each spouse's own, both on the one return (section 17) | `spouses[0]` only | each spouse's own, on own return |
 | `home` | the household's | the filer's | both returns' |
 | `hsaCoverage` | as above | "self": the filer has self-only coverage; "family": the filer has family coverage (`research/14` Table 11) | as joint (filing separately does not change HSA limits, `research/14` S18, S31) |
 | `dcfsa.amount` | as above | the filer's | the `dcfsa.spouse` spouse's |
@@ -212,7 +217,7 @@ Run in this order. Every clamp adds a warning. Only the strings shown in code ar
 |---|---|---|
 | 0 | `filingStatus` | Unknown value: "joint" with the warning in section 2. Single, hoh: `spouses[1]` dropped before any other check |
 | 0b | `home` | Not one of the four values: use "NJ", warn `Unknown home "<value>"; New Jersey used.`, the value shown by its string form. Null or missing: "NJ", no warning |
-| 1 | Any numeric input negative | set to 0, warn. Also applies to `withheld.nyc` and `withheld.yonkers`; their warnings name them `<Spouse tag> New York City withholding` and `<Spouse tag> Yonkers withholding` |
+| 1 | Any numeric input negative (not `socialSecurityWithheld`, which has its own checks S1 to S3, section 17.3) | set to 0, warn. Also applies to `withheld.nyc` and `withheld.yonkers`; their warnings name them `<Spouse tag> New York City withholding` and `<Spouse tag> Yonkers withholding` |
 | 2 | Dependent care FSA above the statutory limit ($5,000 for 2025, $7,500 for 2026) | clamp to the limit, warn |
 | 3 | HSA entered for a spouse whose workState is "none" or whose salary is 0 | set that spouse's HSA to 0, warn if it was above 0. Such a spouse uses none of the family limit |
 | 4 | HSA legal limit (below) | reduce, warn |
@@ -233,7 +238,7 @@ Run in this order. Every clamp adds a warning. Only the strings shown in code ar
 | 18 | Any `withheld.yonkers` above 0 on a return with no Yonkers tax (not a Yonkers home and no Yonkers worker on that return) | warn once `Yonkers tax withheld, but nobody on this return owes Yonkers tax; it is all refunded.` Numbers unchanged |
 | 19 | NY home, any `withheld.nj` above 0 on a return with no NJ-1040NR | warn once `New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded.` Numbers unchanged (Homes 22) |
 
-Run order: joint and one-person statuses 0, 0b, 1 to 5, 5b, 6 to 12 (16 for hoh), then 17 to 19. Separate: 0, 0b, 1 to 5, 5b, 6 to 11, 13, 14, 15, Allocation (below), default claimants (section 2), 12 per return, then 17 to 19.
+Run order: joint and one-person statuses 0, 0b, 1, S1, 2 to 5, 5b, 6 to 12 (16 for hoh), then 17 to 19, then S2 and S3. Separate: 0, 0b, 1, S1, 2 to 5, 5b, 6 to 11, 13, 14, 15, Allocation (below), default claimants (section 2), 12 per return, then 17 to 19, then S2 and S3. Checks S1 to S3 are in section 17.3.
 
 `workInYonkers` at a Yonkers home is valid and has no effect (residents owe the surcharge, not the earnings tax; `research/19` implementation note 9). No warning.
 
@@ -707,7 +712,7 @@ Applied per return to the people on it, for each jurisdiction.
 | The return's entries null for a jurisdiction | both spouses' entries null: assumed, `*_withheld` = max(0, that jurisdiction's tax); for federal max(0, `fed_total_tax` - `fed_addl_medicare_withheld`). So a negative tax shows as a refund. The page labels the balance "assumed" only in this case | the filer's entry null: the same assumption on the return | that spouse's entry null: the same assumption on that spouse's return |
 | An entry is a number | nulls count as 0; `*_withheld` = round(sum of both entries, raw cents) | round(entry) | round(that spouse's entry) |
 | No New York return (NJ home) | `ny_withheld` and `ny_balance` 0 | same | same, per return |
-| `fed_balance` | `fed_total_tax` - `fed_withheld` - `fed_addl_medicare_withheld` (positive = owed, negative = refund) | same, per return | same, per return |
+| `fed_balance` | `fed_total_tax` - `fed_withheld` - `fed_addl_medicare_withheld` - `fed_excess_ss_credit` (positive = owed, negative = refund; the last term is 0 when the key is absent, and carries cents, section 17.5) | same, per return | same, per return |
 | `ny_balance`, `nyc_balance`, `yonkers_balance`, `nj_balance` | that jurisdiction's tax - reported `*_withheld` | same, per return | same, per return |
 
 By jurisdiction:
@@ -725,7 +730,7 @@ The page labels a separate household balance "assumed" when it is assumed on eit
 
 ## 11. Outputs
 
-Result: `{ filingStatus, home, values: {...}, warnings: [strings], detail }`, plus `returns` for separate, plus `withholdingPlan` only when the helper is requested (section 16.9). `filingStatus` is the status used after section 3 check 0; `home` is the home used after check 0b. The engine's `detail` holds free-form intermediate form lines for audit; the reference need not return it, except `detail.pairChoice` for separate (below). All amounts are whole dollars except `ny_income_pct`, `nj_nr_income_pct` and `effective_rate` (fractions, 4 decimals). Booleans are marked. Every key exists at every home; the "NJ home value" or "NY home value" columns below say what it holds there.
+Result: `{ filingStatus, home, values: {...}, warnings: [strings], detail }`, plus `returns` for separate, plus `withholdingPlan` only when the helper is requested (section 16.9). `filingStatus` is the status used after section 3 check 0; `home` is the home used after check 0b. The engine's `detail` holds free-form intermediate form lines for audit; the reference need not return it, except `detail.pairChoice` for separate (below). All amounts are whole dollars except `ny_income_pct`, `nj_nr_income_pct` and `effective_rate` (fractions, 4 decimals) and the cent amounts of section 17.6 (`fed_excess_ss_credit`, `_a`, `_b`, and `fed_balance` when the credit has cents). Booleans are marked. Every key exists at every home; the "NJ home value" or "NY home value" columns below say what it holds there.
 
 Federal:
 
@@ -746,6 +751,7 @@ Federal:
 | `fed_addl_medicare` | Form 8959 tax |
 | `fed_addl_medicare_withheld` | 0.9% of each spouse's Medicare wages over $200,000 |
 | `fed_total_tax`, `fed_withheld`, `fed_balance` | Sections 6 and 10 |
+| `fed_excess_ss_credit`, `fed_excess_ss_credit_a`, `fed_excess_ss_credit_b` | Schedule 3 line 11, per return and per person, in cents; present only when a box is entered; placed after `fed_withheld`, before `fed_balance` (section 17.6) |
 
 Payroll (suffix `_a`, `_b` per spouse): `ss`, `medicare` (1.45% only), `ny_sdi`, `ny_pfl`, `nj_ui` (unemployment + workforce), `nj_tdi`, `nj_fli`. `payroll_total` = sum of all of these (excludes Additional Medicare).
 
@@ -819,7 +825,7 @@ Totals:
 | `take_home` | `gross_income` - `total_tax` - all 401(k), health premium, health FSA, HSA and dependent care FSA amounts (after clamps) | whole dollars |
 | `donation_savings` | `total_tax` with donations = 0, minus `total_tax`; may be negative (a donation can shrink a credit NJ piggybacks on) | whole dollars |
 
-One-person statuses: `values` has every key above with the same meaning for one person. Every `_b` key (`ss_b`, `medicare_b`, `ny_sdi_b`, `ny_pfl_b`, `nj_ui_b`, `nj_tdi_b`, `nj_fli_b`, `fed_wages_b`, `ny_source_wages_b`, `nj_wages_b`, `hsa_b`, `health_fsa_b`, `yonkers_wages_b`) is 0.
+One-person statuses: `values` has every key above with the same meaning for one person. Every `_b` key (`ss_b`, `medicare_b`, `ny_sdi_b`, `ny_pfl_b`, `nj_ui_b`, `nj_tdi_b`, `nj_fli_b`, `fed_wages_b`, `ny_source_wages_b`, `nj_wages_b`, `hsa_b`, `health_fsa_b`, `yonkers_wages_b`, and `fed_excess_ss_credit_b` when present) is 0.
 
 Separate:
 
@@ -828,7 +834,7 @@ Separate:
 
 | Keys | Household value |
 |---|---|
-| Every whole-dollar amount key not listed below (all `fed_`, `ny_`, `nyc_`, `yonkers_`, `nj_` amounts, payroll keys, `nj_income_taxed_by_ny`, `investment_income`, `hsa_total`, `health_fsa_total`, per-spouse display keys) | returns[0] + returns[1] |
+| Every amount key not listed below, whole-dollar or cents (all `fed_`, `ny_`, `nyc_`, `yonkers_`, `nj_` amounts, payroll keys, `nj_income_taxed_by_ny`, `investment_income`, `hsa_total`, `health_fsa_total`, per-spouse display keys) | returns[0] + returns[1] |
 | `gross_income` | round(raw salaries + raw investment inputs), the joint formula, so it equals the joint value for the same input |
 | `total_tax` | `fed_total_tax` + `payroll_total` + `ny_tax` + `nyc_tax` + `yonkers_tax` + `nj_total_tax` of the household values |
 | `take_home`, `effective_rate`, `donation_savings` | the joint formulas on the household values (`donation_savings` = household `total_tax` with donations 0 minus household `total_tax`) |
@@ -898,6 +904,8 @@ Home invariants:
 13. Refundable credits: `ny_tax` can be below 0 only when `ny_escc` + `ny_care_credit` + `ny_eitc` exceed IT-201 line 46. New York City tax after the household credit and the elimination credit (line 54 minus line 70a) is never below 0; the total `nyc_tax` can be below 0 because the city care part, the school tax credits, the city earned income credit and the elimination credit are refundable (Homes 29).
 14. NJ home, Yonkers on: when every New York worker on the return is a Yonkers worker, `nj_coj_credit` = min(line 43, limit on L1, `ny_tax` + `yonkers_earnings_tax`).
 15. NY home, per return: `ny_tax` + `nyc_tax` + `yonkers_tax` = IT-201 line 62 - (lines 63 + 64 + 65 + 69 + 69a + 70 + 70a), and line 62 = line 46 + line 54 + line 55 + line 56.
+
+Social Security box invariants: section 17.7.
 
 Fixed vectors from the research (exact expected values): `research/14` worked examples 1 to 13; `research/15` test cases 1 to 14; `research/16` worked numbers (2025 rows; 2026 rows are derived and only pin the chosen method); the three 2025 households of `research/22` (hand-prepared, not official) on every form line they list; the four 2025 households of `research/23` (hand-prepared, not official) for every line they list; the two 2025 households of `research/28` (New Jersey home, one spouse paid in Yonkers and one elsewhere in New York State: two NJ-COJ schedules; and the same household with Yonkers pay of 28,000); a NY home with one child aged 4 in 2025 (IT-213 line 4 = 330 before the phase-out); `research/18` worked examples A to I (I under its reading 1, the one the statute's wording and the State Comptroller's report support, section 8B.4); `research/19` worked checks 1 to 14; `research/20` the joint, single-below-100,000 and threshold examples (whole-dollar line 42: 4,185 and 1,781) and the booklet row 39,875 = 628; `research/16` worked number "Yonkers, wages 25,000 = 120".
 
@@ -1060,7 +1068,7 @@ Table A (`research/15` S1 p.63, S13 54A:2-1 b.): over 0: 1.4%, subtract 0; over 
 
 ### 14.4 Payroll and limits
 
-No status-dependent payroll parameter. HSA limits do not depend on status; a one-person status reads the same `hsa.selfOnly` / `hsa.family` / `hsa.catchUp` values (`research/14` S18).
+No status-dependent payroll parameter. `payroll.ssMaxTax` (10,918.20 / 11,439.00), the yearly maximum Social Security tax per person, sits next to the wage base (section 17.4). HSA limits do not depend on status; a one-person status reads the same `hsa.selfOnly` / `hsa.family` / `hsa.catchUp` values (`research/14` S18).
 
 ### 14.5 New York resident (IT-201)
 
@@ -1353,7 +1361,7 @@ From the return's `values` (joint and one-person: `values`; separate: `returns[r
 
 | Tax | T (tax to cover) | Reason |
 |---|---|---|
-| `fed` | `fed_total_tax` - `fed_addl_medicare_withheld` | Helper 16. The existing `fed_balance` formula (section 10) with `fed_withheld` left out; section 16.7.2 puts the projection in its place. Additional Medicare withholding enters here and only here: the stub's federal income tax line excludes it (`research/31` 2.5: "Pay stubs show it inside Medicare, not inside federal income tax"), the person never adds it to "withheld so far", and the helper never adds it to the projection |
+| `fed` | `fed_total_tax` - `fed_addl_medicare_withheld` - F, where F = floor(`fed_excess_ss_credit` in cents / 100), 0 when the key is absent (section 17.8, SS 10) | Helper 16. The existing `fed_balance` formula (section 10) with `fed_withheld` left out; section 16.7.2 puts the projection in its place. Additional Medicare withholding enters here and only here: the stub's federal income tax line excludes it (`research/31` 2.5: "Pay stubs show it inside Medicare, not inside federal income tax"), the person never adds it to "withheld so far", and the helper never adds it to the projection |
 | `ny` | `ny_tax` | |
 | `nyc` | `nyc_tax` | |
 | `yonkers` | `yonkers_tax` | |
@@ -1446,7 +1454,7 @@ General form, with T_p the tax shown on the penalty form, paid the withholding t
 
 | Figure | T_p | paid | pct | floor | Source |
 |---|---|---|---|---|---|
-| `penalty_free.fed` | `fed_total_tax` | fed `projected_withheld` + `fed_addl_medicare_withheld` | `fedSafeHarbourPercent` | `fedNoPenaltyBelow` | Form 2210 line 4 "Current year tax. Combine lines 1, 2, and 3" = Form 1040 line 22 + Schedule 2 lines 11 and 12 - refundable credits, which is `fed_total_tax`; line 6 "Withholding taxes" = Form 1040 line 25d, which includes the Additional Medicare Tax withheld (line 25c); line 5 "Multiply line 4 by 90%"; lines 4 and 7 "If less than $1,000, stop" (`research/32` CHECK 2, P1, P2, P4, P5; 2026 draft P3 the same) |
+| `penalty_free.fed` | `fed_total_tax` | fed `projected_withheld` + `fed_addl_medicare_withheld` + F (section 16.7.1; Form 2210 line 6 includes Schedule 3 line 11, section 17.8) | `fedSafeHarbourPercent` | `fedNoPenaltyBelow` | Form 2210 line 4 "Current year tax. Combine lines 1, 2, and 3" = Form 1040 line 22 + Schedule 2 lines 11 and 12 - refundable credits, which is `fed_total_tax`; line 6 "Withholding taxes" = Form 1040 line 25d, which includes the Additional Medicare Tax withheld (line 25c); line 5 "Multiply line 4 by 90%"; lines 4 and 7 "If less than $1,000, stop" (`research/32` CHECK 2, P1, P2, P4, P5; 2026 draft P3 the same) |
 | `penalty_free.ny` (one combined figure, Helper 12) | `ny_tax` + `nyc_tax` + `yonkers_tax` | sum of the three `projected_withheld` | `nySafeHarbourPercent` | `nyNoPenaltyBelowPerTax` x k | IT-2105.9 line 12 "Current year tax (subtract line 11 from line 1)" (tax after the refundable credits of lines 2 to 10, which is the sum of the three keys, home invariant 15), line 13 "Multiply line 12 by 90%", line 14 withholding "from Form IT-201, lines 72, 73, and 74", line 15 "less than $300"; IT-2105.9-I line 15 "Multiply line e by $300" (`research/31` 1.1; `research/32` CHECK 2, P11, P12) |
 | `penalty_free.nj` | `nj_total_tax` + `nj_property_credit` + `nj_eitc` + `nj_care_credit` + `nj_ctc` | nj `projected_withheld` + the same four credits | `njSafeHarbourPercent` | `njNoPenaltyBelow` | NJ-2210 line 1 "Tax (line 50, Form NJ-1040)", the tax before the refundable credits; line 2 "the total of lines 55, 56, 58, 59, 60, 61, 62, 63, 64, and 65" (withholding, property tax credit, earned income credit, ..., care credit, child tax credit); line 3 "If less than $400"; line 4a "Multiply the amount on line 1 by .80 (80%)". NJ-2210NR the same with NJ-1040NR line 47, which has no refundable credit in scope (the four credit keys are 0 at a NY home) (`research/32` CHECK 2, P6 to P10; Helper 17) |
 
@@ -1585,7 +1593,7 @@ None of the four January dates falls on a weekend or holiday (2026-01-15 is a Th
 6. **Whole dollars, signs.** Every amount is an integer; `extra_per_check`, `step3_add`, `over_per_check`, `extra_total`, `direct_payment`, `share`, `checks` and every `penalty_free` figure are 0 or more.
 7. **Pay directly covers it.** For a pay-directly status, `direct_payment` = `remaining` > 0, `balance_after` = 0 and `due_date` is the year's date for that tax.
 8. **No line where none is supported.** No PersonPlan has `NJW4_LINE5` for a person with `workState` "NY"; `IT2104_LINE3`, `IT2104_LINE4` or `IT2104_LINE5` for a person with `workState` "NJ"; `IT2104_LINE4` outside a NYC home; `IT2104_LINE5` outside a Yonkers home, so never for a Yonkers worker (Helper 13). No output names an allowance (Helper 4). `line` is not "NONE" exactly when `extra_per_check` > 0 or `step3_add` > 0.
-9. **Additional Medicare once.** fed `remaining` equals the existing `fed_balance` the engine would report with `fed_withheld` = `projected_withheld` (Helper 16).
+9. **Additional Medicare once.** fed `remaining` equals the existing `fed_balance` the engine would report with `fed_withheld` = `projected_withheld`, rounded up to a whole dollar (equal when `fed_excess_ss_credit` is absent or whole; Helper 16, section 17.8).
 10. **Penalty-free bounds.** `penalty_free.fed` <= max(0, fed `remaining`); `penalty_free.ny` <= max(0, sum of the ny, nyc, yonkers `remaining`); `penalty_free.nj` <= max(0, nj `remaining`).
 11. **Joint swap.** Swapping `spouses[0]` and `spouses[1]` (every per-person key including `paystub`) and replacing `extraShareA` s by 1 - s swaps every PersonPlan's numbers between the two people (each keeps its `spouse` index), leaves every return-level and tax-level value identical, and swaps "Spouse 1" and "Spouse 2" in every warning string. Holds when `extraShareA` is null or has at most 4 decimals, and the two weights of section 16.7.4 differ for every split (an exact tie goes to Spouse 1, as filing status invariant 3).
 12. **Separate stands alone.** Each return's plan depends only on its own spouse's entries and its own `returns[r].values`; `extraShareA` has no effect and produces no warning.
@@ -1597,7 +1605,7 @@ None of the four January dates falls on a weekend or holiday (2026-01-15 is a Th
 Two sets.
 
 - **Whole households**: `research/32` section 3, cases 1 to 13 (10a to 10c included): input, the engine's year tax, and every expected output key, worked by hand under these rules before either build existed. `research/32` section 4 compares them with the cases below.
-- **Helper stage alone**: the cases below. Both builds expose the stage (`_internal.planWithholding` in the engine, `plan_withholding` in the reference). It takes the year, filing status, home, the cleaned people (`workState`, `salary`, Yonkers worker flag, raw `paystub`), the raw `withholdingPlan`, and per return the ten values `fed_total_tax`, `fed_addl_medicare_withheld`, `ny_tax`, `nyc_tax`, `yonkers_tax`, `nj_total_tax`, `nj_property_credit`, `nj_eitc`, `nj_care_credit`, `nj_ctc`; it returns what `withholdingPlan` would hold.
+- **Helper stage alone**: the cases below. Both builds expose the stage (`_internal.planWithholding` in the engine, `plan_withholding` in the reference). It takes the year, filing status, home, the cleaned people (`workState`, `salary`, Yonkers worker flag, raw `paystub`), the raw `withholdingPlan`, and per return the eleven values `fed_total_tax`, `fed_addl_medicare_withheld`, `fed_excess_ss_credit` (absent: 0, section 17.8), `ny_tax`, `nyc_tax`, `yonkers_tax`, `nj_total_tax`, `nj_property_credit`, `nj_eitc`, `nj_care_credit`, `nj_ctc`; it returns what `withholdingPlan` would hold.
 
 In the cases below the four New Jersey credits are 0 and the reason is `NONE` unless stated. Cases 1 and 2 are the `research/30` worked examples as whole households (the year's tax from the engine, as `research/30` reports it; `research/31` section 4 reproduced every input figure). Blank entries are omitted. NYC and Yonkers plans not mentioned are `NOT_APPLICABLE` with zeros. All 2026 (so `penalty_free.provisional` true) unless stated.
 
@@ -1686,7 +1694,7 @@ From `research/31` section 3 (Helper 21). None changes a computation; each is a 
 
 | # | Topic | Official text (`research/31` section 3) | What the page says |
 |---|---|---|---|
-| M1 | Two employers in one year and Social Security | Pub 505 (2026) page 24: "you will have excess social security or tier 1 railroad retirement tax withholding for 2026 only if your wages and compensation from two or more employers are more than $184,500" | "If you changed jobs this year and earned more than $184,500 in total, some Social Security tax may come back to you when you file. The plan does not count it." |
+| M1 | Two employers in one year and Social Security | Pub 505 (2026) page 24: "you will have excess social security or tier 1 railroad retirement tax withholding for 2026 only if your wages and compensation from two or more employers are more than $184,500" | "Extra Social Security from two or more employers counts in the plan only if you entered it under Less common situations." (section 17.8 counts it when entered) |
 | M2 | Additional Medicare Tax restarts at each employer | Pub 15 (2026) page 30: "You're required to begin withholding Additional Medicare Tax in the pay period in which you pay wages in excess of $200,000 to an employee" | "With two employers in one year, each starts the extra 0.9% Medicare withholding only above $200,000 of its own pay, so the calculator may count more of it as already withheld than your stubs show." |
 | M3 | New Jersey withholding wages differ from federal | NJ-WT page 6: subject to withholding: "Employee contributions to retirement plans other than a 401(k) in the year they are made", "401(k) contributions that exceed the federal limit" | Nothing for the plan (it works from the stub). The page says: "Use the New Jersey amounts on your stub as shown; they can be figured on different pay than the federal ones." |
 | M4 | Withholding cannot be a fixed amount, only an addition | Pub 15 (2026) page 26: "Your employees may not base their withholding amounts on a fixed dollar amount or percentage. However, an employee may specify a dollar amount to be withheld each pay period in addition" | Every number is shown as "add $X to line Y", never as a total to withhold (section 16.7.5) |
@@ -1713,3 +1721,318 @@ What the page shows around the helper. These are not part of either build's cont
 - Always: "This is an estimate from the numbers you entered. It assumes each remaining paycheck withholds what the latest one did."
 - Offer, by button only, to copy the projected totals into "taxes already paid" (`research/30` decision 2, recommended; not decided by the owner, so the page only offers it).
 - Each helper warning needs a `WARNING_REWRITES` and `WARNING_KINDS` entry (section 11).
+
+## 17. Extra Social Security from two or more employers
+
+One optional money box per person: the Social Security taken out of that person's pay for the whole year, all employers added together (Form W-2 box 4 of every employer, summed). From it the federal return gets the credit for "Excess social security and tier 1 RRTA tax withheld", Schedule 3 line 11 (`research/33` A1). Blank changes nothing.
+
+Sources: `research/33` (source ids E1 to E50, worked examples F1 to F10, open questions Q1 to Q11). "SS n" names the entry "2026-12-14: SS n" in `docs/decisions.md`.
+
+### 17.1 Scope
+
+- Covered: tax years 2025 and 2026; every filing status and home; the federal credit only (SS 2).
+- Not computed, listed on the page as not counted (section 17.10): New Jersey's credit for unemployment, disability and family leave contributions taken by two or more employers (Form NJ-2450, NJ-1040 lines 59 to 61, NJ-1040NR lines 53 to 55, `research/33` B1); anything for New York, where nothing is claimed on the return (`research/33` C1 to C3); an amount one employer took above the maximum (`research/33` A2); Social Security owed at filing on tips, on group-term life insurance or as a worker treated as a contractor (`research/33` A3).
+- Medicare needs nothing: it has no wage limit, so there is no excess credit, and Additional Medicare withholding is already counted per person (section 6; `research/33` A5).
+
+### 17.2 Input
+
+| Key | Type | Default when blank | Meaning |
+|---|---|---|---|
+| `spouses[i].socialSecurityWithheld` | money, number or null | blank | Social Security taken out of this person's pay for the year, every employer added (W-2 box 4 summed), counting at most the year's maximum (`ssMaxTax`) from any one employer (SS 4) |
+
+- It is per person in every filing status (like `paystub`, unlike `withheld`, which for joint holds the household total on `spouses[0]`).
+- **Blank**, **Number** and **Cents** are the terms of section 16.2: blank is a missing key, `null` or `""`; a number is a finite JSON number and never a boolean; a money number becomes whole cents from its shortest decimal string, rounded half up.
+- **Given**: after check S1 of section 17.3, the entry is a number. A negative entry (set to 0) and an entry of 0 are given; a blank entry and a non-number (treated as blank) are not.
+- The people on a return are those of section 16.3: joint both spouses, single and head of household `spouses[0]` only (`spouses[1]` is never read, never validated, never warned about), separate `spouses[r]` alone on return r.
+- `workState`, `salary` and every other input are not read to decide the credit (SS 5). A person with `workState` "none" and a given entry gets the credit the entry gives, like anyone else. Their own figure S of section 17.3 is 0, so note S2 fires when 100 cents < E < M and note S3 fires whenever E > M (case 23).
+
+### 17.3 Checks and warnings
+
+Three checks join section 3. Check 1 does not apply to this key; check S1 replaces it. S1 runs right after check 1. S2 and S3 run after every other check (they read the clamped wages), S2 first. Each runs over the people on the household's returns (section 17.2), in spouse index order. S2 and S3 look only at a person whose entry is given after S1; a person with a blank entry gets neither. Every string goes into the one household `warnings` list (each string once, compared as a set, section 3), for married filing separately too: a return has no warnings list of its own. No check here changes a number except S1's cleaning.
+
+| # | Condition | Action | Warning |
+|---|---|---|---|
+| S1 | Entry not blank and not a number (a string such as `"500"` or `" "`, a boolean, an array, an object) | Treated as blank: not given | W1 |
+| S1 | A number below 0 | Set to 0: given, E = 0 | W2 |
+| S1 | Any other number | Kept: given, E = its Cents value. No cap however large (section 17.5 "Large entries") | none |
+| S2 | Given, 0 < E < M and \|E - S\| > T | Numbers unchanged | W3 |
+| S3 | Given, E > M and M - S > T | Numbers unchanged | W4 |
+
+Terms, all exact integers in cents:
+
+- E: the person's cleaned entry, in cents by the Cents rule (section 17.2).
+- M: `ssMaxTax` of the year in cents (section 17.4): 1,091,820 (2025), 1,143,900 (2026).
+- T: `SS_CHECK_TOLERANCE_CENTS` = 100.
+- S: the calculator's own Social Security figure for the person. First w0 = the person's Social Security wages of section 4 (after every clamp of section 3) times 100, rounded half up to a whole number in exact decimal arithmetic (no rounding happens when every money input has at most two decimals). Then w = min(w0, `ssBase` x 100). Then S = floor((62 x w + 500) / 1000), which is 6.2% of w rounded half up to the cent. A person with `workState` "none" has salary 0 after check 5, so w = 0 and S = 0. S equals the per-person Social Security cent amount in Schedule 8812 line 21 (section 6) whenever the wages are whole cents.
+
+**Exact warning strings.** Defined here and nowhere else; both builds produce them byte for byte, and section 17.11 quotes them only as examples.
+
+| Id | Check | String |
+|---|---|---|
+| W1 | S1, not a number | `<Spouse tag> Social Security withheld is not a number; left blank.` |
+| W2 | S1, negative | `<Spouse tag> Social Security withheld was negative; set to 0.` |
+| W3 | S2, first check note | `<Spouse tag> Social Security withheld ($<E>) differs from the $<S> figured from the salary entered; check box 4 of each W-2.` |
+| W4 | S3, second check note | `<Spouse tag> Social Security withheld ($<E>) is more than the $<S> figured from the salary entered; the salary may leave out a job.` |
+
+Fill-ins:
+
+- `<Spouse tag>`: `Spouse 1` for `spouses[0]`, `Spouse 2` for `spouses[1]`, in every status. A one-person status only ever produces `Spouse 1` (it never reads `spouses[1]`). For married filing separately the tag is the spouse whose entry is checked, which is the spouse of the return that person is on.
+- `<E>` and `<S>`: the cent amount c (never negative) written as the decimal digits of floor(c / 100) with no sign, thousands separator, leading zero or exponent (0 is `0`), then `.`, then c mod 100 as exactly two digits. So 1,050,000 is `10500.00`, 0 is `0.00`, 607,701 is `6077.01`, and 100,000,000,000,000,000 is `1000000000000000.00`.
+
+**The two check notes.**
+
+- S2 (first note, SS 7): the entry is above 0, below the maximum, and differs from the calculator's own figure by more than T. Meaning: a W-2 may be left out of the total, another box copied, or a typing slip. Nothing is owed or credited for it below the maximum (SS 7).
+- S3 (second note, SS 13): the entry is above the maximum, so a credit is given, and the calculator's own figure is below the maximum by more than T. Meaning: more Social Security was taken out than the salary entered here can explain, so the salary probably leaves out a job. The salary should be the yearly total from all jobs, because it also sets the income tax. The credit is still given in full from the entry (SS 5).
+- S2 and S3 never fire together for the same person: S2 needs E < M and S3 needs E > M, and one E cannot be both. Neither fires at E = M, and neither fires for E = 0. In one household both can fire, each for a different person.
+
+`SS_CHECK_TOLERANCE_CENTS = 100` is a module constant (a page choice, the same every year, like `HELPER_EXTRA_WARN_PERCENT`), shared by S2 and S3. Reason (SS 7): an employer rounds each paycheck's Social Security to the cent, so a correct box 4 can differ from 6.2% of the year's wages by at most half a cent per paycheck (`research/33` F7, Q5); two weekly-paid jobs are 106 paychecks, at most 53 cents. $1.00 never flags a correct entry from pay rounding, and flags the errors that matter. At the boundary, a difference of exactly T does not fire; T + 1 cent does (cases 18 and 22).
+
+### 17.4 Year parameter
+
+Stored next to the wage base, in `PARAMS[year].payroll` (hard rule 4: code never compares the year).
+
+| Key | 2025 | 2026 | Source |
+|---|---|---|---|
+| `ssMaxTax` (dollars, cents kept; used in cents: 1,091,820 / 1,143,900) | 10918.20 | 11439.00 | 2025: `research/33` E22 (IW2-25) "For 2025, the amount should not exceed $10,918.20 ($176,100 × 6.2%)"; E7 (I1040-25) "You can take a credit on this line for the amount withheld in excess of $10,918.20". 2026: E23 (IW2-26) "For 2026, the amount should not exceed $11,439 ($184,500 × 6.2%)"; E13 (P15-26) "The social security wage base limit is $184,500"; E21 (F8919-26) line 7 "$184,500"; E8 (I1040-26D, draft) "in excess of $11,439.00" |
+
+A vector checks `ssMaxTax` = `ssBase` x 6.2% to the cent in both years (176,100 x 0.062 = 10,918.20; 184,500 x 0.062 = 11,439.00, `research/33` A1). Not provisional: the 2026 maximum is printed in final 2026 documents (E13, E21, E23); only the 2026 line instruction text (E8) is a draft.
+
+### 17.5 Computation
+
+All in exact integer cents (section 16.2 "Exact integer arithmetic"; JavaScript `BigInt` where a value can pass 2^53).
+
+1. Per person with a given entry E: `credit_i` = max(0, E - M) cents. Per person with a blank entry: 0. Each person is figured on their own, never pooled across spouses (`research/33` E7 "Figure this amount separately for you and your spouse"; E9 "you and your spouse must figure any excess ... separately").
+2. Per return: C = the sum of `credit_i` over the people on the return (joint: both spouses, the two amounts added on the one Schedule 3 line 11, `research/33` Q4 reading; one-person statuses: `spouses[0]`; separate: that spouse alone, SS 9).
+3. `fed_balance` of the return, in cents: B = 100 x (`fed_total_tax` - `fed_withheld` - `fed_addl_medicare_withheld`) - C. So:
+
+```
+fed_balance = fed_total_tax - fed_withheld - fed_addl_medicare_withheld - fed_excess_ss_credit
+```
+
+positive = owed, negative = refund, exact to the cent. `fed_withheld` keeps its section 10 meaning in every case, including the assumed case (blank federal withholding: `fed_withheld` = max(0, `fed_total_tax` - `fed_addl_medicare_withheld`)); the credit is a payment of its own, so with withholding assumed the federal balance becomes a refund of exactly C, and the page still labels it "assumed".
+
+Nothing else reads the credit: it is not a tax, not withholding of income tax, not a state amount, not in Schedule A line 5a or any state line, not in the federal and state loop, and not in the `donation_savings` rerun's `total_tax` (it is computed there too, identically, and changes nothing in `total_tax`). Research: Schedule 3 Part II "Other Payments and Refundable Credits" line 11 to line 15 to Form 1040 line 31, line 32 (2026: 32a, 32c), line 33 "total payments"; line 24 (2026: 24c) total tax unchanged (`research/33` A4, E1 to E4).
+
+**Reporting a cent amount** (SS 14). A value held in cents c, an exact integer of any size, is reported as a JSON number. The rule applies to every cent amount section 17 reports: `fed_excess_ss_credit`, `fed_excess_ss_credit_a`, `fed_excess_ss_credit_b` and `fed_balance`, per return and for the household.
+
+- **Whole dollars** (c a multiple of 100): n = c / 100, an exact integer. When |n| is at most 2^53 it is reported as that integer, exactly as today (a credit of 0 or a whole-dollar balance is `500`, never `500.0`). When |n| is above 2^53 the reported value is the IEEE double nearest to n, round half to even: JavaScript `Number(n)` of the `BigInt` n, Python `float(n)` of the integer n (both round that way). Each language writes that double its own way (JavaScript `1e+307` or `100000000000000000000`, Python `1e+307` or `1e+20`); the value is what must agree, not the text.
+- **Not whole dollars**: the reported value is the IEEE double nearest to the exact rational value c / 100, round half to even, for every integer c of any size. One way to get it in each language, with no overflow and no double rounding: JavaScript `Number(s)`, where s is the decimal string of c with a decimal point inserted two digits from the right (pad with leading zeros as needed, keep the sign: 7 cents is `"0.07"`, -29,994 is `"-299.94"`); Python true division of the integers, `c / 100` (integer true division is correctly rounded and does not overflow when the quotient fits in a double), or `float(s)` of the same string. The conversion of a long digit string in JavaScript must be correctly rounded; V8, which runs the page and the tests, rounds it correctly at any length.
+- **Too large for a double** (SS 16): all section 17 arithmetic stays exact in integer cents. When the exact value to report (c / 100) is larger in magnitude than the largest finite IEEE double (1.7976931348623157e308), or would round to an infinity, the reported value is the largest finite double with the sign of c (JavaScript `Number.MAX_VALUE`, Python `sys.float_info.max`). No reported value in section 17 is ever an infinity or NaN, and neither build may throw. Where 17.8 takes the helper's C from the reported double, it uses this saturated value. Only a sum can get there: a joint return with two huge entries, the household sum for married filing separately, or a huge credit plus a huge `fed_withheld` in `fed_balance` (cases 27 to 29). JavaScript `Number(s)` gives `Infinity` and Python `c / 100` raises for such a c, so each build checks the magnitude before converting.
+- For |c| below 2^53 this is exactly what `Number(c) / 100` (JavaScript) and `float(c) / 100` (Python) give (c is then exact as a double and the division is correctly rounded), so no value of that size changes. Those operations are not used: once c is above the largest double (about 1.8e308 cents, an entry above about 1.8e306 dollars), JavaScript `Number(c)` is `Infinity` and Python `float(c)` raises (cases 25 and 26).
+- **Comparison is numeric**: two builds agree when they report the same double (an integer up to 2^53 and the double of the same value are the same number).
+- **Finite**: each person's credit is at most their entry, and every entry is a finite double of dollars, so `fed_excess_ss_credit_a`, `fed_excess_ss_credit_b`, and the credit of a return with one person on it, always report a finite double (case 26: the largest double). A sum of two such values (the joint credit, a separate household sum) or a `fed_balance` that adds a very large credit to a very large `fed_withheld` can exceed the largest double; it then reports the largest double with its sign (the bullet "Too large for a double", cases 27 to 29).
+
+**Large entries** (SS 11). The engine never caps the entry. An entry of 1e15 dollars gives E = 100,000,000,000,000,000 cents and a credit of 99,999,999,998,856,100 cents (2026), so a federal refund of about a quadrillion dollars; that is the arithmetic of the rule. The credit is a whole number of dollars there, 999,999,999,988,561, below 2^53, so it is reported as that integer (case 19). Entries up to the largest double are kept too: an entry of 1e307 dollars gives E = 10^309 cents and an entry of 1.7976931348623157e308 dollars gives E of 311 digits, both far above the largest double, and the credit and `fed_balance` are still reported as finite doubles by the rule above (cases 25 and 26). No cleaning warning fires; note S2 cannot fire (E > M), and note S3 fires only when the person's own figure S is more than T below M (case 19: salary 200,000, S = M, no note). Three or more employers can legally give an entry of two or three times the maximum, so no smaller cap is defensible from the text.
+
+### 17.6 Outputs
+
+New keys, in `values` and, for separate, in each `returns[r].values`:
+
+| Key | Meaning | Rounding |
+|---|---|---|
+| `fed_excess_ss_credit` | C of the return: Schedule 3 line 11, "Excess social security and tier 1 RRTA tax withheld" | cents, reported per section 17.5 |
+| `fed_excess_ss_credit_a`, `fed_excess_ss_credit_b` | each person's `credit_i` (`_a` Spouse 1, `_b` Spouse 2) | cents, reported per section 17.5 |
+
+- **Present only when used** (SS 1, confirmed). Let P be the people on the household's returns (section 17.2). The three keys exist if and only if at least one person in P has a given entry after S1. Counts: any number, including 0 and a negative entry set to 0 (then the keys exist with value 0). Does not count: a missing key, `null`, `""`, and any non-number (blank after S1, with warning W1).
+- Where they exist: always all three together. Joint and one-person statuses: in `values`. Separate: in `values` and in both `returns[0].values` and `returns[1].values`, even when only one spouse has a given entry; the return of the spouse without one then holds `fed_excess_ss_credit` 0, `_a` 0, `_b` 0. Example, separate with only Spouse 2 given (case 24): `returns[0].values` has credit 0, `_a` 0, `_b` 0; `returns[1].values` has credit C_b, `_a` 0, `_b` C_b; `values` has credit C_b, `_a` 0, `_b` C_b.
+- Single and head of household: P is `spouses[0]` alone. An entry in `spouses[1].socialSecurityWithheld`, of any value, is never read, so it never makes the keys exist and never warns (case 17, invariant 9).
+- With no given entry in P, none of the three keys exists anywhere, so the result is byte-identical to the result without the feature, apart from any W1 warning (invariant 1 below).
+- **Key order.** In `values`, the three keys come right after `fed_withheld` and before `fed_balance`, in the order `fed_excess_ss_credit`, `fed_excess_ss_credit_a`, `fed_excess_ss_credit_b` (computation order: `fed_balance` reads them). The comparison harness `ORDER` puts them there too.
+- One-person statuses: `fed_excess_ss_credit_b` is 0 (section 11). Separate: in `returns[0].values` the `_a` key holds Spouse 1's amount and `_b` is 0; in `returns[1].values` the reverse.
+- Separate household values: `fed_excess_ss_credit`, `_a`, `_b` and `fed_balance` are returns[0] + returns[1], added in cents and reported per section 17.5 (section 11 household sums).
+- `fed_balance` (per return and household) changes by the formula of section 17.5 and may now carry cents. Section 11's "All amounts are whole dollars except" list gains `fed_balance` (when C is not whole) and the three new keys.
+
+### 17.7 Unchanged outputs (invariants the harness checks)
+
+1. **Blank, no change.** With every person's `socialSecurityWithheld` blank (missing, `null`, `""`), the result has none of the three keys, no new warning, and is byte-identical: `filingStatus`, `home`, `values`, `warnings`, `returns`, `withholdingPlan`, on every existing vector and generated household.
+2. **Only the federal balance moves.** For every input X, let X0 be X with every `socialSecurityWithheld` removed. Then every key of `values` and of each `returns[r].values` other than `fed_balance` and the three new keys is identical in X and X0. In particular unchanged: `fed_total_tax`, `fed_withheld`, `fed_addl_medicare_withheld`, every other `fed_` key, `ss_a`, `ss_b`, every payroll key, `payroll_total`, `total_tax`, `gross_income`, `take_home`, `effective_rate`, `donation_savings`, every `ny_`, `nyc_`, `yonkers_` and `nj_` key (balances and withheld included), `filingStatus`, `home`, `detail.pairChoice`.
+3. **Exact shift.** In cents, `fed_balance`(X) = `fed_balance`(X0) - `fed_excess_ss_credit`(X) (0 when the key does not exist), per return and for the household. It is checked on the exact cent values of section 17.5, and on the reported values it holds exactly whenever every value involved is below 2^53 cents in magnitude; above that each reported double is only correctly rounded (or saturated, SS 16), so the shift between reported values is not required to be exact.
+4. **Warnings.** `warnings`(X) = `warnings`(X0) plus only W1 to W4 strings (section 17.3).
+5. **Per person, never pooled.** In household `values`, `fed_excess_ss_credit_a` = max(0, E_a - M) and `_b` = max(0, E_b - M), where a person not given or not in P counts 0; in `returns[r].values` the key of the other spouse is 0 (section 17.6). `fed_excess_ss_credit` = `_a` + `_b` in the same values. Each is 0 or more.
+6. **No effect at or below the maximum.** If every given entry is at most M, every credit key that exists is 0, and the result equals X0 except for the three keys (they exist, all 0, when some person in P has a given entry) and W1 to W3 warnings (W4 needs E > M).
+7. **Independence.** The credit keys do not depend on `home`, `filingStatus` (beyond which people are on which return), `workState`, `salary` or any other input.
+8. **Joint swap.** Swapping the spouses (with `socialSecurityWithheld`) exchanges `_a` and `_b` and leaves every household value identical, `fed_excess_ss_credit` and `fed_balance` included. Separate swap: filing status invariant 3 with this key swapped.
+9. **One-person ignores Spouse 2.** Any `spouses[1].socialSecurityWithheld`, including invalid values, leaves a single or head of household result unchanged (no key, no warning from it).
+10. **Separate sums.** Household `fed_excess_ss_credit`, `_a`, `_b`, `fed_balance` = returns[0] + returns[1] in cents.
+11. **Helper** (SS 15). Everything in `withholdingPlan` outside the `fed` plan of each return and `penalty_free.fed` is identical in X and X0, except that warnings PW11 and PW12 may appear, disappear or change their amounts (one may replace the other). Reason: those two warnings add up each person's `extra_per_check` across all five tax plans, the federal one included (section 16.7.9), so a change in the federal extra can change them.
+12. **One note per person at most.** No `warnings` list holds both a W3 and a W4 string with the same spouse tag (S2 needs E < M, S3 needs E > M).
+
+### 17.8 Withholding helper (section 16)
+
+For the federal underpayment penalty the credit counts as withholding: Form 2210 line 6 "Withholding taxes" includes "Schedule 3 (Form 1040), line 11", and "For withheld federal income tax and excess social security or tier 1 RRTA, you are considered to have paid one-fourth of these amounts on each payment due date" (`research/33` A6, E19 PDF pages 3 and 4; 2026 provisional, Publication 505 (2026) E11 "includes excess social security and tier 1 railroad retirement tax you expect to be withheld"). It is a payment that has already happened (or will by year end) and is not on the pay stub's federal income tax line, so it belongs with Additional Medicare withholding: subtracted in the tax to cover, added to "paid", never added to the projection.
+
+The helper works in whole dollars after section 16.7.2 step 1 (Helper 9, 19). The helper uses the credit rounded down to whole dollars, F = floor(C / 100), where C is the return's `fed_excess_ss_credit` in whole cents; it never uses C itself (SS 10, confirmed). Rounding down never shrinks a shortfall and never enlarges a cut, so the plan still ends owing nothing and a Step 3 decrease still never causes owing. C is read from `fed_excess_ss_credit` through the Cents rule (section 16.2); a missing key counts as 0 (Helper 20 reading g). For a credit too large to report exactly (section 17.5, cases 25 and 26), C here is the Cents value of the reported double, not the exact cents of section 17.5, and for a credit above the largest double it is the Cents value of the saturated largest double (SS 16, case 27); both builds read the same double, so they get the same F. Cases H1 to H3 show it: C = 186,000 gives F = 1,860; C = 55,155 gives F = 551 (55 cents dropped); C = 300,000 gives F = 3,000.
+
+Changed formulas:
+
+| Where | Today | With the credit |
+|---|---|---|
+| 16.7.1, `fed` T | `fed_total_tax` - `fed_addl_medicare_withheld` | `fed_total_tax` - `fed_addl_medicare_withheld` - F |
+| 16.8, `penalty_free.fed` paid | fed `projected_withheld` + `fed_addl_medicare_withheld` | fed `projected_withheld` + `fed_addl_medicare_withheld` + F |
+| 16.8, `penalty_free.fed` T_p | `fed_total_tax` | unchanged (Form 2210 line 4 is total tax) |
+| 16.11 invariant 9 | fed `remaining` = the `fed_balance` with `fed_withheld` = `projected_withheld` | fed `remaining` = ceil of that `fed_balance` (equal when C is whole dollars) |
+| 16.12 stage inputs | ten values per return | eleven: the ten plus `fed_excess_ss_credit` |
+
+So T_p - paid = fed `remaining` still holds (Helper 16), and invariant 10 (`penalty_free.fed` <= max(0, fed `remaining`)) still holds. No `ny` or `nj` plan or figure changes. Section 16.13 M1 changes its page note (section 17.10).
+
+### 17.9 Export
+
+Format stays 1; fields only added (`docs/export-format.md`).
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.socialSecurityWithheld` / `spouse.socialSecurityWithheld` | money | Social Security taken out of that person's pay for the year, all employers added (W-2 box 4 summed), at most the year's maximum from any one employer. Per person in every filing status. `0` is written when typed | empty (not entered) |
+
+The page sends `spouses[i].socialSecurityWithheld` only when the box is filled and shown (section 17.10); single and head of household send only `you`'s. A value kept for a hidden box stays in the file and is never sent.
+
+### 17.10 Page
+
+A new section on the "Taxes already paid" tab, after "Tax already taken out" and before the W-4 helper, folded by default (not in `ALWAYS_OPEN_SECTIONS`), titled **Less common situations**. It holds one box per person on the return whose work is not "none" (one box for single and head of household). Money is shown with cents in this section and in the credit line. `<max>` is `ssMaxTax` of the selected year as page money with cents (`$10,918.20`, `$11,439.00`).
+
+Texts (exact):
+
+- Group heading: `Social Security taken out by more than one employer`
+- Hint above the boxes: `Fill this in only if you worked for two or more employers this year, or if you think the wrong amount of Social Security was taken out of your pay. Otherwise leave it blank.`
+- Label, you: `Social Security taken out of your pay this year, all employers added together`
+- Label, spouse: `Social Security taken out of your spouse's pay this year, all employers added together`
+- Hint under each box: `Add up box 4 of every W-2 form, or the year-to-date Social Security line of each employer's last pay stub. Count at most <max> from any one employer. If the year is not over, enter what you expect by the end of the year.`
+- Notes under the boxes (always shown when the section is open):
+  - `If two or more employers together took out more than <max> from one person, the extra comes back as part of your federal refund, or lowers what you owe. Each of you is counted on your own: one person's extra never makes up for the other's.`
+  - `If one employer took out more than <max> by itself, the part above <max> does not come back on your tax return. Ask that employer to pay it back. If it will not, you can claim it from the Internal Revenue Service with Form 843. The calculator does not count it.`
+  - `If you had only one employer and it took out too much, ask that employer to pay it back. It does not come back on your tax return, and the calculator does not count it.`
+  - `If too little was taken out, you do not owe the difference on your return. It is your employer's to correct.`
+  - `This changes only your federal refund or amount owed. It does not change your taxes, your take-home pay or any state amount. Extra New Jersey and New York payroll amounts are not counted.`
+- Results, federal refund or amount owed: when `fed_excess_ss_credit` > 0, a line `Extra Social Security coming back: $X` (with cents), and for joint with both persons' amounts above 0, `You: $A. Your spouse: $B.` The federal balance is shown with cents when it is not a whole number of dollars.
+- `WARNING_REWRITES`, one per engine string W1 to W4 of section 17.3, each with a `WARNING_KINDS` entry pointing at the box of the person the engine string's spouse tag names. In the texts, `Spouse 1` gives "you" and "your", `Spouse 2` gives "your spouse" and "your spouse's"; `$E` and `$S` are the engine's `<E>` and `<S>` shown as page money with cents (`$10,500.00`).
+  - W3 (first check note): `The Social Security you entered for <you / your spouse> ($E) is different from the $S the calculator works out from <your / your spouse's> salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.`
+  - W4 (second check note): `The Social Security you entered for <you / your spouse> ($E) is more than the $S the calculator works out from <your / your spouse's> salary. If <you / your spouse> had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.`
+  - W2 (negative): `Social Security taken out cannot be below zero, so it is counted as 0.`
+  - W1 (not a number): `The Social Security amount could not be read as a number, so it is left blank.`
+- "What this does not cover" (`NOT_COVERED`): the item `More than one employer per spouse (extra Social Security taken out by a second employer comes back when you file and is not counted here)` is replaced by these five:
+  - `More than one employer per spouse, apart from extra Social Security (enter the total pay from all jobs as the salary; extra Social Security goes under Less common situations)`
+  - `New Jersey unemployment, disability and family leave amounts taken out by two or more employers above the yearly maximum (they come back on your New Jersey return and are not counted here)`
+  - `New York disability and paid family leave amounts taken out by two employers (they do not come back on the tax return; ask your employers to share the disability amount)`
+  - `Extra Social Security or Medicare taken out by a single employer (ask that employer to pay it back; it does not come back on your tax return)`
+  - `Social Security and Medicare owed on tips, on life insurance your employer could not collect it on, or on pay from a job that treated you as a contractor when you were an employee`
+- W-4 helper, "What this helper does not cover" (section 16.13 M1): the first item becomes `Extra Social Security from two or more employers counts in the plan only if you entered it under Less common situations.`
+
+### 17.11 Worked cases
+
+Computed by hand from the rules above; F1 to F10 recomputed from `research/33` section 5, not copied (every result agrees with it). M = 1,091,820 cents (2025) or 1,143,900 cents (2026). "Before" is the same input with the box blank. Amounts in dollars unless marked cents.
+
+Cases 1 to 29 check sections 17.3 to 17.6. Their inputs are the year, the filing status, the entries, each person's salary, work state and pre-tax amounts (these give S), and, where a case gives them, `fed_total_tax`, `fed_withheld` and `fed_addl_medicare_withheld` as the values the rest of the household produces; `fed_balance` before = `fed_total_tax` - `fed_withheld` - `fed_addl_medicare_withheld` (section 10). A vector may build any household that produces those values. Defaults when a case does not say: every person with a given entry works, has salary 200,000 and no pre-tax amounts, so their Social Security wages are above the base and S = M; then no note fires for an entry at or above M. A case lists every warning from section 17.3 that fires; none listed means none fires. H1 to H3 use the helper stage (section 16.12) on the cases named there.
+
+| # | Year, status | Inputs | Steps | Result |
+|---|---|---|---|---|
+| 1 (F1) | 2025 single, salary 190,000 (two jobs, all in the salary) | E = 11,780.00 (6,200.00 + 5,580.00) | 1,178,000 - 1,091,820 = 86,180 cents. Check (190,000 - 176,100) x 0.062 = 861.80. E > M and S = M: no note | credit 861.80 |
+| 2 (F2) | 2026 single, NY job, salary 140,000 | E = 8,680.00 (4,960.00 + 3,720.00) | 868,000 < 1,143,900: credit 0. S = floor((62 x 14,000,000 + 500) / 1000) = 868,000; \|E - S\| = 0: no note | keys present, all 0; every other key as before |
+| 3 (F3) | 2026 single | E = 13,299.00 (11,439.00 + 1,860.00) | 1,329,900 - 1,143,900 = 186,000 | credit 1,860.00 |
+| 4 (F4) | 2025 single, salary 185,000 (three jobs, all in the salary) | E = 11,470.00 (4,340.00 + 4,030.00 + 3,100.00) | 1,147,000 - 1,091,820 = 55,180. Check (185,000 - 176,100) x 0.062 = 551.80. S = M: no note | credit 551.80 |
+| 5 (F5) | 2026 joint; Spouse 1 NY 220,000, Spouse 2 NJ 60,000 | E_a = 13,640.00 (7,440.00 + 6,200.00), E_b = 3,720.00 | a: 1,364,000 - 1,143,900 = 220,100. b: 372,000 < M: 0; S_b = floor((62 x 6,000,000 + 500) / 1000) = 372,000, no note. S_a = M (220,000 above the base): no note for a. C = 220,100 + 0. Pooling (1,736,000 - 1,143,900 = 592,100, 5,921.00) is never used | `_a` 2,201.00, `_b` 0, credit 2,201.00 |
+| 6 (F6) | 2025 single | E = 10,918.20 (6,200.00 + 4,718.20) | 1,091,820 - 1,091,820 = 0 ("in excess of", E7). E = M: no note | credit 0 |
+| 7 (F7) | 2025 and 2026 single; `fed_total_tax` 5,000, `fed_withheld` 4,700, Additional Medicare withheld 0 | 2025 E = 10,918.26 (6,200.00 + 4,718.26); 2026 E = 11,439.06 (6,200.00 + 5,239.06) | 1,091,826 - 1,091,820 = 6; 1,143,906 - 1,143,900 = 6. B = 100 x 300 - 6 = 29,994 | credit 0.06; `fed_balance` 300 before, 299.94 after (both years) |
+| 8 (F8) | 2026 single, NY job, salary 190,000 | E = 10,500.00 (6,000.00 + 4,500.00) | credit 0. w = min(19,000,000, 18,450,000); S = floor((62 x 18,450,000 + 500) / 1000) = 1,143,900. 0 < E < M and \|1,050,000 - 1,143,900\| = 93,900 > 100: note. The shortfall is the employers' (E13 page 42) | credit 0; warning `Spouse 1 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.` |
+| 9 (F9) | 2026 single, one employer, box 4 11,600.00 | The help text says count at most 11,439.00 from one employer: E = 11,439.00 | 1,143,900 - 1,143,900 = 0; E = M: no note. (Entered as 11,600.00 against the help text, the engine gives 16,100 cents, 161.00: it cannot see employers, SS 4) | credit 0 |
+| 10 (F10) | 2025 single; employer 1 box 4 11,000.00, employer 2 2,000.00 | Help text: min(11,000.00, 10,918.20) + 2,000.00, E = 12,918.20 | 1,291,820 - 1,091,820 = 200,000. Reading 1 of Q1 (cap each employer, then claim) gives 2,000.00, which this rule follows; reading 2 (no credit once one employer is over) would give 0.00 (SS 4). Entered raw as 13,000.00: 208,180, 2,081.80, the 81.80 wrongly claimed | credit 2,000.00 |
+| 11 | 2026 separate. Return 0: `fed_total_tax` 30,000, `fed_withheld` 31,000, Additional Medicare 0. Return 1: 20,000, 18,500, 0 | E_a = 12,000.00, E_b = 12,439.00 | Return 0: C = 1,200,000 - 1,143,900 = 56,100; B = 100 x (-1,000) - 56,100 = -156,100. Return 1: C = 100,000; B = 150,000 - 100,000 = 50,000 (a multiple of 100: reported 500). Household: C = 156,100; B = -106,100 | returns[0]: credit 561.00, `_a` 561.00, `_b` 0, `fed_balance` -1,561.00 (was -1,000). returns[1]: credit 1,000.00, `_a` 0, `_b` 1,000.00, `fed_balance` 500 (was 1,500). Household: credit 1,561.00, `fed_balance` -1,061.00 (was 500) |
+| 12 (refund grows) | 2025 joint; `fed_total_tax` 40,000, `fed_withheld` 42,000, Additional Medicare 0 | E_a = 11,780.00, E_b blank | C = 86,180 + 0; B = 100 x (-2,000) - 86,180 = -286,180 | credit 861.80, `_a` 861.80, `_b` 0; `fed_balance` -2,000 before, -2,861.80 after |
+| 13 (owed shrinks) | 2026 joint; `fed_total_tax` 50,000, `fed_withheld` 45,000, `fed_addl_medicare_withheld` 180 | E_a = 13,640.00, E_b blank | C = 220,100; B = 100 x (50,000 - 45,000 - 180) - 220,100 = 482,000 - 220,100 = 261,900 | `fed_balance` 4,820 before, 2,619.00 after; `total_tax`, `fed_total_tax`, `ss_a`, `payroll_total`, `take_home` unchanged |
+| 14 (owed becomes refund) | 2026 single; `fed_total_tax` 25,000, `fed_withheld` 24,000, Additional Medicare 0 | E = 13,299.00 | C = 186,000; B = 100,000 - 186,000 = -86,000 | `fed_balance` 1,000 before, -860 after (a multiple of 100: reported -860) |
+| 15 (assumed withholding) | 2025 single; `withheld.fed` blank; `fed_total_tax` 12,000, Additional Medicare 0 | E = 11,470.00 | `fed_withheld` assumed = max(0, 12,000 - 0) = 12,000 (unchanged). C = 55,180; B = 0 - 55,180 | `fed_balance` 0 before, -551.80 after, still labeled "assumed" |
+| 16 (blank and cleaning) | any | (a) key missing, `null` or `""` for every person; (b) E = 0; (c) E = -50; (d) E = "abc", `" "`, `"500"` or `true`, nobody else entered | (a) no key: invariant 1. (b) given, credit 0. (c) S1: set to 0, given. (d) S1: blank | (a) byte-identical. (b) keys present, all 0, nothing else changes. (c) as (b) plus `Spouse 1 Social Security withheld was negative; set to 0.` (d) no keys; only `Spouse 1 Social Security withheld is not a number; left blank.` added |
+| 17 (one person) | 2026 single | `spouses[0]` blank, `spouses[1].socialSecurityWithheld` 20,000 (or "x") | `spouses[1]` is never read | byte-identical to the result without it: no keys, no warning |
+| 18 (tolerance) | 2025 single, NY job, salary 100,000, health premiums 2,000 | (a) E = 6,077.00; (b) E = 6,077.01; (c) E = 5,580.00 (only one of two W-2s added) | Social Security wages 98,000: S = floor((62 x 9,800,000 + 500) / 1000) = 607,600. (a) \|607,700 - 607,600\| = 100, not more than 100: no note. (b) 101 > 100: note. (c) 49,600 > 100: note. Credit 0 in all three | (a) no warning. (b) `Spouse 1 Social Security withheld ($6077.01) differs from the $6076.00 figured from the salary entered; check box 4 of each W-2.` (c) the same with `$5580.00` |
+| 19 (large entry) | 2026 single, salary 200,000; `fed_total_tax` 10,000, `fed_withheld` 10,000, Additional Medicare 0 | E = 1e15 | E = 100,000,000,000,000,000 cents; C = 99,999,999,998,856,100 (exact integers); B = -C. No cap. E > M, S = M: no note. C is a multiple of 100 and C / 100 = 999,999,999,988,561 is below 2^53 | credit 999,999,999,988,561 and `fed_balance` -999,999,999,988,561, reported as exact integers (section 17.5) |
+| 20 (second note fires) | 2025 single, NY job, salary 100,000 (one of two jobs), no pre-tax amounts | E = 11,780.00 (as case 1) | 1,178,000 - 1,091,820 = 86,180. S = floor((62 x 10,000,000 + 500) / 1000) = 620,000. E > M and M - S = 471,820 > 100: note S3. S2 cannot fire (E > M) | credit 861.80; warning `Spouse 1 Social Security withheld ($11780.00) is more than the $6200.00 figured from the salary entered; the salary may leave out a job.` |
+| 21 (second note, salary at or above the base) | 2026 single, no pre-tax amounts; (a) salary 184,500 (the base); (b) salary 250,000 | E = 13,299.00 | Credit 1,329,900 - 1,143,900 = 186,000 in both. (a) w = 18,450,000; S = floor((62 x 18,450,000 + 500) / 1000) = 1,143,900 = M; M - S = 0: no note. (b) w = min(25,000,000, 18,450,000) = 18,450,000; S = M: no note | credit 1,860.00 in both; no warning |
+| 22 (second note, tolerance) | 2025 single, no pre-tax amounts; (a) salary 176,083.87; (b) salary 176,083.79 | E = 11,000.00 | Credit 1,100,000 - 1,091,820 = 8,180 in both. (a) w = 17,608,387; 62 x w + 500 = 1,091,720,494; S = 1,091,720; M - S = 100, not more than 100: no note. (b) w = 17,608,379; 62 x w + 500 = 1,091,719,998; S = 1,091,719; M - S = 101 > 100: note | credit 81.80 in both. (a) no warning. (b) `Spouse 1 Social Security withheld ($11000.00) is more than the $10917.19 figured from the salary entered; the salary may leave out a job.` |
+| 23 (not working) | 2026 single, `workState` "none", salary 0 | (a) E = 12,000.00; (b) E = 500.00 | S = 0 (w = 0). (a) credit 1,200,000 - 1,143,900 = 56,100 (SS 5: work state not read); E > M and M - 0 = 1,143,900 > 100: note S3. (b) 50,000 < M: credit 0; 0 < E < M and \|50,000 - 0\| > 100: note S2 | (a) credit 561.00; `Spouse 1 Social Security withheld ($12000.00) is more than the $0.00 figured from the salary entered; the salary may leave out a job.` (b) keys present, all 0; `Spouse 1 Social Security withheld ($500.00) differs from the $0.00 figured from the salary entered; check box 4 of each W-2.` |
+| 24 (separate, one entry) | 2026 separate, return values as case 11 | E_a blank, E_b = 12,439.00 | Spouse 1 has no entry: no check. Return 0: C = 0; B = -100,000 (unchanged). Return 1: C = 1,243,900 - 1,143,900 = 100,000; B = 150,000 - 100,000 = 50,000. Household: C = 100,000; B = -100,000 + 50,000 = -50,000 | keys in all three places (section 17.6). returns[0]: credit 0, `_a` 0, `_b` 0, `fed_balance` -1,000. returns[1]: credit 1,000, `_a` 0, `_b` 1,000, `fed_balance` 500. Household: credit 1,000, `_a` 0, `_b` 1,000, `fed_balance` -500 (was 500) |
+| 25 (very large entry) | 2025 single, salary 200,000; `fed_total_tax` 10,000, `fed_withheld` 10,000, Additional Medicare 0 | E = 1e307 | E = 10^309 cents (Cents of `"1e+307"`, exact). C = 10^309 - 1,091,820, a 309-digit integer: 302 nines followed by 8908180. C mod 100 = 80: not whole dollars. B = 100 x 0 - C = -C. Exact C / 100 = 10^307 - 10,918.20; the nearest double is 1e307 (doubles near 1e307 are about 2e291 apart). The old operation fails here: `Number(C)` is `Infinity`, `float(C)` raises. E > M, S = M: no note | credit 1e307 (JSON `1e+307`), `fed_balance` -1e307 (`-1e+307`) |
+| 26 (entry at the largest double) | 2025 single, salary 200,000; `fed_total_tax` 10,000, `fed_withheld` 10,000, Additional Medicare 0 | E = 1.7976931348623157e308 | E = 17,976,931,348,623,157 x 10^294 cents (Cents of `"1.7976931348623157e+308"`, exact, 311 digits). C = E - 1,091,820, a 311-digit integer: 17976931348623156, then 287 nines, then 8908180. C mod 100 = 80. B = -C. The nearest double to C / 100 is the largest double, finite. E > M, S = M: no note | credit 1.7976931348623157e308 (JSON `1.7976931348623157e+308`), `fed_balance` -1.7976931348623157e308 |
+| 27 (joint sum above the largest double) | 2025 joint, both salaries 200,000; `fed_total_tax` 10,000, `fed_withheld` 10,000, Additional Medicare 0 | E_a = E_b = 1.7976931348623157e308 | Each person: C_i = E - 1,091,820, the 311-digit integer of case 26 (17976931348623156, then 287 nines, then 8908180). C = C_a + C_b = 2 x C_i, a 311-digit integer: 35953862697246313, then 287 nines, then 7816360. C / 100 is about 3.6e308, above the largest double: saturates (SS 16). B = 100 x 0 - C = -C: saturates negative. E > M, S = M: no note | `_a` and `_b` each 1.7976931348623157e308 (their own nearest double, as case 26); credit 1.7976931348623157e308 (saturated); `fed_balance` -1.7976931348623157e308 (saturated) |
+| 28 (separate household sum above the largest double) | 2025 separate, both salaries 200,000; each return `fed_total_tax` 10,000, `fed_withheld` 10,000, Additional Medicare 0 | E_a = E_b = 1.7976931348623157e308 | Each return: C = the 311-digit C_i of case 27, B = -C_i; both report as their nearest double, the largest double (not saturated). Household: C = C_i + C_i = the 311-digit sum of case 27, B = -C: both saturate (SS 16). E > M, S = M: no note | returns[0]: credit and `_a` 1.7976931348623157e308, `_b` 0, `fed_balance` -1.7976931348623157e308. returns[1]: the same with `_a` 0 and `_b` 1.7976931348623157e308. Household: credit, `_a`, `_b` 1.7976931348623157e308, `fed_balance` -1.7976931348623157e308 (credit and balance saturated) |
+| 29 (balance above the largest double) | 2025 single, salary 200,000; `fed_total_tax` 10,000, `fed_withheld` 1.7976931348623157e308, Additional Medicare 0 | E = 1.7976931348623157e308 | C = the 311-digit C_i of case 27: reports the largest double. Before: 100 x (10,000 - W), W = 17,976,931,348,623,157 x 10^292 dollars, is -(17976931348623156, then 288 nines, then 000000), reported -1.7976931348623157e308 (nearest double, finite). After: B = 100 x (10,000 - W) - C, a 311-digit integer: -(35953862697246313, then 287 nines, then 7908180), about -3.6e308: saturates negative (SS 16). E > M, S = M: no note | credit 1.7976931348623157e308; `fed_balance` -1.7976931348623157e308 before and after (after saturated) |
+
+Cases 25 and 26 were worked with exact Python integers (run 2026-12-14; runs of nines shortened as `9{n}`):
+
+```python
+import re
+M = 1091820                                       # 2025 ssMaxTax, cents
+for E in (10**309, 17976931348623157 * 10**294):  # Cents of 1e307 and of 1.7976931348623157e308
+    C = E - M                                     # credit, cents; fed_balance B = -C
+    s = re.sub(r'(9)\1{9,}', lambda m: '9{%d}' % len(m.group()), str(C))
+    print(len(str(C)), 'digits:', s, '| C % 100 =', C % 100, '| C / 100 =', repr(C / 100), '| -C / 100 =', repr(-C / 100))
+```
+
+```
+309 digits: 9{302}8908180 | C % 100 = 80 | C / 100 = 1e+307 | -C / 100 = -1e+307
+311 digits: 179769313486231569{287}8908180 | C % 100 = 80 | C / 100 = 1.7976931348623157e+308 | -C / 100 = -1.7976931348623157e+308
+```
+
+In Node, `Number(s)` of the case 25 and 26 strings of section 17.5 gives `1e+307` and `1.7976931348623157e+308` too, and `Number(C) / 100` gives `Infinity` for both.
+
+Cases 27 to 29 were worked the same way (run 2026-12-14). `rep` is section 17.5 with SS 16: compare |c / 100| with the largest double as exact fractions first, then divide:
+
+```python
+import re, sys
+from fractions import Fraction
+MAXD = sys.float_info.max
+def rep(c):
+    if abs(Fraction(c, 100)) > Fraction(MAXD): return MAXD if c > 0 else -MAXD
+    return c / 100
+def sh(c): return re.sub(r'(9)\1{9,}', lambda m: '9{%d}' % len(m.group()), str(c))
+M = 1091820                                       # 2025 ssMaxTax, cents
+E = 17976931348623157 * 10**294                   # Cents of 1.7976931348623157e308
+C = E - M                                         # one person's credit, cents
+print('C_person', sh(C), '| C % 100 =', C % 100, '| reported', repr(rep(C)))
+S = 2 * C                                         # joint credit; separate household sum
+print('sum 2C', len(str(S)), 'digits:', sh(S), '| above max double:', Fraction(S, 100) > Fraction(MAXD), '| reported', repr(rep(S)))
+try: S / 100
+except OverflowError as e: print('2C / 100 raises', e)
+B = 100 * (10000 - 10000) - S
+print('joint/household fed_balance', sh(B), '| reported', repr(rep(B)))
+print('separate return fed_balance', sh(-C), '| reported', repr(rep(-C)))
+W = 17976931348623157 * 10**292                   # case 29 fed_withheld, dollars
+B3 = 100 * (10000 - W - 0) - C
+print('case29 before', sh(100*(10000-W)), 'reported', repr(rep(100*(10000-W))))
+print('case29 B', len(str(abs(B3))), 'digits:', sh(B3), '| reported', repr(rep(B3)))
+```
+
+```
+C_person 179769313486231569{287}8908180 | C % 100 = 80 | reported 1.7976931348623157e+308
+sum 2C 311 digits: 359538626972463139{287}7816360 | above max double: True | reported 1.7976931348623157e+308
+2C / 100 raises integer division result too large for a float
+joint/household fed_balance -359538626972463139{287}7816360 | reported -1.7976931348623157e+308
+separate return fed_balance -179769313486231569{287}8908180 | reported -1.7976931348623157e+308
+case29 before -179769313486231569{288}000000 reported -1.7976931348623157e+308
+case29 B 311 digits: -359538626972463139{287}7908180 | reported -1.7976931348623157e+308
+```
+
+Helper cases (2026, section 16.12 inputs plus the credit). They run the helper stage alone, which returns only `withholdingPlan`; the notes of section 17.3 are not part of them. Each shows F = floor(C / 100) (section 17.8).
+
+**H1 (refund, larger Step 3): section 16.12 case 3 with E = 13,299.00.** Single, NJ home, works NJ, `biweekly` (N 26), `checksLeft` 10, `payPerCheck` 3,000; fed 6,400.00 / 400.00; nj 1,500.00 / 60.00. Values: `fed_total_tax` 9,000, Additional Medicare 0, `nj_total_tax` 2,000, `fed_excess_ss_credit` 1,860 (C = 186,000).
+
+- F = floor(186,000 / 100) = 1,860. T = 9,000 - 0 - 1,860 = 7,140. P = 640,000 + 10 x 40,000 = 1,040,000; projected 10,400; `remaining` = 7,140 - 10,400 = -3,260 (case 3 without the credit: -1,400).
+- x = 3,260, m = 10: 326,000 <= 40,000 x 10 = 400,000, not capped. `step3_add` = floor(3,260 x 26 / 10) = floor(8,476.0) = 8,476; applied = floor(8,476 x 10 / 26) = floor(84,760 / 26) = 3,260. `DECREASE_STEP3`, W4_STEP3, `balance_after` 0 (case 3: `step3_add` 3,640).
+- Penalty-free fed: T_p 9,000; paid = 10,400 + 0 + 1,860 = 12,260; required = ceil(9,000 x 90 / 100) = 8,100; by_percent 0: figure 0. nj as case 3 (`OVER_WITHHELD`, -100). Invariant 9: `fed_balance` with `fed_withheld` 10,400 = 9,000 - 10,400 - 0 - 1,860 = -3,260; ceil -3,260 = `remaining`.
+
+**H2 (shortfall shrinks, credit with cents): section 16.12 case 5 with E_a = 11,990.55.** Joint, NJ home; Spouse 1 NJ, `semimonthly` (N 24), `checksLeft` 8, `checksBeforeChange` 2 (m = 6), `payPerCheck` 6,000; fed 7,000.40 / 300.00; nj 2,200.00 / 90.00. Spouse 2 `workState` "none". Values: `fed_total_tax` 12,000, Additional Medicare 0, `nj_total_tax` 3,000, `fed_excess_ss_credit` 551.55 (C = 1,199,055 - 1,143,900 = 55,155).
+
+- F = floor(55,155 / 100) = 551. T = 12,000 - 0 - 551 = 11,449. P = 700,040 + 8 x 30,000 = 940,040; projected = floor(940,090 / 100) = 9,400; `remaining` = 2,049 (case 5: 2,600).
+- Only Spouse 1 in E: e = ceil(2,049 / 6) = floor(2,054 / 6) = 342; `extra_total` 2,052; `balance_after` -3 (case 5: e 434, `extra_total` 2,604).
+- Penalty-free fed: required = ceil(12,000 x 90 / 100) = 10,800; paid = 9,400 + 0 + 551 = 9,951; by_percent 849; by_small = 12,000 - 9,951 - 1,000 + 1 = 1,050; figure 849 (case 5: 1,400). T_p - paid = 2,049 = `remaining`. Invariant 9: `fed_balance` with `fed_withheld` 9,400 = 12,000 - 9,400 - 551.55 = 2,048.45; ceil = 2,049.
+- nj unchanged (e = 14). Large extra: E_sum = 342 + 14 = 356; 35,600 + 39,000 <= 600,000 and 3,560,000 <= 30,000,000: no warning.
+
+**H3 (pay directly becomes balanced, both spouses): section 16.12 case 8 with E_a = E_b = 12,939.00.** Joint, NJ home, zero paychecks left. Values: `fed_total_tax` 30,000, Additional Medicare 0, `ny_tax` 6,000, `nj_total_tax` 2,500, `fed_excess_ss_credit` 3,000 (C = 150,000 + 150,000 = 300,000).
+
+- F = floor(300,000 / 100) = 3,000. T = 30,000 - 0 - 3,000 = 27,000. P = 1,800,000 + 900,000 = 2,700,000 (n = 0); projected 27,000; `remaining` 0: `BALANCED`, reason `NONE`, `balance_after` 0 (case 8: `PAY_DIRECTLY_TOO_LATE`, `direct_payment` 3,000).
+- Penalty-free fed: T_p 30,000; paid = 27,000 + 0 + 3,000 = 30,000; required 27,000; by_percent 0: figure 0.
+- ny (`OVER_WITHHELD`, `TOO_LATE`, -100) and nj (`PAY_DIRECTLY_TOO_LATE`, 500) unchanged: the credit is federal only.
+
+### 17.12 Verification
+
+- Vectors (both builds): every case of section 17.11; `ssMaxTax` = `ssBase` x 6.2% to the cent for 2025 and 2026; H1 to H3 at the helper stage (section 16.12).
+- Differential generator, a new seed so existing sets keep identical inputs: sets `ssx-none` (key missing, `null`, `""` on every person: byte-identical, invariant 1), `ssx-grid` (every status and home; entries at M - 1 cent, M, M + 1 cent, 2M, 3M, and the case 1 to 10 amounts), `ssx-check` (note S2: entries at S, S +/- 100 and +/- 101 cents, 0, M - 1 cent; note S3: entries at M + 1 cent and 2M with salaries giving M - S of 0, 100, 101 and more, salaries at, just below and above the wage base; `workState` "none" with entries below, at and above M), `ssx-clean` (negatives, strings, booleans, objects, `NaN` written as a string, cents with a third decimal at a half), `ssx-large` (1e9, 1e13, 1e15, 1e300), `ssx-helper` (the helper sets of section 15 with entries added). Every invariant of section 17.7 is checked as a property on every generated household.
+- Page: `tests/ui.test.js` and `tests/e2e.test.js` type cases 1, 5, 8, 11 and 20 into the page and compare the credit line, the federal balance with cents, and the text of both check notes (cases 8 and 20).
+- No outside tool is required to agree: the credit is one subtraction per person. PolicyEngine-US and OpenTaxSolver may be used for a manual spot check only.

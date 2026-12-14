@@ -116,6 +116,33 @@ No outside calculator computes a withholding plan: none takes pay stub entries a
 
 Run state on 2026-12-13: `node tests/vectors.test.js` 3,665 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 5,606 passed, 0 failed, 6 expected failures. `node tests/diff/run.js --sets plan-` reruns only the helper sets.
 
+## Extra Social Security from two or more employers
+
+State in the repo on 2026-12-14. Rules: `docs/spec.md` section 17; choices: `docs/decisions.md` SS 1 to SS 16; research: `research/33`.
+
+No outside calculator was used for this credit. It is one subtraction per person (the amount taken out, all employers added, minus the year's maximum Social Security tax, never below 0), and spec 17.12 asks no outside tool to agree; nothing in `tests/oracles/` or `tests/audit/` touches it. The evidence instead is: the official text quoted in `research/33` (source ids E1 to E50: Form 1040, Schedule 3 and their instructions, Topic 608, the Form W-2 instructions, Publication 15, Publication 505, Form 2210, Form 8919, and the New Jersey and New York documents for the parts left out), the research's 17 worked examples (federal F1 to F10, with F7 worked for both years, and New Jersey N1 to N6), the 29 worked cases of spec 17.11 plus helper cases H1 to H3, both computed by hand, and the two independent builds compared on generated households.
+
+| Check | Result | Source |
+|---|---|---|
+| Year parameter | `PARAMS[year].payroll.ssMaxTax` is 10,918.20 (2025) and 11,439.00 (2026), each quoted from a final IRS document; a vector checks it equals the wage base times 6.2% to the cent in both years | `docs/spec.md` 17.4, `tests/vectors.test.js`, `tests/reference/test_ref.py` |
+| Worked cases | spec 17.11 cases 1 to 24 by name, cases 25 to 29 (entries up to the largest double, sums past it) as the SS 14 and SS 16 checks, and H1 to H3 at the helper stage: pass in both builds. Cases 1 to 10 are `research/33` F1 to F10 recomputed, not copied | same |
+| Engine vs reference, sets `ssx-*` | 21,572 of 21,572 agree on every key, 0 crashes: ssx-cases 71 of 71, ssx-none 512 of 512, ssx-grid 5,376 of 5,376, ssx-check 2,688 of 2,688, ssx-clean 1,152 of 1,152, ssx-large 768 of 768 (entries from 1e9 dollars up to the largest double, 1.7976931348623157e308), ssx-helper 3,000 of 3,000, ssx-fuzz 8,000 of 8,000, ssx-cases-large 5 of 5 (spec cases 25 to 29) | `tests/diff/report.md` summary line "Extra Social Security" |
+| Households from before the box | 214,540 of 214,540 agree (inputs byte-identical to the previous run); whole run 236,112 of 236,112 agree, 0 crashes, NaN, non-integer amounts or missing keys | same, summary |
+| Invariants of spec 17.7 | hold on every household checked, in both builds, with the same counts: 1 (blank changes nothing) 1,734; 2 (only the federal balance moves) 21,572; 3 (exact shift of `fed_balance`) 21,572; 4 (only warnings W1 to W4 added) 43,144; 5 (per person, never pooled) 17,676; 6 (no effect at or below the maximum) 11,016; 7 (independent of home, work state and salary) 5,393; 8 (joint swap) 2,836; 9 (single and head of household ignore Spouse 2) 6,943; 10 (separate sums) 4,966; 11 (helper changes only the federal plan) 2,856; 12 (at most one check note per person) 21,572; key presence 236,112 | `tests/diff/report.md` section "Extra Social Security invariants" |
+| Page | `tests/ui.test.js` (input mapping, save and restore, export and import, the notes in plain words linked to the right box) and `tests/e2e.test.js` (types spec cases into the real page and compares the credit line, the federal balance with cents and both check notes) | `tests/ui.test.js`, `tests/e2e.test.js` |
+
+Provisional: the 2026 Form 1040 line instruction for this credit comes from the draft 2026 instructions (`research/33` E8); the 2026 maximum itself is printed in final 2026 documents (E13, E21, E23). Recheck the line text when the final 2026 Form 1040 instructions are posted (`docs/decisions.md` Open questions). The 2026 Form 2210 treatment the helper uses is provisional too (Helper 18).
+
+Not fetched: the Social Security Administration's contribution and benefit base page (https://www.ssa.gov/oact/cola/cbb.html) and its 2026 fact sheet returned HTTP 403 to the fetch tools, so no Social Security Administration text is quoted; the wage bases come from IRS documents only (`research/33` sections 1 and 7). The final 2026 Form 1040 instructions and the 2026 Form 2210 and its instructions returned 404.
+
+Run state on 2026-12-14: `node tests/vectors.test.js` 5,001 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 6,633 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 202 passed, 0 failed; `node tests/e2e.test.js` 165 passed, 0 failed (two runs in a row on a quiet machine; earlier runs made while another process was rebuilding `tax-calculator.html` each failed one or two different checks on the footer, the build line or the export download, and are not counted).
+
+## Comparison exit rules and the New Jersey no-tax threshold check
+
+Since 2026-12-14 `node tests/diff/run.js` fails (exit 1) on any mismatching household, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"). Before, it failed only when the run itself crashed, so a disagreement or a broken invariant passed and showed only in the report (`docs/decisions.md` 2026-12-14).
+
+Making invariant failures count exposed one wrong check. The New Jersey no-tax threshold invariant used 20,000 for every filing status, added the two separate returns together and also ran at New York homes, where the New Jersey return is the NJ-1040NR with other line definitions. Before the correction 6,149 of 73,188 households failed it on both sides, every one outside the rule it checks: the check was wrong, not the builds, since both builds follow the threshold for the filing status on each New Jersey resident return. After the correction (New Jersey homes only, each return on its own, 20,000 joint and head of household, 10,000 single and separate): 20,942 of 20,942 hold on both sides, 19,192 of them from the earlier sets (`tests/diff/report.md`, NJ no-tax threshold section).
+
 ## What no outside tool can check
 
 These rest only on the two independent implementations, the research quotes and the blind returns:
@@ -133,6 +160,7 @@ These rest only on the two independent implementations, the research quotes and 
 - 2026 federal amounts that come only from IRS draft forms (separate SALT worksheet, Form 2441 non-joint table, itemized limitation starts, separate AMT amounts, Form 8959 and 8960 thresholds) until the final forms are published.
 - The HSA legal-limit clamp and family split: no outside-tool household exceeds the limit.
 - The withholding helper, every part of it (section above). Behind it: the official worksheets quoted in `research/29`, the review in `research/31`, the 13 hand-worked households of `research/32`, and the two builds.
+- The extra Social Security credit (section above). Behind it: the IRS text quoted in `research/33`, the worked cases of spec 17.11 and the two builds.
 
 ## Documented disputes and expected failures
 
@@ -164,6 +192,7 @@ This is a judgement, not a measurement: the chance that a household inside the c
 | 2026 | Federal and New Jersey | 93% | Federal values from IRS draft forms (Form 6251, Schedule A, Form 2441, Form 8960, 1040 instructions) changing when final; NJ-COJ unchecked by any tool for 2026 |
 | 2026 | New York | 80% | New York's 2026 forms, tables or credit worksheets differing from the 2025 layout the engine assumes; the donation floor decision going the other way |
 | 2025 and 2026 | New York homes: NJ-1040NR, IT-112-R, Yonkers earnings tax for New Jersey residents, NJ-COJ with Yonkers | lower than the rest of the year's figure | No outside tool checks them; they rest on hand-worked returns and the two builds. 2026 city and Yonkers values are provisional (`docs/spec.md` section 14.10) |
+| 2025 and 2026 | Extra Social Security credit | as the federal balance it adjusts, when the entry is the true W-2 box 4 total | The amount comes from the person, not from the salary; the two check notes flag only a gap of more than $1.00 from the calculator's own figure. 2026 line text from a draft |
 | 2025 and 2026 | Withholding helper | as the year's tax it starts from, for the arithmetic of the plan; the plan is only as good as the pay stub entries | It assumes each remaining paycheck withholds what the latest one did and does not simulate employer payroll; no outside tool checks it; 2026 penalty-free figures are provisional |
 
 What would raise 2026 New York: the 2026 IT-203-I, IT-201-I, tax tables, IT-196-I, IT-216-I, IT-270 and Y-203-I. When they are published, rerun the source audit for New York and the outside-tool comparison, and set `PARAMS[2026].ny.provisional` to false if everything matches.

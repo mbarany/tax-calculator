@@ -1,0 +1,153 @@
+{
+  "about": "What importing the extra Social Security fixture must produce: the input sent to the engine, the engine results and how many notes show as checked. 2025 is docs/spec.md section 17.11 case 20 (single, credit 861.80 from 11,780.00, the second check note, marked checked); the spouse entry kept under single stays in the file and is not sent. 2026 is case 5 with cents on your entry (13,640.55, credit 2,201.55; your spouse 3,720.00 is below the maximum, credit 0, no note). Only add to this file.",
+  "fixtures": {
+    "format-1-extra-social-security.json": {
+      "2025": {
+        "input": {
+          "year": 2025,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 100000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 12000,
+                "ny": 4500,
+                "nj": null
+              },
+              "socialSecurityWithheld": 11780
+            },
+            {
+              "workState": "none",
+              "salary": 0,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "single"
+        },
+        "results": {
+          "fed_total_tax": 13455,
+          "fed_withheld": 12000,
+          "fed_addl_medicare_withheld": 0,
+          "fed_excess_ss_credit": 861.8,
+          "fed_excess_ss_credit_a": 861.8,
+          "fed_excess_ss_credit_b": 0,
+          "fed_balance": 593.2,
+          "ss_a": 6200,
+          "ss_b": 0,
+          "payroll_total": 8036,
+          "total_tax": 26443,
+          "take_home": 73557,
+          "ny_balance": 452,
+          "nj_balance": 0
+        },
+        "confirmedNotes": 1
+      },
+      "2026": {
+        "input": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 220000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 45000,
+                "ny": 12000,
+                "nj": 3000
+              },
+              "socialSecurityWithheld": 13640.55
+            },
+            {
+              "workState": "NJ",
+              "salary": 60000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              },
+              "socialSecurityWithheld": 3720
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          }
+        },
+        "results": {
+          "fed_total_tax": 44938,
+          "fed_withheld": 45000,
+          "fed_addl_medicare_withheld": 180,
+          "fed_excess_ss_credit": 2201.55,
+          "fed_excess_ss_credit_a": 2201.55,
+          "fed_excess_ss_credit_b": 0,
+          "fed_balance": -2443.55,
+          "ss_a": 11439,
+          "ss_b": 3720,
+          "payroll_total": 20104,
+          "total_tax": 80206,
+          "take_home": 199794,
+          "ny_balance": 236,
+          "nj_balance": -72
+        },
+        "confirmedNotes": 0
+      }
+    }
+  }
+}

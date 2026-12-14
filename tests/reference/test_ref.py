@@ -3622,6 +3622,541 @@ checkeq("W4H Pub 505 outside check", (_f["status"], _f["people"][0]["extra_per_c
         ("INCREASE", 91, 4459, 0))
 
 
+# =====================================================================================================
+# Extra Social Security from two or more employers (docs/spec.md section 17): worked cases 1 to 24, H1 to H3,
+# the year parameter and the section 17.7 invariants on sample households.
+# =====================================================================================================
+from decimal import localcontext  # noqa: E402
+SSW1 = "%s Social Security withheld is not a number; left blank."
+SSW2 = "%s Social Security withheld was negative; set to 0."
+SSW3 = "%s Social Security withheld ($%s) differs from the $%s figured from the salary entered; check box 4 of each W-2."
+SSW4 = "%s Social Security withheld ($%s) is more than the $%s figured from the salary entered; the salary may leave out a job."
+SS_KEYS = ("fed_excess_ss_credit", "fed_excess_ss_credit_a", "fed_excess_ss_credit_b")
+_SS_NOKEY = object()
+SS_M = {2025: 1091820, 2026: 1143900}
+
+
+def ssc(x):
+    """A reported money value in cents (exact for every value reported here)."""
+    with localcontext() as ctx:
+        ctx.prec = 400
+        return int(D(str(x)) * 100)
+
+
+from fractions import Fraction as _Fr  # noqa: E402
+_SS_MAXD = sys.float_info.max
+
+
+def ss_rule(c):
+    """Spec 17.5 reporting (SS 14, SS 16) from the exact rational c / 100, written independently of ref: a whole
+    number up to 2^53 as an int, above the largest double that double with the sign, else the nearest double."""
+    x = _Fr(c, 100)
+    if x.denominator == 1 and abs(x) <= 2 ** 53:
+        return int(x)
+    if abs(x) > _Fr(_SS_MAXD):
+        return _SS_MAXD if x > 0 else -_SS_MAXD
+    return float(x)
+
+
+def ss_shape(x):
+    """Exact structure with types: checkeq rounds numbers to 28 digits, too coarse for these amounts."""
+    if isinstance(x, dict):
+        return {k: ss_shape(y) for k, y in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [ss_shape(y) for y in x]
+    return (type(x).__name__, x)
+
+
+def ss_same(got, want):
+    return ss_shape(got) == ss_shape(want)
+
+
+def ssp(ws="NJ", salary=200000, e=_SS_NOKEY, **extra):
+    p = {"workState": ws, "salary": salary}
+    p.update(extra)
+    if e is not _SS_NOKEY:
+        p["socialSecurityWithheld"] = e
+    return p
+
+
+def ss_inp(year, status, people, **kw):
+    inp = {"year": year, "filingStatus": status, "spouses": people}
+    inp.update(kw)
+    return inp
+
+
+def ss_strip(inp):
+    out = copy.deepcopy(inp)
+    for s in out.get("spouses") or []:
+        if isinstance(s, dict):
+            s.pop("socialSecurityWithheld", None)
+    return out
+
+
+def _ss_given(v):
+    if v is None or v == "" or isinstance(v, bool) or not isinstance(v, (int, float, D)):
+        return False
+    return D(str(v)).is_finite()
+
+
+def _ss_expect_credit(inp):
+    """Spec 17.5 step 1 written independently of ref: per person in P, max(0, Cents(E) - M), or None when not given."""
+    status = inp.get("filingStatus") or "joint"
+    P = [0] if status in ("single", "hoh") else [0, 1]
+    M = SS_M[inp["year"]]
+    out = {}
+    for i in P:
+        s = inp["spouses"][i] if i < len(inp["spouses"]) else {}
+        v = s.get("socialSecurityWithheld")
+        if not _ss_given(v):
+            out[i] = None
+            continue
+        x = D(str(v))
+        with localcontext() as ctx:
+            ctx.prec = 400                                                              # 1e300 entries stay exact
+            e = 0 if x < 0 else int((x * 100).to_integral_value(rounding="ROUND_HALF_UP"))
+        out[i] = max(0, e - M)
+    return out
+
+
+_SS_RE = None
+
+
+def ss_inv(name, inp):
+    """Section 17.7 invariants 1 to 5, 10, 11 and 12 for one input against the same input with every entry removed."""
+    global _SS_RE
+    import re
+    if _SS_RE is None:
+        _SS_RE = re.compile(r"^Spouse [12] Social Security withheld (is not a number; left blank\.|was negative; set to 0\.|"
+                            r"\(\$\d+\.\d\d\) differs from the \$\d+\.\d\d figured from the salary entered; check box 4 of "
+                            r"each W-2\.|\(\$\d+\.\d\d\) is more than the \$\d+\.\d\d figured from the salary entered; the "
+                            r"salary may leave out a job\.)$")
+    r, r0 = ref.compute(inp), ref.compute(ss_strip(inp))
+    exp = _ss_expect_credit(inp)
+    given = any(c is not None for c in exp.values())
+    sep = "returns" in r
+    places = [r["values"]] + ([x["values"] for x in r["returns"]] if sep else [])
+    places0 = [r0["values"]] + ([x["values"] for x in r0["returns"]] if sep else [])
+    ok = True
+    parts = [exp.get(0) or 0, exp.get(1) or 0]
+    for n, (v, v0) in enumerate(zip(places, places0)):
+        has = [k in v for k in SS_KEYS]
+        ok &= has == [given] * 3                                                       # 17.6 present only when used
+        ok &= set(v) - set(SS_KEYS) == set(v0)
+        ok &= all(v[k] == v0[k] and type(v[k]) is type(v0[k]) for k in v0 if k != "fed_balance")   # invariant 2
+        if not given:
+            ok &= v["fed_balance"] == v0["fed_balance"] and type(v["fed_balance"]) is type(v0["fed_balance"])
+            continue
+        want = parts if n == 0 else [parts[0] if n == 1 else 0, parts[1] if n == 2 else 0]
+        # invariants 5 and 3 in exact cents, each reported per 17.5 (SS 14, SS 16): value and int/float type
+        ok &= ss_same([v[k] for k in SS_KEYS], [ss_rule(x) for x in [want[0] + want[1]] + want])      # invariant 5
+        ok &= ss_same(v["fed_balance"], ss_rule(ssc(v0["fed_balance"]) - (want[0] + want[1])))       # invariant 3
+        ok &= list(v).index("fed_excess_ss_credit") == list(v).index("fed_withheld") + 1  # key order
+        ok &= list(v).index("fed_balance") == list(v).index("fed_excess_ss_credit_b") + 1
+    if sep and given:                                    # invariant 10: household = sum of the returns in exact cents
+        ok &= ssc(places0[0]["fed_balance"]) == ssc(places0[1]["fed_balance"]) + ssc(places0[2]["fed_balance"])
+    w, w0 = set(r["warnings"]), set(r0["warnings"])
+    ok &= w0 <= w and all(_SS_RE.match(x) for x in w - w0)                               # invariant 4
+    ok &= len(r["warnings"]) == len(w) or not sep
+    for t in ("Spouse 1", "Spouse 2"):                                                  # invariant 12
+        ok &= not (any(x.startswith(t) and "differs from" in x for x in w) and
+                   any(x.startswith(t) and "is more than" in x for x in w))
+    ok &= (r["filingStatus"], r["home"]) == (r0["filingStatus"], r0["home"])
+    ok &= r["detail"].get("pairChoice") == r0["detail"].get("pairChoice")
+    ok &= ("withholdingPlan" in r) == ("withholdingPlan" in r0)                         # invariant 11
+    if "withholdingPlan" in r:
+        p, p0 = r["withholdingPlan"], r0["withholdingPlan"]
+        ok &= p["warnings"] == p0["warnings"]
+        for x, x0 in zip(p["returns"], p0["returns"]):
+            for k in x:
+                if k == "penalty_free" and x[k] is not None:
+                    ok &= {a: b for a, b in x[k].items() if a != "fed"} == {a: b for a, b in x0[k].items() if a != "fed"}
+                elif k != "fed":
+                    ok &= x[k] == x0[k]
+    check("SSX inv %s" % name, ok, True)
+    return r, r0
+
+
+def ss_new_warnings(r, r0):
+    return sorted(set(r["warnings"]) - set(r0["warnings"]))
+
+
+def ss_case(name, inp, credit, a=None, b=0, warn=()):
+    """Whole household: the three keys (dollars as the spec states them), the added warnings exactly, invariants."""
+    r, r0 = ss_inv(name, inp)
+    v = r["values"]
+    checkeq("SSX %s keys" % name, [v.get(k) for k in SS_KEYS], [credit, credit if a is None else a, b])
+    checkeq("SSX %s warnings added" % name, ss_new_warnings(r, r0), sorted(warn))
+    return r, r0
+
+
+def ss_stage(year, status, entries, values, returns=None):
+    """ref.apply_ss_credit on given output values: entries {i: dollars or None}."""
+    E = {i: (None if e is None else ssc(e)) for i, e in entries.items()}
+    values = dict(values)
+    returns = [dict(x) for x in returns] if returns else None
+    ref.apply_ss_credit(year, status, E, values, returns)
+    return values, returns
+
+
+def fbv(t, w, a=0):
+    """A values dict with the federal keys in the engine's order."""
+    return {"fed_total_tax": t, "fed_withheld": w, "fed_addl_medicare_withheld": a, "fed_balance": t - w - a, "ss_a": 0}
+
+
+# ---------------- 17.4 year parameter: ssMaxTax = ssBase x 6.2% to the cent
+for _y in (2025, 2026):
+    checkeq("SSX ssMaxTax %d = ssBase x 6.2%%" % _y, ref.PARAMS[_y]["ss_max_tax"], ref.PARAMS[_y]["ss_base"] * D("0.062"))
+    checkeq("SSX M cents %d" % _y, ref.ss_max_cents(_y), SS_M[_y])
+checkeq("SSX ssMaxTax 2025 printed", ref.PARAMS[2025]["ss_max_tax"], D("10918.20"))
+checkeq("SSX ssMaxTax 2026 printed", ref.PARAMS[2026]["ss_max_tax"], D("11439.00"))
+checkeq("SSX tolerance", ref.SS_CHECK_TOLERANCE_CENTS, 100)
+checkeq("SSX fill-in format", [ref._ss_fmt(c) for c in (1050000, 0, 607701, 100000000000000000)],
+        ["10500.00", "0.00", "6077.01", "1000000000000000.00"])
+
+# ---------------- worked cases 1 to 24 (spec 17.11)
+ss_case("c1 F1", ss_inp(2025, "single", [ssp(salary=190000, e=11780.00)]), 861.80)
+_r, _r0 = ss_case("c2 F2", ss_inp(2026, "single", [ssp("NY", 140000, e=8680.00)]), 0)
+checkeq("SSX c2 every other key as before", {k: x for k, x in _r["values"].items() if k not in SS_KEYS}, _r0["values"])
+ss_case("c3 F3", ss_inp(2026, "single", [ssp(e=13299.00)]), 1860)
+ss_case("c4 F4", ss_inp(2025, "single", [ssp(salary=185000, e=11470.00)]), 551.80)
+ss_case("c5 F5 never pooled", ss_inp(2026, "joint", [ssp("NY", 220000, e=13640.00), ssp("NJ", 60000, e=3720.00)]), 2201, 2201, 0)
+ss_case("c6 F6 at the maximum", ss_inp(2025, "single", [ssp(e=10918.20)]), 0)
+for _y, _e in ((2025, 10918.26), (2026, 11439.06)):
+    _s = ss_stage(_y, "single", {0: _e}, fbv(5000, 4700))[0]
+    checkeq("SSX c7 F7 %d stage" % _y, [_s[k] for k in SS_KEYS + ("fed_balance",)], [0.06, 0.06, 0, 299.94])
+    _b = ss_inp(_y, "single", [ssp(e=_e)])
+    _t = ref.compute(ss_strip(_b))["values"]
+    _b["spouses"][0]["withheld"] = {"fed": _t["fed_total_tax"] - _t["fed_addl_medicare_withheld"] - 300}
+    _r, _r0 = ss_case("c7 F7 %d household" % _y, _b, 0.06)
+    checkeq("SSX c7 F7 %d household fed_balance before / after" % _y, [_r0["values"]["fed_balance"], _r["values"]["fed_balance"]],
+            [300, 299.94])
+ss_case("c8 F8 first note", ss_inp(2026, "single", [ssp("NY", 190000, e=10500.00)]), 0,
+        warn=[SSW3 % ("Spouse 1", "10500.00", "11439.00")])
+checkeq("SSX c8 warning text", SSW3 % ("Spouse 1", "10500.00", "11439.00"),
+        "Spouse 1 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.")
+ss_case("c9 F9 one employer, help text", ss_inp(2026, "single", [ssp(e=11439.00)]), 0)
+ss_case("c9 F9 entered against the help text", ss_inp(2026, "single", [ssp(e=11600.00)]), 161)
+ss_case("c10 F10 reading 1", ss_inp(2025, "single", [ssp(e=12918.20)]), 2000)
+ss_case("c10 F10 entered raw", ss_inp(2025, "single", [ssp(e=13000.00)]), 2081.80)
+# case 11: separate, stage with the stated return values, then a whole household
+_v, _rs = ss_stage(2026, "separate", {0: 12000.00, 1: 12439.00}, fbv(50000, 49500), [fbv(30000, 31000), fbv(20000, 18500)])
+checkeq("SSX c11 return 0", [_rs[0][k] for k in SS_KEYS + ("fed_balance",)], [561, 561, 0, -1561])
+checkeq("SSX c11 return 1", [_rs[1][k] for k in SS_KEYS + ("fed_balance",)], [1000, 0, 1000, 500])
+checkeq("SSX c11 household", [_v[k] for k in SS_KEYS + ("fed_balance",)], [1561, 561, 1000, -1061])
+checkeq("SSX c11 return 1 fed_balance reported as an integer", type(_rs[1]["fed_balance"]) is int, True)
+_r, _ = ss_case("c11 household", ss_inp(2026, "separate", [ssp(e=12000.00), ssp(e=12439.00)]), 1561, 561, 1000)
+checkeq("SSX c11 household returns", [[rv(_r, q)[k] for k in SS_KEYS] for q in (0, 1)], [[561, 561, 0], [1000, 0, 1000]])
+_v = ss_stage(2025, "joint", {0: 11780.00, 1: None}, fbv(40000, 42000))[0]
+checkeq("SSX c12 refund grows", [_v[k] for k in SS_KEYS + ("fed_balance",)], [861.80, 861.80, 0, -2861.80])
+ss_case("c12 household", ss_inp(2025, "joint", [ssp(e=11780.00), ssp()]), 861.80, 861.80, 0)
+_v = ss_stage(2026, "joint", {0: 13640.00, 1: None}, fbv(50000, 45000, 180))[0]
+checkeq("SSX c13 owed shrinks", [_v[k] for k in SS_KEYS + ("fed_balance", "fed_total_tax", "fed_withheld")],
+        [2201, 2201, 0, 2619, 50000, 45000])
+_r, _r0 = ss_case("c13 household", ss_inp(2026, "joint", [ssp(salary=300000, e=13640.00), ssp()]), 2201, 2201, 0)
+checkeq("SSX c13 household unchanged keys", [_r["values"][k] for k in ("total_tax", "fed_total_tax", "ss_a", "payroll_total", "take_home")],
+        [_r0["values"][k] for k in ("total_tax", "fed_total_tax", "ss_a", "payroll_total", "take_home")])
+_v = ss_stage(2026, "single", {0: 13299.00}, fbv(25000, 24000))[0]
+checkeq("SSX c14 owed becomes refund", [_v["fed_balance"], type(_v["fed_balance"]) is int], [-860, True])
+_v = ss_stage(2025, "single", {0: 11470.00}, fbv(12000, 12000))[0]
+checkeq("SSX c15 assumed withholding stage", [_v["fed_withheld"], _v["fed_balance"]], [12000, -551.80])
+_r, _r0 = ss_case("c15 assumed withholding household", ss_inp(2025, "single", [ssp(salary=185000, e=11470.00)]), 551.80)
+checkeq("SSX c15 household", [_r0["values"]["fed_balance"], _r["values"]["fed_balance"], _r["values"]["fed_withheld"]],
+        [0, -551.80, _r["values"]["fed_total_tax"] - _r["values"]["fed_addl_medicare_withheld"]])
+# case 16: blank and cleaning, on every status
+for _st in ("single", "joint", "separate", "hoh"):
+    _two = _st in ("joint", "separate")
+    _base = ss_inp(2026, _st, [ssp(), ssp("NY", 90000)] if _two else [ssp()])
+    _rb = ref.compute(_base)
+    for _blank in (None, ""):
+        _x = copy.deepcopy(_base)
+        for _s in _x["spouses"]:
+            _s["socialSecurityWithheld"] = _blank
+        checkeq("SSX c16a %s %r byte-identical" % (_st, _blank), json.dumps(ref.compute(_x), sort_keys=False, default=str),
+                json.dumps(_rb, sort_keys=False, default=str))
+        ss_inv("c16a %s %r" % (_st, _blank), _x)
+    _x = copy.deepcopy(_base)
+    _x["spouses"][0]["socialSecurityWithheld"] = 0
+    _r, _r0 = ss_case("c16b %s E=0" % _st, _x, 0)
+    if _st == "separate":
+        checkeq("SSX c16b separate returns keys 0", [[rv(_r, q)[k] for k in SS_KEYS] for q in (0, 1)], [[0, 0, 0], [0, 0, 0]])
+    _x["spouses"][0]["socialSecurityWithheld"] = -50
+    ss_case("c16c %s E=-50" % _st, _x, 0, warn=[SSW2 % "Spouse 1"])
+    for _bad in ("abc", " ", "500", True, [5], {"a": 1}, False):
+        _x["spouses"][0]["socialSecurityWithheld"] = _bad
+        _r, _r0 = ss_case("c16d %s %r" % (_st, _bad), _x, None, None, None, warn=[SSW1 % "Spouse 1"])
+        checkeq("SSX c16d %s %r otherwise identical" % (_st, _bad), [_r["values"], _r.get("returns"), _r.get("withholdingPlan")],
+                [_r0["values"], _r0.get("returns"), _r0.get("withholdingPlan")])
+_x = ss_inp(2026, "joint", [ssp(e=-1), ssp(e="x")])
+ss_case("c16 both spouses tagged", _x, 0, 0, 0, warn=[SSW2 % "Spouse 1", SSW1 % "Spouse 2"])
+# case 17: one-person status never reads spouses[1]
+for _st in ("single", "hoh"):
+    for _e2 in (20000, "x", -5, 0):
+        _x = ss_inp(2026, _st, [ssp(), ssp(e=_e2)])
+        _y = ss_inp(2026, _st, [ssp(), ssp()])
+        checkeq("SSX c17 %s spouses[1] %r ignored" % (_st, _e2), json.dumps(ref.compute(_x), default=str),
+                json.dumps(ref.compute(_y), default=str))
+# case 18: tolerance on the first note
+_h18 = {"healthPremiums": 2000}
+checkeq("SSX c18 own figure", ref.ss_own_figure(2025, D(98000)), 607600)
+ss_case("c18a |E - S| = 100", ss_inp(2025, "single", [ssp("NY", 100000, e=6077.00, **_h18)]), 0)
+ss_case("c18b |E - S| = 101", ss_inp(2025, "single", [ssp("NY", 100000, e=6077.01, **_h18)]), 0,
+        warn=["Spouse 1 Social Security withheld ($6077.01) differs from the $6076.00 figured from the salary entered; check box 4 of each W-2."])
+ss_case("c18c one W-2 left out", ss_inp(2025, "single", [ssp("NY", 100000, e=5580.00, **_h18)]), 0,
+        warn=["Spouse 1 Social Security withheld ($5580.00) differs from the $6076.00 figured from the salary entered; check box 4 of each W-2."])
+# case 19: large entry, exact integers
+_v = ss_stage(2026, "single", {0: 1e15}, fbv(10000, 10000))[0]
+checkeq("SSX c19 stage credit", [_v["fed_excess_ss_credit"], _v["fed_balance"]], [999999999988561, -999999999988561])
+checkeq("SSX c19 credit cents exact", ssc(_v["fed_excess_ss_credit"]), 99999999998856100)
+checkeq("SSX c19 integers reported", [type(_v["fed_excess_ss_credit"]) is int, type(_v["fed_balance"]) is int], [True, True])
+ss_case("c19 household", ss_inp(2026, "single", [ssp(e=1e15)]), 999999999988561)
+for _big in (1e9, 1e13, 1e300, 12345678901.235):
+    ss_inv("large %r" % _big, ss_inp(2026, "joint", [ssp(e=_big), ssp(e=_big)]))
+_v = ss_stage(2026, "single", {0: 1e300}, fbv(10000, 10000))[0]
+checkeq("SSX 1e300 credit = float(c) / 100", _v["fed_excess_ss_credit"], float(10 ** 302 - 1143900) / 100)
+# case 20: second note
+ss_case("c20 second note", ss_inp(2025, "single", [ssp("NY", 100000, e=11780.00)]), 861.80,
+        warn=["Spouse 1 Social Security withheld ($11780.00) is more than the $6200.00 figured from the salary entered; the salary may leave out a job."])
+# case 21: salary at or above the base
+ss_case("c21a salary at the base", ss_inp(2026, "single", [ssp(salary=184500, e=13299.00)]), 1860)
+ss_case("c21b salary above the base", ss_inp(2026, "single", [ssp(salary=250000, e=13299.00)]), 1860)
+# case 22: second note tolerance
+checkeq("SSX c22 own figures", [ref.ss_own_figure(2025, D("176083.87")), ref.ss_own_figure(2025, D("176083.79"))], [1091720, 1091719])
+ss_case("c22a M - S = 100", ss_inp(2025, "single", [ssp(salary=176083.87, e=11000.00)]), 81.80)
+ss_case("c22b M - S = 101", ss_inp(2025, "single", [ssp(salary=176083.79, e=11000.00)]), 81.80,
+        warn=["Spouse 1 Social Security withheld ($11000.00) is more than the $10917.19 figured from the salary entered; the salary may leave out a job."])
+# case 23: not working
+ss_case("c23a not working, above M", ss_inp(2026, "single", [ssp("none", 0, e=12000.00)]), 561,
+        warn=["Spouse 1 Social Security withheld ($12000.00) is more than the $0.00 figured from the salary entered; the salary may leave out a job."])
+ss_case("c23b not working, below M", ss_inp(2026, "single", [ssp("none", 0, e=500.00)]), 0,
+        warn=["Spouse 1 Social Security withheld ($500.00) differs from the $0.00 figured from the salary entered; check box 4 of each W-2."])
+# case 24: separate, only Spouse 2 entered
+_v, _rs = ss_stage(2026, "separate", {0: None, 1: 12439.00}, fbv(50000, 49500), [fbv(30000, 31000), fbv(20000, 18500)])
+checkeq("SSX c24 return 0", [_rs[0][k] for k in SS_KEYS + ("fed_balance",)], [0, 0, 0, -1000])
+checkeq("SSX c24 return 1", [_rs[1][k] for k in SS_KEYS + ("fed_balance",)], [1000, 0, 1000, 500])
+checkeq("SSX c24 household", [_v[k] for k in SS_KEYS + ("fed_balance",)], [1000, 0, 1000, -500])
+_r, _ = ss_case("c24 household", ss_inp(2026, "separate", [ssp(), ssp(e=12439.00)]), 1000, 0, 1000)
+checkeq("SSX c24 household returns", [[rv(_r, q)[k] for k in SS_KEYS] for q in (0, 1)], [[0, 0, 0], [1000, 0, 1000]])
+# joint: both notes in one household, one per person
+ss_case("joint both notes", ss_inp(2025, "joint", [ssp("NY", 100000, e=11780.00), ssp("NJ", 50000, e=2000.00)]), 861.80, 861.80, 0,
+        warn=[SSW4 % ("Spouse 1", "11780.00", "6200.00"), SSW3 % ("Spouse 2", "2000.00", "3100.00")])
+# cents with a third decimal at a half: Cents rule rounds half up
+ss_case("third decimal half", ss_inp(2025, "single", [ssp(e=10918.205)]), 0.01)
+
+# ---------------- helper cases H1 to H3 (spec 17.8, 17.11)
+_p = ref.plan_withholding(2026, "single", "NJ", [wp_person("NJ", 78000, stub("biweekly", 10, 3000, {"fed": 6400, "nj": 1500},
+                                                                            {"fed": 400, "nj": 60})), wp_person("none", 0)],
+                          None, [wp_vals(fed_total_tax=9000, nj_total_tax=2000, fed_excess_ss_credit=1860)])
+wp_return("SSX H1 stage", _p["returns"][0], [0], [10], {
+    "fed": ("DECREASE_STEP3", "NONE", 7140, 10400, -3260, 0, 0, None, 0, [("W4_STEP3", 3260, 10, 0, 8476, 0)]),
+    "nj": ("OVER_WITHHELD", "NONE", 2000, 2100, -100, 0, 0, None, -100, [("NONE", 100, 10, 0, 0, 10)])}, (0, 0, 0, True))
+wp_warn("SSX H1 stage", _p, [])
+_p = ref.plan_withholding(2026, "joint", "NJ", [
+    wp_person("NJ", 144000, stub("semimonthly", 8, 6000, {"fed": 7000.40, "nj": 2200}, {"fed": 300, "nj": 90}, 2)),
+    wp_person("none", 0)], None, [wp_vals(fed_total_tax=12000, nj_total_tax=3000, fed_excess_ss_credit=551.55)])
+wp_return("SSX H2 stage", _p["returns"][0], [0, 1], [6, 0], {
+    "fed": ("INCREASE", "NONE", 11449, 9400, 2049, 2052, 0, None, -3, [("W4_STEP4C", 2049, 6, 342, 0, 0), ("NONE", 0, 0, 0, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 3000, 2920, 80, 84, 0, None, -4, [("NJW4_LINE5", 80, 6, 14, 0, 0), ("NONE", 0, 0, 0, 0, 0)])},
+    (849, 0, 0, True))
+wp_warn("SSX H2 stage", _p, [])
+checkeq("SSX H2 invariant 9: remaining = ceil(fed_balance with projected)", _p["returns"][0]["fed"]["remaining"],
+        -((-(100 * (12000 - 9400) - 55155)) // 100))
+_z = [("NONE", 0, 0, 0, 0, 0)] * 2
+_p = ref.plan_withholding(2026, "joint", "NJ", [
+    wp_person("NY", 130000, stub("biweekly", 0, 5000, {"fed": 18000, "ny": 6100}, {"fed": 600, "ny": 250})),
+    wp_person("NJ", 48000, stub("monthly", 0, 4000, {"fed": 9000, "nj": 2000}, {"fed": 700, "nj": 100}))], None,
+    [wp_vals(fed_total_tax=30000, ny_tax=6000, nj_total_tax=2500, fed_excess_ss_credit=3000)])
+wp_return("SSX H3 stage", _p["returns"][0], [0, 1], [0, 0], {
+    "fed": ("BALANCED", "NONE", 27000, 27000, 0, 0, 0, None, 0, _z),
+    "ny": ("OVER_WITHHELD", "TOO_LATE", 6000, 6100, -100, 0, 0, None, -100, _z),
+    "nj": ("PAY_DIRECTLY_TOO_LATE", "TOO_LATE", 2500, 2000, 500, 0, 500, "2027-01-15", 0, _z)}, (0, 0, 0, True))
+wp_warn("SSX H3 stage", _p, [])
+# F from the reported value: 551.55 -> 551, 1860 -> 1860, missing -> 0 (spec 17.8 and 16.7.1)
+_p = ref.plan_withholding(2026, "single", "NJ", [wp_person("NJ", 78000, stub("biweekly", 10, 3000, {"fed": 6400, "nj": 1500},
+                                                                            {"fed": 400, "nj": 60})), wp_person("none", 0)],
+                          None, [wp_vals(fed_total_tax=9000, nj_total_tax=2000, fed_excess_ss_credit=0.99)])
+checkeq("SSX helper F = floor(0.99) = 0", _p["returns"][0]["fed"]["tax"], 9000)
+
+# ---------------- whole households with a pay stub: helper invariants 9 and 11 with the credit
+for _e in (11000.00, 12000.55, 13299.00, 22878.00):
+    _x = ss_inp(2026, "single", [ssp("NJ", 210000, e=_e, paystub=stub("biweekly", 10, 8000, {"fed": 30000, "nj": 9000},
+                                                                     {"fed": 1500, "nj": 400}))])
+    _r, _r0 = ss_inv("helper household %s" % _e, _x)
+    _f, _vv = _r["withholdingPlan"]["returns"][0]["fed"], _r["values"]
+    _bal = 100 * (_vv["fed_total_tax"] - _f["projected_withheld"] - _vv["fed_addl_medicare_withheld"]) - ssc(_vv["fed_excess_ss_credit"])
+    checkeq("SSX helper household %s invariant 9" % _e, _f["remaining"], -((-_bal) // 100))
+    checkeq("SSX helper household %s tax = T - F" % _e, _f["tax"],
+            _vv["fed_total_tax"] - _vv["fed_addl_medicare_withheld"] - ssc(_vv["fed_excess_ss_credit"]) // 100)
+
+# ---------------- sample households: invariants with and without an entry, every status and home (17.7)
+_ss_rng = _random.Random(20261214)
+_SS_ENTRIES = [None, "", 0, -50, "abc", True, 5000, 6200.00, 10918.19, 10918.20, 10918.21, 11438.99, 11439.00, 11439.01,
+               13299.00, 22878.00, 34317.00, 0.005, 12345.675]
+for _n in range(160):
+    _y = _ss_rng.choice([2025, 2026])
+    _st = _ss_rng.choice(["joint", "single", "hoh", "separate"])
+    _home = _ss_rng.choice(["NJ", "NY", "NYC", "Yonkers"])
+    _ppl = []
+    for _i in range(2):
+        _ws = _ss_rng.choice(["NY", "NJ", "NJ", "none"])
+        _sal = 0 if _ws == "none" else _ss_rng.choice([30000, 99000, 176100, 184500, 260000]) + _ss_rng.randint(0, 999)
+        _p_ = ssp(_ws, _sal, healthPremiums=_ss_rng.choice([0, 0, 2400]), k401=_ss_rng.choice([0, 10000]))
+        if _ss_rng.random() < 0.8:
+            _p_["socialSecurityWithheld"] = _ss_rng.choice(_SS_ENTRIES)
+        if _ss_rng.random() < 0.3:
+            _p_["withheld"] = {"fed": _ss_rng.choice([0, 5000, 40000])}
+        _ppl.append(_p_)
+    _x = ss_inp(_y, _st, _ppl, home=_home, dependents=[{"age": 7}] if _st == "hoh" or _ss_rng.random() < 0.3 else [],
+                propertyTax=_ss_rng.choice([0, 12000]), donations=_ss_rng.choice([0, 3000]))
+    _r, _r0 = ss_inv("sample %d" % _n, _x)
+    if _st == "joint":                                                                  # invariant 8: joint swap
+        _sw = copy.deepcopy(_x)
+        _sw["spouses"] = [_sw["spouses"][1], _sw["spouses"][0]]
+        _rs_ = ref.compute(_sw)
+        _ok = all(_rs_["values"][k] == _r["values"][k] for k in ("fed_excess_ss_credit", "fed_balance") if k in _r["values"])
+        if "fed_excess_ss_credit" in _r["values"]:
+            _ok &= (_rs_["values"]["fed_excess_ss_credit_a"], _rs_["values"]["fed_excess_ss_credit_b"]) == \
+                (_r["values"]["fed_excess_ss_credit_b"], _r["values"]["fed_excess_ss_credit_a"])
+        check("SSX inv 8 joint swap sample %d" % _n, _ok, True)
+    # invariant 7: the credit keys do not depend on home, workState or salary
+    _x2 = copy.deepcopy(_x)
+    _x2["home"] = "NJ" if _home != "NJ" else "NYC"
+    for _s in _x2["spouses"]:
+        _s["workState"], _s["salary"] = "none", 0
+    _r2 = ref.compute(_x2)
+    checkeq("SSX inv 7 sample %d" % _n, [_r2["values"].get(k) for k in SS_KEYS], [_r["values"].get(k) for k in SS_KEYS])
+
+# ---------------- rulings SS 14 and SS 16: reporting a cent amount of any size (spec 17.5), helper C (spec 17.8)
+import math as _math  # noqa: E402
+
+
+def _ss16_entry_cents(e):
+    """Cents of an entry from its shortest decimal string, exactly (half up)."""
+    q = _Fr(repr(e)) * 100
+    return (q.numerator * 2 + q.denominator) // (2 * q.denominator)
+
+
+def _ss16_finite(x):
+    """Every number in a structure is an int or a finite float."""
+    if isinstance(x, dict):
+        return all(_ss16_finite(y) for y in x.values())
+    if isinstance(x, (list, tuple)):
+        return all(_ss16_finite(y) for y in x)
+    return not isinstance(x, float) or _math.isfinite(x)
+
+
+def _ss16_run(inp):
+    try:
+        return ref.compute(inp), None
+    except Exception as ex:                                                                 # noqa: BLE001
+        return None, repr(ex)
+
+
+def _ss16_values(r):
+    return [r["values"]] + [x["values"] for x in r.get("returns", [])]
+
+
+def ss14eq(name, got, want):
+    check(name, ss_same(got, want), True)
+
+
+_SS16_STUB = stub("biweekly", 10, 8000, {"fed": 30000, "nj": 9000}, {"fed": 1500, "nj": 400})
+SS16_RESULTS = []
+
+
+def _ss16_check(nm, inp, people_cents):
+    """people_cents: the exact credit cents of Spouse 1 and Spouse 2 computed here. Checks every place against
+    ss_rule of exact cents, finiteness, JSON, and the helper (with a pay stub on every person) reading the double."""
+    r, err = _ss16_run(inp)
+    _r0, err0 = _ss16_run(ss_strip(inp))
+    ss14eq(nm + " no exception", [err, err0], [None, None])
+    if r is None or _r0 is None:
+        return
+    sep = "returns" in r
+    ca, cb = people_cents
+    want_parts = [[ca, cb]] + ([[ca, 0], [0, cb]] if sep else [])
+    for v, v0, (pa, pb), where in zip(_ss16_values(r), _ss16_values(_r0), want_parts, ("household", "return 1", "return 2")):
+        ss14eq("%s %s credit keys" % (nm, where), [v[k] for k in SS_KEYS], [ss_rule(pa + pb), ss_rule(pa), ss_rule(pb)])
+        ss14eq("%s %s fed_balance" % (nm, where), v["fed_balance"], ss_rule(100 * v0["fed_balance"] - (pa + pb)))
+        ss14eq("%s %s finite" % (nm, where), _ss16_finite([v[k] for k in SS_KEYS + ("fed_balance",)]), True)
+        SS16_RESULTS.append((nm, where, [v[k] for k in SS_KEYS + ("fed_balance",)]))
+    ss14eq(nm + " every value finite", _ss16_finite(_ss16_values(r)), True)
+    ss14eq(nm + " JSON round trip", json.loads(json.dumps(r["values"])), r["values"])
+    ss14eq(nm + " JSON strict (no Infinity, no NaN)", isinstance(json.dumps(_ss16_values(r), allow_nan=False), str), True)
+    # the helper with pay stub entries: no exception, finite or exact values, F from the Cents of the reported double
+    xp = copy.deepcopy(inp)
+    for sp in xp["spouses"]:
+        sp["paystub"] = copy.deepcopy(_SS16_STUB)
+    rp, errp = _ss16_run(xp)
+    ss14eq(nm + " helper no exception", errp, None)
+    if rp is None:
+        return
+    ss14eq(nm + " helper present", "withholdingPlan" in rp, True)
+    ss14eq(nm + " helper finite", _ss16_finite(rp["withholdingPlan"]), True)
+    for vv, plan in zip(_ss16_values(rp)[1:] if sep else _ss16_values(rp), rp["withholdingPlan"]["returns"]):
+        F = _ss16_entry_cents(vv["fed_excess_ss_credit"]) // 100
+        ss14eq(nm + " helper tax = T - floor(Cents(reported) / 100)", plan["fed"]["tax"],
+               vv["fed_total_tax"] - vv["fed_addl_medicare_withheld"] - F)
+
+
+for _y in (2025, 2026):
+    _M = SS_M[_y]
+    for _e in (1e306, 1e307, _SS_MAXD):
+        _c = _ss16_entry_cents(_e) - _M
+        _x = ss_inp(_y, "single", [ssp(salary=200000, e=_e)])
+        _ss16_check("SSX SS14 %d single %r" % (_y, _e), _x, [_c, 0])
+        ss_inv("SS14 %d single %r" % (_y, _e), _x)
+        _x = ss_inp(_y, "separate", [ssp(salary=200000, e=_e), ssp("NY", 90000, e=13299.55)])
+        _ss16_check("SSX SS14 %d separate %r" % (_y, _e), _x, [_c, _ss16_entry_cents(13299.55) - _M])
+        ss_inv("SS14 %d separate %r" % (_y, _e), _x)
+    # SS 16: sums past the largest double saturate
+    _c = _ss16_entry_cents(_SS_MAXD) - _M
+    _x = ss_inp(_y, "joint", [ssp(salary=200000, e=_SS_MAXD), ssp(e=_SS_MAXD)])
+    _ss16_check("SSX SS16 %d joint both largest" % _y, _x, [_c, _c])
+    ss_inv("SS16 %d joint both largest" % _y, _x)
+    _x = ss_inp(_y, "separate", [ssp(salary=200000, e=_SS_MAXD), ssp(e=_SS_MAXD)])
+    _ss16_check("SSX SS16 %d separate both largest" % _y, _x, [_c, _c])
+    ss_inv("SS16 %d separate both largest" % _y, _x)
+    _x = ss_inp(_y, "single", [ssp(salary=200000, e=_SS_MAXD, withheld={"fed": _SS_MAXD})])
+    _ss16_check("SSX SS16 %d single largest plus largest withholding" % _y, _x, [_c, 0])
+    ss_inv("SS16 %d single largest plus largest withholding" % _y, _x)
+
+# the reporting helper itself
+_cmax = int(_SS_MAXD) * 100
+for _c in (10 ** 309 + 7, -(10 ** 309) - 7, 10 ** 310 + 50, _cmax - 63, -_cmax + 49, _cmax + 1, -_cmax - 1, _cmax + 37,
+           (int(_SS_MAXD) + 2 ** 970) * 100, -(int(_SS_MAXD) + 2 ** 970) * 100, 10 ** 320, -(10 ** 320), 10 ** 320 + 1,
+           _cmax, -_cmax, 2 ** 53 * 100, -(2 ** 53) * 100, (2 ** 53 + 1) * 100, (2 ** 53 + 3) * 100, 2 ** 53 + 1, 2 ** 60 + 3,
+           2 ** 1000 + 1, 10 ** 20 * 100, 0, 100, -29994, 7):
+    _got = ref._ss_report(_c)
+    ss14eq("SSX SS16 report %d" % _c, _got, ss_rule(_c))
+    ss14eq("SSX SS16 report %d finite" % _c, _ss16_finite(_got), True)
+ss14eq("SSX SS16 report saturates", [ref._ss_report(10 ** 320), ref._ss_report(-(10 ** 320)), ref._ss_report(_cmax + 1)],
+       [_SS_MAXD, -_SS_MAXD, _SS_MAXD])
+ss14eq("SSX SS14 whole above 2^53 is the double", [ref._ss_report((2 ** 53 + 1) * 100), ref._ss_report(10 ** 22)],
+       [float(2 ** 53), 1e20])
+ss14eq("SSX SS14 whole at 2^53 stays an int", ref._ss_report(2 ** 53 * 100), 2 ** 53)
+# stage: credit and balance past the largest double
+_v = dict(fbv(10000, 10000))
+ref.apply_ss_credit(2026, "single", {0: _cmax + 37 + SS_M[2026]}, _v)
+ss14eq("SSX SS16 stage near max", [_v["fed_excess_ss_credit"], _v["fed_balance"]], [_SS_MAXD, -_SS_MAXD])
+# below 2^53 the new rule equals the old float(c) / 100 (not whole) and the int c // 100 (whole)
+_ss16_rng = _random.Random(1400016)
+_ss16_ok, _ss16_n = True, 0
+for _k in range(2500):
+    _c = _ss16_rng.choice([_ss16_rng.randrange(-2 ** 53 + 1, 2 ** 53), _ss16_rng.randrange(-10 ** 6, 10 ** 6),
+                           _ss16_rng.randrange(2 ** 52, 2 ** 53)])
+    _ss16_n += 1
+    if _c % 100 == 0:
+        _ss16_ok &= ss_same(ref._ss_report(_c), _c // 100)
+    else:
+        _ss16_ok &= ss_same(ref._ss_report(_c), float(_c) / 100) and ss_same(ss_rule(_c), float(_c) / 100)
+check("SSX SS14 sweep below 2^53 (%d amounts) equals the old rule" % _ss16_n, _ss16_ok, True)
+check("SSX SS14 sweep size", _ss16_n >= 2000, True)
+if os.environ.get("SS16_SHOW"):
+    for _row in SS16_RESULTS:
+        print("SS16", _row)
+
+
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
     print("FAIL  " + f)

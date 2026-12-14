@@ -342,6 +342,13 @@
   .count-group .claim-row .field { margin: 0; }
   .split-note { margin: 8px 0 0; }
   .sp-wh-head { margin: 4px 0 6px; font-weight: 700; }
+  /* Less common situations: the extra Social Security boxes and their notes. */
+  #ss-most, #ss-hint { margin: 0 0 8px; }
+  .ss-boxes .ss-who { margin-top: 8px; }
+  .ss-boxes .field label { overflow-wrap: anywhere; }
+  .ss-notes { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 0.9rem; }
+  .ss-notes li + li { margin-top: 4px; }
+  #card-balance .ss-back, #card-balance .ss-split { margin-top: 2px; }
   /* W-4 helper: each person's pay stub, then the plan. */
   #sec-w4 .sec-title { white-space: normal; }
   .w4-person { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -559,7 +566,10 @@
     's0-healthfsa', 's1-healthfsa',
     'property-tax', 'mortgage', 'interest', 'ord-div', 'qual-div', 'st-gains', 'lt-gains',
     'wh-fed', 'wh-ny', 'wh-nj', 'sp-wh-fed', 'sp-wh-ny', 'sp-wh-nj',
-    'wh-nyc', 'wh-yonkers', 'sp-wh-nyc', 'sp-wh-yonkers'];
+    'wh-nyc', 'wh-yonkers', 'sp-wh-nyc', 'sp-wh-yonkers',
+    's0-ssw', 's1-ssw'];
+  // Less common situations (docs/spec.md section 17): Social Security taken out of each person's pay, all employers added.
+  var SS_IDS = ['s0-ssw', 's1-ssw'];
   var CHECK_IDS = ['s0-age55', 's1-age55', 's0-yonkers', 's1-yonkers'];
   // W-4 helper (docs/spec-w4-helper-draft.md): each person's pay stub entries, saved per year like every other field.
   // A whole count (paychecks) and the couple's share are saved as typed text; the share's own box is w4-share.
@@ -610,7 +620,7 @@
   COUNT_GROUPS.forEach(function (g) { SELECT_OPTIONS['claim-' + g.id] = ['auto', '0', '1']; SELECT_DEFAULTS['claim-' + g.id] = 'auto'; });
   // How often paid: blank until picked, so an untouched helper saves and sends nothing.
   W4_FREQ_IDS.forEach(function (id) { SELECT_OPTIONS[id] = [''].concat(W4_FREQUENCIES.map(function (f) { return f[0]; })); SELECT_DEFAULTS[id] = ''; });
-  var INPUT_DETAILS = ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld', 'sec-w4'];
+  var INPUT_DETAILS = ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld', 'sec-ss', 'sec-w4'];
 
   function $(id) { return doc.getElementById(id); }
 
@@ -656,6 +666,20 @@
     var n = Math.round(v);
     return (n < 0 ? '-$' : '$') + groupDigits(Math.abs(n));
   }
+  // Money with cents when the amount has them ("$861.80"), whole dollars otherwise ("$500"): the extra Social Security
+  // credit and the federal balance it changes are the only engine amounts with cents (docs/spec.md section 17.6).
+  function fmtMoneyCents(v) {
+    if (typeof v !== 'number' || !isFinite(v)) return 'n/a';
+    var c = Math.round(v * 100);
+    if (c % 100 === 0) return fmtMoney(c / 100);
+    var a = Math.abs(c), cents = a % 100;
+    return (c < 0 ? '-$' : '$') + groupDigits(Math.floor(a / 100)) + '.' + (cents < 10 ? '0' : '') + cents;
+  }
+  // Always with cents ("$11,439.00"), for amounts the page states to the cent.
+  function fmtMoneyAllCents(v) {
+    var s = fmtMoneyCents(v);
+    return s === 'n/a' || s.indexOf('.') >= 0 ? s : s + '.00';
+  }
   function fmtPct(v, digits) {
     if (typeof v !== 'number' || !isFinite(v)) return 'n/a';
     return (v * 100).toFixed(digits) + '%';
@@ -663,9 +687,9 @@
   // column: a cell under a "You", "Your spouse" or "Together" heading, where "You owe" would misread.
   function fmtBalance(v, column) {
     if (typeof v !== 'number' || !isFinite(v)) return { text: 'n/a', cls: '' };
-    var n = Math.round(v);
-    if (n > 0) return { text: (column ? 'Owes ' : 'You owe ') + fmtMoney(n), cls: 'owe' };
-    if (n < 0) return { text: 'Refund of ' + fmtMoney(-n), cls: 'refund' };
+    var n = Math.round(v * 100) / 100;
+    if (n > 0) return { text: (column ? 'Owes ' : 'You owe ') + fmtMoneyCents(n), cls: 'owe' };
+    if (n < 0) return { text: 'Refund of ' + fmtMoneyCents(-n), cls: 'refund' };
     return { text: '$0, nothing owed or refunded', cls: '' };
   }
   function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
@@ -830,6 +854,89 @@
       '<div id="sp-wh-yonkers-field" hidden>' + moneyField('sp-wh-yonkers', '<span class="sr">Your spouse, </span>Yonkers income tax') + '</div>' +
       '<div id="sp-wh-nj-field">' + moneyField('sp-wh-nj', '<span class="sr">Your spouse, </span>New Jersey income tax') + '</div></div></div>';
   }
+  // Less common situations (docs/spec.md section 17.10). The year's maximum is filled in by syncSsFields.
+  var SS_TEXT = {
+    group: 'Social Security taken out by more than one employer',
+    most: 'Most people leave this blank.',
+    hint: 'Fill this in only if you worked for two or more employers this year, or if you think the wrong amount of Social Security was taken out of your pay. Otherwise leave it blank.',
+    label: ['Social Security taken out of your pay this year, all employers added together',
+      'Social Security taken out of your spouse\'s pay this year, all employers added together'],
+    boxHint: function (max) {
+      return 'Add up box 4 of every W-2 form, or the year-to-date Social Security line of each employer\'s last pay stub. Count at most ' + max +
+        ' from any one employer. If the year is not over, enter what you expect by the end of the year.';
+    },
+    notes: function (max) {
+      return [
+        'If two or more employers together took out more than ' + max + ' from one person, the extra comes back as part of your federal refund, or lowers what you owe. ' +
+          'Each of you is counted on your own: one person\'s extra never makes up for the other\'s.',
+        'If one employer took out more than ' + max + ' by itself, the part above ' + max + ' does not come back on your tax return. Ask that employer to pay it back. ' +
+          'If it will not, you can claim it from the Internal Revenue Service with Form 843. The calculator does not count it.',
+        'If you had only one employer and it took out too much, ask that employer to pay it back. It does not come back on your tax return, and the calculator does not count it.',
+        'If too little was taken out, you do not owe the difference on your return. It is your employer\'s to correct.',
+        'This changes only your federal refund or amount owed. It does not change your taxes, your take-home pay or any state amount. ' +
+          'Extra New Jersey and New York payroll amounts are not counted.'
+      ];
+    },
+    notNumber: 'The Social Security amount could not be read as a number, so it is left blank.',
+    negative: 'Social Security taken out cannot be below zero, so it is counted as 0.',
+    creditLine: 'Extra Social Security coming back'
+  };
+  // The year's most Social Security one employer may take out (engine PARAMS payroll.ssMaxTax), as page money with cents.
+  function ssMaxText(year) {
+    var p = root.TaxEngine && root.TaxEngine.PARAMS && root.TaxEngine.PARAMS[year];
+    var m = p && p.payroll && typeof p.payroll.ssMaxTax === 'number' ? p.payroll.ssMaxTax : null;
+    return m === null ? 'the yearly maximum' : fmtMoneyAllCents(m);
+  }
+  function ssNotesHtml(year) {
+    return SS_TEXT.notes(ssMaxText(year)).map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join('');
+  }
+  function ssHtml() {
+    var max = ssMaxText(DEFAULT_YEAR);
+    return '<p class="sp-wh-head" id="ss-group">' + SS_TEXT.group + '</p>' +
+      '<p class="hint ss-most" id="ss-most"><strong>' + SS_TEXT.most + '</strong></p>' +
+      '<p class="hint" id="ss-hint">' + SS_TEXT.hint + '</p>' +
+      '<div class="grid2 ss-boxes">' + [0, 1].map(function (i) {
+        var p = 's' + i + '-';
+        return '<div id="' + p + 'ssw-field"><p class="sp-wh-head ss-who" id="' + p + 'ssw-who" aria-hidden="true">' + PEOPLE[i] + '</p>' +
+          '<p class="hint" id="' + p + 'ssw-none" hidden></p><div id="' + p + 'ssw-box">' +
+          moneyField(p + 'ssw', SS_TEXT.label[i], escapeHtml(SS_TEXT.boxHint(max))) + '</div></div>';
+      }).join('') + '</div>' +
+      '<ul class="ss-notes" id="ss-notes">' + ssNotesHtml(DEFAULT_YEAR) + '</ul>';
+  }
+  // Each person on the return who works gets a box; a hidden box keeps its entry but is never sent or checked.
+  function ssShown(input, i) { return !(isOnePerson(input) && i === 1) && input.spouses[i].workState !== 'none'; }
+  function syncSsFields(input) {
+    var one = isOnePerson(input), max = ssMaxText(input.year);
+    [0, 1].forEach(function (i) {
+      var p = 's' + i + '-', field = $(p + 'ssw-field'), box = $(p + 'ssw-box'), none = $(p + 'ssw-none'), who = $(p + 'ssw-who'), hint = $(p + 'ssw-hint');
+      var onReturn = !(one && i === 1), shown = ssShown(input, i);
+      if (field) field.hidden = !onReturn;
+      if (box) box.hidden = !shown;
+      if (none) {
+        none.hidden = shown;
+        none.textContent = (i === 0 ? 'You are' : 'Your spouse is') + ' marked Not working, so there is nothing to enter here.';
+      }
+      if (who) who.hidden = one;
+      if (hint) hint.textContent = SS_TEXT.boxHint(max);
+    });
+    var notes = $('ss-notes');
+    if (notes) setHtmlIfChanged(notes, 'ss-notes', ssNotesHtml(input.year));
+  }
+  // Adds spouses[i].socialSecurityWithheld for each shown box that holds an amount. Blank (or unreadable) sends nothing,
+  // so with both boxes blank the input is exactly what it was before this section.
+  function addSsInput(input) {
+    [0, 1].forEach(function (i) {
+      if (!ssShown(input, i)) return;
+      var v = w4Money(val('s' + i + '-ssw'));
+      if (v !== null) input.spouses[i].socialSecurityWithheld = v;
+    });
+    return input;
+  }
+  // The section opens itself when it holds an entry, so an amount that changes the refund is never folded away.
+  function openSsIfEntered() {
+    var sec = $('sec-ss');
+    if (sec && !sec.open && SS_IDS.some(function (id) { return String(val(id)).trim() !== ''; })) sec.open = true;
+  }
   // A box for a whole number of paychecks.
   function wholeField(id, label, hint) {
     var hintId = id + '-hint', described = (hint ? hintId + ' ' : '') + id + '-msg';
@@ -907,6 +1014,7 @@
     { id: 'sec-home', title: 'Home', icon: 'home', html: homeHtml },
     { id: 'sec-invest', title: 'Investments', icon: 'invest', html: investHtml },
     { id: 'sec-withheld', title: 'Tax already taken out', icon: 'withheld', html: withheldHtml },
+    { id: 'sec-ss', title: 'Less common situations', icon: 'info', html: ssHtml },
     { id: 'sec-w4', title: 'Adjust your paychecks (W-4 helper)', icon: 'paycheck', html: w4Html }
   ];
   var SECTION_OF_FIELD = {
@@ -922,7 +1030,8 @@
     'share-donations': 'sec-donations', 'childcare-return': 'sec-childcare',
     'sp-wh-fed': 'sec-withheld', 'sp-wh-ny': 'sec-withheld', 'sp-wh-nj': 'sec-withheld',
     'home': 'sec-about', 's0-yonkers': 'sec-jobs', 's1-yonkers': 'sec-jobs',
-    'wh-nyc': 'sec-withheld', 'wh-yonkers': 'sec-withheld', 'sp-wh-nyc': 'sec-withheld', 'sp-wh-yonkers': 'sec-withheld'
+    'wh-nyc': 'sec-withheld', 'wh-yonkers': 'sec-withheld', 'sp-wh-nyc': 'sec-withheld', 'sp-wh-yonkers': 'sec-withheld',
+    's0-ssw': 'sec-ss', 's1-ssw': 'sec-ss'
   };
   COUNT_GROUPS.forEach(function (g) { SECTION_OF_FIELD[g.id] = 'sec-deps'; SECTION_OF_FIELD['claim-' + g.id] = 'sec-deps'; });
   W4_IDS.forEach(function (id) { SECTION_OF_FIELD[id] = 'sec-w4'; });
@@ -937,7 +1046,7 @@
     { id: 'income', title: 'Income', short: 'Income', icon: 'jobs', sections: ['sec-jobs', 'sec-invest'] },
     { id: 'family', title: 'Family', short: 'Family', icon: 'deps', sections: ['sec-deps', 'sec-childcare'] },
     { id: 'expenses', title: 'Expenses and deductions', short: 'Expenses', icon: 'home', sections: ['sec-donations', 'sec-home', 'sec-paycheck'] },
-    { id: 'paid', title: 'Taxes already paid', short: 'Paid', icon: 'withheld', sections: ['sec-withheld', 'sec-w4'] },
+    { id: 'paid', title: 'Taxes already paid', short: 'Paid', icon: 'withheld', sections: ['sec-withheld', 'sec-ss', 'sec-w4'] },
     { id: 'full', title: 'Full breakdown', short: 'Breakdown', icon: 'table', sections: [] }
   ];
   var TAB_IDS = CATEGORIES.map(function (c) { return c.id; });
@@ -1090,6 +1199,10 @@
       out['sec-withheld'] = [['You', sp[0].withheld], ['Spouse', sp[1].withheld]].filter(function (x) { return whParts(x[1]).length; })
         .map(function (x) { return x[0] + ': ' + whParts(x[1]).join(', '); }).join(SUMMARY_SEP) || 'Not entered';
     } else out['sec-withheld'] = whParts(sp[0].withheld).join(SUMMARY_SEP) || 'Not entered';
+    var ssParts = [0, 1].filter(function (i) { return typeof sp[i].socialSecurityWithheld === 'number'; }).map(function (i) {
+      return (isOnePerson(input) ? '' : (i === 0 ? 'You ' : 'Spouse ')) + fmtMoneyAllCents(sp[i].socialSecurityWithheld);
+    });
+    out['sec-ss'] = ssParts.join(SUMMARY_SEP) || 'Not entered';
     out['sec-w4'] = w4Summary(input);
     return out;
   }
@@ -1479,7 +1592,8 @@
   // A box that is hidden (see withholdingApplies) is sent as null, so a leftover entry there never changes a result.
   // A New Jersey home with no Yonkers job sends exactly what it sent before the New York homes: no home, no city keys.
   // The W-4 helper's keys are added last, after the claims search of filing separately (which never looks at them).
-  function gatherInput() { return addW4Input(gatherBaseInput()); }
+  // The extra Social Security entries go last, after the helper's keys; neither is read by the claims search.
+  function gatherInput() { return addSsInput(addW4Input(gatherBaseInput())); }
   function gatherBaseInput() {
     var status = filingStatusNow(), one = status === 'single' || status === 'hoh', separate = status === 'separate';
     var home = homeNow();
@@ -1671,6 +1785,7 @@
     CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
     W4_TEXT_IDS.forEach(function (id) { setField(id, typeof f[id] === 'string' ? f[id].slice(0, 12) : ''); });
     syncW4ShareChoice();
+    openSsIfEntered();
   }
   function yearOptionsHtml() {
     return YEARS_NEWEST_FIRST.map(function (y) { return '<option value="' + y + '">' + y + '</option>'; }).join('');
@@ -1700,6 +1815,7 @@
     var open = data.open && typeof data.open === 'object' ? data.open : {};
     INPUT_DETAILS.forEach(function (id) { var el = $(id); if (el) el.open = open[id] === true; });
     openUnsavedSections();
+    openSsIfEntered();
     lastSavedOpen = snapshot().open;
     openDetails = {};
     if (data.results && typeof data.results === 'object') {
@@ -1865,7 +1981,10 @@
     ],
     // Added with the W-4 helper (still format 1: fields are only added). Each person's own pay stub in every filing status.
     w4FileFields('you', 0), w4FileFields('spouse', 1),
-    [{ w4: true, path: 'withholdingPlan.extraShareA', id: 'w4-share', type: 'share', only: 'joint', label: 'Your share of extra withholding' }]);
+    [{ w4: true, path: 'withholdingPlan.extraShareA', id: 'w4-share', type: 'share', only: 'joint', label: 'Your share of extra withholding' }],
+    // Added with the Less common situations section (still format 1: fields are only added). Each person's own in every filing status.
+    [{ ssx: true, path: 'you.socialSecurityWithheld', id: 's0-ssw', type: 'money', label: 'Social Security taken out of your pay, all employers added together' },
+      { ssx: true, path: 'spouse.socialSecurityWithheld', id: 's1-ssw', type: 'money', label: 'Social Security taken out of your spouse\'s pay, all employers added together' }]);
   function w4FileFields(who, i) {
     var p = 's' + i + '-ps-', your = i === 0 ? 'Your ' : 'Your spouse\'s ';
     var out = [
@@ -2113,9 +2232,10 @@
       FILE_TOP_FIELDS.concat(FILE_FIELDS).forEach(function (fd) {
         var a = nowVals[fd.path], b = r.values[fd.path];
         // "same" counts the values that apply: a filing-separately value only when either side files separately or has it.
-        // A field added with the New York homes or the W-4 helper counts only when either side has it, so older comparisons are unchanged.
+        // A field added with the New York homes, the W-4 helper or the extra Social Security boxes counts only when either side has it,
+        // so older comparisons are unchanged.
         var applies = FILE_TOP_FIELDS.indexOf(fd) < 0 && (a !== undefined || b !== undefined ||
-          (!fd.newHome && !fd.w4 && (!fd.only || statuses.indexOf(fd.only) >= 0)));
+          (!fd.newHome && !fd.w4 && !fd.ssx && (!fd.only || statuses.indexOf(fd.only) >= 0)));
         if (applies) counted++;
         if (a !== b) { rows.push({ path: fd.path, label: fd.label, now: displayValue(fd, a), file: displayValue(fd, b) }); if (applies) counted--; }
       });
@@ -2349,6 +2469,7 @@
     fed_total_tax: ['Federal income tax'],
     fed_withheld: ['Federal tax taken out of pay'],
     fed_balance: ['Federal refund or amount owed', 'balance'],
+    fed_excess_ss_credit: ['Extra Social Security coming back', 'cents'],
     ss: ['Social Security'], medicare: ['Medicare (1.45%)'],
     ny_sdi: ['New York disability'], ny_pfl: ['New York paid family leave'],
     nj_ui: ['New Jersey unemployment and workforce'], nj_tdi: ['New Jersey disability'], nj_fli: ['New Jersey family leave'],
@@ -2427,6 +2548,7 @@
     if (kind === 'balance-column') return fmtBalance(v, true).text;
     if (kind === 'change') return typeof v === 'number' && isFinite(v) ? changeText(v) : 'n/a';
     if (kind === 'credit') return typeof v === 'number' && v > 0 ? '-' + fmtMoney(v) : fmtMoney(v);
+    if (kind === 'cents') return fmtMoneyAllCents(v);
     return fmtMoney(v);
   }
   function labelOf(key) {
@@ -2532,15 +2654,18 @@
     if (c.njReturn) out.push(['New Jersey', 'nj', 'nj_total_tax']);
     return out;
   }
-  function returnRows(input, withBalances) {
+  // credit: some return has extra Social Security coming back; it is shown just above the balances it changes.
+  function returnRows(input, withBalances, credit) {
     var js = jurisdictionsOf(input), rows = js.map(function (j) { return [j[0] + ' income tax', j[2]]; });
     rows.push(['Paycheck taxes', 'payroll_total'], ['Total tax', 'total_tax', 'total']);
+    if (withBalances && credit) rows.push(['Federal: extra Social Security coming back', 'fed_excess_ss_credit']);
     if (withBalances) js.forEach(function (j) { rows.push([j[0] + ': refund or amount owed', j[1] + '_balance', 'balance']); });
     return rows;
   }
+  function ssCreditOnReturns(rw) { return [0, 1].some(function (i) { return num(rw.value(i, 'fed_excess_ss_credit')) > 0; }); }
   function returnsTable(input, w, rw, withBalances, id) {
     return '<table class="returns" id="' + id + '"><thead><tr><th></th><th class="num" scope="col">You</th><th class="num" scope="col">Your spouse</th>' +
-      '<th class="num" scope="col">Together</th></tr></thead><tbody>' + returnRows(input, withBalances).map(function (r) {
+      '<th class="num" scope="col">Together</th></tr></thead><tbody>' + returnRows(input, withBalances, ssCreditOnReturns(rw)).map(function (r) {
         return '<tr' + (r[2] === 'total' ? ' class="total"' : '') + '><th scope="row">' + r[0] + '</th>' +
           [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1], r[2] === 'balance' ? 'balance-column' : null) + '</td>'; }).join('') +
           '<td class="num" data-label="Together">' + w.cell(r[1], r[2] === 'balance' ? 'balance-column' : null) + '</td></tr>';
@@ -2570,7 +2695,7 @@
       ' <span class="hint">An estimate of the other choice, from the same entries.</span></p>';
   }
   function returnsCard(v, input, w, rw, joint) {
-    var balances = anyWithholding(input);
+    var balances = anyWithholding(input) || ssCreditShown(v);
     return '<section class="card result" id="card-returns"><p class="result-kicker">Filing separately</p><h2>Your two returns</h2>' +
       returnsTable(input, w, rw, balances, 'returns-summary') +
       (balances ? '' : '<p class="hint">Enter what was taken out of each paycheck to see each refund or amount owed.</p>') +
@@ -2671,7 +2796,7 @@
     return '<div class="tax-total"><span>Total tax</span><span data-sum="total_tax">' + escapeHtml(fmtMoney(v.total_tax)) + '</span></div>' +
       '<p class="hint" id="gross-line">On total income of ' + w.cell('gross_income') + '</p>' +
       (note ? '<p class="hint" id="law-note">' + escapeHtml(note) + '</p>' : '') +
-      (separateNow() ? '<h3>Each return</h3>' + returnsTable(input, w, rw, anyWithholding(input), 'returns-full') : '');
+      (separateNow() ? '<h3>Each return</h3>' + returnsTable(input, w, rw, anyWithholding(input) || ssCreditShown(v), 'returns-full') : '');
   }
   // At a New York home the page itself says when the state numbers are provisional (PARAMS ny.provisional; draft ruling 8: the engine
   // gives no such warning for a New York resident return). The city and Yonkers notes come from the engine's warnings.
@@ -2743,6 +2868,22 @@
     return '<section class="card result" id="card-balance-empty"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2>' +
       '<p class="hint">Enter what was taken out to see your refund or amount owed.</p></section>';
   }
+  // The federal row's extra Social Security line (docs/spec.md section 17.10), shown only when there is some. Joint: each
+  // person's part when both have one. Filing separately: each return shows its own.
+  function ssCreditShown(v) { return num(v.fed_excess_ss_credit) > 0; }
+  function ssCreditLine(v, w, rw) {
+    if (!ssCreditShown(v)) return '';
+    var split = '';
+    if (rw) {
+      var ra = num(rw.value(0, 'fed_excess_ss_credit')), rb = num(rw.value(1, 'fed_excess_ss_credit'));
+      split = ra > 0 && rb > 0 ? 'You: ' + rw.cell(0, 'fed_excess_ss_credit') + '. Your spouse: ' + rw.cell(1, 'fed_excess_ss_credit') + '.'
+        : ra > 0 ? 'All on your return.' : 'All on your spouse\'s return.';
+    } else if (!onePersonNow() && num(v.fed_excess_ss_credit_a) > 0 && num(v.fed_excess_ss_credit_b) > 0) {
+      split = 'You: ' + w.cell('fed_excess_ss_credit_a') + '. Your spouse: ' + w.cell('fed_excess_ss_credit_b') + '.';
+    }
+    return '<span class="hint ss-back" id="ss-back">' + SS_TEXT.creditLine + ': ' + w.cell('fed_excess_ss_credit') + '</span>' +
+      (split ? '<span class="hint ss-split" id="ss-split">' + split + '</span>' : '');
+  }
   function balanceCard(v, input, w, rw) {
     // One row per tax the household has (see jurisdictionsOf); a tax it does not have shows only if something was taken out for it.
     var jrows = jurisdictionsOf(input).map(function (j) { return [j[0], j[1]]; }), have = jrows.map(function (r) { return r[1]; });
@@ -2758,7 +2899,8 @@
           var assumed = [0, 1].filter(function (i) { var x = input.spouses[i].withheld[r[1]]; return (x === null || x === undefined) && withholdingApplies(input, r[1], i); });
           return '<tr data-jurisdiction="' + r[1] + '"><th scope="row">' + r[0] + '<span class="hint">' +
             (assumed.length ? 'Blank for ' + joinWords(assumed.map(function (i) { return personWord(i); })) + ', so assumed. ' : '') + 'Taken out: ' +
-            w.cell(r[1] + '_withheld') + '</span></th>' + [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1] + '_balance', 'balance-column') + '</td>'; }).join('') +
+            w.cell(r[1] + '_withheld') + '</span>' + (r[1] === 'fed' ? ssCreditLine(v, w, rw) : '') + '</th>' +
+            [0, 1].map(function (i) { return '<td class="num" data-label="' + RETURN_COLUMNS[i] + '">' + returnCellOrNone(input, rw, i, r[1] + '_balance', 'balance-column') + '</td>'; }).join('') +
             '<td class="num" data-label="Together">' + w.cell(r[1] + '_balance', 'balance-column', fmtBalance(v[r[1] + '_balance']).cls) + '</td></tr>';
         }).join('') + '</tbody></table></section>';
     }
@@ -2768,7 +2910,7 @@
       var b = fmtBalance(v[r[1] + '_balance']);
       return '<tr data-jurisdiction="' + r[1] + '"><th scope="row">' + r[0] +
         '<span class="hint">' + (assumed ? 'Blank, so assumed: ' : 'Taken out: ') +
-        w.cell(r[1] + '_withheld') + '</span></th><td class="num">' + w.cell(r[1] + '_balance', 'balance', b.cls) + '</td></tr>';
+        w.cell(r[1] + '_withheld') + '</span>' + (r[1] === 'fed' ? ssCreditLine(v, w, null) : '') + '</th><td class="num">' + w.cell(r[1] + '_balance', 'balance', b.cls) + '</td></tr>';
     }).join('') + '</tbody></table></section>';
   }
 
@@ -3294,11 +3436,14 @@
       { label: 'Share of your income earned in New York', keys: [null, separateNow() ? null : 'ny_income_pct', null], keep: !separateNow() },
       { label: 'Total tax', keys: ['fed_total_tax', 'ny_tax', 'nj_total_tax'] },
       { label: 'Extra Medicare tax already taken out of pay', keys: ['fed_addl_medicare_withheld', null, null] },
-      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] },
+      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] }
+    ].concat(ssCreditRows(v), [
       { label: 'Refund or amount owed', keys: ['fed_balance', 'ny_balance', 'nj_balance'], keep: true }
-    ];
+    ]);
   }
   var JURISDICTIONS = ['Federal', 'New York', 'New Jersey'];
+  // The extra Social Security credit is a federal payment: its own row, only when someone entered the box (docs/spec.md section 17.6).
+  function ssCreditRows(v) { return 'fed_excess_ss_credit' in v ? [{ label: SS_TEXT.creditLine, keys: ['fed_excess_ss_credit', null, null] }] : []; }
 
   // A key already on the page elsewhere is repeated here as a copy (data-same-as), so each data-key stays unique.
   function keyOrCopy(w, v, key) { return w.cell(key); }
@@ -3337,9 +3482,10 @@
       { label: 'Share of your income earned in New Jersey', keys: [null, null, sep || !c.njReturn ? null : 'nj_nr_income_pct'], keep: !sep && c.njReturn },
       { label: 'Total tax', keys: ['fed_total_tax', 'ny_tax', 'nj_total_tax'] },
       { label: 'Extra Medicare tax already taken out of pay', keys: ['fed_addl_medicare_withheld', null, null] },
-      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] },
+      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] }
+    ].concat(ssCreditRows(v), [
       { label: 'Refund or amount owed', keys: ['fed_balance', 'ny_balance', 'nj_balance'], keep: true }
-    ];
+    ]);
   }
   // City and Yonkers numbers: a small table of their own, so the three-column table keeps its width on a phone.
   function localTables(v, w, input) {
@@ -3438,7 +3584,11 @@
     'Interest from United States Treasury bonds, which New York does not tax (it is counted like other interest here)',
     'New York City and Yonkers tax on a job held by someone who lives elsewhere in New York State',
     'Splitting New York wages by days worked from home (all wages from a New York job are treated as New York income)',
-    'More than one employer per spouse (extra Social Security taken out by a second employer comes back when you file and is not counted here)',
+    'More than one employer per spouse, apart from extra Social Security (enter the total pay from all jobs as the salary; extra Social Security goes under Less common situations)',
+    'New Jersey unemployment, disability and family leave amounts taken out by two or more employers above the yearly maximum (they come back on your New Jersey return and are not counted here)',
+    'New York disability and paid family leave amounts taken out by two employers (they do not come back on the tax return; ask your employers to share the disability amount)',
+    'Extra Social Security or Medicare taken out by a single employer (ask that employer to pay it back; it does not come back on your tax return)',
+    'Social Security and Medicare owed on tips, on life insurance your employer could not collect it on, or on pay from a job that treated you as a contractor when you were an employee',
     'Donated items and donor-advised fund gifts', 'Donation carryovers to later years',
     'Medical expense deductions', 'College savings (529) and tuition deductions', 'Private disability or family leave plans',
     'HSA money from your employer, or put in outside your paycheck',
@@ -3477,8 +3627,25 @@
   var YONKERS_WH_NONE_WARNING = /^Yonkers tax withheld, but nobody on this return owes Yonkers tax/;
   var NJ_WH_NO_NJ_WARNING = /^New Jersey tax withheld, but nobody on this return works in New Jersey/;
   var YONKERS_CAP_WARNING = /^Yonkers earnings tax reduced to (\$[\d,]+(?:\.\d+)?), the most a Yonkers resident would pay\.$/;
+  // Extra Social Security box (docs/spec.md section 17.3, W1 to W4). Amounts come as "10500.00"; the page shows "$10,500.00".
+  var SS_NOT_NUMBER_WARNING = /^(Spouse \d) Social Security withheld is not a number; left blank\.$/;
+  var SS_NEGATIVE_WARNING = /^(Spouse \d) Social Security withheld was negative; set to 0\.$/;
+  var SS_DIFFERS_WARNING = /^(Spouse \d) Social Security withheld \(\$(\d+\.\d\d)\) differs from the \$(\d+\.\d\d) figured from the salary entered; check box 4 of each W-2\.$/;
+  var SS_MORE_WARNING = /^(Spouse \d) Social Security withheld \(\$(\d+\.\d\d)\) is more than the \$(\d+\.\d\d) figured from the salary entered; the salary may leave out a job\.$/;
+  function centsTextMoney(t) { var m = /^(\d+)\.(\d\d)$/.exec(t); return m ? '$' + m[1].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + m[2] : '$' + t; }
+  function ssCheckText(m, more) {
+    var them = m[1] === 'Spouse 2' ? 'your spouse' : 'you', their = m[1] === 'Spouse 2' ? 'your spouse\'s' : 'your';
+    var head = 'The Social Security you entered for ' + them + ' (' + centsTextMoney(m[2]) + ') is ' + (more ? 'more than' : 'different from') + ' the ' +
+      centsTextMoney(m[3]) + ' the calculator works out from ' + their + ' salary. ';
+    return head + (more ? 'If ' + them + ' had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.'
+      : 'Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.');
+  }
   function yonkersJobField() { return isChecked('s1-yonkers') && !isChecked('s0-yonkers') ? 's1-yonkers' : 's0-yonkers'; }
   var WARNING_REWRITES = [
+    [SS_NOT_NUMBER_WARNING, function () { return SS_TEXT.notNumber; }],
+    [SS_NEGATIVE_WARNING, function () { return SS_TEXT.negative; }],
+    [SS_DIFFERS_WARNING, function (m) { return ssCheckText(m, false); }],
+    [SS_MORE_WARNING, function (m) { return ssCheckText(m, true); }],
     // The engine's 2026 New York status note is never shown.
     [/^Provisional: NY 2026 forms not yet published/, function () { return null; }],
     // The city and Yonkers notes are shown as one line under the total tax (localNoteText), not as a check.
@@ -3585,6 +3752,11 @@
 
   // Engine warnings by kind, with the field they point at. A page check of the same kind replaces the engine's wording.
   var WARNING_KINDS = [
+    // Before the general bad-entry kinds below, which would match the first two without naming the box.
+    [SS_NOT_NUMBER_WARNING, 'bad-entry', function (m) { return spouseField(m[1], 'ssw'); }],
+    [SS_NEGATIVE_WARNING, 'bad-entry', function (m) { return spouseField(m[1], 'ssw'); }],
+    [SS_DIFFERS_WARNING, 'ss-differs', function (m) { return spouseField(m[1], 'ssw'); }],
+    [SS_MORE_WARNING, 'ss-more', function (m) { return spouseField(m[1], 'ssw'); }],
     [/was negative; set to 0\.$/, 'bad-entry'],
     [/is not a number; treated as 0\.$/, 'bad-entry'],
     [/^Dependent care FSA above the \d{4} limit/, 'fsa-limit', function () { return 'dcfsa-amount'; }],
@@ -3661,9 +3833,12 @@
       if (hiddenNow(id)) return;
       var hsaOf = /^s([01])-hsa$/.exec(id);
       if (hsaOf && sp[Number(hsaOf[1])].workState === 'none') return;
+      var ssOf = /^s([01])-ssw$/.exec(id);
+      if (ssOf && !ssShown(input, Number(ssOf[1]))) return;
       var raw = val(id);
-      if (!isMoneyText(raw)) add('problem', 'bad-entry', id, 'This is not an amount. Enter a number like 12,500.');
-      else if (parseMoney(raw) < 0) add('problem', 'bad-entry', id, 'This cannot be negative. Enter the amount without a minus sign.');
+      // The extra Social Security box says what the page does with the entry (left blank, or counted as 0), in the words of docs/spec.md section 17.10.
+      if (!isMoneyText(raw)) add('problem', 'bad-entry', id, ssOf ? SS_TEXT.notNumber : 'This is not an amount. Enter a number like 12,500.');
+      else if (parseMoney(raw) < 0) add('problem', 'bad-entry', id, ssOf ? SS_TEXT.negative : 'This cannot be negative. Enter the amount without a minus sign.');
     });
     (nyHome ? COUNT_GROUPS : DEP_GROUPS).forEach(function (g) {
       var raw = String(val(g.id)).trim();
@@ -4141,10 +4316,9 @@
   }
   function w4LimitsHtml(year) {
     var E = root.TaxEngine, P = E && E.PARAMS && E.PARAMS[year];
-    var ssBase = P && P.payroll && P.payroll.ssBase, medi = P && P.fed && P.fed.addlMedicareWithholdThreshold, rate = P && P.fed && P.fed.addlMedicareRate;
+    var medi = P && P.fed && P.fed.addlMedicareWithholdThreshold, rate = P && P.fed && P.fed.addlMedicareRate;
     var items = [
-      'If you changed jobs this year and earned more than ' + (ssBase ? fmtMoney(ssBase) : 'the Social Security wage limit') +
-        ' in total, some Social Security tax may come back to you when you file. The plan does not count it.',
+      'Extra Social Security from two or more employers counts in the plan only if you entered it under Less common situations.',
       'With two employers in one year, each starts the extra ' + (rate ? fmtPct(rate, 1) + ' ' : '') + 'Medicare withholding only above ' +
         (medi ? fmtMoney(medi) : 'its threshold') + ' of its own pay, so the calculator may count more of it as already withheld than your stubs show.',
       'Use the New Jersey amounts on your stub as shown; they can be figured on different pay than the federal ones.',
@@ -4329,7 +4503,7 @@
       part('res-income', (rw ? returnsCard(v, input, w, rw, joint) : '') + incomeCard(v, input, w)),
       part('res-family', familyCard(v, input, w)),
       part('res-expenses', deductionsCard(v, input, w, noHsa)),
-      part('res-paid', anyWithholding(input) ? balanceCard(v, input, w, rw) : balanceEmptyCard()),
+      part('res-paid', anyWithholding(input) || ssCreditShown(v) ? balanceCard(v, input, w, rw) : balanceEmptyCard()),
       part('res-full', breakdownCard(v, input, w, rw)),
       part('all-numbers', allNumbersCard(v, w, input)),
       part('res-notes', notesHtml()),
@@ -4352,6 +4526,7 @@
     syncHsaFields(input);
     syncFilingFields(input);
     syncW4Fields(input);
+    syncSsFields(input);
     out.setAttribute('data-split', splitInfoNow && splitInfoNow.pending ? 'pending' : 'done');
     try {
       var engine = root.TaxEngine;
@@ -4617,7 +4792,8 @@
     flushSplit: flushSplit, splitPending: function () { return !!splitPending; }, jointVersion: jointVersion, parseShare: parseShare,
     W4_IDS: W4_IDS.slice(), W4_STATUS_TEXT: W4_STATUS_TEXT, W4_RETURN_STATUS_TEXT: W4_RETURN_STATUS_TEXT,
     w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; }, W4_LINE_TEXT: W4_LINE_TEXT,
-    w4WarningInfo: w4WarningInfo, copyW4Totals: copyW4Totals, w4Roles: w4Roles
+    w4WarningInfo: w4WarningInfo, copyW4Totals: copyW4Totals, w4Roles: w4Roles,
+    SS_IDS: SS_IDS.slice(), SS_TEXT: SS_TEXT, fmtMoneyCents: fmtMoneyCents, NOT_COVERED: NOT_COVERED.slice()
   };
 
   if (doc && $('app')) init();

@@ -1,0 +1,25 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-14",
+  "years": {
+    "2025": {
+      "filing": "single",
+      "home": "NJ",
+      "you": { "work": "NY", "salary": 100000, "socialSecurityWithheld": 11780 },
+      "spouse": { "socialSecurityWithheld": 9000 },
+      "withheld": { "fed": 12000, "ny": 4500 },
+      "confirmed": [
+        { "kind": "ss-more", "field": "you.socialSecurityWithheld",
+          "text": "The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary. If you had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax." }
+      ]
+    },
+    "2026": {
+      "filing": "joint",
+      "home": "NJ",
+      "you": { "salary": 220000, "socialSecurityWithheld": 13640.55 },
+      "spouse": { "salary": 60000, "socialSecurityWithheld": 3720 },
+      "withheld": { "fed": 45000, "ny": 12000, "nj": 3000 }
+    }
+  }
+}

@@ -109,6 +109,9 @@ function shardFingerprint(scen) {
 // (runEngine without detail), ev engine invariant rerun (engineValues: values or the error line).
 let STORE = null;      // --assemble: results read from the shard files
 let RECORD = null;     // --shard: engineValues calls made by runInvariants, as [key, result]
+// Invariant failures reported by sections that have no per-kind table (see invariantGate): "group: engine n, reference m".
+const GATE = [];
+const gateNote = (name, e, r) => { if (e || r) GATE.push(`${name}: engine ${e}, reference ${r}`); };
 function takeStored(loc) {
   const c = STORE.chunks[loc.c];
   if (!c.parsed) {
@@ -163,7 +166,8 @@ function shardMain() {
   const own = k => k % n === i - 1;
   const idx = scen.map((s, k) => k).filter(own), mine = idx.map(k => scen[k]);
   const rerunCases = [['invariants', statusInvariantCases(scen)], ['home invariants', homeInvariantCases(scen)],
-    ['helper invariant 2', planInvariantCases(scen)], ['ny10 reruns', ny10Reruns(scen).map(r => ({ i: r.i, input: r.x }))]]
+    ['helper invariant 2', planInvariantCases(scen)], ['ny10 reruns', ny10Reruns(scen).map(r => ({ i: r.i, input: r.x }))],
+    ['social security invariants', ssInvariantCases(scen)]]
     .map(([what, V]) => [what, V.filter(v => own(v.i))]);
   // Engine: the scenarios, the engineValues calls runInvariants makes on them (recorded), and the reruns.
   const engGroups = [];
@@ -302,7 +306,9 @@ const ORDER = [
   'fed_taxable_income',
   // federal tax
   'fed_regular_tax', 'fed_amt', 'fed_care_credit', 'fed_ctc_nonrefundable', 'fed_actc', 'fed_niit',
-  'fed_addl_medicare', 'fed_total_tax', 'fed_withheld', 'fed_balance',
+  'fed_addl_medicare', 'fed_total_tax', 'fed_withheld',
+  // extra Social Security credit (docs/spec.md section 17.6): present only when someone on the returns entered the box
+  'fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b', 'fed_balance',
   // totals
   'total_tax', 'effective_rate', 'take_home', 'donation_savings'
 ];
@@ -310,6 +316,14 @@ const DECIMAL_KEYS = new Set(['ny_income_pct', 'nj_nr_income_pct', 'effective_ra
 // Keys that may be null: ny_income_pct (separate household; any New York home), nj_nr_income_pct (no NJ-1040NR).
 const NULLABLE = new Set(['ny_income_pct', 'nj_nr_income_pct']);
 const BOOL_KEYS = new Set(['fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction']);
+// spec 17.6: the three keys exist only when used; values in cents (spec 17.5); fed_balance carries cents only then.
+const SS_KEYS = ['fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b'];
+const OPTIONAL_KEYS = new Set(SS_KEYS);
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+// Below 2^50 cents, Math.round(v * 100) recovers the whole cents c of v = Number(c) / 100 exactly (rounding error of
+// v * 100 under half a cent); past that a double no longer shows whether it came from whole cents.
+const CENTS_EXACT_LIMIT = 2 ** 50 / 100;
+const isCentsValue = v => Math.abs(v) >= CENTS_EXACT_LIMIT || Math.round(v * 100) / 100 === v;
 DIAG.setOrder(ORDER);
 const HOUSEHOLD_TOTALS = ['total_tax', 'fed_total_tax', 'payroll_total', 'ny_tax', 'nj_total_tax', 'take_home',
   'fed_balance', 'ny_balance', 'nj_balance', 'donation_savings'];
@@ -341,6 +355,9 @@ const NEW_WARNING = /^(Unknown home |Spouse [12] has a Yonkers job marked|You ha
 // ruling 6: warning order is not part of the contract, so whole lists compare sorted
 const sortedWarnings = x => JSON.stringify((Array.isArray(x.warnings) ? x.warnings : []).map(String).sort());
 const newWarnings = x => (Array.isArray(x.warnings) ? x.warnings.filter(w => NEW_WARNING.test(String(w))).map(String).sort() : []);
+// spec 17.3 W1 to W4: exact strings fixed by the spec, so compared byte for byte (sorted: order is not part of the contract)
+const SS_WARNING = /^Spouse [12] Social Security withheld /;
+const ssWarnings = x => (Array.isArray(x.warnings) ? x.warnings.map(String).filter(w => SS_WARNING.test(w)).sort() : []);
 // Loop rule L1 to L8 (research 27, draft ruling 12) says when to add "the did-not-converge warning" but not its words,
 // so each implementation keeps its own wording; the per-household comparison is whether it is present.
 const NOT_CONVERGED = { engine: 'Federal / state interaction did not converge.',
@@ -353,7 +370,7 @@ const orderIdx = k => { if (isPlanKey(k)) return ORDER.length + planKeyRank(k); 
 function diffKeys(inp, e, r) {
   const st = statusOf(inp);
   const diffs = [];
-  for (const k of ORDER) if (!equalVal(k, e.values[k], r.values[k])) diffs.push(k);
+  for (const k of ORDER) if (!sameKey(k, e.values, r.values)) diffs.push(k);
   if (st !== 'joint' || e.filingStatus !== undefined || r.filingStatus !== undefined) {
     if (e.filingStatus !== r.filingStatus) diffs.push('filingStatus');
   }
@@ -362,17 +379,23 @@ function diffKeys(inp, e, r) {
     if (!Array.isArray(er) || er.length !== 2 || !Array.isArray(rr) || rr.length !== 2) diffs.push('returns');
     else for (const j of [0, 1]) {
       if (er[j].spouse !== rr[j].spouse) diffs.push(`returns[${j}].spouse`);
-      for (const k of ORDER) if (!equalVal(k, er[j].values[k], rr[j].values[k])) diffs.push(`returns[${j}].${k}`);
+      for (const k of ORDER) if (!sameKey(k, er[j].values, rr[j].values)) diffs.push(`returns[${j}].${k}`);
     }
   } else if (e.returns !== undefined || r.returns !== undefined) diffs.push('returns');
   if (e.home !== r.home && (e.home !== undefined || homeOf(inp) !== 'NJ' || inp.home !== undefined)) diffs.push('home');
   if (JSON.stringify(newWarnings(e)) !== JSON.stringify(newWarnings(r))) diffs.push('warnings(new)');
   if (notConverged(e, 'engine') !== notConverged(r, 'reference')) diffs.push('warnings(did-not-converge)');
+  if (JSON.stringify(ssWarnings(e)) !== JSON.stringify(ssWarnings(r))) diffs.push('warnings(social security)');
   diffs.push(...planDiffs(e, r));
   return diffs.sort((a, b) => orderIdx(a) - orderIdx(b) || (a.startsWith('returns') ? 1 : 0) - (b.startsWith('returns') ? 1 : 0));
 }
 
 // ---------------------------------------------------------------- helpers
+// One key of two values objects: present on one side only is a difference (the spec 17.6 keys exist only when used).
+function sameKey(k, a, b) {
+  if (hasOwn(a, k) !== hasOwn(b, k)) return false;
+  return equalVal(k, a[k], b[k]);
+}
 function equalVal(k, a, b) {
   if (a === null && b === null) return true;
   if (DECIMAL_KEYS.has(k)) return typeof a === 'number' && typeof b === 'number' && Math.round(a * 1e4) === Math.round(b * 1e4);
@@ -380,7 +403,10 @@ function equalVal(k, a, b) {
 }
 function sanity(values, who, separateHousehold, home) {
   const probs = [];
+  const ssPresent = SS_KEYS.filter(k => k in values).length;
+  if (ssPresent && ssPresent !== SS_KEYS.length) probs.push(`${who}: only ${ssPresent} of the three fed_excess_ss_credit keys`);
   for (const k of ORDER) {
+    if (OPTIONAL_KEYS.has(k) && !(k in values)) continue;
     if (!(k in values)) { probs.push(`${who}: missing key ${k}`); continue; }
     const v = values[k];
     if (k === 'ny_income_pct' && (separateHousehold || (home && home !== 'NJ'))) { if (v !== null) probs.push(`${who}: ny_income_pct not null (${v}) for a separate household or a New York home`); continue; }
@@ -390,7 +416,10 @@ function sanity(values, who, separateHousehold, home) {
     if (typeof v !== 'number' || Number.isNaN(v)) { probs.push(`${who}: ${k} is NaN/non-number (${v})`); continue; }
     if (!Number.isFinite(v)) { probs.push(`${who}: ${k} infinite`); continue; }
     if (DECIMAL_KEYS.has(k)) { if (Math.abs(v * 1e4 - Math.round(v * 1e4)) > 1e-6) probs.push(`${who}: ${k} has more than 4 decimals (${v})`); }
-    else if (!Number.isInteger(v)) probs.push(`${who}: ${k} not a whole dollar (${v})`);
+    else if (OPTIONAL_KEYS.has(k) || (k === 'fed_balance' && ssPresent)) {
+      if (!isCentsValue(v)) probs.push(`${who}: ${k} not a cent amount (${v})`);
+      if (OPTIONAL_KEYS.has(k) && v < 0) probs.push(`${who}: ${k} below 0 (${v})`);
+    } else if (!Number.isInteger(v)) probs.push(`${who}: ${k} not a whole dollar (${v})`);
   }
   for (const k of Object.keys(values)) if (!ORDER.includes(k)) probs.push(`${who}: unexpected key ${k}`);
   return probs;
@@ -408,6 +437,7 @@ function compact(inp) {
     if (s.age55) r.age55 = true;
     const w = s.withheld || {};
     if (w.fed != null || w.ny != null || w.nj != null) r.withheld = w;
+    if (hasOwn(s, 'socialSecurityWithheld')) r.socialSecurityWithheld = s.socialSecurityWithheld === undefined ? '(undefined)' : s.socialSecurityWithheld;
     return r;
   });
   if (inp.dcfsa && inp.dcfsa.amount) o.dcfsa = inp.dcfsa;
@@ -516,12 +546,12 @@ function main() {
     diffs.forEach(k => { perKeyDiff[k] = (perKeyDiff[k] || 0) + 1; });
     const st = statusGroup(s.input), hm = homeOf(s.input);
     let tags = [];
-    if ((st === 'joint' || st === 'unknown') && hm === 'NJ' && !isHomeSet(s.set) && !isPlanSet(s.set)) {
+    if ((st === 'joint' || st === 'unknown') && hm === 'NJ' && !isHomeSet(s.set) && !isPlanSet(s.set) && !isSsSet(s.set)) {
       const hd = diffs.filter(k => ORDER.includes(k));
       if (hd.length) tags = DIAG.classify({ s, input: s.input, e, r, ev: e.values, rv: r.values, diffs: hd, earliest: hd[0] });
     }
     mism.push({ id: s.id, set: s.set, label: s.label, status: st, home: hm, earliest: diffs[0], diffs, tags,
-      root: tags[0] || (isPlanSet(s.set) ? `PLAN_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : hm !== 'NJ' || isHomeSet(s.set) ? `HOME_${hm.toUpperCase()}_${st.toUpperCase()}:${baseKey(diffs[0])}`
+      root: tags[0] || (isSsSet(s.set) ? `SS_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : isPlanSet(s.set) ? `PLAN_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : hm !== 'NJ' || isHomeSet(s.set) ? `HOME_${hm.toUpperCase()}_${st.toUpperCase()}:${baseKey(diffs[0])}`
         : st === 'joint' ? 'UNCLASSIFIED:' + diffs[0] : `STATUS_${st.toUpperCase()}:${baseKey(diffs[0])}`), input: s.input,
       engine: pick(e, diffs, 'engine'), reference: pick(r, diffs, 'reference') });
   });
@@ -529,12 +559,15 @@ function main() {
     const o = {};
     ks.forEach(k => {
       const m = k.match(/^returns\[(\d)\]\.(.+)$/);
-      if (m) o[k] = x.returns && x.returns[+m[1]] ? (m[2] === 'spouse' ? x.returns[+m[1]].spouse : x.returns[+m[1]].values[m[2]]) : undefined;
+      if (m) o[k] = x.returns && x.returns[+m[1]] ? (m[2] === 'spouse' ? x.returns[+m[1]].spouse
+        : OPTIONAL_KEYS.has(m[2]) && !hasOwn(x.returns[+m[1]].values, m[2]) ? '(no key)' : x.returns[+m[1]].values[m[2]]) : undefined;
       else if (k === 'filingStatus') o[k] = x.filingStatus;
       else if (k === 'returns') o[k] = Array.isArray(x.returns) ? `${x.returns.length} returns` : x.returns;
       else if (k === 'home') o[k] = x.home;
       else if (k === 'warnings(new)') o[k] = newWarnings(x);
       else if (k === 'warnings(did-not-converge)') o[k] = notConverged(x, side);
+      else if (k === 'warnings(social security)') o[k] = ssWarnings(x);
+      else if (OPTIONAL_KEYS.has(k) && !hasOwn(x.values, k)) o[k] = '(no key)';
       else if (isPlanKey(k)) o[k] = planGet(x, k);
       else o[k] = x.values[k];
     });
@@ -589,6 +622,7 @@ function main() {
   const FSI = statusInvariants(scen, eng, ref);
   const HI = homeInvariants(scen, eng, ref);
   const PI = planInvariants(scen, eng, ref);
+  const SSI = ssInvariants(scen, eng, ref);
 
   // ---------------------------------------------------------------- write outputs
   const total = scen.length;
@@ -599,7 +633,8 @@ function main() {
     generated: 'node tests/diff/run.js', total, agree, failures,
     groups: groupList.map(g => ({ root: g.root, title: g.diag ? g.diag.title : null, wrong: g.diag ? g.diag.wrong : null, count: g.count, earliestKeys: g.earliestKeys,
       smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
-    mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json, planInvariants: PI.json
+    mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json, planInvariants: PI.json,
+    socialSecurityInvariants: SSI.json
   }, null, 1));
 
   const L = [];
@@ -613,17 +648,17 @@ function main() {
     L.push(`Agreement on the tax totals only (total_tax, fed_total_tax, payroll_total, ny_tax, nj_total_tax): ${totAgree} of ${total} (${(100 * totAgree / total).toFixed(2)}%).`);
   }
   {
-    const pre = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set) && !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
-    const homePre = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set)), homePreAgree = homePre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const pre = scen.filter(s => !isSsSet(s.set) && !isPlanSet(s.set) && !isHomeSet(s.set) && !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const homePre = scen.filter(s => !isSsSet(s.set) && !isPlanSet(s.set) && !isHomeSet(s.set)), homePreAgree = homePre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before New York homes were added (inputs byte-identical to the previous run): ${homePreAgree} of ${homePre.length} agree.`);
     console.log(`pre-New-York-home agree ${homePreAgree}/${homePre.length}`);
-    const fsPre = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), fsPreAgree = fsPre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const fsPre = scen.filter(s => !isSsSet(s.set) && !isPlanSet(s.set) && !isHomeSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), fsPreAgree = fsPre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before filing statuses were added (married filing jointly, inputs byte-identical to the previous run): ${fsPreAgree} of ${fsPre.length} agree.`);
     console.log(`pre-filing-status (joint) agree ${fsPreAgree}/${fsPre.length}`);
     const hs = scen.filter(s => isHsaSet(s.set)), hsAgree = hs.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before payroll HSA was added (no HSA input): ${preAgree} of ${pre.length} agree. Payroll HSA scenarios: ${hsAgree} of ${hs.length} agree (per year below).`);
     console.log(`pre-HSA scenarios agree ${preAgree}/${pre.length}; HSA scenarios agree ${hsAgree}/${hs.length}`);
-    const prior = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const prior = scen.filter(s => !isSsSet(s.set) && !isPlanSet(s.set) && !isHomeSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const low = scen.filter(s => isNjLowSet(s.set)), lowAgree = low.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const n10 = scen.filter(s => isNy10Set(s.set) && !isHfsaSet(s.set)), n10Agree = n10.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before the NJ no-tax threshold was added (inputs byte-identical to the previous run): ${priorAgree} of ${prior.length} agree. NJ no-tax threshold scenarios: ${lowAgree} of ${low.length}. NY gift floor option-false scenarios: ${n10Agree} of ${n10.length}.`);
@@ -631,6 +666,7 @@ function main() {
   }
   L.push(amtLimitLine(scen, eng, ref, mismSet));
   L.push(planLine(scen, eng, ref, mismSet));
+  L.push(ssLine(scen, eng, ref, mismSet));
   L.push(`Mismatching scenarios: ${mism.length}. Root-cause groups: ${groupList.length}. Crashes / NaN / non-integer / missing keys: ${failures.length}.`, '');
   // Per tax year
   {
@@ -746,7 +782,7 @@ function main() {
     failures.forEach(f => f.problems.forEach(p => { const k = p.replace(/\(.*\)/, '').replace(/\d+(\.\d+)?/g, 'N'); (byProb[k] = byProb[k] || []).push(f); }));
     Object.entries(byProb).forEach(([k, fs_]) => {
       const sm = fs_.slice().sort((a, b) => complexity(a.input) - complexity(b.input))[0];
-      L.push(`- ${k}: ${fs_.length} scenarios. Smallest #${sm.id}: \`${compact(sm.input)}\` -> ${sm.problems.join('; ')}`);
+      L.push(`- ${k}: ${fs_.length} scenarios. Smallest #${sm.id}: \`${compactPlan(sm.input)}\` -> ${sm.problems.join('; ')}`);
     });
     L.push('');
   }
@@ -759,10 +795,18 @@ function main() {
   L.push(...planSection(scen, eng, ref, mism));
   L.push('## Withholding helper invariants (docs/spec.md section 16.11; engine and reference)', '');
   L.push(...PI.md, '');
+  L.push(...ssSection(scen, eng, ref, mism));
+  L.push('## Extra Social Security invariants (docs/spec.md section 17.7; engine and reference)', '');
+  L.push(...SSI.md, '');
   L.push('## New York home invariants (docs/spec.md section 13, home invariants; engine and reference)', '');
   L.push(...HI.md, '');
   L.push('## Engine invariants (joint households)', '');
   L.push(...INV.md);
+  const gate = [...invariantGate([['filing-status invariant', FSI.json], ['home invariant', HI.json], ['helper invariant', PI.json],
+    ['social security invariant', SSI.json]]), ...GATE];
+  L.push('', '## Invariant gate', '');
+  L.push('Every invariant group above, on both sides, fails the run (exit 1) when it has a failure: filing-status, home, helper and extra Social Security invariants, the NJ no-tax threshold invariants, the NY 2026 gift floor option reruns and the engine invariants. Engine invariants 3b, 7a and 7b list expected exceptions, each with the rule that causes it (shown under them); there only an exception no known rule explains counts as a failure.', '');
+  L.push(gate.length ? gate.map(g => `- FAILED: ${g}.`).join('\n') : 'No invariant failures on either side.');
   if (STORE && STORE.reruns.size) throw new Error(`assemble: ${[...STORE.reruns.values()].reduce((a, l) => a + l.length, 0)} reference results in the shard files were never used (shards and this run built different reruns)`);
   if (staleAnchors.length) L.push('', `Stale code anchors (implementation changed after diagnosis; re-check these groups): ${[...new Set(staleAnchors)].join('; ')}.`);
   L.push('', `Run time: ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
@@ -774,8 +818,14 @@ function main() {
   console.log(HI.summary.join('\n'));
   console.log(MU.summary);
   console.log(PI.summary.join('\n'));
+  console.log(SSI.summary.join('\n'));
   if (mism.length || failures.length) {
     console.log(`FAILED: ${mism.length} mismatching scenarios, ${failures.length} with crashes, NaN, non-integer amounts or missing keys (see tests/diff/report.md)`);
+    process.exitCode = 1;
+  }
+  if (gate.length) {
+    gate.forEach(g => console.log(`FAILED: invariant group ${g}`));
+    console.log(`FAILED: ${gate.length} invariant groups with failures (see tests/diff/report.md, "Invariant gate")`);
     process.exitCode = 1;
   }
 }
@@ -884,18 +934,27 @@ function njLowSection(scen, eng, ref, mism) {
     else { m.diffs.forEach(k => { o.keys[k] = (o.keys[k] || 0) + 1; }); o.roots[m.root] = (o.roots[m.root] || 0) + 1; }
     if (TOT.every(k => equalVal(k, eng[i].values[k], ref[i].values[k]))) o.tot++;
   });
-  // No-tax threshold invariants (spec: New Jersey resident rules) on both sides over every scenario with line 29 <= 20,000 (earlier sets included)
+  // No-tax threshold invariants (spec: New Jersey resident rules; section 8 table: line 29 at or below 20,000 joint and
+  // head of household, 10,000 single and separate) on both sides, per NJ-1040 return at a New Jersey home, each separate
+  // return on its own (earlier sets included). Returns are picked by the reference's line 29, as before.
+  const NJ_NO_TAX = { joint: 20000, hoh: 20000, single: 10000, separate: 10000 };
   const inv = { n: 0, earlier: 0, eBad: [], rBad: [] };
   const a9ok = v => v.nj_tax_before_credits === 0 && v.nj_coj_credit === 0 && v.nj_property_deduction === 0 &&
     v.nj_uses_property_deduction === false && v.nj_property_credit === 0 &&
     v.nj_taxable_income === Math.max(0, v.nj_gross_income - v.nj_exemptions) &&
     v.nj_total_tax === -(v.nj_eitc + v.nj_ctc + v.nj_care_credit);
   scen.forEach((s, i) => {
-    if (isPlanSet(s.set) || eng[i].error || ref[i].error || ref[i].values.nj_gross_income > NJ_LOW_T) return;
+    if (isPlanSet(s.set) || eng[i].error || ref[i].error || homeOf(s.input) !== 'NJ') return;
+    const st = statusOf(s.input), T = NJ_NO_TAX[st];
+    const rets = x => (st === 'separate' ? (Array.isArray(x.returns) ? x.returns.map(r => r.values) : []) : [x.values]);
+    const re = rets(eng[i]), rr = rets(ref[i]);
+    const idx = rr.map((v, r) => r).filter(r => rr[r].nj_gross_income <= T);
+    if (!idx.length) return;
     inv.n++; if (!isNjLowSet(s.set) && !isNy10Set(s.set)) inv.earlier++;
-    if (!a9ok(eng[i].values)) inv.eBad.push(s.id);
-    if (!a9ok(ref[i].values)) inv.rBad.push(s.id);
+    if (!idx.every(r => re[r] && a9ok(re[r]))) inv.eBad.push(s.id);
+    if (!idx.every(r => a9ok(rr[r]))) inv.rBad.push(s.id);
   });
+  gateNote('NJ no-tax threshold invariants', inv.eBad.length, inv.rBad.length);
   const n = Object.values(Y).reduce((a, o) => a + o.n, 0), ag = Object.values(Y).reduce((a, o) => a + o.agree, 0);
   L.push('## NJ no-tax threshold scenarios (spec: New Jersey resident rules, research 13)', '');
   L.push(`Sets nj-low-pin (NJ-1040 line 29 = 19,999 / 20,000 / 20,001 through 12 input mixes: wages only, wages + interest, two NJ earners, NY + NJ workers, NY worker only, 401(k), health premiums, HSA, dependent care FSA, interest above the EIC limit, a mixed NY/NJ household with investments, two earners with 401(k); 6 dependent sets of 0 to 4 children aged 0 to 20; property tax 0 or 4,500; NJ withholding entered or blank; two-earner pins also spouse-swapped: ${swaps}), nj-low-grid (line 29 = 0 to 45,000 every $75) and nj-low-fuzz (odd cents, line 29 about 0 to 45,000), generated after the earlier scenarios with their own seed. Full agreement: ${ag} of ${n}.`);
@@ -906,7 +965,7 @@ function njLowSection(scen, eng, ref, mism) {
     const o = Y[y];
     L.push(`| ${y} | ${o.n} | ${o.agree} (${(100 * o.agree / o.n).toFixed(2)}%) | ${o.tot} | ${o.below} / ${o.at} / ${o.above} | ${o.fail} | ${Object.keys(o.sets).map(k => `${k} ${o.setAgree[k] || 0}/${o.sets[k]}`).join(', ')} | ${Object.entries(o.keys).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} | ${Object.entries(o.roots).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'} |`);
   });
-  L.push('', `No-tax threshold invariants (line 29 <= 20,000: line 43 = 0, COJ credit 0, no property deduction or credit, line 42 = max(0, line 29 - exemptions), NJ total = -(NJ EITC + NJ CTC + NJ care credit)) over all ${inv.n} such scenarios (${inv.earlier} from the earlier sets): engine fails ${inv.eBad.length}${inv.eBad.length ? ' (first #' + inv.eBad.slice(0, 5).join(', #') + ')' : ''}, reference fails ${inv.rBad.length}${inv.rBad.length ? ' (first #' + inv.rBad.slice(0, 5).join(', #') + ')' : ''}.`, '');
+  L.push('', `No-tax threshold invariants (each NJ-1040 return at a New Jersey home, each separate return on its own, with line 29 at or below its status threshold, 20,000 joint and head of household, 10,000 single and separate: line 43 = 0, COJ credit 0, no property deduction or credit, line 42 = max(0, line 29 - exemptions), NJ total = -(NJ EITC + NJ CTC + NJ care credit)) over all ${inv.n} such scenarios (${inv.earlier} from the earlier sets): engine fails ${inv.eBad.length}${inv.eBad.length ? ' (first #' + inv.eBad.slice(0, 5).join(', #') + ')' : ''}, reference fails ${inv.rBad.length}${inv.rBad.length ? ' (first #' + inv.rBad.slice(0, 5).join(', #') + ')' : ''}. Until 2026-12-14 this check used 20,000 for every status, summed the two separate returns and also ran at New York homes (NJ-1040NR, other line definitions), so 6,149 of 73,188 scenarios failed on both sides, every one outside the rule it checks.`, '');
   console.log('NJ-low per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n}`).join(', ') + `; pins landed ${landed}/${pins}; NJ no-tax invariant fails engine ${inv.eBad.length} reference ${inv.rBad.length} of ${inv.n}`);
   return L;
 }
@@ -963,6 +1022,7 @@ function ny10Section(scen, eng, ref, mism) {
     const o = R[y];
     return `${y} ${y === '2026' ? 'option missing == explicit false' : 'option false == option true'}: engine ${o.e}/${o.n}${o.eBad.length ? ' (first #' + o.eBad.slice(0, 5).join(', #') + ')' : ''}, reference ${o.r}/${o.n}${o.rBad.length ? ' (first #' + o.rBad.slice(0, 5).join(', #') + ')' : ''}`;
   }).join('; ') + '.', '');
+  gateNote('NY 2026 gift floor option reruns', Object.values(R).reduce((a, o) => a + o.eBad.length, 0), Object.values(R).reduce((a, o) => a + o.rBad.length, 0));
   console.log('NY10 per year: ' + Object.keys(Y).sort().map(y => `${y} ${Y[y].agree}/${Y[y].n}`).join(', ') + '; reruns ' + Object.keys(R).sort().map(y => `${y} e ${R[y].e}/${R[y].n} r ${R[y].r}/${R[y].n}`).join(', '));
   return L;
 }
@@ -1019,7 +1079,8 @@ function runInvariants(scen, eng) {
   const dollarDrops = [], cliffs = [], invErrors = [], nyPctFails = [];
 
   scen.forEach((s, i) => {
-    if (!ok[i] || statusOf(s.input) !== 'joint' || homeOf(s.input) !== 'NJ' || isHomeSet(s.set) || !d0(eng[i])) return;
+    // ssx-* households carry Yonkers jobs at a New Jersey home; they have their own invariants (section 17.7)
+    if (!ok[i] || statusOf(s.input) !== 'joint' || homeOf(s.input) !== 'NJ' || isHomeSet(s.set) || isSsSet(s.set) || !d0(eng[i])) return;
     const v = eng[i].values, d = eng[i].detail;
     // 1. total_tax = sum of parts
     const parts = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
@@ -1082,7 +1143,7 @@ function runInvariants(scen, eng) {
   }
   const C = compact;
 
-  md.push(`Checked on the ${scen.filter((s, i) => ok[i] && statusOf(s.input) === 'joint' && d0(eng[i])).length} joint scenarios the engine computed (single, head of household and separate households have their own invariants above).`, '');
+  md.push(`Checked on the ${scen.filter((s, i) => ok[i] && statusOf(s.input) === 'joint' && !isSsSet(s.set) && d0(eng[i])).length} joint scenarios the engine computed (single, head of household and separate households have their own invariants above).`, '');
   md.push(`1. total_tax = fed_total_tax + payroll_total + ny_tax + nj_total_tax: ${sumFails.length ? sumFails.length + ' FAILURES, e.g. ' + JSON.stringify(sumFails[0]) : 'holds everywhere'}.`);
   md.push(`2. take_home = gross_income - total_tax - (401(k) + health premiums + health FSA + payroll HSA + dependent care FSA): ${thFails.length ? thFails.length + ' FAILURES, e.g. ' + JSON.stringify(thFails[0]) : 'holds everywhere'}.`);
   md.push(`3a. donation_savings equals the rerun with donations 0: ${dsMismatch.length ? dsMismatch.length + ' FAILURES, e.g. ' + JSON.stringify(dsMismatch[0]) : 'holds everywhere'}.`);
@@ -1137,6 +1198,15 @@ function runInvariants(scen, eng) {
     if (Object.keys(subs).length > 1) Object.entries(subs).forEach(([n, c]) => md.push(`     - ${c} x: ${n}`));
   });
 
+  {
+    const unexplainedNeg = dsNeg.filter(x => /^Not explained/.test(DIAG.negativeSavingsNote(DIAG.negativeSavingsCause(x)))).length;
+    const unexplainedCliff = [...dollarDrops, ...cliffs].filter(x => !DIAG.cliffExplanation(x.driver.key, x)).length;
+    [['1 (sum of parts)', sumFails.length], ['2 (take_home)', thFails.length], ['3a (donation_savings rerun)', dsMismatch.length],
+      ['3b (negative donation_savings no known rule explains)', unexplainedNeg], ['4 (swap)', swapFails.length], ['4b (NY source above the federal column)', nyPctFails.length],
+      ['5 (no NY worker)', njnjFails.length], ['6 (year switch changes nothing, gross income above 0)', yearSameNonzero.length],
+      ['7a/7b (salary raise lowers the tax or jumps, no known rule explains)', unexplainedCliff], ['reruns threw', invErrors.length]]
+      .forEach(([k, c]) => gateNote(`engine invariant ${k}`, c, 0));
+  }
   summary.push(`invariants: sum ${sumFails.length}, take_home ${thFails.length}, savings mismatch ${dsMismatch.length}, savings<0 ${dsNeg.length}, swap ${swapFails.length}, njnj ${njnjFails.length}, year-same(gross>0) ${yearSameNonzero.length}, +$1 drops ${dollarDrops.length}, +$100 cliffs ${cliffs.length}`);
   const slim = x => ({ id: x.id, label: x.s && x.s.label, input: x.s && x.s.input, delta: x.delta, driver: x.driver, ds: x.ds, keys: x.keys, a: x.a, b: x.b });
   json.nyPctAboveOne = nyPctFails.map(x => ({ id: x.id, input: x.s.input, src: x.src, fagi: x.fagi, pct: x.pct }));
@@ -1328,7 +1398,14 @@ function statusInvariantResults(scen, eng, ref, V, engV, refV) {
       const b = base[i];
       if (b.error || !Array.isArray(b.returns) || b.returns.length !== 2) { note(side, 'sums', null, s.id); note(side, 'pair', null, s.id); return; }
       const [r0, r1] = b.returns.map(x => x.values);
-      note(side, 'sums', ORDER.every(k => SEPARATE_SPECIAL.has(k) || b.values[k] === r0[k] + r1[k]), s.id);
+      // the spec 17.6 keys: all three places or none; cent keys (and fed_balance) added in cents (spec 17.6); with the
+      // three keys present, the section 17 keys follow spec 17.5 past 2^50 cents (ssSumHolds), every other key as before
+      const ssOn = hasOwn(b.values, 'fed_excess_ss_credit');
+      note(side, 'sums', ORDER.every(k => SEPARATE_SPECIAL.has(k) ||
+        (OPTIONAL_KEYS.has(k) ? [b.values, r0, r1].every(v => !hasOwn(v, k)) || ([b.values, r0, r1].every(v => hasOwn(v, k)) && ssSumHolds(s.input, k, b.values[k], r0, r1))
+          : k === 'fed_balance' && [b.values[k], r0[k], r1[k]].some(v => !Number.isInteger(v) || Math.abs(v) >= CENTS_EXACT_LIMIT)
+            ? (ssOn ? ssSumHolds(s.input, k, b.values[k], r0, r1) : centsSumHolds(b.values[k], r0[k], r1[k]))
+            : b.values[k] === r0[k] + r1[k])), s.id);
       // spec section 1: a separate spouse has a New York return exactly when workState is "NY", whatever the pay
       const sp = Array.isArray(s.input.spouses) ? s.input.spouses : [];
       const bothNy = [0, 1].every(j => sp[j] && sp[j].workState === 'NY');
@@ -1339,7 +1416,7 @@ function statusInvariantResults(scen, eng, ref, V, engV, refV) {
     'joint-explicit': '1. filingStatus "joint" and a missing filingStatus give identical values and warnings',
     'one-person': '2. single / head of household ignore spouses[1], dcfsa.spouse, allocation and claimedBy',
     swap: '3. separate: swapping spouses, shares (s -> 1 - s), claimants, dcfsa.spouse and childcareSpouse swaps the returns (_a/_b exchanged) and leaves household values the same (households with every claimant given)',
-    sums: '4. separate: household value = returns[0] + returns[1] (except the section 11 exceptions)',
+    sums: '4. separate: household value = returns[0] + returns[1] (except the section 11 exceptions; the section 17 keys in exact cents, reported per spec 17.5 past 2^50 cents)',
     'as-joint': '5. separate: household gross_income and payroll keys equal the joint result',
     pair: '6. separate: both returns make the same federal choice, and the same New York choice when both spouses have workState "NY"'
   };
@@ -1571,6 +1648,9 @@ function homeInvariantResults(scen, eng, ref, V, engV, refV) {
 // fixes (returns by return index, people by ReturnPlan.people); warnings as a set (section 9.1). One side having the
 // key and the other not is a mismatch (key "withholdingPlan").
 const isPlanSet = set => set.startsWith('plan-');
+// Helper input outside plan-*: ssx-* households with a pay stub (spec 17.8). They get the helper invariants, not invariant 1.
+const hasStub = inp => Array.isArray(inp.spouses) && inp.spouses.some(sp => sp && typeof sp === 'object' && sp.paystub !== undefined);
+const isHelperScenario = s => isPlanSet(s.set) || (isSsSet(s.set) && hasStub(s.input));
 const PLAN_KEY = 'withholdingPlan';
 const PLAN_TAXES = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
 const PLAN_TAX_FIELDS = ['status', 'reason', 'tax', 'projected_withheld', 'remaining', 'extra_total', 'direct_payment', 'due_date',
@@ -1643,7 +1723,7 @@ function planLine(scen, eng, ref, mismSet) {
   scen.forEach((s, i) => {
     const e = eng[i], r = ref[i];
     if (!isPlanSet(s.set)) {
-      if (e.error || r.error) return;
+      if (e.error || r.error || isHelperScenario(s)) return;
       others++;
       if (hasPlan(e) || hasPlan(r)) othersWithKey++;
       return;
@@ -1707,7 +1787,7 @@ const PLAN_DUE = { 2025: '2026-01-15', 2026: '2027-01-15' };      // draft secti
 function planInvariantCases(scen) {
   const V = [];
   scen.forEach((s, i) => {
-    if (!isPlanSet(s.set)) return;
+    if (!isHelperScenario(s)) return;
     const x = clone(s.input);
     (x.spouses || []).forEach(sp => { if (sp && typeof sp === 'object') delete sp.paystub; });
     delete x.withholdingPlan;
@@ -1742,7 +1822,7 @@ function planInvariants(scen, eng, ref) {
     scen.forEach((s, i) => {
       const b = base[i];
       if (b.error) return;
-      if (!isPlanSet(s.set) || s.set === 'plan-none') { note(side, '1', !hasPlan(b), s.id); if (!isPlanSet(s.set)) return; }
+      if (!isHelperScenario(s) || s.set === 'plan-none') { note(side, '1', !hasPlan(b), s.id); if (!isHelperScenario(s)) return; }
       if (!hasPlan(b)) return;
       const wp = b[PLAN_KEY];
       if (!wp || !Array.isArray(wp.returns) || !Array.isArray(wp.warnings)) { note(side, 'shape', false, s.id); return; }
@@ -1789,8 +1869,8 @@ function planInvariants(scen, eng, ref) {
     });
   }
   const NAMES = {
-    1: '1. no helper input (every scenario outside plan-*, and plan-none): no withholdingPlan key',
-    2: '2. helper sets rerun without paystub and withholdingPlan: filingStatus, home, values, returns and warnings identical, and no withholdingPlan key',
+    1: '1. no helper input (every scenario outside plan-* without a pay stub, and plan-none): no withholdingPlan key',
+    2: '2. helper sets (plan-*, and ssx-* households with a pay stub) rerun without paystub and withholdingPlan: filingStatus, home, values, returns and warnings identical, and no withholdingPlan key',
     shape: 'shape: warnings each once; every READY return has five tax plans with people',
     3: '3. split sums: sum of share = |remaining| (INCREASE, DECREASE_*; OVER_WITHHELD: that or 0 when nobody can take it)',
     4: '4. increase covers the shortfall: 0 <= extra_total - remaining <= sum of (checks - 1) over people with a share',
@@ -1811,6 +1891,335 @@ function planInvariants(scen, eng, ref) {
     summary.push(`helper invariant ${kind}: ${parts.join('; ')}`);
   });
   return { md, summary, json };
+}
+
+// ---------------------------------------------------------------- extra Social Security (docs/spec.md section 17)
+// Sets ssx-*. Every key is compared above (the three new keys in ORDER, "exists on one side only" a mismatch, per
+// return for separate; W1 to W4 as exact strings). Below: the section 17.7 invariants on both implementations.
+const isSsSet = set => set.startsWith('ssx-');
+const SS_M = { 2025: 1091820n, 2026: 1143900n };     // spec 17.3 M in cents, looked up by year like PLAN_DUE
+const ssPeopleOf = inp => (['single', 'hoh'].includes(statusOf(inp)) ? [0] : [0, 1]);
+const spousesOf = inp => (Array.isArray(inp.spouses) ? inp.spouses : []);
+const ssHasKey = sp => !!sp && typeof sp === 'object' && hasOwn(sp, 'socialSecurityWithheld');
+const ssBlank = v => v === undefined || v === null || v === '';
+// A decimal string (as String(number) writes it) to whole cents, half up (spec 17.2 Cents, section 16.2).
+function decimalToCents(str) {
+  const m = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(str);
+  if (!m) throw new Error(`not a decimal: ${str}`);
+  const frac = m[2] || '';
+  const D = BigInt(m[1] + frac), exp = Number(m[3] || 0) - frac.length + 2;
+  if (exp >= 0) return D * 10n ** BigInt(exp);
+  const q = 10n ** BigInt(-exp);
+  return D / q + (2n * (D % q) >= q ? 1n : 0n);
+}
+// spec 17.2 / 17.3 S1: given entry in cents, or null when not given (blank or not a number).
+function ssEntryCents(sp) {
+  if (!ssHasKey(sp)) return null;
+  const v = sp.socialSecurityWithheld;
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  return v < 0 ? 0n : decimalToCents(String(v));
+}
+// spec 17.5 "Reporting a cent amount" (SS 14, SS 16): whole dollars as Number of the BigInt dollars, else the double
+// nearest to c / 100 from its decimal string; past the largest finite double, that double with the sign of c.
+function ssReport(c) {
+  const a = c < 0n ? -c : c;
+  let v = a % 100n === 0n ? Number(a / 100n) : Number(`${a / 100n}.${String(a % 100n).padStart(2, '0')}`);
+  if (!Number.isFinite(v)) v = Number.MAX_VALUE;
+  return c < 0n ? -v : v;
+}
+// Whole cents of a reported dollar amount by the Cents rule (spec 16.2: its shortest decimal string, half up), any size.
+const ssCentsRule = v => (v < 0 ? -decimalToCents(String(-v)) : decimalToCents(String(v)));
+// spec 17.5 step 3 before the credit: 100 x (fed_total_tax - fed_withheld - fed_addl_medicare_withheld), exact cents.
+// null when one of the three is not a finite number.
+const SS_BALANCE_PARTS = ['fed_total_tax', 'fed_withheld', 'fed_addl_medicare_withheld'];
+const ssBalanceBeforeCents = v => (SS_BALANCE_PARTS.every(k => typeof v[k] === 'number' && Number.isFinite(v[k]))
+  ? SS_BALANCE_PARTS.map(k => ssCentsRule(v[k])).reduce((a, b, i) => (i ? a - b : b)) : null);
+const ssAllSmall = vals => vals.every(v => typeof v === 'number' && Math.abs(v) < CENTS_EXACT_LIMIT);
+// spec 17.3 <E> / <S>
+const ssMoneyText = c => `${c / 100n}.${String(c % 100n).padStart(2, '0')}`;
+// Per person: given cents (null when not given or not on a return) and credit cents.
+function ssExpected(inp) {
+  const sp = spousesOf(inp), P = ssPeopleOf(inp), M = SS_M[inp.year];
+  const E = [0, 1].map(j => (P.includes(j) ? ssEntryCents(sp[j]) : null));
+  const credit = E.map(e => (e === null || M === undefined ? 0n : e > M ? e - M : 0n));
+  return { E, credit, given: E.some(e => e !== null), M };
+}
+// Cents of a reported value; past 2^53 cents a double does not hold whole cents, so the expected cents are used.
+const ssCentsOf = (v, expected) => (Math.abs(v) < CENTS_EXACT_LIMIT ? BigInt(Math.round(v * 100)) : expected);
+// Household value = returns[0] + returns[1] for a cent key; exact below 2^50 cents, else to the double's precision.
+function centsSumHolds(h, a, b) {
+  if ([h, a, b].some(v => typeof v !== 'number')) return false;
+  if (h === a + b) return true;
+  if ([h, a, b].every(v => Math.abs(v) < CENTS_EXACT_LIMIT)) return Math.round(h * 100) === Math.round(a * 100) + Math.round(b * 100);
+  return Math.abs(h - (a + b)) <= 4 * Number.EPSILON * Math.max(Math.abs(h), Math.abs(a), Math.abs(b));
+}
+// The same for a section 17 key (the three credit keys, and fed_balance when they exist) of a separate household:
+// exact as above while every value is below 2^50 cents; otherwise each return's exact cents (credits from the entries,
+// fed_balance from section 17.5 step 3) and their sum must each report as the value shown (spec 17.5, 17.7 inv. 10).
+function ssSumHolds(inp, k, h, r0, r1) {
+  const a = r0[k], b = r1[k];
+  if (ssAllSmall([h, a, b])) return centsSumHolds(h, a, b);
+  if ([r0, r1].some(r => ssBalanceBeforeCents(r) === null)) return false;
+  const { credit } = ssExpected(inp);
+  const exact = (r, j) => ({ fed_excess_ss_credit: credit[j], fed_excess_ss_credit_a: j === 0 ? credit[0] : 0n,
+    fed_excess_ss_credit_b: j === 1 ? credit[1] : 0n, fed_balance: ssBalanceBeforeCents(r) - credit[j] })[k];
+  const c0 = exact(r0, 0), c1 = exact(r1, 1);
+  return a === ssReport(c0) && b === ssReport(c1) && h === ssReport(c0 + c1);
+}
+const ssW3 = /^Spouse ([12]) Social Security withheld \(\$(0|[1-9]\d*)\.(\d\d)\) differs from the \$(0|[1-9]\d*)\.\d\d figured from the salary entered; check box 4 of each W-2\.$/;
+const ssW4 = /^Spouse ([12]) Social Security withheld \(\$(0|[1-9]\d*)\.(\d\d)\) is more than the \$(0|[1-9]\d*)\.\d\d figured from the salary entered; the salary may leave out a job\.$/;
+const ssW1 = j => `Spouse ${j + 1} Social Security withheld is not a number; left blank.`;
+const ssW2 = j => `Spouse ${j + 1} Social Security withheld was negative; set to 0.`;
+const SS_HOME_NEXT = { NJ: 'NY', NY: 'NYC', NYC: 'Yonkers', Yonkers: 'NJ' };
+const SS_WS_NEXT = { NJ: 'NY', NY: 'none', none: 'NJ' };
+// Reruns: X0 (every entry removed) for every ssx scenario; invariant 7 (home, work states and salaries changed) on every
+// 4th; invariant 8 (joint swap) on every 2nd joint one; invariant 9 (Spouse 2 entry removed) on one-person statuses.
+function ssInvariantCases(scen) {
+  const V = [];
+  let k7 = 0, k8 = 0;
+  scen.forEach((s, i) => {
+    if (!isSsSet(s.set)) return;
+    const inp = s.input, st = statusOf(inp);
+    const x0 = clone(inp);
+    spousesOf(x0).forEach(sp => { if (sp && typeof sp === 'object') delete sp.socialSecurityWithheld; });
+    V.push({ kind: 'x0', i, input: x0 });
+    if (k7++ % 4 === 0) {
+      const x = clone(inp);
+      x.home = SS_HOME_NEXT[homeOf(inp)];
+      spousesOf(x).forEach(sp => {
+        if (!sp || typeof sp !== 'object') return;
+        sp.workState = SS_WS_NEXT[sp.workState] || 'NJ';
+        sp.salary = Math.round(((Number(sp.salary) || 0) * 1.37 + 1234.56) * 100) / 100;
+        delete sp.workInYonkers;
+      });
+      V.push({ kind: 'independent', i, input: x });
+    }
+    if (st === 'joint' && k8++ % 2 === 0) {
+      const x = clone(inp);
+      x.spouses = [x.spouses[1], x.spouses[0]];
+      if (x.dcfsa) x.dcfsa.spouse = x.dcfsa.spouse === 1 ? 0 : 1;
+      V.push({ kind: 'swap', i, input: x });
+    }
+    if ((st === 'single' || st === 'hoh') && ssHasKey(spousesOf(inp)[1])) {
+      const x = clone(inp);
+      delete x.spouses[1].socialSecurityWithheld;
+      V.push({ kind: 'spouse2', i, input: x });
+    }
+  });
+  return V;
+}
+function ssInvariants(scen, eng, ref) {
+  const V = ssInvariantCases(scen);
+  const engV = V.map(v => rerunEngine(v.input, 'social security invariants'));
+  const refV = V.length ? referenceResults(V.map(v => v.input), 'social security invariants') : [];
+  const R = {};
+  const note = (side, kind, ok, id) => {
+    const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+    if (ok === null) { o.skipped++; return; }
+    o.n++;
+    if (!ok) { o.fail++; if (o.first === null) o.first = id; }
+  };
+  const retVals = (x, st) => (st === 'separate' ? (Array.isArray(x.returns) && x.returns.length === 2 ? x.returns.map(r => r.values) : null) : []);
+  const whole = x => JSON.stringify({ filingStatus: x.filingStatus, home: x.home, values: x.values, warnings: x.warnings,
+    returns: Array.isArray(x.returns) ? x.returns.map(r => { const o = Object.assign({}, r); delete o.detail; delete o.trace; return o; }) : x.returns,
+    withholdingPlan: x.withholdingPlan });
+  const otherKeysSame = (a, b) => ORDER.every(k => k === 'fed_balance' || OPTIONAL_KEYS.has(k) || sameKey(k, a, b));
+  // The PW11 / PW12 paycheck warnings (spec 16.7.9) sum each person's extra over the five plans, fed included, so they
+  // follow the fed plan too; spec 17.7 invariant 11 does not name them. Every other warning must stay the same.
+  const PW_PAYCHECK = /^Spouse [12] extra withholding (is more than half of each paycheck\.|plus what is already withheld is more than each paycheck; )/;
+  const planWithoutFed = x => {
+    if (!hasPlan(x)) return null;
+    const p = clone(x[PLAN_KEY]);
+    (Array.isArray(p.returns) ? p.returns : []).forEach(rp => { if (rp && typeof rp === 'object') { delete rp.fed; if (rp.penalty_free && typeof rp.penalty_free === 'object') delete rp.penalty_free.fed; } });
+    if (Array.isArray(p.warnings)) p.warnings = p.warnings.filter(w => !PW_PAYCHECK.test(String(w)));
+    return JSON.stringify(p);
+  };
+  for (const [side, base, rer] of [['engine', eng, engV], ['reference', ref, refV]]) {
+    // no rerun: presence on every scenario (spec 17.6), the ssx-only checks below
+    scen.forEach((s, i) => {
+      const b = base[i];
+      if (b.error) { note(side, 'presence', null, s.id); return; }
+      const inp = s.input, st = statusOf(inp), x = ssExpected(inp);
+      const rv = retVals(b, st);
+      const places = [b.values, ...(rv || [])];
+      note(side, 'presence', rv !== null && places.every(v => SS_KEYS.every(k => hasOwn(v, k) === x.given)), s.id);
+      if (!isSsSet(s.set)) return;
+      // 5: per person, never pooled; the return of the other spouse holds 0
+      if (x.given && x.M !== undefined && rv !== null) {
+        const want = (c0, c1) => [ssReport(c0 + c1), ssReport(c0), ssReport(c1)];
+        const got = v => SS_KEYS.map(k => v[k]);
+        let ok = JSON.stringify(got(b.values)) === JSON.stringify(want(x.credit[0], x.credit[1]));
+        if (st === 'separate') ok = ok && JSON.stringify(got(rv[0])) === JSON.stringify(want(x.credit[0], 0n)) &&
+          JSON.stringify(got(rv[1])) === JSON.stringify(want(0n, x.credit[1]));
+        note(side, '5', ok, s.id);
+      }
+      // 10: separate household sums in cents
+      if (st === 'separate' && x.given && rv !== null) note(side, '10', ['fed_balance', ...SS_KEYS].every(k => ssSumHolds(inp, k, b.values[k], rv[0], rv[1])), s.id);
+      // 12 and the W1 to W4 part of 4 that needs no rerun
+      const w = Array.isArray(b.warnings) ? b.warnings.map(String) : [];
+      const sw = w.filter(t => SS_WARNING.test(t));
+      const tags = t => { const m = ssW3.exec(t) || ssW4.exec(t); return m ? m[1] : null; };
+      note(side, '12', !sw.some(t => ssW3.test(t) && sw.some(u => ssW4.test(u) && tags(u) === tags(t))), s.id);
+      const sp = spousesOf(inp), P = ssPeopleOf(inp);
+      const want1 = P.filter(j => ssHasKey(sp[j]) && !ssBlank(sp[j].socialSecurityWithheld) && typeof sp[j].socialSecurityWithheld !== 'number').map(ssW1);
+      const want2 = P.filter(j => ssHasKey(sp[j]) && typeof sp[j].socialSecurityWithheld === 'number' && sp[j].socialSecurityWithheld < 0).map(ssW2);
+      const okNotes = sw.every(t => {
+        if (want1.includes(t) || want2.includes(t)) return true;
+        const m3 = ssW3.exec(t), m4 = ssW4.exec(t), m = m3 || m4;
+        if (!m) return false;
+        const j = Number(m[1]) - 1, e = x.E[j];
+        if (e === null || `${m[2]}.${m[3]}` !== ssMoneyText(e)) return false;
+        return m3 ? e > 0n && e < x.M : e > x.M;
+      });
+      const counts = l => JSON.stringify(l.slice().sort());
+      note(side, '4', okNotes && counts(sw.filter(t => /not a number|was negative/.test(t))) === counts([...want1, ...want2]) &&
+        new Set(sw).size === sw.length, s.id);
+    });
+    // reruns
+    V.forEach((v, j) => {
+      const s = scen[v.i], b = base[v.i], x = rer[j], id = s.id;
+      const inp = s.input, st = statusOf(inp), ex = ssExpected(inp);
+      const kinds = { x0: ['1', '2', '3', '4', '6', '11'], independent: ['7'], swap: ['8'], spouse2: ['9'] }[v.kind];
+      if (b.error || x.error) { kinds.forEach(k => note(side, k, null, id)); return; }
+      const rb = retVals(b, st), rx = retVals(x, st);
+      if (rb === null || rx === null) { kinds.forEach(k => note(side, k, false, id)); return; }
+      if (v.kind === 'x0') {
+        const sp = spousesOf(inp);
+        const blankEverywhere = sp.every(p => !ssHasKey(p) || ssBlank(p.socialSecurityWithheld));
+        if (blankEverywhere) note(side, '1', whole(b) === whole(x), id);
+        note(side, '2', b.filingStatus === x.filingStatus && b.home === x.home && otherKeysSame(b.values, x.values) &&
+          rb.every((r, k) => otherKeysSame(r, rx[k])), id);
+        // 3: fed_balance(X) = fed_balance(X0) - fed_excess_ss_credit(X), in cents, per return and household. On exact
+        // cents: X0's balance is its whole dollars, or past 2^53 dollars its section 17.5 step 3 cents (which must
+        // report as X0's value); the credit is read from X below 2^50 cents, else from the entries; X must show the
+        // section 17.5 report of the difference (equal to the reported difference while every value is below 2^53 cents).
+        const shift = (vb, vx, expC) => {
+          if (!Number.isInteger(vx.fed_balance)) return false;
+          let B0 = BigInt(vx.fed_balance) * 100n;
+          if (!Number.isSafeInteger(vx.fed_balance)) {
+            B0 = ssBalanceBeforeCents(vx);
+            if (B0 === null || ssReport(B0) !== vx.fed_balance) return false;
+          }
+          const C = hasOwn(vb, 'fed_excess_ss_credit') ? ssCentsOf(vb.fed_excess_ss_credit, expC) : 0n;
+          return vb.fed_balance === ssReport(B0 - C);
+        };
+        note(side, '3', shift(b.values, x.values, ex.credit[0] + ex.credit[1]) &&
+          (st !== 'separate' || (shift(rb[0], rx[0], ex.credit[0]) && shift(rb[1], rx[1], ex.credit[1]))), id);
+        // 4: warnings(X) = warnings(X0) plus only W1 to W4 strings
+        const wb = (Array.isArray(b.warnings) ? b.warnings.map(String) : []), wx = (Array.isArray(x.warnings) ? x.warnings.map(String) : []);
+        note(side, '4', JSON.stringify(wb.filter(t => !SS_WARNING.test(t)).sort()) === JSON.stringify(wx.slice().sort()) &&
+          !wx.some(t => SS_WARNING.test(t)), id);
+        // 6: every given entry at most M: credit keys 0, result = X0 apart from the three keys and W1 to W3
+        if (ex.M !== undefined && ex.E.every(e => e === null || e <= ex.M)) {
+          const zero = v => SS_KEYS.every(k => !hasOwn(v, k) || v[k] === 0);
+          note(side, '6', [b.values, ...rb].every(zero) && b.values.fed_balance === x.values.fed_balance &&
+            rb.every((r, k) => r.fed_balance === rx[k].fed_balance) && !(b.warnings || []).some(t => ssW4.test(String(t))), id);
+        }
+        // 11: the helper's plan differs only in the fed plans and penalty_free.fed
+        if (hasPlan(b) || hasPlan(x)) note(side, '11', hasPlan(b) === hasPlan(x) && planWithoutFed(b) === planWithoutFed(x), id);
+      } else if (v.kind === 'independent') {
+        const keys = vv => JSON.stringify(vv.map(o => SS_KEYS.map(k => (hasOwn(o, k) ? o[k] : '(no key)'))));
+        note(side, '7', keys([b.values, ...rb]) === keys([x.values, ...rx]), id);
+      } else if (v.kind === 'swap') {
+        note(side, '8', ORDER.every(k => sameKey(k, b.values, Object.fromEntries(Object.keys(x.values).map(q => [swapAB(q), x.values[q]])))), id);
+      } else if (v.kind === 'spouse2') {
+        note(side, '9', whole(b) === whole(x), id);
+      }
+    });
+  }
+  const NAMES = {
+    presence: '17.6 presence: the three keys exist (in values and, for separate, in both returns) exactly when someone on the returns has a given entry (every scenario)',
+    1: '1. every entry blank (missing, null, ""): byte-identical to the input without the key (filingStatus, home, values, warnings, returns, withholdingPlan)',
+    2: '2. X and X0 (every entry removed): every key of values and of each return other than fed_balance and the three new keys identical; filingStatus and home identical',
+    3: '3. fed_balance(X) = fed_balance(X0) - fed_excess_ss_credit(X) in exact cents, per return and household; X shows the spec 17.5 report of that value (nearest double, saturated past the largest double; the reported difference itself while every value is below 2^53 cents)',
+    4: '4. warnings(X) = warnings(X0) plus only W1 to W4; W1 and W2 exactly for the entries that are not numbers or negative; W3 only for 0 < E < M and W4 only for E > M, quoting E; each string once',
+    5: '5. per person, never pooled: _a = max(0, E_a - M), _b = max(0, E_b - M) (0 when not given or not on a return), credit = _a + _b, each shown as the spec 17.5 report of its exact cents (nearest double, saturated past the largest double); the other spouse\'s key 0 on each separate return',
+    6: '6. every given entry at most M: every credit key 0, fed_balance unchanged from X0, no W4',
+    7: '7. independence: the credit keys are unchanged with another home, other work states and other salaries (every 4th ssx scenario)',
+    8: '8. joint swap (with the entries): _a and _b exchange, every household value identical (every 2nd joint ssx scenario)',
+    9: '9. single and head of household: removing spouses[1].socialSecurityWithheld changes nothing (byte-identical result)',
+    10: '10. separate: household fed_excess_ss_credit, _a, _b and fed_balance = returns[0] + returns[1] in cents (past 2^50 cents: each return\'s exact cents and their sum, each shown as its spec 17.5 report)',
+    11: '11. withholdingPlan differs from X0 only in each return\'s fed plan, penalty_free.fed and the PW11 / PW12 paycheck warnings (16.7.9: they add the fed extra; the spec sentence leaves them out)',
+    12: '12. no W3 and W4 with the same spouse tag'
+  };
+  const md = [], summary = [], json = {};
+  Object.keys(NAMES).forEach(kind => {
+    const parts = ['engine', 'reference'].map(side => {
+      const o = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+      json[`${side}|${kind}`] = o;
+      return `${side} ${o.n - o.fail}/${o.n} hold${o.fail ? ` (first failure #${o.first})` : ''}${o.skipped ? `, ${o.skipped} not checked (threw)` : ''}`;
+    });
+    md.push(`- ${NAMES[kind]}: ${parts.join('; ')}.`);
+    summary.push(`social security invariant ${kind}: ${parts.join('; ')}`);
+  });
+  return { md, summary, json };
+}
+function ssLine(scen, eng, ref, mismSet) {
+  const G = {};
+  let pre = 0, preAgree = 0;
+  scen.forEach((s, i) => {
+    const ok = !mismSet.has(s.id) && !eng[i].error && !ref[i].error;
+    if (!isSsSet(s.set)) { pre++; if (ok) preAgree++; return; }
+    const o = G[s.set] = G[s.set] || { n: 0, agree: 0, credit: 0 };
+    o.n++; if (ok) o.agree++;
+    if (!eng[i].error && eng[i].values.fed_excess_ss_credit > 0) o.credit++;
+  });
+  const ks = Object.keys(G);
+  const n = ks.reduce((a, k) => a + G[k].n, 0), ag = ks.reduce((a, k) => a + G[k].agree, 0);
+  console.log(`extra Social Security sets agree ${ag}/${n}; earlier scenarios agree ${preAgree}/${pre}`);
+  return `Extra Social Security (sets ssx-*, docs/spec.md section 17): ${ag} of ${n} agree on every key. Per set (agree/total, credit above 0 in the engine): ${ks.map(k => `${k} ${G[k].agree}/${G[k].n}, credit ${G[k].credit}`).join('; ') || 'none'}. Scenarios from before the Social Security box was added (inputs byte-identical to the previous run): ${preAgree} of ${pre} agree.`;
+}
+function ssSection(scen, eng, ref, mism) {
+  const L = ['## Extra Social Security (sets ssx-*, engine vs reference)', ''];
+  const mismById = {}; mism.forEach(m => { mismById[m.id] = m; });
+  const G = {};
+  scen.forEach((s, i) => {
+    if (!isSsSet(s.set)) return;
+    const key = `${s.set} ${statusGroup(s.input)} ${s.input.year}`;
+    const o = G[key] = G[key] || { n: 0, agree: 0, keys: 0, warn: 0, eThrew: 0, rThrew: 0 };
+    o.n++;
+    if (eng[i].error) o.eThrew++;
+    if (ref[i].error) o.rThrew++;
+    if (eng[i].error || ref[i].error) return;
+    if (!mismById[s.id]) o.agree++;
+    if (SS_KEYS.some(k => hasOwn(eng[i].values, k))) o.keys++;
+    if (ssWarnings(eng[i]).length) o.warn++;
+  });
+  L.push('Every key is compared, including the three new keys (`fed_excess_ss_credit`, `_a`, `_b`, after `fed_withheld`), per return for separate; a key on one side only is a mismatch. The warnings W1 to W4 of spec 17.3 are compared as exact strings (key `warnings(social security)`). Sets: ssx-cases (spec 17.11 cases 1 to 24 and H1 to H3), ssx-none, ssx-grid, ssx-check, ssx-clean, ssx-large, ssx-helper, ssx-fuzz, ssx-cases-large (cases 25 to 29, pinned, after every other scenario); own seed, appended last.', '');
+  L.push('| Set, status, year | Scenarios | Full agreement | Engine has the keys | Engine gives a W1 to W4 note | Engine threw | Reference threw |');
+  L.push('|---|---|---|---|---|---|---|');
+  Object.keys(G).sort().forEach(k => { const o = G[k]; L.push(`| ${k} | ${o.n} | ${o.agree} | ${o.keys} | ${o.warn} | ${o.eThrew} | ${o.rThrew} |`); });
+  L.push('', '### Social Security mismatches by first differing key', '');
+  const byK = {};
+  mism.filter(m => isSsSet(m.set)).forEach(m => { const k = planKeyNorm(baseKey(m.earliest)); (byK[k] = byK[k] || []).push(m); });
+  const ranked = Object.entries(byK).sort((a, b) => b[1].length - a[1].length);
+  if (!ranked.length) L.push('None.', '');
+  ranked.slice(0, 25).forEach(([k, ms]) => {
+    const sm = ms.slice().sort((a, b) => complexity(a.input) - complexity(b.input))[0];
+    const sets = {}; ms.forEach(m => { sets[m.set] = (sets[m.set] || 0) + 1; });
+    L.push(`- \`${k}\` (${ms.length}; sets ${JSON.stringify(sets)}). Smallest #${sm.id} (${sm.label}): \`${compactPlan(sm.input)}\``);
+    const ks = sm.diffs.slice(0, 8);
+    L.push(`  - engine: \`${JSON.stringify(pickSome(sm.engine, ks))}\`; reference: \`${JSON.stringify(pickSome(sm.reference, ks))}\`${sm.diffs.length > 8 ? ` (+${sm.diffs.length - 8} more keys)` : ''}`);
+  });
+  L.push('');
+  return L;
+}
+
+// ---------------------------------------------------------------- invariant gate
+// Any invariant failure on either side fails the run. Engine invariants 3b, 7a and 7b list expected exceptions with the
+// rule behind each (diagnoses.js: negativeSavingsNote, cliffExplanation; shown in the report): only an exception no
+// known rule explains is a failure there.
+function invariantGate(groups) {
+  const out = [];
+  for (const [name, R] of groups) {
+    const fails = {};
+    for (const [k, o] of Object.entries(R)) {
+      const [side, kind] = k.split('|');
+      if (o.fail) fails[kind] = Object.assign(fails[kind] || { engine: 0, reference: 0 }, { [side]: o.fail });
+    }
+    for (const [kind, f] of Object.entries(fails)) out.push(`${name} ${kind}: engine ${f.engine}, reference ${f.reference}`);
+  }
+  return out;
 }
 
 const SET_FILTER = (() => {

@@ -13,7 +13,7 @@
  *  - grid: structured grid, sampled to ~6,000.
  *  - fuzz: 6,000 random households with odd amounts, zeros and extremes.
  * Later rule additions (HSA, NJ no-tax threshold, NY 2026 gifts, health FSA, filing statuses, AMT and the 2026
- * itemized limitation) each append their own sets with their own
+ * itemized limitation, homes, the withholding helper, extra Social Security) each append their own sets with their own
  * seed, so earlier scenarios stay byte-identical. Tax years: 2025 and 2026 (2024 support was dropped; the random
  * draws the 2024 scenarios used are skipped with R.skip so every 2025/2026 scenario is unchanged).
  */
@@ -2007,6 +2007,304 @@ function planSets() {
     planCross(R, 3000), planFuzz(R, 8000));
 }
 
+// ---------------------------------------------------------------- extra Social Security (docs/spec.md section 17)
+// Sets ssx-*: spouses[i].socialSecurityWithheld on households of every status, home and year. Appended after every
+// earlier set with its own seed, so the earlier scenarios stay byte-identical. M (ssMaxTax) and the wage base are the
+// spec 17.3 / 17.4 figures in cents, not read from the engine. S is the person's own figure of spec 17.3, computed
+// here for the pins (salary less health premiums, nothing else pre-tax in the pinned households).
+const SS_MAX_CENTS = { 2025: 1091820, 2026: 1143900 };
+const SS_BASE_CENTS = { 2025: 17610000, 2026: 18450000 };
+const SS_YEARS = [2025, 2026];
+const SS_STATUSES = ['joint', 'single', 'hoh', 'separate'];
+const SS_HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
+const ssMoney = c => c / 100;                       // whole cents (|c| < 2^53) as a dollar amount with at most 2 decimals
+const ssPeople = status => (status === 'single' || status === 'hoh' ? [0] : [0, 1]);
+const ssOwnCents = (year, w) => Math.floor((62 * Math.min(w, SS_BASE_CENTS[year]) + 500) / 1000);
+// Smallest wage in cents whose own figure is exactly S (S at most M).
+function ssWageFor(year, S) {
+  let w = Math.max(0, Math.ceil((1000 * S - 500) / 62));
+  while (ssOwnCents(year, w) < S) w++;
+  return w;
+}
+function ssHousehold(year, status, home, sps, o) {
+  const inp = hInput(year, status, home, sps, o || {});
+  if (status === 'hoh' && !inp.dependents.length) inp.dependents = [kid(7)];
+  return inp;
+}
+const ssSet = (sp, v) => { if (v !== undefined) sp.socialSecurityWithheld = v; return sp; };
+// Entry kinds relative to the person's own figure S and the maximum M (cents); undefined = key missing.
+const SS_KINDS = ['missing', 'zero', 'below-own', 'at-own', 'own-to-max', 'max-1', 'max-0.01', 'max', 'max+0.01', 'max+1',
+  'far', 'odd', 'twice-max', 'thrice-max'];
+function ssKindCents(R, kind, S, M) {
+  switch (kind) {
+    case 'missing': return undefined;
+    case 'zero': return 0;
+    case 'below-own': return S > 102 ? R.int(1, S - 101) : 1;
+    case 'at-own': return S;
+    case 'own-to-max': return S < M - 2 ? R.int(S + 1, M - 1) : M - 1;
+    case 'max-1': return M - 100;
+    case 'max-0.01': return M - 1;
+    case 'max': return M;
+    case 'max+0.01': return M + 1;
+    case 'max+1': return M + 100;
+    case 'far': return R.int(M + 101, 5 * M);
+    case 'odd': return R.int(1, 4 * M);
+    case 'twice-max': return 2 * M;
+    default: return 3 * M;
+  }
+}
+const ssKindValue = (R, kind, S, M) => { const c = ssKindCents(R, kind, S, M); return c === undefined ? undefined : ssMoney(c); };
+// A working person's salary (cents) by class relative to the wage base, or not working.
+const SS_SAL_CLASSES = ['below', 'at', 'above', 'none'];
+function ssPerson(R, year, cls) {
+  if (cls === 'none') return { sp: spouse('none', R.chance(0.3) ? R.int(1000, 90000) : 0), w: 0 };
+  const base = SS_BASE_CENTS[year];
+  const w = cls === 'at' ? base : cls === 'above' ? R.int(base + 1, 60000000) : R.chance(0.5) ? R.int(2000000, base - 1) : R.int(1, base - 1);
+  const job = R.pick(['NJ', 'NY', 'NY', 'NYY']);
+  const sp = job === 'NYY' ? yk(ssMoney(w)) : spouse(job, ssMoney(w));
+  if (R.chance(0.2)) sp.k401 = Math.min(ssMoney(w), R.int(0, 20000));    // 401(k) does not lower Social Security wages
+  return { sp, w };
+}
+function ssExtras(R, year, status) {
+  const o = { dependents: status === 'hoh' || R.chance(0.3) ? [kid(R.int(0, 16))] : [] };
+  if (status === 'separate') o.dependents.forEach((d, i) => { d.claimedBy = i % 2; });
+  return o;
+}
+function ssWithheld(R, sps, status) {
+  // federal withholding entered or blank (blank: assumed); joint holds the household total on spouses[0]
+  if (R.chance(0.5)) return 'fed blank';
+  const ppl = status === 'joint' ? [0] : ssPeople(status);
+  ppl.forEach(j => { sps[j].withheld = Object.assign({}, sps[j].withheld, { fed: R.odd(0, 90000) }); });
+  return 'fed entered';
+}
+
+// ssx-cases: every worked case of spec 17.11 (1 to 24, H1 to H3) as a pinned household.
+function ssCases() {
+  const out = [];
+  const push = (label, year, status, sps, entries, o) => {
+    entries.forEach((v, j) => ssSet(sps[j], v));
+    out.push({ set: 'ssx-cases', label: `case ${label}`, input: ssHousehold(year, status, 'NJ', sps, o) });
+  };
+  const S = (ws, salary, extra) => spouse(ws, salary, extra);
+  const N = () => spouse('none', 0);
+  const fed = (sp, f) => { sp.withheld = { fed: f, ny: null, nj: null }; return sp; };
+  push('1 (F1)', 2025, 'single', [S('NJ', 190000), N()], [11780]);
+  push('2 (F2)', 2026, 'single', [S('NY', 140000), N()], [8680]);
+  push('3 (F3)', 2026, 'single', [S('NJ', 200000), N()], [13299]);
+  push('4 (F4)', 2025, 'single', [S('NJ', 185000), N()], [11470]);
+  push('5 (F5)', 2026, 'joint', [S('NY', 220000), S('NJ', 60000)], [13640, 3720]);
+  push('6 (F6)', 2025, 'single', [S('NJ', 200000), N()], [10918.2]);
+  push('7 (F7) 2025', 2025, 'single', [fed(S('NJ', 200000), 4700), N()], [10918.26]);
+  push('7 (F7) 2026', 2026, 'single', [fed(S('NJ', 200000), 4700), N()], [11439.06]);
+  push('8 (F8)', 2026, 'single', [S('NY', 190000), N()], [10500]);
+  push('9 (F9) help text', 2026, 'single', [S('NJ', 200000), N()], [11439]);
+  push('9 (F9) entered against the help text', 2026, 'single', [S('NJ', 200000), N()], [11600]);
+  push('10 (F10) help text', 2025, 'single', [S('NJ', 200000), N()], [12918.2]);
+  push('10 (F10) entered raw', 2025, 'single', [S('NJ', 200000), N()], [13000]);
+  push('11', 2026, 'separate', [fed(S('NJ', 200000), 31000), fed(S('NJ', 200000), 18500)], [12000, 12439]);
+  push('12', 2025, 'joint', [fed(S('NJ', 200000), 42000), S('NJ', 90000)], [11780]);
+  push('13', 2026, 'joint', [fed(S('NY', 260000), 45000), S('NJ', 70000)], [13640]);
+  push('14', 2026, 'single', [fed(S('NJ', 200000), 24000), N()], [13299]);
+  push('15', 2025, 'single', [S('NJ', 200000), N()], [11470]);
+  for (const st of SS_STATUSES) {
+    const two = st !== 'single' && st !== 'hoh';
+    push(`16a missing (${st})`, 2026, st, [S('NJ', 80000), two ? S('NY', 50000) : N()], []);
+    push(`16a null (${st})`, 2026, st, [S('NJ', 80000), two ? S('NY', 50000) : N()], [null, null]);
+    push(`16a empty string (${st})`, 2026, st, [S('NJ', 80000), two ? S('NY', 50000) : N()], ['', '']);
+    push(`16b zero (${st})`, 2025, st, [S('NJ', 80000), N()], [0]);
+    push(`16c negative (${st})`, 2025, st, [S('NJ', 80000), N()], [-50]);
+    for (const v of ['abc', ' ', '500', true]) push(`16d ${JSON.stringify(v)} (${st})`, 2026, st, [S('NJ', 80000), N()], [v]);
+  }
+  push('17 spouse 2 20000', 2026, 'single', [S('NJ', 200000), S('NJ', 90000)], [undefined, 20000]);
+  push('17 spouse 2 "x"', 2026, 'single', [S('NJ', 200000), S('NJ', 90000)], [undefined, 'x']);
+  push('18a', 2025, 'single', [S('NY', 100000, { healthPremiums: 2000 }), N()], [6077]);
+  push('18b', 2025, 'single', [S('NY', 100000, { healthPremiums: 2000 }), N()], [6077.01]);
+  push('18c', 2025, 'single', [S('NY', 100000, { healthPremiums: 2000 }), N()], [5580]);
+  push('19', 2026, 'single', [fed(S('NJ', 200000), 10000), N()], [1e15]);
+  push('20', 2025, 'single', [S('NY', 100000), N()], [11780]);
+  push('21a', 2026, 'single', [S('NJ', 184500), N()], [13299]);
+  push('21b', 2026, 'single', [S('NJ', 250000), N()], [13299]);
+  push('22a', 2025, 'single', [S('NJ', 176083.87), N()], [11000]);
+  push('22b', 2025, 'single', [S('NJ', 176083.79), N()], [11000]);
+  push('23a', 2026, 'single', [N(), N()], [12000]);
+  push('23b', 2026, 'single', [N(), N()], [500]);
+  push('24', 2026, 'separate', [fed(S('NJ', 200000), 31000), fed(S('NJ', 200000), 18500)], [undefined, 12439]);
+  // H1 to H3: the section 16.12 cases 3, 5 and 8 pay stubs with the credit
+  const stub = (frequency, checksLeft, payPerCheck, td, pc, extra) => Object.assign({ frequency, checksLeft, payPerCheck, withheldToDate: td, withheldPerCheck: pc }, extra || {});
+  const h1 = S('NJ', 80000); h1.paystub = stub('biweekly', 10, 3000, { fed: 6400, nj: 1500 }, { fed: 400, nj: 60 });
+  push('H1 (16.12 case 3)', 2026, 'single', [h1, N()], [13299]);
+  const h2 = S('NJ', 144000); h2.paystub = stub('semimonthly', 8, 6000, { fed: 7000.4, nj: 2200 }, { fed: 300, nj: 90 }, { checksBeforeChange: 2 });
+  push('H2 (16.12 case 5)', 2026, 'joint', [h2, N()], [11990.55]);
+  const h3a = S('NY', 130000); h3a.paystub = stub('biweekly', 0, 5000, { fed: 18000, ny: 6100 }, { fed: 600, ny: 250 });
+  const h3b = S('NJ', 48000); h3b.paystub = stub('monthly', 0, 4000, { fed: 9000, nj: 2000 }, { fed: 700, nj: 100 });
+  push('H3 (16.12 case 8)', 2026, 'joint', [h3a, h3b], [12939, 12939]);
+  return out;
+}
+// ssx-none: the key missing, null or "" on every person (spec 17.7 invariant 1)
+function ssNone(R, reps) {
+  const out = [];
+  const blanks = [['missing', () => undefined], ['null', () => null], ['empty string', () => ''],
+    ['mixed', () => R.pick([undefined, null, ''])]];
+  for (const year of SS_YEARS) for (const status of SS_STATUSES) for (const home of SS_HOMES) for (const [what, v] of blanks) {
+    for (let k = 0; k < reps; k++) {
+      const inp = homeDraw(R, year, status, home);
+      inp.spouses.forEach(sp => ssSet(sp, v()));
+      out.push({ set: 'ssx-none', label: `${status} ${year} ${home} ${what} on every person #${k}`, input: inp });
+    }
+  }
+  return out;
+}
+// ssx-grid: every status, home and year; Spouse 1's salary class (below, at, above the wage base, not working) times every
+// entry kind (missing, 0, below / at / above the own figure, M - 1 dollar to M + 1 dollar, far above, odd cents, 2M,
+// 3M); Spouse 2 a random class and kind (for one-person statuses an entry that must be ignored).
+function ssGrid(R, reps) {
+  const out = [];
+  for (const year of SS_YEARS) for (const status of SS_STATUSES) for (const home of SS_HOMES) {
+    const M = SS_MAX_CENTS[year];
+    for (const cls0 of SS_SAL_CLASSES) for (const kind0 of SS_KINDS) for (let k = 0; k < reps; k++) {
+      const a = ssPerson(R, year, cls0);
+      const cls1 = R.pick(SS_SAL_CLASSES), b = ssPerson(R, year, cls1);
+      const kind1 = R.pick(SS_KINDS);
+      ssSet(a.sp, ssKindValue(R, kind0, a.sp.workState === 'none' ? 0 : ssOwnCents(year, a.w), M));
+      ssSet(b.sp, ssKindValue(R, kind1, b.sp.workState === 'none' ? 0 : ssOwnCents(year, b.w), M));
+      const sps = [a.sp, b.sp];
+      const wh = ssWithheld(R, sps, status);
+      const inp = ssHousehold(year, status, home, sps, ssExtras(R, year, status));
+      if (home === 'NJ' && R.chance(0.3)) delete inp.home;
+      out.push({ set: 'ssx-grid', label: `${status} ${year} ${home} A ${cls0}/${kind0} B ${cls1}/${kind1} ${wh} #${k}`, input: inp });
+    }
+  }
+  return out;
+}
+// ssx-check: the two check notes at their tolerance (spec 17.3 S2, S3): |E - S| = 99, 100, 101 cents with E < M;
+// M - S = 0, 99, 100, 101 and far with E = M + 1 cent, M + 1 dollar, 2M; with and without health premiums (they lower
+// the Social Security wages); people marked not working with entries around M and around the tolerance.
+function ssCheck(R) {
+  const out = [];
+  for (const year of SS_YEARS) for (const status of SS_STATUSES) for (const home of SS_HOMES) for (const slot of ssPeople(status)) {
+    const M = SS_MAX_CENTS[year], base = SS_BASE_CENTS[year];
+    const push = (label, sp, v) => {
+      ssSet(sp, v);
+      const other = ssPerson(R, year, R.pick(SS_SAL_CLASSES));
+      if (R.chance(0.5)) ssSet(other.sp, ssKindValue(R, R.pick(SS_KINDS), other.sp.workState === 'none' ? 0 : ssOwnCents(year, other.w), M));
+      const sps = slot === 0 ? [sp, other.sp] : [other.sp, sp];
+      const wh = ssWithheld(R, sps, status);
+      out.push({ set: 'ssx-check', label: `${status} ${year} ${home} Spouse ${slot + 1} ${label} ${wh}`, input: ssHousehold(year, status, home, sps, ssExtras(R, year, status)) });
+    };
+    const worker = (w, health) => {
+      const job = R.pick(['NJ', 'NY', 'NYY']);
+      const sal = ssMoney(w + health);
+      const sp = job === 'NYY' ? yk(sal) : spouse(job, sal);
+      if (health) sp.healthPremiums = ssMoney(health);
+      return sp;
+    };
+    // first note: E below M, |E - S| around the tolerance
+    for (const w of [R.int(3000000, 9000000), R.int(9000000, base - 200000), R.int(1000000, base - 200000)]) {
+      const health = R.chance(0.5) ? R.int(10000, 900000) : 0;
+      const S = ssOwnCents(year, w);
+      for (const d of [-101, -100, -99, 99, 100, 101]) push(`first note wages ${w} S ${S} E = S ${d >= 0 ? '+' : ''}${d} cents${health ? ' health' : ''}`, worker(w, health), ssMoney(S + d));
+    }
+    // second note: E above M, M - S around the tolerance
+    for (const g of [0, 99, 100, 101, R.int(102, M)]) for (const health of [0, R.int(10000, 900000)]) {
+      const w = g === 0 ? (R.chance(0.5) ? base : R.int(base, 50000000)) : ssWageFor(year, M - g);
+      for (const e of [M + 1, M + 100, 2 * M]) push(`second note M - S ${g} wages ${w} E ${e}${health ? ' health' : ''}`, worker(w, health), ssMoney(e));
+    }
+    // not working: own figure 0
+    for (const e of [1, 100, 101, 50000, M - 1, M, M + 1, 2 * M]) {
+      push(`not working E ${e}`, spouse('none', R.chance(0.5) ? R.int(1000, 150000) : 0), ssMoney(e));
+    }
+  }
+  return out;
+}
+// ssx-clean: the cleaning rules (spec 17.3 S1, section 16.2 Cents): negatives, non-numbers, blanks, a third decimal.
+const SS_CLEAN = [-0.01, -0.005, -50, -1e6, -1e300, '500', ' ', 'abc', 'NaN', 'Infinity', '-5', '0', '1e3', true, false, [], [500],
+  {}, { value: 500 }, null, '', 0.005, 0.015, 1.005, 1.115, 2.675, 12345.675, 10918.205, 10918.215, 11439.005, 11439.015,
+  0.1 + 0.2, 1e-7, 5e-324, 11439, 10918.2];
+function ssClean(R) {
+  const out = [];
+  for (const year of SS_YEARS) for (const status of SS_STATUSES) for (const home of SS_HOMES) SS_CLEAN.forEach((v, n) => {
+    const inp = homeDraw(R, year, status, home);
+    const where = R.pick(['Spouse 1', 'Spouse 2', 'both']);
+    if (where !== 'Spouse 2') ssSet(inp.spouses[0], clone(v));
+    if (where !== 'Spouse 1') ssSet(inp.spouses[1], where === 'both' && R.chance(0.5) ? clone(R.pick(SS_CLEAN)) : clone(v));
+    out.push({ set: 'ssx-clean', label: `${status} ${year} ${home} ${where} ${JSON.stringify(v)} #${n}`, input: inp });
+  });
+  return out;
+}
+// ssx-large: no cap (spec 17.5 "Large entries"), credits past 2^53 cents and past the largest double
+const SS_LARGE = [1e9, 123456789.125, 1e13, 90071992547409.91, 90071992547409.93, 1e15, 1e17, 1e21, 1e22, 1e300, 1e306,
+  1.7976931348623157e308];
+function ssLarge(R) {
+  const out = [];
+  for (const year of SS_YEARS) for (const status of SS_STATUSES) for (const home of SS_HOMES) SS_LARGE.forEach((v, n) => {
+    for (const where of ['Spouse 1', R.pick(['Spouse 2', 'both'])]) {
+      const a = ssPerson(R, year, R.pick(SS_SAL_CLASSES)), b = ssPerson(R, year, R.pick(SS_SAL_CLASSES));
+      if (where !== 'Spouse 2') ssSet(a.sp, v);
+      if (where !== 'Spouse 1') ssSet(b.sp, where === 'both' ? R.pick([v, ssMoney(R.int(1, 3 * SS_MAX_CENTS[year]))]) : v);
+      const sps = [a.sp, b.sp];
+      const wh = ssWithheld(R, sps, status);
+      out.push({ set: 'ssx-large', label: `${status} ${year} ${home} ${where} ${v} ${wh} #${n}`, input: ssHousehold(year, status, home, sps, ssExtras(R, year, status)) });
+    }
+  });
+  return out;
+}
+// ssx-helper: withholding helper households (plBuild, as plan-*) with entries, so the credit reaches the helper (17.8)
+function ssHelper(R, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(PL_YEARS), status = R.pick(PL_STATUSES), home = R.pick(PL_HOMES);
+    const jobs = [R.pick(['NY', 'NJ', 'NYY', 'NY', 'NJ', 'none']), R.pick(PL_JOBS)];
+    const inp = plBuild(R, year, status, home, jobs, { noneStub: true, share: status === 'joint' && R.chance(0.5) ? plShare(R) : undefined });
+    const M = SS_MAX_CENTS[year];
+    const what = [];
+    ssPeople(status).forEach(j => {
+      const k = R();
+      const c = k < 0.35 ? R.int(M + 1, 3 * M) : k < 0.5 ? M + 100 * R.int(1, 20000) : k < 0.65 ? R.int(0, M) : k < 0.8 ? undefined : k < 0.9 ? 0 : -R.int(1, 5000);
+      if (c !== undefined) ssSet(inp.spouses[j], ssMoney(c));
+      what.push(c === undefined ? 'missing' : String(ssMoney(c)));
+    });
+    if ((status === 'single' || status === 'hoh') && R.chance(0.3)) ssSet(inp.spouses[1], ssMoney(R.int(M, 3 * M)));
+    out.push({ set: 'ssx-helper', label: `${status} ${year} ${home} ${jobs.join('/')} entries ${what.join('/')} #${i}`, input: inp });
+  }
+  return out;
+}
+// ssx-fuzz: random households (homeDraw) of every status and home with random entries, seed only
+function ssFuzz(R, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(SS_YEARS), status = R.pick(SS_STATUSES), home = R.pick(SS_HOMES);
+    const inp = homeDraw(R, year, status, home);
+    const M = SS_MAX_CENTS[year];
+    inp.spouses.forEach(sp => {
+      if (R.chance(0.3)) return;
+      const k = R();
+      ssSet(sp, k < 0.4 ? R.odd(0, 3 * M / 100) : k < 0.6 ? ssMoney(M + R.int(-300, 300)) : k < 0.7 ? R.logu(1, 1e7)
+        : k < 0.8 ? R.pick([0, null, '']) : k < 0.9 ? -R.odd(0, 20000) : R.pick(['12000', true, {}, [], 1e15, 1e300]));
+    });
+    out.push({ set: 'ssx-fuzz', label: `${status} ${year} ${home} fuzz #${i}`, input: inp });
+  }
+  return out;
+}
+// ssx-cases-large: spec 17.11 cases 25 to 29 (credits and balances past the largest double, SS 14 and SS 16) as pinned
+// households. A set of its own after ssx-fuzz, no random draws, so every earlier scenario keeps its input and position.
+function ssLargeCases() {
+  const out = [];
+  const MAXD = 1.7976931348623157e308;
+  const sp = (fedWithheld, entry) => { const p = spouse('NJ', 200000); p.withheld = { fed: fedWithheld, ny: null, nj: null }; return ssSet(p, entry); };
+  const push = (label, year, status, sps) => out.push({ set: 'ssx-cases-large', label: `case ${label}`, input: ssHousehold(year, status, 'NJ', sps, {}) });
+  push('25 (very large entry)', 2025, 'single', [sp(10000, 1e307), spouse('none', 0)]);
+  push('26 (entry at the largest double)', 2025, 'single', [sp(10000, MAXD), spouse('none', 0)]);
+  push('27 (joint sum above the largest double)', 2025, 'joint', [sp(10000, MAXD), ssSet(spouse('NJ', 200000), MAXD)]);
+  push('28 (separate household sum above the largest double)', 2025, 'separate', [sp(10000, MAXD), sp(10000, MAXD)]);
+  push('29 (balance above the largest double)', 2025, 'single', [sp(MAXD, MAXD), spouse('none', 0)]);
+  return out;
+}
+function ssSets() {
+  const R = rng(20361214);
+  return [].concat(ssCases(), ssNone(R, 4), ssGrid(R, 3), ssCheck(R), ssClean(R), ssLarge(R), ssHelper(R, 3000), ssFuzz(R, 8000),
+    ssLargeCases());
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -2050,6 +2348,8 @@ function generate(opts) {
   if (!opts || opts.homes !== false) all.push(...schoolAgiSets());
   // Withholding helper (docs/spec.md section 16): appended last, own seed. generate({ plan: false }) leaves them out.
   if (!opts || opts.plan !== false) all.push(...planSets());
+  // Extra Social Security (docs/spec.md section 17): appended last, own seed. generate({ ss: false }) leaves them out.
+  if (!opts || opts.ss !== false) all.push(...ssSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }

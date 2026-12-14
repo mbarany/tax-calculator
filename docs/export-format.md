@@ -10,7 +10,7 @@ The calculator's menu has **Export** and **Import**. Export writes a JSON file w
 4. Field names are the calculation's own input names, grouped as `you`, `spouse` and household. They are never the page's element ids, so a redesign of the page never breaks an old file.
 5. When a format change is ever needed, the page gets an upgrade step `upgrade[n]: format n -> n+1` (`FILE_UPGRADES` in `src/page.html`). Import runs every step from the file's format up to the current one. Format 1 has no steps.
 6. A file whose `format` is higher than the page knows is refused: "This file was made by a newer version of the calculator. Open the newest version of the calculator to import it."
-7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`, the New York home fixtures `format-1-expected-new-york-homes.json`, the W-4 helper fixtures `format-1-expected-w4-helper.json`). Fixtures and expectation files are only ever added, never edited or deleted.
+7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`, the New York home fixtures `format-1-expected-new-york-homes.json`, the W-4 helper fixtures `format-1-expected-w4-helper.json`, the Social Security box fixtures `format-1-expected-social-security.json`). Fixtures and expectation files are only ever added, never edited or deleted.
 
 ## Top level
 
@@ -132,6 +132,16 @@ Added with the W-4 helper (format 1, added fields only). The pay stub entries ar
 
 The page sends a pay stub only for someone who works, and only the taxes that can apply to that person's job and home; entries for other taxes stay in the file and are restored when they apply again. `withholdingPlan.extraShareA` is sent only for a joint return with two people working and some pay stub entry.
 
+### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
+
+Added with the "Less common situations" section (format 1, added fields only). Each person's own in every filing status (unlike `withheld`, which is the household total). A file without them imports exactly as before. A page from before them skips them as unknown fields and lists them.
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.socialSecurityWithheld` / `spouse.socialSecurityWithheld` | money | Social Security taken out of that person's pay for the whole year, all employers added together (box 4 of every W-2 summed), counting at most the year's maximum from any one employer. `0` is written when typed. With `"single"` or `"hoh"` only `you` is used; `spouse` is kept in the file | empty (not entered) |
+
+The page sends the value only while the box is shown (the person's `work` is not `"none"`) and filled in. Rules: `docs/spec.md` section 17.
+
 ### Notes marked as checked: `confirmed`
 
 A list of the "Check this" notes the person marked "I checked this, it is right" for that year. Each item:
@@ -155,6 +165,7 @@ The names follow the input the page sends to the calculation (`spouses[0]` is `y
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.
 - `allocation.*Share*` are the calculation's own names; the page shows and saves them as percentages.
 - `you.paystub` and `spouse.paystub` go on the person (`spouses[i].paystub`), with only the entries that are filled in; `withholdingPlan` is the calculation's own name.
+- `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld` go on the person (`spouses[i].socialSecurityWithheld`), the calculation's own name.
 - `allocation.childcareSpouse` and `claimedBy.*` are `"you"` or `"spouse"`; the calculation gets 0 or 1 (`"auto"`: left out, or the split the page found cheapest, on each dependent's `claimedBy`).
 
 ## Import

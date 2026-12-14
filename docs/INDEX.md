@@ -4,8 +4,8 @@ In the order an agent should consult them. Start with `CLAUDE.md` at the repo ro
 
 | Doc | Answers |
 |---|---|
-| `docs/spec.md` | What exactly must the calculation do for tax years 2025 and 2026, for each filing status (joint, single, head of household, separate) and each home (New Jersey, New York State, New York City, Yonkers), including Yonkers jobs, and what does the withholding helper (section 16) say to put on each withholding form? The current rules, one text. |
-| `docs/architecture.md` | How do engine, build, page and tests fit together? Engine contract, PARAMS layout, page state, test layers, directory map. |
+| `docs/spec.md` | What exactly must the calculation do for tax years 2025 and 2026, for each filing status (joint, single, head of household, separate) and each home (New Jersey, New York State, New York City, Yonkers), including Yonkers jobs, what does the withholding helper (section 16) say to put on each withholding form, and how does the optional extra Social Security box (section 17) change the federal balance? The current rules, one text. |
+| `docs/architecture.md` | How do engine, build, page and tests fit together? Engine contract, PARAMS layout, page state, test layers, comparison shards, CI workflow, directory map. |
 | `docs/decisions.md` | Why is a rule the way it is, and what is still open? Dated choices, newest first. |
 | `docs/how-to/add-an-input.md` | How do I add an input field end to end? Checklist, health FSA as the example. |
 | `docs/how-to/add-a-year.md` | How do I add or remove a tax year? Checklist. |
@@ -14,4 +14,4 @@ In the order an agent should consult them. Start with `CLAUDE.md` at the repo ro
 | `docs/research/INDEX.md` | Which research file and heading holds the quote for a rule? |
 | `docs/research/NN-*.md` | The evidence: quoted official text with URLs. Open one heading at a time, never whole. |
 | `docs/export-format.md` | What is in an export file and how does each version stay readable forever? |
-| `docs/roadmap.md` | What wider coverage is done (filing statuses, New York homes, Yonkers jobs, the withholding helper), and which ideas are not built yet? |
+| `docs/roadmap.md` | What wider coverage is done (filing statuses, New York homes, Yonkers jobs, the withholding helper, the extra Social Security box), and which ideas are not built yet? |

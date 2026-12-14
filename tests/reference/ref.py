@@ -17,7 +17,7 @@ CLI: python3 ref.py < inputs.json  (JSON array of inputs) -> JSON array of outpu
 import copy
 import json
 import sys
-from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING, ROUND_FLOOR, getcontext
+from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING, ROUND_FLOOR, getcontext, localcontext
 
 getcontext().prec = 50
 D = Decimal
@@ -26,7 +26,12 @@ ZERO = D(0)
 
 def rhu(x, places=0):
     """The one rounding helper: round half up to `places` decimals."""
-    return D(x).quantize(D(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    x = D(x)
+    if x.is_finite() and x.adjusted() + places + 2 > getcontext().prec:    # spec 17.11 case 29: a huge entry
+        with localcontext() as ctx:
+            ctx.prec = x.adjusted() + places + 2
+            return x.quantize(D(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    return x.quantize(D(1).scaleb(-places), rounding=ROUND_HALF_UP)
 
 
 def ceil_int(x):
@@ -73,6 +78,9 @@ PARAMS = {
         "health_fsa_limit": D(3300),              # spec: Year parameters (Rev. Proc. 2024-40 sec. 3.16, IRC 125(i))
         # 02 s1-s4 payroll
         "ss_base": D(176100),
+        # spec 17.4: yearly maximum Social Security tax per person = ss_base x 6.2%; research 33 E22 (IW2-25)
+        # "For 2025, the amount should not exceed $10,918.20 ($176,100 x 6.2%)"; E7 (I1040-25) "in excess of $10,918.20"
+        "ss_max_tax": D("10918.20"),
         "ny_pfl_rate": D("0.00388"), "ny_pfl_max": D("354.53"),
         "nj_ui_base": D(43300), "nj_tdi_rate": D("0.0023"), "nj_fli_rate": D("0.0033"),
         "nj_tdi_fli_base": D(165400),
@@ -119,6 +127,9 @@ PARAMS = {
         "hsa_self": D(4400), "hsa_family": D(8750),          # 12 Table A (RP25-19 sec 2.01(1))
         "health_fsa_limit": D(3400),              # spec: Year parameters (Rev. Proc. 2025-32 sec. 4.15, IRC 125(i))
         "ss_base": D(184500),                     # 02 s1
+        # spec 17.4: research 33 E23 (IW2-26) "For 2026, the amount should not exceed $11,439 ($184,500 x 6.2%)";
+        # E13 (P15-26) wage base $184,500; E21 (F8919-26) line 7; E8 (I1040-26D, draft) "in excess of $11,439.00"
+        "ss_max_tax": D("11439.00"),
         "ny_pfl_rate": D("0.00432"), "ny_pfl_max": D("411.91"),
         "nj_ui_base": D(44800), "nj_tdi_rate": D("0.0019"), "nj_fli_rate": D("0.0023"),
         "nj_tdi_fli_base": D(171100),             # 02 s3
@@ -2484,6 +2495,132 @@ def _provisional_warnings(year, home, rets, warnings):
         warnings.append("Yonkers 2026 tax is provisional: 2026 forms not yet published.")
 
 
+# ---------------------------------------------------------------------------
+# Extra Social Security from two or more employers (docs/spec.md section 17). Exact integer cents.
+# ---------------------------------------------------------------------------
+SS_CHECK_TOLERANCE_CENTS = 100     # spec 17.3, decisions SS 7: a page choice, the same every year
+SS_KEYS = ("fed_excess_ss_credit", "fed_excess_ss_credit_a", "fed_excess_ss_credit_b")
+
+
+def ss_max_cents(year):
+    """spec 17.3 M: ss_max_tax of the year in cents."""
+    return int(PARAMS[year]["ss_max_tax"] * 100)
+
+
+def _ss_people(status):
+    """spec 17.2: the people on the household's returns (section 16.3)."""
+    return [0] if status in ("single", "hoh") else [0, 1]
+
+
+def _ss_cents(v):
+    """spec 16.2 Cents: half up to the cent of the shortest decimal string, exact at any size (1e300 included)."""
+    x = D(str(v))
+    with localcontext() as ctx:
+        ctx.prec = max(50, x.adjusted() + 10)
+        return int((x * 100).quantize(D(1), rounding=ROUND_HALF_UP))
+
+
+def _ss_fmt(c):
+    """spec 17.3 fill-ins <E>, <S>: c >= 0 cents as digits, '.', two digits."""
+    return "%d.%02d" % (c // 100, c % 100)
+
+
+def _ss_report(c):
+    """spec 17.5 Reporting a cent amount (SS 14, SS 16), c exact integer cents of any size: whole dollars n = c // 100
+    with |n| <= 2^53 -> the integer n; otherwise the double nearest c / 100 (half even), and when |c / 100| is above
+    the largest double, that largest double with the sign of c. Never an infinity, never raises."""
+    if c % 100 == 0 and abs(c // 100) <= SS_EXACT_INT_LIMIT:
+        return c // 100
+    if abs(c) > SS_LARGEST_DOUBLE_CENTS:                       # SS 16 saturation
+        return sys.float_info.max if c > 0 else -sys.float_info.max
+    return float(c // 100) if c % 100 == 0 else c / 100      # both correctly rounded, no overflow below the limit
+
+
+SS_EXACT_INT_LIMIT = 2 ** 53                                    # spec 17.5: integers up to 2^53 are reported exactly
+SS_LARGEST_DOUBLE_CENTS = int(sys.float_info.max) * 100         # the largest finite double, in exact cents
+
+
+def ss_clean(inp, status, warnings):
+    """spec 17.3 check S1. Returns {person index: E in cents, or None when not given} for the people of 17.2."""
+    sps = inp.get("spouses") or []
+    E = {}
+    for i in _ss_people(status):
+        s = sps[i] if i < len(sps) else None
+        v = s.get("socialSecurityWithheld") if isinstance(s, dict) else None
+        tag = SPOUSE_TAGS[i]
+        if _wh_blank(v):
+            E[i] = None
+        elif not _wh_number(v):
+            warnings.append("%s Social Security withheld is not a number; left blank." % tag)          # W1
+            E[i] = None
+        elif D(str(v)) < 0:
+            warnings.append("%s Social Security withheld was negative; set to 0." % tag)               # W2
+            E[i] = 0
+        else:
+            E[i] = _ss_cents(v)
+    return E
+
+
+def ss_own_figure(year, ss_wages):
+    """spec 17.3 S: 6.2% of the person's Social Security wages (in cents, capped at the base), half up to the cent."""
+    w = min(int(rhu(D(ss_wages) * 100)), int(PARAMS[year]["ss_base"] * 100))
+    return (62 * w + 500) // 1000
+
+
+def ss_notes(year, E, sp, warnings):
+    """spec 17.3 checks S2 then S3, after every other check, numbers unchanged."""
+    M, T = ss_max_cents(year), SS_CHECK_TOLERANCE_CENTS
+    for i in sorted(E):
+        e = E[i]
+        if e is None:
+            continue
+        S = ss_own_figure(year, sp[i]["fica"])
+        tag = SPOUSE_TAGS[i]
+        if 0 < e < M and abs(e - S) > T:                                                              # W3
+            warnings.append("%s Social Security withheld ($%s) differs from the $%s figured from the salary entered; "
+                            "check box 4 of each W-2." % (tag, _ss_fmt(e), _ss_fmt(S)))
+        if e > M and M - S > T:                                                                       # W4
+            warnings.append("%s Social Security withheld ($%s) is more than the $%s figured from the salary entered; "
+                            "the salary may leave out a job." % (tag, _ss_fmt(e), _ss_fmt(S)))
+
+
+def _ss_set(values, parts, balance=None):
+    """Insert the three keys after fed_withheld (spec 17.6 key order) and set fed_balance (spec 17.5), in cents."""
+    C = parts[0] + parts[1]
+    if balance is None:
+        balance = 100 * (values["fed_total_tax"] - values["fed_withheld"] - values["fed_addl_medicare_withheld"]) - C
+    out = {}
+    for k, x in values.items():
+        if k in SS_KEYS:
+            continue
+        if k == "fed_balance":
+            x = _ss_report(balance)
+        out[k] = x
+        if k == "fed_withheld":
+            out.update(zip(SS_KEYS, (_ss_report(C), _ss_report(parts[0]), _ss_report(parts[1]))))
+    values.clear()
+    values.update(out)
+    return balance
+
+
+def apply_ss_credit(year, status, E, values, returns=None):
+    """spec 17.5 and 17.6 on finished output values (whole dollars): per person credit_i = max(0, E - M), never
+    pooled; per return C and fed_balance. Separate: returns = the two returns' values, household = their sum in
+    cents. Does nothing when no person of 17.2 has a given entry (invariant 1). Mutates the dicts."""
+    if not any(e is not None for e in E.values()):
+        return
+    M = ss_max_cents(year)
+    cr = [0, 0]
+    for i, e in E.items():
+        if e is not None:
+            cr[i] = max(0, e - M)
+    if status == "separate":
+        B = [_ss_set(returns[r], [cr[0] if r == 0 else 0, cr[1] if r == 1 else 0]) for r in (0, 1)]
+        _ss_set(values, cr, B[0] + B[1])
+    else:
+        _ss_set(values, cr)
+
+
 def compute(inp, _with_savings=True, pass_limit=None):
     """pass_limit: the L7 limit for this call and its donation rerun (tests only); None = ITERATION_LIMIT."""
     warnings = []
@@ -2495,6 +2632,7 @@ def compute(inp, _with_savings=True, pass_limit=None):
     # spec: Options: a missing ny2026CharityUsesFederalFloor means false (NY gift line without the 0.5% floor)
     opts = {"ny2026CharityUsesFederalFloor": False, "niitStateTaxAllocation": "prorate"}
     opts.update(inp.get("options") or {})
+    ss_E = ss_clean(inp, status, warnings)              # spec 17.3 S1 (warning order is not part of the contract)
     H = _prepare(inp, year, status, warnings, home)
     rets = None
     if status == "separate":
@@ -2504,6 +2642,7 @@ def compute(inp, _with_savings=True, pass_limit=None):
         v, detail, R1 = _compute_one(year, status, opts, H, warnings, home, pass_limit)
         R_list = [R1]
     _provisional_warnings(year, home, R_list, warnings)
+    ss_notes(year, ss_E, H["sp"], warnings)             # spec 17.3 S2, S3: after every other check
     if _with_savings:
         inp0 = copy.deepcopy(inp)
         inp0["donations"] = 0
@@ -2523,6 +2662,7 @@ def compute(inp, _with_savings=True, pass_limit=None):
     res = {"filingStatus": status, "home": home, "values": _out(v), "warnings": uniq, "detail": detail}
     if rets is not None:
         res["returns"] = [{"spouse": r, "values": _out(rets[r])} for r in (0, 1)]
+    apply_ss_credit(year, status, ss_E, res["values"], [x["values"] for x in res["returns"]] if rets is not None else None)
     if _with_savings:
         # helper draft section 7: runs once on the finished result, never inside the donation rerun
         people = [{"workState": H["sp"][i]["ws"], "salary": H["sp"][i]["salary"], "yonkersWorker": H["sp"][i]["yk"],
@@ -2743,7 +2883,7 @@ def _wh_penalty(T_p, paid, pct, floor):
 
 def plan_withholding(year, status, home, people, withholding_plan, return_values):
     """draft section 12 stage: year, filing status, home, the cleaned people (workState, salary, yonkersWorker, raw
-    paystub; two entries), the raw withholdingPlan and per return the values dict (the ten keys of section 12 are read).
+    paystub; two entries), the raw withholdingPlan and per return the values dict (the eleven keys of section 12 are read).
     Returns what result.withholdingPlan holds, or None when the helper is not requested."""
     W = WITHHOLDING[year]
     groups = [[0], [1]] if status == "separate" else [[0]] if status in ("single", "hoh") else [[0, 1]]
@@ -2791,7 +2931,11 @@ def plan_withholding(year, status, home, people, withholding_plan, return_values
 
 def _wh_return(year, home, W, ppl, g, a, vals, warn):
     act = [p for p in ppl if p["active"]]
-    T = {"fed": vals["fed_total_tax"] - vals["fed_addl_medicare_withheld"], "ny": vals["ny_tax"], "nyc": vals["nyc_tax"],
+    # spec 17.8: the excess Social Security credit in whole dollars rounded down, F = floor(C / 100); absent: 0.
+    # C is the Cents value of the reported double (saturated per SS 16 when huge), not the exact cents of 17.5
+    c_ss = vals.get("fed_excess_ss_credit")
+    F = _ss_cents(c_ss) // 100 if _wh_number(c_ss) else 0
+    T = {"fed": vals["fed_total_tax"] - vals["fed_addl_medicare_withheld"] - F, "ny": vals["ny_tax"], "nyc": vals["nyc_tax"],
          "yonkers": vals["yonkers_tax"], "nj": vals["nj_total_tax"]}
     out = {"status": "READY", "people": list(g)}
     for j in WH_TAXES:
@@ -2903,7 +3047,7 @@ def _wh_return(year, home, W, ppl, g, a, vals, warn):
     credits = vals["nj_property_credit"] + vals["nj_eitc"] + vals["nj_care_credit"] + vals["nj_ctc"]
     pf = {"fed": None, "ny": None, "nj": None, "provisional": W["safeHarbourProvisional"]}
     if not miss("fed"):
-        pf["fed"] = _wh_penalty(vals["fed_total_tax"], out["fed"]["projected_withheld"] + vals["fed_addl_medicare_withheld"],
+        pf["fed"] = _wh_penalty(vals["fed_total_tax"], out["fed"]["projected_withheld"] + vals["fed_addl_medicare_withheld"] + F,
                                 W["fedSafeHarbourPercent"], W["fedNoPenaltyBelow"])
     if not miss("ny", "nyc", "yonkers"):
         k = 0
