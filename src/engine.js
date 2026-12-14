@@ -216,6 +216,9 @@
       payroll: {
         // R02 sec 1, 2
         ssRate: 0.062, ssBase: 176100, medicareRate: 0.0145,
+        // R33 A1: yearly maximum Social Security per person, E22 (IW2-25) "should not exceed $10,918.20 ($176,100 x 6.2%)",
+        // E7 (I1040-25) "in excess of $10,918.20"; spec section 17.4
+        ssMaxTax: 10918.20,
         // R02 sec 4 / R09 sec 4: DBL 0.5% capped $0.60/week x 52 = $31.20; PFL 0.388% of gross wages, max $354.53
         nyDblRate: 0.005, nyDblAnnualMax: 31.20, nyPflRate: 0.00388, nyPflMax: 354.53,
         // R02 sec 3: NJ worker rates and wage bases
@@ -779,6 +782,9 @@
       },
       payroll: {
         ssRate: 0.062, ssBase: 184500, medicareRate: 0.0145,            // R02 sec 1, 2
+        // R33 A1: E23 (IW2-26) "should not exceed $11,439 ($184,500 x 6.2%)", E13 (P15-26) wage base $184,500,
+        // E21 (F8919-26) line 7, E8 (I1040-26D, draft) "in excess of $11,439.00"; spec section 17.4
+        ssMaxTax: 11439.00,
         nyDblRate: 0.005, nyDblAnnualMax: 31.20, nyPflRate: 0.00432, nyPflMax: 411.91, // R02 sec 4
         njUiRate: 0.003825, njWfRate: 0.000425, njUiBase: 44800,        // R02 sec 3
         njTdiRate: 0.0019, njFliRate: 0.0023, njTdiFliBase: 171100
@@ -1606,6 +1612,82 @@
   // Draft spec section 2: claimedBy and childcareSpouse accept the numbers 0 or 1 only.
   function zeroOrOne(v) { return v === 0 || v === 1 ? v : null; }
 
+  // ---------------------------------------------------------------------------
+  // EXTRA SOCIAL SECURITY (docs/spec.md section 17): exact BigInt cents throughout.
+  // ---------------------------------------------------------------------------
+  // Spec 17.3 (SS 7): a page choice, the same every year, shared by notes S2 and S3.
+  var SS_CHECK_TOLERANCE_CENTS = 100;
+
+  // Spec 17.3 check S1: blank is null; a non-number is blank with W1; a negative number is 0 with W2; else Cents.
+  function cleanSocialSecurityWithheld(v, tag, warn) {
+    if (isBlankEntry(v)) return null;
+    if (!isFiniteNumber(v)) { warn(tag + ' Social Security withheld is not a number; left blank.'); return null; }
+    if (v < 0) { warn(tag + ' Social Security withheld was negative; set to 0.'); return B0; }
+    return toCentsInt(v);
+  }
+
+  // Exact decimal value of a JavaScript number from its shortest string: { n: BigInt, e: exponent of ten }.
+  function exactDecimal(x) {
+    var m = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(x));
+    var n = big(m[2] + (m[3] || ''));
+    return { n: m[1] ? -n : n, e: (m[4] ? Number(m[4]) : 0) - (m[3] || '').length };
+  }
+
+  // n x 10^e x 10^shift, rounded half up to an integer (n >= 0).
+  function scaleHalfUp(n, e, shift) {
+    var k = e + shift;
+    if (k >= 0) return n * B10 ** big(k);
+    var div = B10 ** big(-k);
+    return (n + div / B2) / div;
+  }
+
+  // Spec 17.3 term S: 6.2% of the person's Social Security wages (whole cents, exact), up to the wage base.
+  function ownSocialSecurityCents(s, PR) {
+    var parts = [s.salary, -s.health, -s.healthFsa, -s.hsa, -s.dcfsa].map(exactDecimal);
+    var eMin = parts.reduce(function (a, p) { return Math.min(a, p.e); }, 0);
+    var sum = parts.reduce(function (a, p) { return a + p.n * B10 ** big(p.e - eMin); }, B0);
+    var w0 = sum > B0 ? scaleHalfUp(sum, eMin, 2) : B0;
+    var w = bmin(w0, toCentsInt(PR.ssBase));
+    var rate = exactDecimal(PR.ssRate);
+    return scaleHalfUp(w * rate.n, rate.e, 0);
+  }
+
+  // Spec 17.3 fill-ins <E> and <S>: digits, a point, two digits.
+  function formatCents(c) {
+    var r = String(c % B100);
+    return String(c / B100) + '.' + (r.length < 2 ? '0' + r : r);
+  }
+
+  // Spec 17.3 checks S2 and S3, over the people on the household's returns, in spouse index order.
+  function socialSecurityNotes(h, warn) {
+    var PR = h.P.payroll, M = toCentsInt(PR.ssMaxTax), T = big(SS_CHECK_TOLERANCE_CENTS);
+    h.spouses.forEach(function (s, i) {
+      var E = s.ssEntry;
+      if (E === null) return;
+      var S = ownSocialSecurityCents(s, PR), tag = spouseTag(i);
+      var diff = E > S ? E - S : S - E;
+      if (E > B0 && E < M && diff > T) {
+        warn(tag + ' Social Security withheld ($' + formatCents(E) + ') differs from the $' + formatCents(S) +
+             ' figured from the salary entered; check box 4 of each W-2.');
+      }
+      if (E > M && M - S > T) {
+        warn(tag + ' Social Security withheld ($' + formatCents(E) + ') is more than the $' + formatCents(S) +
+             ' figured from the salary entered; the salary may leave out a job.');
+      }
+    });
+  }
+
+  // Spec 17.5 step 1: max(0, E - M) per person, 0 when blank; never pooled.
+  function excessSocialSecurityCents(s, M) {
+    return s.ssEntry === null ? B0 : bmax(B0, s.ssEntry - M);
+  }
+
+  // Spec 17.5 "Reporting a cent amount".
+  function reportCents(c) { return c % B100 === B0 ? Number(c / B100) : Number(c) / 100; }
+
+  // Whole-dollar (or cent) number to BigInt cents, sign kept.
+  function signedCents(x) { return x < 0 ? -toCentsInt(-x) : toCentsInt(x); }
+
   function prepare(input, warn) {
     input = input || {};
     var year = Number(input.year);
@@ -1696,7 +1778,10 @@
       // Section 4 "Yonkers worker": a Yonkers job at a home other than Yonkers files Form Y-203.
       spouses[i].workInYonkers = yonkersJob;
       spouses[i].yonkersWorker = yonkersJob && !homeLayout.yonkersResident;
+      // Spec 17.3 check S1: BigInt cents when given, null when blank. A one-person status never reaches spouses[1] here.
+      spouses[i].ssEntry = cleanSocialSecurityWithheld(s.socialSecurityWithheld, tag, warn);
     }
+    var ssAny = spouses.some(function (x) { return x.ssEntry !== null; });
     dcfsa = spouses[0].dcfsa + spouses[1].dcfsa;
     // spec "Validation and clamps" check 9: one household warning, numbers unchanged (draft spec section 3: one-person wording).
     if (spouses[0].healthFsa + spouses[1].healthFsa > 0 && spouses[0].hsa + spouses[1].hsa > 0) {
@@ -1714,6 +1799,7 @@
     if (qualDiv > ordDiv) { warn('Qualified dividends exceed ordinary dividends; clamped.'); qualDiv = ordDiv; }
     var h = {
       year: year, P: P, status: status, layout: layout, home: home, homeLayout: homeLayout, opt: opt, spouses: spouses, dcfsa: dcfsa, dcSpouse: dcSpouse, deps: deps, hsaInfo: hsaInfo,
+      ssAny: ssAny,
       childcare: num(input.childcare, 'Childcare'), interest: num(input.interest, 'Interest'),
       ordDiv: ordDiv, qualDiv: qualDiv, st: num(input.stGains, 'Short-term gains'), lt: num(input.ltGains, 'Long-term gains'),
       donations: num(input.donations, 'Donations'), propertyTax: num(input.propertyTax, 'Property tax'),
@@ -2403,6 +2489,19 @@
     v.fed_total_tax = fed.total;
     v.fed_withheld = R.whFed === null ? max0(fed.total - fed.addlWithheld) : R.whFed;
     v.fed_balance = v.fed_total_tax - v.fed_withheld - v.fed_addl_medicare_withheld;
+    // Spec 17.5, 17.6: Schedule 3 line 11, only when some person on the household's returns has a given entry.
+    if (h.ssAny) {
+      var ssMax = toCentsInt(R.P.payroll.ssMaxTax);
+      var ssA = on(0) ? excessSocialSecurityCents(sp[0], ssMax) : B0, ssB = on(1) ? excessSocialSecurityCents(sp[1], ssMax) : B0;
+      var ssCredit = ssA + ssB;
+      var ssBalance = signedCents(v.fed_total_tax) - signedCents(v.fed_withheld) - signedCents(v.fed_addl_medicare_withheld) - ssCredit;
+      R.ssCents = { credit: ssCredit, a: ssA, b: ssB, balance: ssBalance };
+      delete v.fed_balance;                      // key order: the three keys sit before fed_balance
+      v.fed_excess_ss_credit = reportCents(ssCredit);
+      v.fed_excess_ss_credit_a = reportCents(ssA);
+      v.fed_excess_ss_credit_b = reportCents(ssB);
+      v.fed_balance = reportCents(ssBalance);
+    }
 
     var sfx = ['_a', '_b'], ptotal = 0;
     h.payroll.forEach(function (p, i) {
@@ -2610,6 +2709,8 @@
       s.ssWages = s.salary - s.health - s.healthFsa - s.hsa - s.dcfsa;         // W-2 boxes 3/5 (R02 sec 2 note; R12 sec 3)
       s.njWages = s.salary - s.k401;  // R04 1a, R08 Part 2 1a-1b; R12 sec 4: HSA stays in; TB-39(R) ex. 2: health FSA stays in
     });
+    // Spec 17.3 checks S2 and S3: they read the clamped wages, after every other check.
+    socialSecurityNotes(h, warn);
     // ---- Payroll (R02), per person, never by status (draft spec section 7) ----
     h.payroll = sp.map(function (s) { return payrollFor(s, P.payroll, P.fed); });
 
@@ -2769,6 +2870,13 @@
       out.detail = Object.assign({ year: h.year, iterations: iterations }, rd[0]);
     } else {
       out.values = householdValues(rv, h);
+      // Spec 17.6: household credit keys and fed_balance are the two returns added in exact cents.
+      if (h.ssAny) {
+        ['credit', 'a', 'b', 'balance'].forEach(function (k, n) {
+          var key = ['fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b', 'fed_balance'][n];
+          out.values[key] = reportCents(returns[0].ssCents[k] + returns[1].ssCents[k]);
+        });
+      }
       out.detail = { year: h.year, iterations: iterations, returns: rd, pairChoice: choice };
       out.returns = returns.map(function (R, i) { return { spouse: R.people[0], values: rv[i] }; });
     }
@@ -2963,7 +3071,9 @@
       // Every amount below is a BigInt (cents for stub sums, whole dollars after 7.2); Number() only when stored.
       function v(k) { return big(vals[k] || 0); }
       var act = ppl.map(function (i) { return people[i]; }).filter(function (p) { return p.active; });
-      var T = { fed: v('fed_total_tax') - v('fed_addl_medicare_withheld'), ny: v('ny_tax'), nyc: v('nyc_tax'),
+      // Spec 17.8 (SS 10): the extra Social Security credit in whole dollars rounded down; a missing key counts as 0.
+      var ssRaw = vals.fed_excess_ss_credit, ssF = isFiniteNumber(ssRaw) ? floorDiv(signedCents(ssRaw), B100) : B0;
+      var T = { fed: v('fed_total_tax') - v('fed_addl_medicare_withheld') - ssF, ny: v('ny_tax'), nyc: v('nyc_tax'),
                 yonkers: v('yonkers_tax'), nj: v('nj_total_tax') };
       var projected = {};
       HELPER_TAXES.forEach(function (j) {
@@ -3077,7 +3187,7 @@
       // Section 8: penalty-free amounts.
       var pf = { fed: null, ny: null, nj: null, provisional: WP.safeHarbourProvisional === true };
       if (out.fed.status !== 'MISSING_INPUT') {
-        pf.fed = penaltyFigure(v('fed_total_tax'), projected.fed + v('fed_addl_medicare_withheld'),
+        pf.fed = penaltyFigure(v('fed_total_tax'), projected.fed + v('fed_addl_medicare_withheld') + ssF,
                                WP.fedSafeHarbourPercent, WP.fedNoPenaltyBelow);
       }
       if (['ny', 'nyc', 'yonkers'].every(function (j) { return out[j].status !== 'MISSING_INPUT'; })) {

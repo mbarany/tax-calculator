@@ -3589,6 +3589,301 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     'Spouse 1 owes Additional Medicare Tax that the employer did not withhold (separate-return threshold $125,000).'), true);
 }
 
+// ============================================================ extra Social Security (docs/spec.md section 17)
+// Expected values are the hand-worked numbers of spec 17.11, never engine output. Cases that state fed_total_tax,
+// fed_withheld and Additional Medicare pin the balance terms through withheld.fed against the household's own tax.
+{
+  const assert = require('assert');
+  function same(name, actual, expected) {
+    try { assert.deepStrictEqual(actual, expected); check(name, 'same', 'same'); }
+    catch (e) { check(name, JSON.stringify(actual), JSON.stringify(expected)); }
+  }
+  // Exact double comparison (the spec fixes the reported double, so no tolerance).
+  const exact = (name, actual, expected) => check(name, Object.is(actual, expected) ? 'exact' : String(actual), Object.is(actual, expected) ? 'exact' : String(expected));
+  const KEYS = ['fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b'];
+  const W1 = t => `${t} Social Security withheld is not a number; left blank.`;
+  const W2 = t => `${t} Social Security withheld was negative; set to 0.`;
+  const W3 = (t, e, s) => `${t} Social Security withheld ($${e}) differs from the $${s} figured from the salary entered; check box 4 of each W-2.`;
+  const W4 = (t, e, s) => `${t} Social Security withheld ($${e}) is more than the $${s} figured from the salary entered; the salary may leave out a job.`;
+  const centsOf = x => Math.round(x * 100);
+
+  // Spouse defaults (spec 17.11): works (NJ), salary 200,000, no pre-tax amounts, so S = M.
+  const person = o => Object.assign({ workState: 'NJ', salary: 200000 }, o);
+  function input(year, status, people, extra) {
+    return Object.assign({ year, filingStatus: status, home: 'NJ', spouses: people.map(person) }, extra || {});
+  }
+  const strip = inp => {
+    const c = JSON.parse(JSON.stringify(inp));
+    c.spouses.forEach(s => { delete s.socialSecurityWithheld; });
+    return c;
+  };
+  // The keys of X are those of X0 with the three credit keys right before fed_balance (spec 17.6 key order).
+  const withKeys = keys => { const i = keys.indexOf('fed_balance'); return keys.slice(0, i).concat(KEYS, keys.slice(i)); };
+  // Invariants 2, 3, 4, 5 (sum), 10 and the key order, on X against X0. Returns the added warnings.
+  function invariants(name, x, x0, present) {
+    const sets = [[x.values, x0.values, 'values']].concat((x.returns || []).map((r, i) => [r.values, x0.returns[i].values, `returns[${i}]`]));
+    sets.forEach(([v, v0, where]) => {
+      same(`${name} ${where} key order`, Object.keys(v), present ? withKeys(Object.keys(v0)) : Object.keys(v0));
+      const a = Object.assign({}, v), b = Object.assign({}, v0);
+      KEYS.concat('fed_balance').forEach(k => { delete a[k]; delete b[k]; });
+      same(`${name} ${where} other keys unchanged`, a, b);
+      const credit = present ? v.fed_excess_ss_credit : 0;
+      check(`${name} ${where} exact shift`, centsOf(v.fed_balance), centsOf(v0.fed_balance) - centsOf(credit));
+      if (present) check(`${name} ${where} credit = _a + _b`, centsOf(v.fed_excess_ss_credit), centsOf(v.fed_excess_ss_credit_a) + centsOf(v.fed_excess_ss_credit_b));
+    });
+    if (x.returns && present) {
+      [...KEYS, 'fed_balance'].forEach(k => check(`${name} household ${k} = sum of returns`, centsOf(x.values[k]),
+        centsOf(x.returns[0].values[k]) + centsOf(x.returns[1].values[k])));
+    }
+    same(`${name} filingStatus, home, pairChoice`, [x.filingStatus, x.home, x.detail.pairChoice], [x0.filingStatus, x0.home, x0.detail.pairChoice]);
+    same(`${name} withholdingPlan`, x.withholdingPlan, x0.withholdingPlan);
+    check(`${name} warnings keep X0's`, x0.warnings.every(w => x.warnings.includes(w)), true);
+    const added = x.warnings.filter(w => !x0.warnings.includes(w));
+    check(`${name} warnings only W1 to W4`, added.every(w => / Social Security withheld /.test(w)), true);
+    return added;
+  }
+  // Runs X and X0; checks the credit keys (null = absent), the added warnings and every invariant.
+  function ssCase(name, inp, credits, warnings) {
+    const x = E.computeTaxes(inp), x0 = E.computeTaxes(strip(inp));
+    const present = credits !== null;
+    const added = invariants(name, x, x0, present);
+    same(`${name} added warnings`, added.slice().sort(), (warnings || []).slice().sort());
+    if (present) {
+      exact(`${name} fed_excess_ss_credit`, x.values.fed_excess_ss_credit, credits[0]);
+      exact(`${name} fed_excess_ss_credit_a`, x.values.fed_excess_ss_credit_a, credits[1]);
+      exact(`${name} fed_excess_ss_credit_b`, x.values.fed_excess_ss_credit_b, credits[2]);
+    } else {
+      KEYS.forEach(k => check(`${name} no ${k}`, k in x.values, false));
+    }
+    return { x, x0 };
+  }
+  // Sets withheld.fed so fed_total_tax - fed_withheld - fed_addl_medicare_withheld = balance on each return.
+  function pinBalance(inp, balances) {
+    const base = E.computeTaxes(strip(inp));
+    const vs = base.returns ? base.returns.map(r => r.values) : [base.values];
+    const c = JSON.parse(JSON.stringify(inp));
+    vs.forEach((v, r) => {
+      const who = base.returns ? r : 0;
+      c.spouses[who].withheld = { fed: v.fed_total_tax - v.fed_addl_medicare_withheld - balances[r] };
+    });
+    return c;
+  }
+
+  // ---- 17.4 year parameter: ssMaxTax = ssBase x 6.2% to the cent
+  for (const [y, cents] of [[2025, 1091820], [2026, 1143900]]) {
+    const PR = P[y].payroll;
+    check(`SS params ${y} ssMaxTax = ssBase x 6.2%`, centsOf(PR.ssMaxTax), PR.ssBase * 62 / 10);
+    check(`SS params ${y} ssMaxTax cents`, centsOf(PR.ssMaxTax), cents);
+  }
+
+  // ---- 17.11 cases 1 to 24
+  ssCase('SS case 1', input(2025, 'single', [{ salary: 190000, socialSecurityWithheld: 11780.00 }]), [861.80, 861.80, 0]);
+  ssCase('SS case 2', input(2026, 'single', [{ workState: 'NY', salary: 140000, socialSecurityWithheld: 8680.00 }]), [0, 0, 0]);
+  ssCase('SS case 3', input(2026, 'single', [{ socialSecurityWithheld: 13299.00 }]), [1860, 1860, 0]);
+  ssCase('SS case 4', input(2025, 'single', [{ salary: 185000, socialSecurityWithheld: 11470.00 }]), [551.80, 551.80, 0]);
+  const c5 = input(2026, 'joint', [{ workState: 'NY', salary: 220000, socialSecurityWithheld: 13640.00 },
+    { workState: 'NJ', salary: 60000, socialSecurityWithheld: 3720.00 }]);
+  const r5 = ssCase('SS case 5', c5, [2201, 2201, 0]);
+  ssCase('SS case 6', input(2025, 'single', [{ socialSecurityWithheld: 10918.20 }]), [0, 0, 0]);
+  for (const [y, e] of [[2025, 10918.26], [2026, 11439.06]]) {
+    const { x, x0 } = ssCase(`SS case 7 ${y}`, pinBalance(input(y, 'single', [{ socialSecurityWithheld: e }]), [300]), [0.06, 0.06, 0]);
+    exact(`SS case 7 ${y} fed_balance before`, x0.values.fed_balance, 300);
+    exact(`SS case 7 ${y} fed_balance after`, x.values.fed_balance, 299.94);
+  }
+  ssCase('SS case 8', input(2026, 'single', [{ workState: 'NY', salary: 190000, socialSecurityWithheld: 10500.00 }]), [0, 0, 0],
+    ['Spouse 1 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.']);
+  ssCase('SS case 9', input(2026, 'single', [{ socialSecurityWithheld: 11439.00 }]), [0, 0, 0]);
+  ssCase('SS case 9 entered against the help text', input(2026, 'single', [{ socialSecurityWithheld: 11600.00 }]), [161, 161, 0]);
+  ssCase('SS case 10', input(2025, 'single', [{ socialSecurityWithheld: 12918.20 }]), [2000, 2000, 0]);
+  ssCase('SS case 10 entered raw', input(2025, 'single', [{ socialSecurityWithheld: 13000.00 }]), [2081.80, 2081.80, 0]);
+  {
+    const { x, x0 } = ssCase('SS case 11', pinBalance(input(2026, 'separate', [{ socialSecurityWithheld: 12000.00 }, { socialSecurityWithheld: 12439.00 }]),
+      [-1000, 1500]), [1561, 561, 1000]);
+    const r0 = x.returns[0].values, r1 = x.returns[1].values;
+    same('SS case 11 returns[0]', [r0.fed_excess_ss_credit, r0.fed_excess_ss_credit_a, r0.fed_excess_ss_credit_b, r0.fed_balance], [561, 561, 0, -1561]);
+    same('SS case 11 returns[1]', [r1.fed_excess_ss_credit, r1.fed_excess_ss_credit_a, r1.fed_excess_ss_credit_b, r1.fed_balance], [1000, 0, 1000, 500]);
+    same('SS case 11 before', [x0.returns[0].values.fed_balance, x0.returns[1].values.fed_balance, x0.values.fed_balance], [-1000, 1500, 500]);
+    exact('SS case 11 household fed_balance', x.values.fed_balance, -1061);
+  }
+  {
+    const { x, x0 } = ssCase('SS case 12', pinBalance(input(2025, 'joint', [{ socialSecurityWithheld: 11780.00 }, { workState: 'none', salary: 0 }]), [-2000]),
+      [861.80, 861.80, 0]);
+    exact('SS case 12 fed_balance before', x0.values.fed_balance, -2000);
+    exact('SS case 12 fed_balance after', x.values.fed_balance, -2861.80);
+  }
+  {
+    const inp = pinBalance(input(2026, 'joint', [{ workState: 'NY', salary: 220000, socialSecurityWithheld: 13640.00 }, { workState: 'none', salary: 0 }]), [4820]);
+    const { x, x0 } = ssCase('SS case 13', inp, [2201, 2201, 0]);
+    check('SS case 13 Additional Medicare withheld', x.values.fed_addl_medicare_withheld, 180);
+    exact('SS case 13 fed_balance before', x0.values.fed_balance, 4820);
+    exact('SS case 13 fed_balance after', x.values.fed_balance, 2619);
+    same('SS case 13 unchanged', ['total_tax', 'fed_total_tax', 'ss_a', 'payroll_total', 'take_home'].map(k => x.values[k]),
+      ['total_tax', 'fed_total_tax', 'ss_a', 'payroll_total', 'take_home'].map(k => x0.values[k]));
+  }
+  {
+    const { x, x0 } = ssCase('SS case 14', pinBalance(input(2026, 'single', [{ socialSecurityWithheld: 13299.00 }]), [1000]), [1860, 1860, 0]);
+    exact('SS case 14 fed_balance before', x0.values.fed_balance, 1000);
+    exact('SS case 14 fed_balance after', x.values.fed_balance, -860);
+  }
+  {
+    const { x, x0 } = ssCase('SS case 15', input(2025, 'single', [{ salary: 185000, socialSecurityWithheld: 11470.00 }]), [551.80, 551.80, 0]);
+    check('SS case 15 fed_withheld assumed, unchanged', x.values.fed_withheld, x0.values.fed_total_tax - x0.values.fed_addl_medicare_withheld);
+    exact('SS case 15 fed_balance before', x0.values.fed_balance, 0);
+    exact('SS case 15 fed_balance after', x.values.fed_balance, -551.80);
+  }
+  // Case 16: blank and cleaning.
+  for (const blank of [undefined, null, '']) {
+    for (const status of ['single', 'joint', 'separate']) {
+      const inp = input(2026, status, [{ socialSecurityWithheld: blank }, { socialSecurityWithheld: blank }]);
+      if (blank === undefined) inp.spouses.forEach(s => { delete s.socialSecurityWithheld; });
+      same(`SS case 16a ${status} ${JSON.stringify(blank)} byte-identical`, JSON.stringify(E.computeTaxes(inp)), JSON.stringify(E.computeTaxes(strip(inp))));
+    }
+  }
+  ssCase('SS case 16b', input(2026, 'single', [{ socialSecurityWithheld: 0 }]), [0, 0, 0]);
+  ssCase('SS case 16c', input(2026, 'single', [{ socialSecurityWithheld: -50 }]), [0, 0, 0], [W2('Spouse 1')]);
+  for (const bad of ['abc', ' ', '500', true, NaN, Infinity, [], {}]) {
+    ssCase(`SS case 16d ${JSON.stringify(bad)}`, input(2026, 'single', [{ socialSecurityWithheld: bad }]), null, [W1('Spouse 1')]);
+  }
+  // Case 17: a one-person status never reads spouses[1].
+  for (const status of ['single', 'hoh']) {
+    for (const v of [20000, 'x', -5]) {
+      const inp = input(2026, status, [{}, { socialSecurityWithheld: v }]);
+      same(`SS case 17 ${status} ${v} byte-identical`, JSON.stringify(E.computeTaxes(inp)), JSON.stringify(E.computeTaxes(strip(inp))));
+    }
+  }
+  // Case 18: the $1.00 tolerance of note S2 (S = 607,600 cents).
+  const c18 = e => input(2025, 'single', [{ workState: 'NY', salary: 100000, healthPremiums: 2000, socialSecurityWithheld: e }]);
+  ssCase('SS case 18a', c18(6077.00), [0, 0, 0]);
+  ssCase('SS case 18b', c18(6077.01), [0, 0, 0], [W3('Spouse 1', '6077.01', '6076.00')]);
+  ssCase('SS case 18c', c18(5580.00), [0, 0, 0], [W3('Spouse 1', '5580.00', '6076.00')]);
+  {
+    const { x, x0 } = ssCase('SS case 19', pinBalance(input(2026, 'single', [{ socialSecurityWithheld: 1e15 }]), [0]),
+      [999999999988561, 999999999988561, 0]);
+    exact('SS case 19 fed_balance before', x0.values.fed_balance, 0);
+    exact('SS case 19 fed_balance after', x.values.fed_balance, -999999999988561);
+  }
+  ssCase('SS case 20', input(2025, 'single', [{ workState: 'NY', salary: 100000, socialSecurityWithheld: 11780.00 }]), [861.80, 861.80, 0],
+    ['Spouse 1 Social Security withheld ($11780.00) is more than the $6200.00 figured from the salary entered; the salary may leave out a job.']);
+  ssCase('SS case 21a', input(2026, 'single', [{ salary: 184500, socialSecurityWithheld: 13299.00 }]), [1860, 1860, 0]);
+  ssCase('SS case 21b', input(2026, 'single', [{ salary: 250000, socialSecurityWithheld: 13299.00 }]), [1860, 1860, 0]);
+  ssCase('SS case 22a', input(2025, 'single', [{ salary: 176083.87, socialSecurityWithheld: 11000.00 }]), [81.80, 81.80, 0]);
+  ssCase('SS case 22b', input(2025, 'single', [{ salary: 176083.79, socialSecurityWithheld: 11000.00 }]), [81.80, 81.80, 0],
+    [W4('Spouse 1', '11000.00', '10917.19')]);
+  ssCase('SS case 23a', input(2026, 'single', [{ workState: 'none', salary: 0, socialSecurityWithheld: 12000.00 }]), [561, 561, 0],
+    ['Spouse 1 Social Security withheld ($12000.00) is more than the $0.00 figured from the salary entered; the salary may leave out a job.']);
+  ssCase('SS case 23b', input(2026, 'single', [{ workState: 'none', salary: 0, socialSecurityWithheld: 500.00 }]), [0, 0, 0],
+    ['Spouse 1 Social Security withheld ($500.00) differs from the $0.00 figured from the salary entered; check box 4 of each W-2.']);
+  {
+    const { x, x0 } = ssCase('SS case 24', pinBalance(input(2026, 'separate', [{}, { socialSecurityWithheld: 12439.00 }]), [-1000, 1500]), [1000, 0, 1000]);
+    const r0 = x.returns[0].values, r1 = x.returns[1].values;
+    same('SS case 24 returns[0]', [r0.fed_excess_ss_credit, r0.fed_excess_ss_credit_a, r0.fed_excess_ss_credit_b, r0.fed_balance], [0, 0, 0, -1000]);
+    same('SS case 24 returns[1]', [r1.fed_excess_ss_credit, r1.fed_excess_ss_credit_a, r1.fed_excess_ss_credit_b, r1.fed_balance], [1000, 0, 1000, 500]);
+    exact('SS case 24 household fed_balance before', x0.values.fed_balance, 500);
+    exact('SS case 24 household fed_balance after', x.values.fed_balance, -500);
+  }
+
+  // ---- 17.7 invariants on a sample of households
+  // Invariant 5 per person and 12: Spouse 2 note while Spouse 1 gets a credit; never pooled.
+  ssCase('SS joint both notes', input(2025, 'joint', [{ workState: 'NY', salary: 100000, socialSecurityWithheld: 11780.00 },
+    { workState: 'NJ', salary: 50000, socialSecurityWithheld: 2000.00 }]), [861.80, 861.80, 0],
+    [W4('Spouse 1', '11780.00', '6200.00'), W3('Spouse 2', '2000.00', '3100.00')]);
+  ssCase('SS joint not pooled', input(2026, 'joint', [{ socialSecurityWithheld: 11000.00 }, { socialSecurityWithheld: 11000.00 }]), [0, 0, 0],
+    [W3('Spouse 1', '11000.00', '11439.00'), W3('Spouse 2', '11000.00', '11439.00')]);
+  ssCase('SS joint Spouse 2 only', input(2026, 'joint', [{}, { socialSecurityWithheld: 12439.00 }]), [1000, 0, 1000]);
+  ssCase('SS separate Spouse 2 negative', input(2025, 'separate', [{}, { socialSecurityWithheld: -1 }]), [0, 0, 0], [W2('Spouse 2')]);
+  ssCase('SS separate Spouse 1 not a number', input(2025, 'separate', [{ socialSecurityWithheld: 'x' }, {}]), null, [W1('Spouse 1')]);
+  // Invariant 7: the credit keys do not depend on home or work state; invariant 6 at or below the maximum.
+  for (const home of ['NJ', 'NY', 'NYC', 'Yonkers']) {
+    for (const status of ['joint', 'single', 'hoh', 'separate']) {
+      const ppl = [{ workState: 'NY', salary: 200000, socialSecurityWithheld: 13299.00 }, { workState: 'NJ', salary: 190000, socialSecurityWithheld: 11439.00 }];
+      ssCase(`SS invariants ${home} ${status}`, input(2026, status, ppl, { home, dependents: status === 'hoh' ? [{ age: 5 }] : [] }),
+        [1860, 1860, 0]);
+      ssCase(`SS invariants ${home} ${status} at the maximum`, input(2026, status, [Object.assign({}, ppl[0], { socialSecurityWithheld: 11439.00 }), ppl[1]],
+        { home, dependents: status === 'hoh' ? [{ age: 5 }] : [] }), [0, 0, 0]);
+    }
+  }
+  // Invariant 8: joint swap exchanges _a and _b and leaves the household credit and balance identical.
+  {
+    const sw = Object.assign({}, c5, { spouses: [c5.spouses[1], c5.spouses[0]] });
+    const a = r5.x.values, b = E.computeTaxes(sw).values;
+    same('SS joint swap', [b.fed_excess_ss_credit, b.fed_excess_ss_credit_a, b.fed_excess_ss_credit_b, b.fed_balance, b.fed_total_tax],
+      [a.fed_excess_ss_credit, a.fed_excess_ss_credit_b, a.fed_excess_ss_credit_a, a.fed_balance, a.fed_total_tax]);
+  }
+  // Donations: donation_savings unchanged (the rerun computes the credit too and it never enters total_tax).
+  ssCase('SS donations rerun', input(2026, 'joint', [{ socialSecurityWithheld: 12500.55 }, {}], { donations: 5000, propertyTax: 12000, mortgageInterest: 20000 }),
+    [1061.55, 1061.55, 0]);
+
+  // ---- 17.8 helper stage, cases H1 to H3 (section 16.12 cases 3, 5, 8 with the credit)
+  const pp = (spouse, line, share, checks, extra, step3, over) =>
+    ({ spouse, line, share, checks, extra_per_check: extra || 0, step3_add: step3 || 0, over_per_check: over || 0 });
+  const tp = (status, reason, tax, projected, remaining, extra, direct, due, balance, people) =>
+    ({ status, reason, tax, projected_withheld: projected, remaining, extra_total: extra, direct_payment: direct,
+       due_date: due, balance_after: balance, people });
+  const na = (...ch) => tp('NOT_APPLICABLE', 'NONE', 0, 0, 0, 0, 0, null, 0, ch.map(([s, m]) => pp(s, 'NONE', 0, m)));
+  const pf = (fed, ny, nj, provisional) => ({ fed, ny, nj, provisional });
+  const rp = (people, plans, penalty) => Object.assign({ status: 'READY', people }, plans, { penalty_free: penalty });
+  const stage = (year, filingStatus, home, people, returns) =>
+    I.planWithholding({ year, filingStatus, home, returns,
+      people: people.map(p => Object.assign({ workState: 'none', salary: 0, yonkersWorker: false }, p)) });
+  const vals = o => Object.assign({ fed_total_tax: 0, fed_addl_medicare_withheld: 0, ny_tax: 0, nyc_tax: 0, yonkers_tax: 0,
+    nj_total_tax: 0, nj_property_credit: 0, nj_eitc: 0, nj_care_credit: 0, nj_ctc: 0 }, o);
+  const plan = (name, p, returns, warnings) => {
+    same(`${name} returns`, p.returns, returns);
+    same(`${name} warnings`, p.warnings, warnings);
+  };
+  // H1: F = 1,860; T = 7,140; remaining -3,260; step3_add 8,476.
+  plan('SS H1', stage(2026, 'single', 'NJ', [{ workState: 'NJ', salary: 78000, paystub: { frequency: 'biweekly', checksLeft: 10, payPerCheck: 3000,
+    withheldToDate: { fed: 6400, nj: 1500 }, withheldPerCheck: { fed: 400, nj: 60 } } }],
+  [vals({ fed_total_tax: 9000, nj_total_tax: 2000, fed_excess_ss_credit: 1860 })]), [rp([0], {
+    fed: tp('DECREASE_STEP3', 'NONE', 7140, 10400, -3260, 0, 0, null, 0, [pp(0, 'W4_STEP3', 3260, 10, 0, 8476)]),
+    ny: na([0, 10]), nyc: na([0, 10]), yonkers: na([0, 10]),
+    nj: tp('OVER_WITHHELD', 'NONE', 2000, 2100, -100, 0, 0, null, -100, [pp(0, 'NONE', 100, 10, 0, 0, 10)])
+  }, pf(0, 0, 0, true))], []);
+  // H2: C = 55,155 cents, F = 551 (55 cents dropped); remaining 2,049; e 342; penalty-free 849.
+  plan('SS H2', stage(2026, 'joint', 'NJ', [
+    { workState: 'NJ', salary: 144000, paystub: { frequency: 'semimonthly', checksLeft: 8, checksBeforeChange: 2, payPerCheck: 6000,
+      withheldToDate: { fed: 7000.40, nj: 2200.00 }, withheldPerCheck: { fed: 300.00, nj: 90.00 } } }, {}],
+  [vals({ fed_total_tax: 12000, nj_total_tax: 3000, fed_excess_ss_credit: 551.55 })]), [rp([0, 1], {
+    fed: tp('INCREASE', 'NONE', 11449, 9400, 2049, 2052, 0, null, -3, [pp(0, 'W4_STEP4C', 2049, 6, 342), pp(1, 'NONE', 0, 0)]),
+    ny: na([0, 6], [1, 0]), nyc: na([0, 6], [1, 0]), yonkers: na([0, 6], [1, 0]),
+    nj: tp('INCREASE', 'NONE', 3000, 2920, 80, 84, 0, null, -4, [pp(0, 'NJW4_LINE5', 80, 6, 14), pp(1, 'NONE', 0, 0)])
+  }, pf(849, 0, 0, true))], []);
+  // H3: F = 3,000; fed BALANCED instead of pay directly; ny and nj unchanged.
+  for (const withPerCheck of [true, false]) {
+    const pc = o => (withPerCheck ? o : {});
+    plan(`SS H3 per-check ${withPerCheck ? 'entered' : 'blank'}`, stage(2026, 'joint', 'NJ', [
+      { workState: 'NY', salary: 130000, paystub: { frequency: 'biweekly', checksLeft: 0, payPerCheck: 5000,
+        withheldToDate: { fed: 18000, ny: 6100 }, withheldPerCheck: pc({ fed: 600, ny: 250 }) } },
+      { workState: 'NJ', salary: 48000, paystub: { frequency: 'monthly', checksLeft: 0, payPerCheck: 4000,
+        withheldToDate: { fed: 9000, nj: 2000 }, withheldPerCheck: pc({ fed: 700, nj: 100 }) } }],
+    [vals({ fed_total_tax: 30000, ny_tax: 6000, nj_total_tax: 2500, fed_excess_ss_credit: 3000 })]), [rp([0, 1], {
+      fed: tp('BALANCED', 'NONE', 27000, 27000, 0, 0, 0, null, 0, [pp(0, 'NONE', 0, 0), pp(1, 'NONE', 0, 0)]),
+      ny: tp('OVER_WITHHELD', 'TOO_LATE', 6000, 6100, -100, 0, 0, null, -100, [pp(0, 'NONE', 0, 0), pp(1, 'NONE', 0, 0)]),
+      nyc: na([0, 0], [1, 0]), yonkers: na([0, 0], [1, 0]),
+      nj: tp('PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 2500, 2000, 500, 0, 500, '2027-01-15', 0, [pp(0, 'NONE', 0, 0), pp(1, 'NONE', 0, 0)])
+    }, pf(0, 0, 0, true))], []);
+  }
+  // Invariants 11 (helper changes only the fed plan and penalty_free.fed) and 16.11 invariant 9 (remaining = ceil of fed_balance).
+  {
+    const inp = { year: 2026, filingStatus: 'joint', home: 'NJ', spouses: [
+      { workState: 'NY', salary: 119999.88, socialSecurityWithheld: 12000.55, paystub: { frequency: 'biweekly', checksLeft: 6, payPerCheck: 4615.38,
+        withheldToDate: { fed: 7723.00, ny: 4743.60 }, withheldPerCheck: { fed: 386.15, ny: 237.18 } } },
+      { workState: 'NY', salary: 79999.92, paystub: { frequency: 'semimonthly', checksLeft: 6, payPerCheck: 3333.33,
+        withheldToDate: { fed: 3929.94, ny: 2794.86 }, withheldPerCheck: { fed: 218.33, ny: 155.27 } } }] };
+    const x = E.computeTaxes(inp), x0 = E.computeTaxes(strip(inp));
+    invariants('SS helper household', Object.assign({}, x, { withholdingPlan: x0.withholdingPlan }), x0, true);
+    exact('SS helper household credit', x.values.fed_excess_ss_credit, 561.55);
+    const p = x.withholdingPlan.returns[0], p0 = x0.withholdingPlan.returns[0];
+    same('SS helper household non-federal plans', [p.ny, p.nyc, p.yonkers, p.nj, p.penalty_free.ny, p.penalty_free.nj],
+      [p0.ny, p0.nyc, p0.yonkers, p0.nj, p0.penalty_free.ny, p0.penalty_free.nj]);
+    same('SS helper household warnings', x.withholdingPlan.warnings, x0.withholdingPlan.warnings);
+    // C = 1,200,055 - 1,143,900 = 56,155 cents: F = 561.
+    check('SS helper household fed tax', p.fed.tax, x.values.fed_total_tax - x.values.fed_addl_medicare_withheld - 561);
+    const balanceCents = 100 * (x.values.fed_total_tax - p.fed.projected_withheld - x.values.fed_addl_medicare_withheld) - 56155;
+    check('SS helper household invariant 9', p.fed.remaining, Math.ceil(balanceCents / 100));
+  }
+}
+
 // ============================================================ structural checks (contract)
 {
   const r = run(2025, { spouses: [{ workState: 'NJ', salary: 100000 }] });
