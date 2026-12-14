@@ -1,22 +1,9 @@
 name: CI
 
-# One run per commit: pushes run it for every branch; the pull_request event is used only for forks,
-# whose pushes do not run here. Changes that cannot affect the calculator skip it.
+# One run per commit: every push runs it, on every branch. There is no pull_request run, so a pull
+# request shows exactly one "Final check", the one to mark as required.
 on:
   push:
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - 'LICENSE'
-      - '.gitignore'
-      - 'tests/screenshots/**'
-  pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - 'LICENSE'
-      - '.gitignore'
-      - 'tests/screenshots/**'
 
 permissions:
   contents: read
@@ -27,8 +14,33 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Changes that cannot affect the calculator (docs, markdown, screenshots) skip the four checks.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # main: what this push added. Other branches: everything the branch adds on top of main.
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then base="$BEFORE"; else base="$(git merge-base origin/main HEAD || true)"; fi
+          # Any doubt (no base, failed diff, empty list) counts as a code change.
+          files="$(git diff --name-only "$base" HEAD || echo UNKNOWN)"
+          code=false
+          if printf '%s\n' "$files" | grep -qvE '^docs/|^tests/screenshots/|\.md$|^LICENSE$|^\.gitignore$'; then code=true; fi
+          printf '%s\n' "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   checks:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -62,3 +74,20 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
+
+  # Always runs. Passes when the four checks passed, or when they were skipped because only docs changed.
+  final:
+    name: Final check
+    if: always()
+    needs: [changes, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          CHECKS: ${{ needs.checks.result }}
+        run: |
+          echo "changes=$CHANGES code=$CODE checks=$CHECKS"
+          [ "$CHANGES" = "success" ] || exit 1
+          if [ "$CODE" = "false" ]; then [ "$CHECKS" = "skipped" ]; else [ "$CHECKS" = "success" ]; fi
