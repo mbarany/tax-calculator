@@ -30,18 +30,52 @@ function outPath(name) {
 const REF_RUNNER = path.join(DIR, 'ref_runner.py');
 
 // Reference in chunks: one output string for 180,000 results with detail passes node's string limit.
-const REF_CHUNK = 30000;
-function runReference(inputs, what) {
-  const out = [];
-  for (let k = 0; k < inputs.length; k += REF_CHUNK) {
-    const part = inputs.slice(k, k + REF_CHUNK);
-    const pr = spawnSync('python3', ['-B', REF_RUNNER], { input: JSON.stringify(part), maxBuffer: 1 << 30, encoding: 'utf8' });
-    if (pr.status !== 0) { console.error(pr.stderr); throw new Error(`reference runner failed${what ? ` (${what})` : ''}`); }
-    const r = JSON.parse(pr.stdout);
-    if (r.length !== part.length) throw new Error('reference returned wrong count');
-    for (const x of r) { delete x.detail; delete x.trace; out.push(x); }   // no reference detail is read here
+// The chunks run side by side, one python process per processor core; results are read back in input order.
+const os = require('os');
+const REF_CHUNK = 5000;
+const REF_PROCS = Math.max(1, Number(process.env.REF_PROCS) || (os.availableParallelism ? os.availableParallelism() : os.cpus().length));
+// Runs in its own node process so this file can stay synchronous: argv = dir, chunk count, processes, runner.
+const REF_POOL = `
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const [dir, n, procs, runner] = [process.argv[1], Number(process.argv[2]), Number(process.argv[3]), process.argv[4]];
+let next = 0, live = 0, failed = false;
+function more() {
+  while (!failed && live < procs && next < n) {
+    const k = next++, f = name => path.join(dir, k + name);
+    const io = [fs.openSync(f('.in.json'), 'r'), fs.openSync(f('.out.json'), 'w'), fs.openSync(f('.err.txt'), 'w')];
+    live++;
+    spawn('python3', ['-B', runner], { stdio: io }).on('close', code => {
+      io.forEach(fd => fs.closeSync(fd));
+      live--;
+      if (code !== 0) { failed = true; process.stderr.write(fs.readFileSync(f('.err.txt'), 'utf8')); }
+      if (failed && live === 0) process.exit(1);
+      more();
+    }).on('error', e => { process.stderr.write(String(e)); process.exit(1); });
   }
-  return out;
+}
+more();
+`;
+function runReference(inputs, what) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diff-ref-'));
+  try {
+    const sizes = [];
+    for (let k = 0; k < inputs.length; k += REF_CHUNK) {
+      const part = inputs.slice(k, k + REF_CHUNK);
+      fs.writeFileSync(path.join(dir, `${sizes.length}.in.json`), JSON.stringify(part));
+      sizes.push(part.length);
+    }
+    const pr = spawnSync(process.execPath, ['-e', REF_POOL, dir, String(sizes.length), String(REF_PROCS), REF_RUNNER], { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8' });
+    if (pr.status !== 0) { console.error(pr.stderr); throw new Error(`reference runner failed${what ? ` (${what})` : ''}`); }
+    const out = [];
+    sizes.forEach((size, k) => {
+      const r = JSON.parse(fs.readFileSync(path.join(dir, `${k}.out.json`), 'utf8'));
+      if (r.length !== size) throw new Error('reference returned wrong count');
+      for (const x of r) { delete x.detail; delete x.trace; out.push(x); }   // no reference detail is read here
+    });
+    return out;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // ---------------------------------------------------------------- key order (computation order)
