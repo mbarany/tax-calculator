@@ -83,8 +83,8 @@ jobs:
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
 
-  # The engine vs reference comparison in two steps: four shards run the slow reference side at the same time,
-  # then one job runs the engine and the whole comparison on their results (tests/diff/run.js --shard, --assemble).
+  # The engine vs reference comparison in two steps: four shards compute both sides at the same time,
+  # then one job runs the whole comparison on their results (tests/diff/run.js --shard, --assemble).
   # Both are skipped when only docs or only the page changed; Final check accepts that skip only then.
   shards:
     needs: changes
