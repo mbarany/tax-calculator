@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Changes that cannot affect the calculator (docs, markdown, screenshots) skip the four checks.
+  # Changes that cannot affect the calculator (docs, markdown, screenshots) skip every check.
   # Changes to the page only (the page, its tests and fixtures) skip the slow engine comparison.
   changes:
     name: Detect changes
@@ -59,9 +59,6 @@ jobs:
         include:
           - name: Vectors and reference
             run: node tests/vectors.test.js && python3 tests/reference/test_ref.py
-          - name: Engine vs reference comparison
-            run: node tests/diff/run.js
-            engine: true
           - name: Page tests
             run: node tests/ui.test.js
             chrome: true
@@ -84,25 +81,92 @@ jobs:
         if: matrix.chrome
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: ${{ matrix.name }}
-        if: ${{ !matrix.engine || needs.changes.outputs.engine == 'true' }}
         run: ${{ matrix.run }}
-      - name: Not needed for this change
-        if: ${{ matrix.engine && needs.changes.outputs.engine != 'true' }}
-        run: echo "Only the page changed, so the engine and the reference are the same as on main. Skipped."
 
-  # Always runs. Passes when the four checks passed, or when they were skipped because only docs changed.
+  # The engine vs reference comparison in two steps: four shards compute both sides at the same time,
+  # then one job runs the whole comparison on their results (tests/diff/run.js --shard, --assemble).
+  # Both are skipped when only docs or only the page changed; Final check accepts that skip only then.
+  shards:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: Comparison shard ${{ matrix.shard }} of 4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Reference for shard ${{ matrix.shard }} of 4
+        run: node tests/diff/run.js --shard ${{ matrix.shard }}/4 --out shards
+      - uses: actions/upload-artifact@v7
+        with:
+          name: comparison-shard-${{ matrix.shard }}
+          path: shards/shard-${{ matrix.shard }}-of-4.ndjson
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+
+  comparison:
+    needs: [changes, shards]
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: Engine vs reference comparison
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: comparison-shard-*
+          merge-multiple: true
+          path: shards
+      - name: Engine vs reference comparison
+        run: node tests/diff/run.js --assemble shards
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: comparison-report
+          path: |
+            tests/diff/report.md
+            tests/diff/mismatches.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Always runs. Passes when every check passed, or when checks were skipped because the change detection asked for it:
+  # only docs changed (everything skipped), or only the page changed (the comparison skipped).
   final:
     name: Final check
     if: always()
-    needs: [changes, checks]
+    needs: [changes, checks, shards, comparison]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
+          ENGINE: ${{ needs.changes.outputs.engine }}
           CHECKS: ${{ needs.checks.result }}
+          SHARDS: ${{ needs.shards.result }}
+          COMPARISON: ${{ needs.comparison.result }}
         run: |
-          echo "changes=$CHANGES code=$CODE checks=$CHECKS"
+          echo "changes=$CHANGES code=$CODE engine=$ENGINE checks=$CHECKS shards=$SHARDS comparison=$COMPARISON"
           [ "$CHANGES" = "success" ] || exit 1
-          if [ "$CODE" = "false" ]; then [ "$CHECKS" = "skipped" ]; else [ "$CHECKS" = "success" ]; fi
+          if [ "$CODE" = "false" ]; then [ "$CHECKS" = "skipped" ] || exit 1; else [ "$CHECKS" = "success" ] || exit 1; fi
+          if [ "$ENGINE" = "true" ]; then
+            [ "$SHARDS" = "success" ] && [ "$COMPARISON" = "success" ] || exit 1
+          else
+            [ "$SHARDS" = "skipped" ] && [ "$COMPARISON" = "skipped" ] || exit 1
+          fi

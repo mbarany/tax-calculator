@@ -4,7 +4,13 @@
  * Usage: node tests/diff/run.js [--sets <prefix>[,<prefix>...]]
  *   --sets: only the scenario sets whose name starts with one of the prefixes (e.g. --sets plan- for the withholding
  *   helper sets). Scenario ids are renumbered within the run (the label keeps the set); the report says so.
- * Writes tests/diff/report.md and tests/diff/mismatches.json. Deterministic (seeded generator).
+ *   --shard i/n [--out <dir>]: run the engine and the reference for scenarios whose index is i-1 modulo n, plus the
+ *   reruns built from them; writes <dir>/shard-i-of-n.ndjson (default tests/diff/shards/). Writes no report.
+ *   --assemble <dir>: read all n shard files and run the full comparison with the results from
+ *   them (same report, same exit code as a normal run). Fails if a file is missing, stale or any result is missing
+ *   or unused. Pass the same --sets to the shards and the assemble step.
+ * Writes tests/diff/report.md and tests/diff/mismatches.json; exits 1 when a scenario mismatches or a side crashes.
+ * Deterministic (seeded generator).
  * Standard library only. Finds and classifies disagreements; never edits either implementation.
  */
 'use strict';
@@ -55,28 +61,218 @@ function more() {
 }
 more();
 `;
-function runReference(inputs, what) {
+// Runs the given chunks (arrays of inputs) side by side and hands each chunk's raw output text to onChunk, in order.
+function runReferenceChunks(parts, what, env, onChunk) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diff-ref-'));
   try {
-    const sizes = [];
-    for (let k = 0; k < inputs.length; k += REF_CHUNK) {
-      const part = inputs.slice(k, k + REF_CHUNK);
-      fs.writeFileSync(path.join(dir, `${sizes.length}.in.json`), JSON.stringify(part));
-      sizes.push(part.length);
-    }
-    const pr = spawnSync(process.execPath, ['-e', REF_POOL, dir, String(sizes.length), String(REF_PROCS), REF_RUNNER], { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8' });
+    parts.forEach((part, k) => fs.writeFileSync(path.join(dir, `${k}.in.json`), JSON.stringify(part)));
+    const pr = spawnSync(process.execPath, ['-e', REF_POOL, dir, String(parts.length), String(REF_PROCS), REF_RUNNER],
+      { stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8', env: env ? { ...process.env, ...env } : process.env });
     if (pr.status !== 0) { console.error(pr.stderr); throw new Error(`reference runner failed${what ? ` (${what})` : ''}`); }
-    const out = [];
-    sizes.forEach((size, k) => {
-      const r = JSON.parse(fs.readFileSync(path.join(dir, `${k}.out.json`), 'utf8'));
-      if (r.length !== size) throw new Error('reference returned wrong count');
-      for (const x of r) { delete x.detail; delete x.trace; out.push(x); }   // no reference detail is read here
-    });
-    return out;
+    parts.forEach((part, k) => onChunk(k, fs.readFileSync(path.join(dir, `${k}.out.json`), 'utf8')));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+function runReference(inputs, what) {
+  const parts = [];
+  for (let k = 0; k < inputs.length; k += REF_CHUNK) parts.push(inputs.slice(k, k + REF_CHUNK));
+  const out = [];
+  runReferenceChunks(parts, what, null, (k, text) => {
+    const r = JSON.parse(text);
+    if (r.length !== parts[k].length) throw new Error('reference returned wrong count');
+    for (const x of r) { delete x.detail; delete x.trace; out.push(x); }   // no reference detail is read here
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------- shards (--shard i/n, --assemble <dir>)
+// A shard computes both sides for every scenario whose index is i-1 modulo n, plus every rerun built from those
+// scenarios (invariants, option reruns), and writes the results. --assemble reads all n files and runs the normal
+// comparison with each of those calls answered from the files, in the same order, so the report is the same.
+// Only the donation rerun (it depends on which scenarios mismatch) runs live in the assembling process.
+const crypto = require('crypto');
+const v8 = require('v8');
+const util = require('util');
+const SHARD_FORMAT = 2;
+const inputKey = inp => crypto.createHash('sha256').update(JSON.stringify(inp)).digest('base64');
+const shardFile = (i, n) => `shard-${i}-of-${n}.ndjson`;
+// Ties shard files to this exact code and scenario list: assembling files from another commit or --sets fails.
+function shardFingerprint(scen) {
+  const h = crypto.createHash('sha256');
+  for (const f of [__filename, path.join(DIR, '..', '..', 'src', 'engine.js'), path.join(DIR, '..', 'reference', 'ref.py'), REF_RUNNER]) h.update(fs.readFileSync(f));
+  h.update(JSON.stringify(SET_FILTER));
+  for (const s of scen) h.update(JSON.stringify([s.id, s.set, s.label, s.input]) + '\n');
+  return h.digest('hex');
+}
+// Result namespaces: b reference per scenario, r reference rerun, eb engine per scenario, er engine rerun
+// (runEngine without detail), ev engine invariant rerun (engineValues: values or the error line).
+let STORE = null;      // --assemble: results read from the shard files
+let RECORD = null;     // --shard: engineValues calls made by runInvariants, as [key, result]
+function takeStored(loc) {
+  const c = STORE.chunks[loc.c];
+  if (!c.parsed) {
+    const buf = Buffer.alloc(c.length);
+    const fd = fs.openSync(c.file, 'r');
+    try { if (fs.readSync(fd, buf, 0, c.length, c.offset) !== c.length) throw new Error(`${c.file}: file ends early`); } finally { fs.closeSync(fd); }
+    c.parsed = c.kind === 'ref' ? JSON.parse(buf.toString('utf8')) : v8.deserialize(buf);
+    if (c.parsed.length !== c.keys.length) throw new Error(`${c.file}: a chunk holds ${c.parsed.length} results for ${c.keys.length} inputs`);
+  }
+  const x = c.parsed[loc.p];
+  c.parsed[loc.p] = undefined;
+  if (--c.left === 0) c.parsed = null;
+  if (c.kind === 'ref') { delete x.detail; delete x.trace; }   // as runReference does
+  return x;
+}
+function takeByInput(ns, inp, what) {
+  const k = `${ns}:${inputKey(inp)}`, list = STORE.reruns.get(k);
+  if (!list) throw new Error(`assemble: no shard has the ${ns} result for this ${what} input: ${JSON.stringify(inp).slice(0, 300)}`);
+  const loc = list.pop();
+  if (!list.length) STORE.reruns.delete(k);
+  return takeStored(loc);
+}
+function takeBase(ns, scen) {
+  return scen.map((s, i) => {
+    const loc = STORE[ns][i];
+    if (loc.key !== inputKey(s.input)) throw new Error(`assemble: the shard result for scenario #${i} was computed from a different input`);
+    return takeStored(loc);
+  });
+}
+// Engine results for the scenario list itself; detail is kept only where the NJ-home joint invariants read it.
+function baseEngine(scen) {
+  if (STORE) return takeBase('eb', scen);
+  return scen.map(s => { const x = runEngine(s.input); if (isHomeSet(s.set) || isPlanSet(s.set)) delete x.detail; return x; });
+}
+function baseReference(scen) {
+  if (STORE) return takeBase('b', scen);
+  return runReference(scen.map(s => s.input));
+}
+// Reruns built from the scenarios: from the shard files when assembling.
+function referenceResults(inputs, what) {
+  if (STORE) return inputs.map(inp => takeByInput('r', inp, what));
+  return runReference(inputs, what);
+}
+function rerunEngine(inp, what) {
+  if (STORE) return takeByInput('er', inp, what);
+  const x = runEngine(inp); delete x.detail; return x;
+}
+function shardMain() {
+  const t0 = Date.now();
+  const { i, n } = SHARD;
+  const scen = scenarios();
+  const own = k => k % n === i - 1;
+  const idx = scen.map((s, k) => k).filter(own), mine = idx.map(k => scen[k]);
+  const rerunCases = [['invariants', statusInvariantCases(scen)], ['home invariants', homeInvariantCases(scen)],
+    ['helper invariant 2', planInvariantCases(scen)], ['ny10 reruns', ny10Reruns(scen).map(r => ({ i: r.i, input: r.x }))]]
+    .map(([what, V]) => [what, V.filter(v => own(v.i))]);
+  // Engine: the scenarios, the engineValues calls runInvariants makes on them (recorded), and the reruns.
+  const engGroups = [];
+  const eng = baseEngine(mine);
+  engGroups.push(['engine', mine.map((s, j) => [`eb:${idx[j]}:${inputKey(s.input)}`, eng[j]])]);
+  RECORD = [];
+  runInvariants(mine, eng);
+  engGroups.push(['engine invariant reruns', RECORD]);
+  RECORD = null;
+  for (const [what, V] of rerunCases) engGroups.push([`engine ${what}`, V.map(v => [`er:${inputKey(v.input)}`, rerunEngine(v.input)])]);
+  // Reference: the scenarios and the reruns.
+  const refGroups = [['reference', mine.map((s, j) => ({ key: `b:${idx[j]}:${inputKey(s.input)}`, input: s.input }))],
+    ...rerunCases.map(([what, V]) => [`reference ${what}`, V.map(v => ({ key: `r:${inputKey(v.input)}`, input: v.input }))])];
+  const parts = [];   // chunks never mix two groups
+  for (const [, list] of refGroups) for (let k = 0; k < list.length; k += REF_CHUNK) parts.push(list.slice(k, k + REF_CHUNK));
+  fs.mkdirSync(SHARD_OUT, { recursive: true });
+  const file = path.join(SHARD_OUT, shardFile(i, n)), tmp = file + '.tmp';
+  const fd = fs.openSync(tmp, 'w');
+  // Per chunk: one JSON line { kind, bytes, keys }, then exactly `bytes` bytes of results and a newline.
+  const chunk = (kind, keys, data) => {
+    fs.writeSync(fd, JSON.stringify({ kind, bytes: data.length, keys }) + '\n');
+    fs.writeSync(fd, data); fs.writeSync(fd, '\n');
+  };
+  try {
+    const groups = [...engGroups.map(([w, l]) => [w, l.length]), ...refGroups.map(([w, l]) => [w, l.length])];
+    fs.writeSync(fd, JSON.stringify({ format: SHARD_FORMAT, shard: i, of: n, total: scen.length, sets: SET_FILTER, fingerprint: shardFingerprint(scen), groups }) + '\n');
+    for (const [what, list] of engGroups) for (let k = 0; k < list.length; k += REF_CHUNK) {
+      const part = list.slice(k, k + REF_CHUNK), results = part.map(x => x[1]);
+      const data = v8.serialize(results);
+      // Proof the file carries the engine's results unchanged (numbers, -0, NaN, undefined, key order, plain objects).
+      if (!util.isDeepStrictEqual(v8.deserialize(data), results)) throw new Error(`${what}: results do not survive serialization`);
+      chunk('engine', part.map(x => x[0]), data);
+    }
+    // The reference's output text exactly as it wrote it (detail and trace left out: run.js deletes them unread).
+    runReferenceChunks(parts.map(p => p.map(x => x.input)), `shard ${i}/${n}`, { REF_RUNNER_SLIM: '1' }, (k, text) => {
+      chunk('ref', parts[k].map(x => x.key), Buffer.from(text, 'utf8'));
+    });
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+  console.log(`shard ${i}/${n}: ${[...engGroups, ...refGroups].map(([w, l]) => `${w} ${l.length}`).join(', ')}; wrote ${path.relative(process.cwd(), file)} (${(fs.statSync(file).size / 1e6).toFixed(1)} MB) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+// Reads one line (without the newline) starting at offset; returns [text, next offset].
+function readLineAt(fd, offset, file) {
+  const parts = [];
+  for (let pos = offset; ;) {
+    const buf = Buffer.alloc(1 << 16);
+    const got = fs.readSync(fd, buf, 0, buf.length, pos);
+    if (!got) throw new Error(`${file}: file ends in the middle of a line`);
+    const nl = buf.subarray(0, got).indexOf(10);
+    if (nl >= 0) { parts.push(buf.subarray(0, nl)); return [Buffer.concat(parts).toString('utf8'), pos + nl + 1]; }
+    parts.push(buf.subarray(0, got)); pos += got;
+  }
+}
+function loadShards(dir, scen) {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error(`--assemble ${dir}: not a directory`);
+  const files = fs.readdirSync(dir).filter(f => /^shard-\d+-of-\d+\.ndjson$/.test(f)).sort();
+  if (!files.length) throw new Error(`--assemble ${dir}: no shard-<i>-of-<n>.ndjson files`);
+  const n = Number(files[0].match(/-of-(\d+)\./)[1]);
+  if (files.some(f => Number(f.match(/-of-(\d+)\./)[1]) !== n)) throw new Error(`--assemble ${dir}: files from different shard counts: ${files.join(', ')}`);
+  const missing = [];
+  for (let i = 1; i <= n; i++) if (!files.includes(shardFile(i, n))) missing.push(shardFile(i, n));
+  if (missing.length) throw new Error(`--assemble ${dir}: missing ${missing.length} of ${n} shard files: ${missing.join(', ')}`);
+  const fingerprint = shardFingerprint(scen);
+  const store = { b: new Array(scen.length), eb: new Array(scen.length), reruns: new Map(), chunks: [] };
+  for (let i = 1; i <= n; i++) {
+    const file = path.join(dir, shardFile(i, n));
+    const fd = fs.openSync(file, 'r');
+    try {
+      const size = fs.fstatSync(fd).size;
+      let [line, off] = readLineAt(fd, 0, file);
+      const h = JSON.parse(line);
+      if (h.format !== SHARD_FORMAT || h.shard !== i || h.of !== n) throw new Error(`${file}: header says shard ${h.shard} of ${h.of}, format ${h.format}`);
+      if (h.total !== scen.length || h.fingerprint !== fingerprint) throw new Error(`${file}: computed from different code, scenarios or --sets (rerun the shards from this commit with the same --sets)`);
+      while (off < size) {
+        [line, off] = readLineAt(fd, off, file);
+        const meta = JSON.parse(line);
+        if (meta.kind !== 'ref' && meta.kind !== 'engine') throw new Error(`${file}: unknown chunk kind ${meta.kind}`);
+        const c = store.chunks.length;
+        store.chunks.push({ file, kind: meta.kind, offset: off, length: meta.bytes, keys: meta.keys, left: meta.keys.length, parsed: null });
+        off += meta.bytes + 1;
+        if (off > size) throw new Error(`${file}: file ends early`);
+        meta.keys.forEach((key, p) => {
+          const b = key.match(/^(b|eb):(\d+):(.+)$/);
+          if (b) {
+            const k = Number(b[2]);
+            if (k >= scen.length) throw new Error(`${file}: result for scenario #${k}, but there are ${scen.length}`);
+            if (store[b[1]][k]) throw new Error(`${file}: scenario #${k} appears in more than one shard`);
+            store[b[1]][k] = { c, p, key: b[3] };
+          } else if (/^(r|er|ev):/.test(key)) {
+            const list = store.reruns.get(key);
+            if (list) list.push({ c, p }); else store.reruns.set(key, [{ c, p }]);
+          } else throw new Error(`${file}: unknown result key ${key}`);
+        });
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  for (const ns of ['b', 'eb']) {
+    const absent = [];
+    for (let k = 0; k < scen.length; k++) if (!store[ns][k]) absent.push(k);
+    if (absent.length) throw new Error(`--assemble ${dir}: ${absent.length} scenarios have no ${ns === 'b' ? 'reference' : 'engine'} result (first #${absent[0]})`);
+  }
+  console.log(`assembling ${n} shards from ${dir}: ${scen.length} scenarios, ${storeLeft(store)} rerun results`);
+  return store;
+}
+const storeLeft = store => [...store.reruns.values()].reduce((a, l) => a + l.length, 0);
 
 // ---------------------------------------------------------------- key order (computation order)
 const ORDER = [
@@ -255,15 +451,21 @@ function renderRefs(text) {
 // Half-up to whole dollars (contract rounding), independent of engine internals.
 function roundHalfUp(x) { const s = x < 0 ? -1 : 1; const r = Math.floor(Math.abs(x) + 0.5 + 1e-9); return r === 0 ? 0 : s * r; }
 function engineValues(inp, errs) {
-  try { return E.computeTaxes(JSON.parse(JSON.stringify(inp))).values; } catch (e) { errs.push(String(e).split('\n')[0]); return null; }
+  let r;
+  if (STORE) r = takeByInput('ev', inp, 'engine invariant');
+  else {
+    try { r = { values: E.computeTaxes(JSON.parse(JSON.stringify(inp))).values }; } catch (e) { r = { error: String(e).split('\n')[0] }; }
+    if (RECORD) RECORD.push([`ev:${inputKey(inp)}`, r]);
+  }
+  if (r.error !== undefined) { errs.push(r.error); return null; }
+  return r.values;
 }
 function runEngine(inp) {
   try { return E.computeTaxes(JSON.parse(JSON.stringify(inp))); } catch (e) { return { error: String(e && e.stack || e) }; }
 }
 
 // ---------------------------------------------------------------- main
-function main() {
-  const t0 = Date.now();
+function scenarios() {
   const setFilter = SET_FILTER;
   const scen = setFilter ? generate().filter(s => setFilter.some(p => s.set.startsWith(p))) : generate();
   if (setFilter) {
@@ -271,13 +473,20 @@ function main() {
     scen.forEach((s, i) => { s.id = i; });    // ids are array positions below
     console.log(`--sets ${setFilter.join(',')}: ${scen.length} scenarios (ids renumbered for this run)`);
   }
+  return scen;
+}
+function main() {
+  const t0 = Date.now();
+  const setFilter = SET_FILTER;
+  const scen = scenarios();
   const inputs = scen.map(s => s.input);
+  if (ASSEMBLE) STORE = loadShards(ASSEMBLE, scen);
 
   // Engine
-  const eng = scen.map(s => { const x = runEngine(s.input); if (isHomeSet(s.set) || isPlanSet(s.set)) delete x.detail; return x; });   // detail is read only for the NJ-home joint invariants
+  const eng = baseEngine(scen);   // detail is read only for the NJ-home joint invariants
 
   // Reference (one process, per-scenario exception isolation)
-  const ref = runReference(inputs);
+  const ref = baseReference(scen);
   if (ref.length !== inputs.length) throw new Error('reference returned wrong count');
 
   // Compare
@@ -554,6 +763,7 @@ function main() {
   L.push(...HI.md, '');
   L.push('## Engine invariants (joint households)', '');
   L.push(...INV.md);
+  if (STORE && STORE.reruns.size) throw new Error(`assemble: ${[...STORE.reruns.values()].reduce((a, l) => a + l.length, 0)} reference results in the shard files were never used (shards and this run built different reruns)`);
   if (staleAnchors.length) L.push('', `Stale code anchors (implementation changed after diagnosis; re-check these groups): ${[...new Set(staleAnchors)].join('; ')}.`);
   L.push('', `Run time: ${((Date.now() - t0) / 1000).toFixed(1)}s.`);
   fs.writeFileSync(outPath('report.md'), L.join('\n') + '\n');
@@ -564,6 +774,10 @@ function main() {
   console.log(HI.summary.join('\n'));
   console.log(MU.summary);
   console.log(PI.summary.join('\n'));
+  if (mism.length || failures.length) {
+    console.log(`FAILED: ${mism.length} mismatching scenarios, ${failures.length} with crashes, NaN, non-integer amounts or missing keys (see tests/diff/report.md)`);
+    process.exitCode = 1;
+  }
 }
 
 // ---------------------------------------------------------------- married filing separately loops (research 27 loop rule, ruling 12)
@@ -698,14 +912,22 @@ function njLowSection(scen, eng, ref, mism) {
 }
 
 // ---------------------------------------------------------------- NY 2026 gift floor option false (research 05)
+// Reruns: 2025 with the option true (must equal false); 2026 option-missing with explicit false (must be equal).
+function ny10Reruns(scen) {
+  const idx = [];
+  scen.forEach((s, i) => { if (isNy10Set(s.set)) idx.push(i); });
+  return idx.filter(i => scen[i].input.year !== 2026 || /option missing/.test(scen[i].label)).map(i => {
+    const x = JSON.parse(JSON.stringify(scen[i].input));
+    x.options = Object.assign({}, x.options, { ny2026CharityUsesFederalFloor: x.year !== 2026 });
+    return { i, x };
+  });
+}
 function ny10Section(scen, eng, ref, mism) {
   const L = [];
   const byId = {}; mism.forEach(m => { byId[m.id] = m; });
   const Y = {};
-  const idx = [];
   scen.forEach((s, i) => {
     if (!isNy10Set(s.set)) return;
-    idx.push(i);
     const o = Y[s.input.year] = Y[s.input.year] || { n: 0, agree: 0, fail: 0, missing: 0, item: 0, over60: 0, over1m: 0, keys: {}, roots: {} };
     o.n++;
     if (/option missing/.test(s.label)) o.missing++;
@@ -716,19 +938,15 @@ function ny10Section(scen, eng, ref, mism) {
     const m = byId[s.id];
     if (!m) o.agree++; else { m.diffs.forEach(k => { o.keys[k] = (o.keys[k] || 0) + 1; }); o.roots[m.root] = (o.roots[m.root] || 0) + 1; }
   });
-  // Reruns: 2025 with the option true (must equal false); 2026 option-missing with explicit false (must be equal).
-  const re = idx.filter(i => scen[i].input.year !== 2026 || /option missing/.test(scen[i].label)).map(i => {
-    const x = JSON.parse(JSON.stringify(scen[i].input));
-    x.options = Object.assign({}, x.options, { ny2026CharityUsesFederalFloor: x.year !== 2026 });
-    return { i, x };
-  });
-  const rr = JSON.parse(spawnSync('python3', ['-B', REF_RUNNER], { input: JSON.stringify(re.map(r => r.x)), maxBuffer: 1 << 30, encoding: 'utf8' }).stdout);
+  const re = ny10Reruns(scen);
+  const rr = STORE ? referenceResults(re.map(r => r.x), 'ny10 reruns')
+    : JSON.parse(spawnSync('python3', ['-B', REF_RUNNER], { input: JSON.stringify(re.map(r => r.x)), maxBuffer: 1 << 30, encoding: 'utf8' }).stdout);
   const same = (a, b) => ORDER.every(k => equalVal(k, a[k], b[k]));
   const R = {};
   re.forEach((r, j) => {
     const y = r.x.year, o = R[y] = R[y] || { n: 0, e: 0, r: 0, eBad: [], rBad: [] };
     o.n++;
-    const e2 = runEngine(r.x);
+    const e2 = rerunEngine(r.x, 'ny10 reruns');
     if (!e2.error && !eng[r.i].error && same(e2.values, eng[r.i].values)) o.e++; else o.eBad.push(scen[r.i].id);
     if (!rr[j].error && !ref[r.i].error && same(rr[j].values, ref[r.i].values)) o.r++; else o.rBad.push(scen[r.i].id);
   });
@@ -1030,6 +1248,12 @@ function compactFs(inp) {
 
 // Draft section 13 invariants 1 to 6, checked on both implementations. Each check reruns a changed input.
 function statusInvariants(scen, eng, ref) {
+  const V = statusInvariantCases(scen);
+  const engV = V.map(v => rerunEngine(v.input, 'invariants'));
+  const refV = referenceResults(V.map(v => v.input), 'invariants');
+  return statusInvariantResults(scen, eng, ref, V, engV, refV);
+}
+function statusInvariantCases(scen) {
   const V = [];   // {kind, i, input}
   const valid01 = v => v === 0 || v === 1;
   scen.forEach((s, i) => {
@@ -1070,8 +1294,9 @@ function statusInvariants(scen, eng, ref) {
       V.push({ kind: 'as-joint', i, input: j });
     }
   });
-  const engV = V.map(v => { const x = runEngine(v.input); delete x.detail; return x; });
-  const refV = runReference(V.map(v => v.input), 'invariants');
+  return V;
+}
+function statusInvariantResults(scen, eng, ref, V, engV, refV) {
   const sameValues = (a, b, map) => ORDER.every(k => equalVal(k, a[map ? map(k) : k], b[k]));
   const PAYROLL = ORDER.filter(k => /^(ss|medicare|ny_sdi|ny_pfl|nj_ui|nj_tdi|nj_fli)_[ab]$/.test(k) || k === 'payroll_total');
   const R = {};
@@ -1196,6 +1421,13 @@ function compactHome(inp) {
 // Draft section 13 invariants 2 to 11, 13 to 15 on both implementations (1 is the NJ-home scenarios agreeing with
 // the previous run; 12 is the filing-status swap invariant above, which now covers New York homes too).
 function homeInvariants(scen, eng, ref) {
+  const V = homeInvariantCases(scen);
+  const engV = V.map(v => rerunEngine(v.input, 'home invariants'));
+  const refV = referenceResults(V.map(v => v.input), 'home invariants');
+  return homeInvariantResults(scen, eng, ref, V, engV, refV);
+}
+// Every 6th home fuzz/grid/itemize scenario of the whole list gets the four-homes reruns, so pass the whole list.
+function homeInvariantCases(scen) {
   const V = [];   // {kind, i, input, home}
   const withAll = inp => {   // every jurisdiction's withholding entered as a number on every person
     const x = clone(inp);
@@ -1226,8 +1458,9 @@ function homeInvariants(scen, eng, ref) {
       V.push({ kind: 'swap', i, input: x });
     }
   });
-  const engV = V.map(v => { const x = runEngine(v.input); delete x.detail; return x; });
-  const refV = runReference(V.map(v => v.input), 'home invariants');
+  return V;
+}
+function homeInvariantResults(scen, eng, ref, V, engV, refV) {
   const R = {};
   const note = (side, kind, ok, id) => {
     const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
@@ -1471,7 +1704,7 @@ function planSection(scen, eng, ref, mism) {
 // Draft section 11 invariants on both implementations: 1 (no helper input, no withholdingPlan key), 2 (rerun without
 // the helper keys gives identical existing outputs; helper sets), and per tax plan 3, 4, 5, 6, 7, 8, 10.
 const PLAN_DUE = { 2025: '2026-01-15', 2026: '2027-01-15' };      // draft section 10, every tax
-function planInvariants(scen, eng, ref) {
+function planInvariantCases(scen) {
   const V = [];
   scen.forEach((s, i) => {
     if (!isPlanSet(s.set)) return;
@@ -1480,8 +1713,12 @@ function planInvariants(scen, eng, ref) {
     delete x.withholdingPlan;
     V.push({ i, input: x });
   });
-  const engV = V.map(v => { const x = runEngine(v.input); delete x.detail; return x; });
-  const refV = V.length ? runReference(V.map(v => v.input), 'helper invariant 2') : [];
+  return V;
+}
+function planInvariants(scen, eng, ref) {
+  const V = planInvariantCases(scen);
+  const engV = V.map(v => rerunEngine(v.input, 'helper invariant 2'));
+  const refV = V.length ? referenceResults(V.map(v => v.input), 'helper invariant 2') : [];
   const R = {};
   const note = (side, kind, ok, id) => {
     const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
@@ -1583,4 +1820,21 @@ const SET_FILTER = (() => {
   if (!v) throw new Error('--sets needs a prefix, e.g. --sets plan-');
   return v.split(',').filter(Boolean);
 })();
-main();
+function optionValue(name) {
+  const a = process.argv.indexOf(name);
+  if (a < 0) return null;
+  const v = process.argv[a + 1];
+  if (!v || v.startsWith('--')) throw new Error(`${name} needs a value`);
+  return v;
+}
+const SHARD = (() => {
+  const v = optionValue('--shard');
+  if (v === null) return null;
+  const m = /^(\d+)\/(\d+)$/.exec(v);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) throw new Error(`--shard ${v}: expected i/n with 1 <= i <= n, e.g. --shard 1/4`);
+  return { i: Number(m[1]), n: Number(m[2]) };
+})();
+const SHARD_OUT = path.resolve(optionValue('--out') || path.join(DIR, 'shards'));
+const ASSEMBLE = optionValue('--assemble') && path.resolve(optionValue('--assemble'));
+if (SHARD && ASSEMBLE) throw new Error('--shard and --assemble do not go together');
+if (SHARD) shardMain(); else main();

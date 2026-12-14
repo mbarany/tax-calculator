@@ -6,6 +6,7 @@
 /tests/diff/scenarios.json
 /tests/diff/scenarios.labels.json
 /tests/diff/mismatches.json
+/tests/diff/shards/
 
 # External-oracle run outputs, downloaded official-document extracts and its Python environment
 /tests/oracles/out/
