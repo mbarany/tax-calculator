@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /*
  * Differential harness: engine.js vs tests/reference/ref.py over the scenarios from gen.js.
- * Usage: node tests/diff/run.js
+ * Usage: node tests/diff/run.js [--sets <prefix>[,<prefix>...]]
+ *   --sets: only the scenario sets whose name starts with one of the prefixes (e.g. --sets plan- for the withholding
+ *   helper sets). Scenario ids are renumbered within the run (the label keeps the set); the report says so.
  * Writes tests/diff/report.md and tests/diff/mismatches.json. Deterministic (seeded generator).
  * Standard library only. Finds and classifies disagreements; never edits either implementation.
  */
@@ -116,7 +118,7 @@ const NOT_CONVERGED = { engine: 'Federal / state interaction did not converge.',
 const notConverged = (x, side) => Array.isArray(x.warnings) && x.warnings.map(String).includes(NOT_CONVERGED[side]);
 const swapAB = k => (k.endsWith('_a') ? k.slice(0, -2) + '_b' : k.endsWith('_b') ? k.slice(0, -2) + '_a' : k);
 const baseKey = k => k.replace(/^returns\[\d\]\./, '');
-const orderIdx = k => { const i = ORDER.indexOf(baseKey(k)); return i < 0 ? -1 : i; };
+const orderIdx = k => { if (isPlanKey(k)) return ORDER.length + planKeyRank(k); const i = ORDER.indexOf(baseKey(k)); return i < 0 ? -1 : i; };
 // Every differing output key: household values, the result's filingStatus, and for separate the per-return values.
 function diffKeys(inp, e, r) {
   const st = statusOf(inp);
@@ -136,6 +138,7 @@ function diffKeys(inp, e, r) {
   if (e.home !== r.home && (e.home !== undefined || homeOf(inp) !== 'NJ' || inp.home !== undefined)) diffs.push('home');
   if (JSON.stringify(newWarnings(e)) !== JSON.stringify(newWarnings(r))) diffs.push('warnings(new)');
   if (notConverged(e, 'engine') !== notConverged(r, 'reference')) diffs.push('warnings(did-not-converge)');
+  diffs.push(...planDiffs(e, r));
   return diffs.sort((a, b) => orderIdx(a) - orderIdx(b) || (a.startsWith('returns') ? 1 : 0) - (b.startsWith('returns') ? 1 : 0));
 }
 
@@ -227,11 +230,17 @@ function runEngine(inp) {
 // ---------------------------------------------------------------- main
 function main() {
   const t0 = Date.now();
-  const scen = generate();
+  const setFilter = SET_FILTER;
+  const scen = setFilter ? generate().filter(s => setFilter.some(p => s.set.startsWith(p))) : generate();
+  if (setFilter) {
+    if (!scen.length) throw new Error(`--sets ${setFilter.join(',')} matches no scenario set`);
+    scen.forEach((s, i) => { s.id = i; });    // ids are array positions below
+    console.log(`--sets ${setFilter.join(',')}: ${scen.length} scenarios (ids renumbered for this run)`);
+  }
   const inputs = scen.map(s => s.input);
 
   // Engine
-  const eng = scen.map(s => { const x = runEngine(s.input); if (isHomeSet(s.set)) delete x.detail; return x; });   // detail is read only for the NJ-home joint invariants
+  const eng = scen.map(s => { const x = runEngine(s.input); if (isHomeSet(s.set) || isPlanSet(s.set)) delete x.detail; return x; });   // detail is read only for the NJ-home joint invariants
 
   // Reference (one process, per-scenario exception isolation)
   const ref = runReference(inputs);
@@ -264,12 +273,12 @@ function main() {
     diffs.forEach(k => { perKeyDiff[k] = (perKeyDiff[k] || 0) + 1; });
     const st = statusGroup(s.input), hm = homeOf(s.input);
     let tags = [];
-    if ((st === 'joint' || st === 'unknown') && hm === 'NJ' && !isHomeSet(s.set)) {
+    if ((st === 'joint' || st === 'unknown') && hm === 'NJ' && !isHomeSet(s.set) && !isPlanSet(s.set)) {
       const hd = diffs.filter(k => ORDER.includes(k));
       if (hd.length) tags = DIAG.classify({ s, input: s.input, e, r, ev: e.values, rv: r.values, diffs: hd, earliest: hd[0] });
     }
     mism.push({ id: s.id, set: s.set, label: s.label, status: st, home: hm, earliest: diffs[0], diffs, tags,
-      root: tags[0] || (hm !== 'NJ' || isHomeSet(s.set) ? `HOME_${hm.toUpperCase()}_${st.toUpperCase()}:${baseKey(diffs[0])}`
+      root: tags[0] || (isPlanSet(s.set) ? `PLAN_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : hm !== 'NJ' || isHomeSet(s.set) ? `HOME_${hm.toUpperCase()}_${st.toUpperCase()}:${baseKey(diffs[0])}`
         : st === 'joint' ? 'UNCLASSIFIED:' + diffs[0] : `STATUS_${st.toUpperCase()}:${baseKey(diffs[0])}`), input: s.input,
       engine: pick(e, diffs, 'engine'), reference: pick(r, diffs, 'reference') });
   });
@@ -283,6 +292,7 @@ function main() {
       else if (k === 'home') o[k] = x.home;
       else if (k === 'warnings(new)') o[k] = newWarnings(x);
       else if (k === 'warnings(did-not-converge)') o[k] = notConverged(x, side);
+      else if (isPlanKey(k)) o[k] = planGet(x, k);
       else o[k] = x.values[k];
     });
     return o;
@@ -335,6 +345,7 @@ function main() {
   const INV = runInvariants(scen, eng);
   const FSI = statusInvariants(scen, eng, ref);
   const HI = homeInvariants(scen, eng, ref);
+  const PI = planInvariants(scen, eng, ref);
 
   // ---------------------------------------------------------------- write outputs
   const total = scen.length;
@@ -345,11 +356,12 @@ function main() {
     generated: 'node tests/diff/run.js', total, agree, failures,
     groups: groupList.map(g => ({ root: g.root, title: g.diag ? g.diag.title : null, wrong: g.diag ? g.diag.wrong : null, count: g.count, earliestKeys: g.earliestKeys,
       smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
-    mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json
+    mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json, planInvariants: PI.json
   }, null, 1));
 
   const L = [];
   L.push('# Differential report: engine.js vs reference ref.py', '');
+  if (setFilter) L.push(`Partial run: \`--sets ${setFilter.join(',')}\` (only those sets; scenario ids renumbered from 0 for this run).`, '');
   L.push(`Generated by \`node tests/diff/run.js\` (seeded, deterministic). Scenarios: ${total} (${Object.entries(setCounts).map(([k, v]) => `${k} ${v}`).join(', ')}).`);
   L.push(`Full agreement on every key: ${agree} of ${total} (${(100 * agree / total).toFixed(2)}%). Per set: ${Object.keys(setCounts).map(k => `${k} ${setAgree[k] || 0}/${setCounts[k]}`).join(', ')}.`);
   {
@@ -358,23 +370,24 @@ function main() {
     L.push(`Agreement on the tax totals only (total_tax, fed_total_tax, payroll_total, ny_tax, nj_total_tax): ${totAgree} of ${total} (${(100 * totAgree / total).toFixed(2)}%).`);
   }
   {
-    const pre = scen.filter(s => !isHomeSet(s.set) && !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
-    const homePre = scen.filter(s => !isHomeSet(s.set)), homePreAgree = homePre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const pre = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set) && !isHsaSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), preAgree = pre.filter((s, i) => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const homePre = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set)), homePreAgree = homePre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before New York homes were added (inputs byte-identical to the previous run): ${homePreAgree} of ${homePre.length} agree.`);
     console.log(`pre-New-York-home agree ${homePreAgree}/${homePre.length}`);
-    const fsPre = scen.filter(s => !isHomeSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), fsPreAgree = fsPre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const fsPre = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), fsPreAgree = fsPre.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before filing statuses were added (married filing jointly, inputs byte-identical to the previous run): ${fsPreAgree} of ${fsPre.length} agree.`);
     console.log(`pre-filing-status (joint) agree ${fsPreAgree}/${fsPre.length}`);
     const hs = scen.filter(s => isHsaSet(s.set)), hsAgree = hs.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before payroll HSA was added (no HSA input): ${preAgree} of ${pre.length} agree. Payroll HSA scenarios: ${hsAgree} of ${hs.length} agree (per year below).`);
     console.log(`pre-HSA scenarios agree ${preAgree}/${pre.length}; HSA scenarios agree ${hsAgree}/${hs.length}`);
-    const prior = scen.filter(s => !isHomeSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const prior = scen.filter(s => !isPlanSet(s.set) && !isHomeSet(s.set) && !isNjLowSet(s.set) && !isNy10Set(s.set) && !isHfsaSet(s.set) && !isFsSet(s.set) && !isAmtLimitSet(s.set)), priorAgree = prior.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const low = scen.filter(s => isNjLowSet(s.set)), lowAgree = low.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     const n10 = scen.filter(s => isNy10Set(s.set) && !isHfsaSet(s.set)), n10Agree = n10.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
     L.push(`Scenarios from before the NJ no-tax threshold was added (inputs byte-identical to the previous run): ${priorAgree} of ${prior.length} agree. NJ no-tax threshold scenarios: ${lowAgree} of ${low.length}. NY gift floor option-false scenarios: ${n10Agree} of ${n10.length}.`);
     console.log(`pre-NJ-low agree ${priorAgree}/${prior.length}; NJ-low ${lowAgree}/${low.length}; NY10 ${n10Agree}/${n10.length}`);
   }
   L.push(amtLimitLine(scen, eng, ref, mismSet));
+  L.push(planLine(scen, eng, ref, mismSet));
   L.push(`Mismatching scenarios: ${mism.length}. Root-cause groups: ${groupList.length}. Crashes / NaN / non-integer / missing keys: ${failures.length}.`, '');
   // Per tax year
   {
@@ -500,6 +513,9 @@ function main() {
   L.push(...homeSection(scen, eng, ref, mism));
   const MU = mfsUnsettledSection(scen, eng, ref, mism);
   L.push(...MU.md);
+  L.push(...planSection(scen, eng, ref, mism));
+  L.push('## Withholding helper invariants (docs/spec.md section 16.11; engine and reference)', '');
+  L.push(...PI.md, '');
   L.push('## New York home invariants (docs/spec.md section 13, home invariants; engine and reference)', '');
   L.push(...HI.md, '');
   L.push('## Engine invariants (joint households)', '');
@@ -513,6 +529,7 @@ function main() {
   console.log(FSI.summary.join('\n'));
   console.log(HI.summary.join('\n'));
   console.log(MU.summary);
+  console.log(PI.summary.join('\n'));
 }
 
 // ---------------------------------------------------------------- married filing separately loops (research 27 loop rule, ruling 12)
@@ -626,7 +643,7 @@ function njLowSection(scen, eng, ref, mism) {
     v.nj_taxable_income === Math.max(0, v.nj_gross_income - v.nj_exemptions) &&
     v.nj_total_tax === -(v.nj_eitc + v.nj_ctc + v.nj_care_credit);
   scen.forEach((s, i) => {
-    if (eng[i].error || ref[i].error || ref[i].values.nj_gross_income > NJ_LOW_T) return;
+    if (isPlanSet(s.set) || eng[i].error || ref[i].error || ref[i].values.nj_gross_income > NJ_LOW_T) return;
     inv.n++; if (!isNjLowSet(s.set) && !isNy10Set(s.set)) inv.earlier++;
     if (!a9ok(eng[i].values)) inv.eBad.push(s.id);
     if (!a9ok(ref[i].values)) inv.rBad.push(s.id);
@@ -982,6 +999,7 @@ function statusInvariants(scen, eng, ref) {
   const V = [];   // {kind, i, input}
   const valid01 = v => v === 0 || v === 1;
   scen.forEach((s, i) => {
+    if (isPlanSet(s.set)) return;     // helper sets: helper invariant 2 checks the existing outputs instead
     const inp = s.input, st = statusOf(inp), g = statusGroup(inp);
     if (g === 'joint') {        // invariant 1: "joint" and a missing filingStatus give identical results
       const x = clone(inp);
@@ -1281,4 +1299,254 @@ function homeInvariants(scen, eng, ref) {
   });
   return { md, summary, json };
 }
+// ---------------------------------------------------------------- withholding helper (docs/spec.md section 16)
+// result.withholdingPlan is compared whole: every key on either side, nested; arrays by index in the order the draft
+// fixes (returns by return index, people by ReturnPlan.people); warnings as a set (section 9.1). One side having the
+// key and the other not is a mismatch (key "withholdingPlan").
+const isPlanSet = set => set.startsWith('plan-');
+const PLAN_KEY = 'withholdingPlan';
+const PLAN_TAXES = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
+const PLAN_TAX_FIELDS = ['status', 'reason', 'tax', 'projected_withheld', 'remaining', 'extra_total', 'direct_payment', 'due_date',
+  'balance_after', 'people'];
+const PLAN_PERSON_FIELDS = ['spouse', 'line', 'share', 'checks', 'extra_per_check', 'step3_add', 'over_per_check'];
+const PLAN_PF_FIELDS = ['fed', 'ny', 'nj', 'provisional'];
+const hasPlan = x => !!x && !x.error && Object.prototype.hasOwnProperty.call(x, PLAN_KEY);
+const isPlanKey = k => k === PLAN_KEY || k.startsWith(PLAN_KEY + '.') || k.startsWith(PLAN_KEY + '[');
+const planTokens = k => k.replace(/\[(\d+)\]/g, '.$1').split('.').slice(1);
+const planKeyNorm = k => k.replace(/returns\[\d+\]/, 'returns[r]').replace(/people\[\d+\]/, 'people[i]');
+const warnSet = w => (Array.isArray(w) ? JSON.stringify([...new Set(w.map(String))].sort()) : JSON.stringify(w));
+function planDiffs(e, r) {
+  const he = hasPlan(e), hr = hasPlan(r);
+  if (!he && !hr) return [];
+  if (he !== hr) return [PLAN_KEY];
+  const out = [];
+  const deep = (a, b, path) => {
+    if (path === PLAN_KEY + '.warnings') { if (warnSet(a) !== warnSet(b)) out.push(path); return; }
+    const oa = a !== null && typeof a === 'object', ob = b !== null && typeof b === 'object';
+    if (!oa || !ob || Array.isArray(a) !== Array.isArray(b)) { if (a !== b || oa || ob) out.push(path); return; }
+    if (Array.isArray(a)) {
+      if (a.length !== b.length) { out.push(path); return; }
+      a.forEach((x, i) => deep(x, b[i], `${path}[${i}]`));
+      return;
+    }
+    [...new Set([...Object.keys(a), ...Object.keys(b)])].forEach(k => deep(a[k], b[k], `${path}.${k}`));
+  };
+  deep(e[PLAN_KEY], r[PLAN_KEY], PLAN_KEY);
+  return out;
+}
+function planGet(x, k) {
+  if (!hasPlan(x)) return undefined;
+  let v = x[PLAN_KEY];
+  for (const t of planTokens(k)) { if (v === null || typeof v !== 'object') return undefined; v = v[t]; }
+  return v;
+}
+// Computation order of the helper keys (after every existing key): return by return, status, people, the five taxes
+// in draft order (fields as section 9.2, then each person), penalty_free; warnings last.
+function planKeyRank(k) {
+  const t = planTokens(k);
+  if (!t.length) return 0;
+  if (t[0] === 'warnings') return 1e7;
+  if (t[0] !== 'returns') return 1e7 + 1;
+  if (t.length === 1) return 1;
+  let r = 10 + Number(t[1]) * 1e5;
+  if (t.length === 2) return r;
+  const f = t[2];
+  if (f === 'status') return r + 1;
+  if (f === 'people') return r + 2;
+  if (f === 'penalty_free') return r + 9000 + (t[3] ? PLAN_PF_FIELDS.indexOf(t[3]) + 1 : 0);
+  const ti = PLAN_TAXES.indexOf(f);
+  if (ti < 0) return r + 9900;
+  r += 10 + ti * 1000;
+  if (t.length === 3) return r;
+  const fi = PLAN_TAX_FIELDS.indexOf(t[3]);
+  if (t[3] !== 'people') return r + 1 + (fi < 0 ? 50 : fi);
+  if (t.length === 4) return r + 60;
+  return r + 100 + Number(t[4]) * 20 + (t[5] ? PLAN_PERSON_FIELDS.indexOf(t[5]) + 1 : 0);
+}
+function compactPlan(inp) {
+  const o = JSON.parse(compactHome(inp));
+  (inp.spouses || []).forEach((s, j) => { if (s && s.paystub !== undefined && o.spouses[j]) o.spouses[j].paystub = s.paystub; });
+  if (inp.withholdingPlan !== undefined) o.withholdingPlan = inp.withholdingPlan;
+  return JSON.stringify(o);
+}
+// Summary line: helper sets agree on every key / on the helper keys; every other scenario has no withholdingPlan.
+function planLine(scen, eng, ref, mismSet) {
+  const G = {};
+  let others = 0, othersWithKey = 0;
+  scen.forEach((s, i) => {
+    const e = eng[i], r = ref[i];
+    if (!isPlanSet(s.set)) {
+      if (e.error || r.error) return;
+      others++;
+      if (hasPlan(e) || hasPlan(r)) othersWithKey++;
+      return;
+    }
+    const o = G[s.set] = G[s.set] || { n: 0, agree: 0, plan: 0, threw: 0 };
+    o.n++;
+    if (e.error || r.error) { o.threw++; return; }
+    if (!mismSet.has(s.id)) o.agree++;
+    if (!planDiffs(e, r).length) o.plan++;
+  });
+  const ks = Object.keys(G).sort();
+  const sum = f => ks.reduce((a, k) => a + G[k][f], 0);
+  const line = `Withholding helper (sets plan-*): ${sum('agree')} of ${sum('n')} agree on every key, ${sum('plan')} of ${sum('n')} on the whole withholdingPlan (warnings as a set); threw ${sum('threw')}. Per set (every key / withholdingPlan / total): ${ks.map(k => `${k} ${G[k].agree}/${G[k].plan}/${G[k].n}`).join(', ') || 'none'}. Other scenarios (no helper input) with a withholdingPlan key on either side: ${othersWithKey} of ${others}.`;
+  console.log(`withholding helper sets agree ${sum('agree')}/${sum('n')} (withholdingPlan ${sum('plan')}/${sum('n')}); other scenarios with a withholdingPlan key ${othersWithKey}/${others}`);
+  return line;
+}
+function planSection(scen, eng, ref, mism) {
+  const L = ['## Withholding helper (sets plan-*, engine vs reference)', ''];
+  const mismById = {}; mism.forEach(m => { mismById[m.id] = m; });
+  const G = {};
+  scen.forEach((s, i) => {
+    if (!isPlanSet(s.set)) return;
+    const key = `${s.set} ${statusGroup(s.input)} ${s.input.year}`;
+    const o = G[key] = G[key] || { n: 0, agree: 0, plan: 0, eKey: 0, rKey: 0, eThrew: 0, rThrew: 0 };
+    o.n++;
+    if (eng[i].error) o.eThrew++;
+    if (ref[i].error) o.rThrew++;
+    if (eng[i].error || ref[i].error) return;
+    if (!mismById[s.id]) o.agree++;
+    if (!planDiffs(eng[i], ref[i]).length) o.plan++;
+    if (hasPlan(eng[i])) o.eKey++;
+    if (hasPlan(ref[i])) o.rKey++;
+  });
+  L.push('Every key of `withholdingPlan` is compared on both sides (nested; `returns` and `people` in index order; `warnings` as a set), with every existing key. Key names below: `withholdingPlan.returns[r].<tax>.people[i].<field>`; groups normalize the indices.', '');
+  L.push('| Set, status, year | Scenarios | Full agreement | withholdingPlan agrees | Engine has withholdingPlan | Reference has withholdingPlan | Engine threw | Reference threw |');
+  L.push('|---|---|---|---|---|---|---|---|');
+  Object.keys(G).sort().forEach(k => { const o = G[k]; L.push(`| ${k} | ${o.n} | ${o.agree} | ${o.plan} | ${o.eKey} | ${o.rKey} | ${o.eThrew} | ${o.rThrew} |`); });
+  L.push('');
+  L.push('### Helper mismatches by first differing key', '');
+  const byK = {};
+  mism.filter(m => isPlanSet(m.set) || m.diffs.some(isPlanKey)).forEach(m => {
+    const k = planKeyNorm(baseKey(m.earliest));
+    (byK[k] = byK[k] || []).push(m);
+  });
+  const ranked = Object.entries(byK).sort((a, b) => b[1].length - a[1].length);
+  if (!ranked.length) L.push('None.', '');
+  else L.push(`${ranked.reduce((a, [, v]) => a + v.length, 0)} mismatching scenarios. First differing key: ${ranked.map(([k, v]) => `${k} ${v.length}`).join(', ')}.`, '');
+  ranked.slice(0, 25).forEach(([k, ms]) => {
+    const sm = ms.slice().sort((a, b) => complexity(a.input) - complexity(b.input))[0];
+    const sets = {}; ms.forEach(m => { sets[m.set] = (sets[m.set] || 0) + 1; });
+    L.push(`- \`${k}\` (${ms.length}; sets ${JSON.stringify(sets)}). Smallest #${sm.id} (${sm.label}): \`${compactPlan(sm.input)}\``);
+    const ks = sm.diffs.slice(0, 8);
+    L.push(`  - engine: \`${JSON.stringify(pickSome(sm.engine, ks))}\`; reference: \`${JSON.stringify(pickSome(sm.reference, ks))}\`${sm.diffs.length > 8 ? ` (+${sm.diffs.length - 8} more keys)` : ''}`);
+  });
+  L.push('');
+  return L;
+}
+// Draft section 11 invariants on both implementations: 1 (no helper input, no withholdingPlan key), 2 (rerun without
+// the helper keys gives identical existing outputs; helper sets), and per tax plan 3, 4, 5, 6, 7, 8, 10.
+const PLAN_DUE = { 2025: '2026-01-15', 2026: '2027-01-15' };      // draft section 10, every tax
+function planInvariants(scen, eng, ref) {
+  const V = [];
+  scen.forEach((s, i) => {
+    if (!isPlanSet(s.set)) return;
+    const x = clone(s.input);
+    (x.spouses || []).forEach(sp => { if (sp && typeof sp === 'object') delete sp.paystub; });
+    delete x.withholdingPlan;
+    V.push({ i, input: x });
+  });
+  const engV = V.map(v => { const x = runEngine(v.input); delete x.detail; return x; });
+  const refV = V.length ? runReference(V.map(v => v.input), 'helper invariant 2') : [];
+  const R = {};
+  const note = (side, kind, ok, id) => {
+    const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+    if (ok === null) { o.skipped++; return; }
+    o.n++;
+    if (!ok) { o.fail++; if (o.first === null) o.first = id; }
+  };
+  const same = (a, b) => ORDER.every(k => equalVal(k, a[k], b[k]));
+  const ws = (inp, j) => { const sp = (inp.spouses || [])[j]; const w = sp && sp.workState; return w === 'NY' || w === 'NJ' ? w : 'none'; };
+  const nn = v => Number.isInteger(v) && v >= 0;
+  for (const [side, base, rer] of [['engine', eng, engV], ['reference', ref, refV]]) {
+    V.forEach((v, j) => {
+      const b = base[v.i], x = rer[j], id = scen[v.i].id;
+      if (b.error || x.error) { note(side, '2', null, id); return; }
+      const st = statusOf(scen[v.i].input);
+      const ok = b.filingStatus === x.filingStatus && b.home === x.home && same(b.values, x.values) &&
+        sortedWarnings(b) === sortedWarnings(x) && !hasPlan(x) &&
+        (st !== 'separate' || (Array.isArray(b.returns) && Array.isArray(x.returns) && [0, 1].every(r => same(b.returns[r].values, x.returns[r].values))));
+      note(side, '2', ok, id);
+    });
+    scen.forEach((s, i) => {
+      const b = base[i];
+      if (b.error) return;
+      if (!isPlanSet(s.set) || s.set === 'plan-none') { note(side, '1', !hasPlan(b), s.id); if (!isPlanSet(s.set)) return; }
+      if (!hasPlan(b)) return;
+      const wp = b[PLAN_KEY];
+      if (!wp || !Array.isArray(wp.returns) || !Array.isArray(wp.warnings)) { note(side, 'shape', false, s.id); return; }
+      note(side, 'shape', wp.warnings.length === new Set(wp.warnings).size, s.id);
+      const home = b.home, year = s.input.year;
+      wp.returns.forEach(rp => {
+        if (!rp || rp.status !== 'READY') return;
+        PLAN_TAXES.forEach(t => {
+          const p = rp[t];
+          if (!p || !Array.isArray(p.people)) { note(side, 'shape', false, s.id); return; }
+          const shares = p.people.reduce((a, q) => a + q.share, 0);
+          if (['INCREASE', 'DECREASE_STEP3', 'DECREASE_STEP3_CAPPED'].includes(p.status)) note(side, '3', shares === Math.abs(p.remaining), s.id);
+          if (p.status === 'OVER_WITHHELD') note(side, '3', shares === 0 || shares === Math.abs(p.remaining), s.id);
+          if (p.status === 'INCREASE') {
+            const slack = p.people.filter(q => q.share > 0).reduce((a, q) => a + q.checks - 1, 0);
+            const d = p.extra_total - p.remaining;
+            note(side, '4', d >= 0 && d <= slack, s.id);
+          }
+          if (p.status === 'DECREASE_STEP3' || p.status === 'DECREASE_STEP3_CAPPED') note(side, '5', p.remaining <= p.balance_after && p.balance_after <= 0, s.id);
+          note(side, '6', [p.extra_total, p.direct_payment].every(nn) && [p.tax, p.projected_withheld, p.remaining, p.balance_after].every(z => z === null || Number.isInteger(z)) &&
+            p.people.every(q => ['share', 'checks', 'extra_per_check', 'step3_add', 'over_per_check'].every(f => nn(q[f]))), s.id);
+          if (p.status === 'PAY_DIRECTLY_TOO_LATE' || p.status === 'PAY_DIRECTLY_NO_LINE') {
+            note(side, '7', p.direct_payment === p.remaining && p.remaining > 0 && p.balance_after === 0 && p.due_date === PLAN_DUE[year], s.id);
+          }
+          note(side, '8', p.people.every(q => {
+            const w = ws(s.input, q.spouse);
+            if (q.line === 'NJW4_LINE5' && w === 'NY') return false;
+            if (/^IT2104_LINE/.test(q.line) && w === 'NJ') return false;
+            if (q.line === 'IT2104_LINE4' && home !== 'NYC') return false;
+            if (q.line === 'IT2104_LINE5' && home !== 'Yonkers') return false;
+            return (q.line !== 'NONE') === (q.extra_per_check > 0 || q.step3_add > 0);
+          }), s.id);
+        });
+        const pf = rp.penalty_free;
+        if (pf) {
+          const rem = t => (rp[t] && rp[t].remaining !== null ? rp[t].remaining : null);
+          const okF = pf.fed === null || (nn(pf.fed) && rem('fed') !== null && pf.fed <= Math.max(0, rem('fed')));
+          const nyR = ['ny', 'nyc', 'yonkers'].map(rem);
+          const okN = pf.ny === null || (nn(pf.ny) && nyR.every(z => z !== null) && pf.ny <= Math.max(0, nyR[0] + nyR[1] + nyR[2]));
+          const okJ = pf.nj === null || (nn(pf.nj) && rem('nj') !== null && pf.nj <= Math.max(0, rem('nj')));
+          note(side, '10', okF && okN && okJ && typeof pf.provisional === 'boolean', s.id);
+        }
+      });
+    });
+  }
+  const NAMES = {
+    1: '1. no helper input (every scenario outside plan-*, and plan-none): no withholdingPlan key',
+    2: '2. helper sets rerun without paystub and withholdingPlan: filingStatus, home, values, returns and warnings identical, and no withholdingPlan key',
+    shape: 'shape: warnings each once; every READY return has five tax plans with people',
+    3: '3. split sums: sum of share = |remaining| (INCREASE, DECREASE_*; OVER_WITHHELD: that or 0 when nobody can take it)',
+    4: '4. increase covers the shortfall: 0 <= extra_total - remaining <= sum of (checks - 1) over people with a share',
+    5: '5. decrease never causes owing: remaining <= balance_after <= 0',
+    6: '6. whole dollars; extra, Step 3, over per paycheck, extra_total, direct_payment, share, checks 0 or more',
+    7: '7. pay directly covers it: direct_payment = remaining > 0, balance_after 0, the year\'s due date',
+    8: '8. no line where none is supported, and a line exactly when an amount goes on it',
+    10: '10. penalty-free figures 0 or more and at most the shortfall of the same taxes'
+  };
+  const md = [], summary = [], json = {};
+  Object.keys(NAMES).forEach(kind => {
+    const parts = ['engine', 'reference'].map(side => {
+      const o = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+      json[`${side}|${kind}`] = o;
+      return `${side} ${o.n - o.fail}/${o.n} hold${o.fail ? ` (first failure #${o.first})` : ''}${o.skipped ? `, ${o.skipped} not checked (threw)` : ''}`;
+    });
+    md.push(`- ${NAMES[kind]}: ${parts.join('; ')}.`);
+    summary.push(`helper invariant ${kind}: ${parts.join('; ')}`);
+  });
+  return { md, summary, json };
+}
+
+const SET_FILTER = (() => {
+  const a = process.argv.indexOf('--sets');
+  if (a < 0) return null;
+  const v = process.argv[a + 1];
+  if (!v) throw new Error('--sets needs a prefix, e.g. --sets plan-');
+  return v.split(',').filter(Boolean);
+})();
 main();

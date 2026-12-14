@@ -1,6 +1,6 @@
 # Roadmap: wider coverage
 
-**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
+**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4) is done in `docs/spec.md` section 16, the engine and the Python reference; its page is being built. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
 
 ## Coverage
 
@@ -26,6 +26,7 @@ Each rests on research with quoted official sources (see `CLAUDE.md` hard rules)
 | New Jersey nonresident return | NJ-1040NR for a New York resident working in New Jersey | done |
 | New York credit for tax paid to New Jersey | IT-112-R, the mirror of the New Jersey credit for tax paid to New York | done |
 | Federal and state loop | One rule for every home and status (`docs/spec.md` section 1, rules L1 to L8) | done |
+| Withholding helper (the W-4 helper) | From optional pay stub entries, per tax and person: what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly and by when, so the year ends owing nothing; plus the least extra that avoids the underpayment penalty (`docs/spec.md` section 16) | done |
 
 ## Code structure
 
@@ -50,6 +51,10 @@ All research is quoted official text with URLs (`docs/research/INDEX.md`).
 | Outside-tool differences for New York homes | `docs/research/26-outside-differences-new-york-homes.md` |
 | The federal and state loop | `docs/research/27-federal-state-loop.md` |
 | Hand-worked return, New Jersey home with Yonkers pay and other New York pay | `docs/research/28-hand-worked-nj-resident-new-york-and-yonkers-pay.md` |
+| Withholding forms, employer methods and penalty rules | `docs/research/29-withholding-forms-and-methods.md` |
+| Withholding helper design options | `docs/research/30-w4-helper-design-options.md` |
+| Review of the withholding research | `docs/research/31-review-of-withholding-research.md` |
+| Hand-worked withholding plans | `docs/research/32-hand-worked-withholding-plans.md` |
 
 ## Checking
 
@@ -65,12 +70,14 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | 1 | Filing statuses: single, head of household, married filing separately with a "joint or separate, which is cheaper" comparison | done |
 | 2 | New York State residents working in New York or New Jersey | done |
 | 3 | New York City and Yonkers, including the Yonkers earnings tax for commuters | done (built with phase 2) |
+| 4 | Withholding helper: what to change on the withholding forms for the rest of the year. No outside tool computes a plan, so the comparison with outside tools is replaced by the review of the research (`research/31`) | done |
 
 ## Ideas not built
 
 | Idea | Why it is not built yet |
 |---|---|
 | A "work it out from my W-2" helper | The page asks for salary and pre-tax amounts; a helper would derive them from W-2 boxes |
+| Simulating employer payroll in the withholding helper | The helper spreads what is still owed over the paychecks left (`docs/decisions.md` Helper 1). Simulating each employer's withholding tables (`research/30` Design B) could later serve as a check of the stub figures the person enters |
 | Employer HSA money (and HSA contributions made outside payroll) | New Jersey and New York treatment is not settled by an official source (`docs/decisions.md` Open questions) |
 | New York's 85% credit for donations to state funds (Charitable Gifts Trust Fund) | Out of scope today (`docs/spec.md` section 1, not covered) |
 | A separate field for U.S. Treasury interest | New York does not tax it; today all interest is treated as taxed by New York and the page says so (`docs/decisions.md` Homes 2) |

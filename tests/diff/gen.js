@@ -1621,6 +1621,392 @@ function schoolAgiSets() {
   return out;
 }
 
+// ---------------------------------------------------------------- withholding helper (docs/spec.md section 16)
+// Sets plan-*: paystub and withholdingPlan inputs on households of every status, home, work state and year. Appended
+// after every earlier set with its own seed. Withholding is steered with the engine's year tax (values only; the
+// helper never changes them) so that each tax lands on a chosen remaining amount: shortfall, excess, zero or a pinned
+// boundary. Steered pins are exact for the engine version present at generation time; fuzz depends only on the seed.
+const PL_FREQS = ['weekly', 'biweekly', 'semimonthly', 'monthly'];
+const PL_N = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };          // draft section 10, Table 3
+const PL_M = { weekly: 53, biweekly: 27, semimonthly: 24, monthly: 12 };          // draft section 10, C4
+const PL_TAXES = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
+const PL_HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
+const PL_STATUSES = ['joint', 'single', 'hoh', 'separate'];
+const PL_YEARS = [2025, 2026];
+const PL_JOBS = ['NY', 'NYY', 'NJ', 'none'];        // NYY: New York job in Yonkers
+const PL_WARN_PCT = 50;
+const plGroups = st => (st === 'separate' ? [[0], [1]] : st === 'single' || st === 'hoh' ? [[0]] : [[0, 1]]);
+function plSpouse(job, salary) {
+  if (job === 'none') return spouse('none', 0);
+  return spouse(job === 'NJ' ? 'NJ' : 'NY', salary, job === 'NYY' ? { workInYonkers: true } : {});
+}
+function plInput(year, status, home, jobs, salaries, o) {
+  const sps = jobs.map((j, i) => plSpouse(j, salaries[i]));
+  const inp = base(year, o);
+  inp.filingStatus = status;
+  inp.home = home;
+  inp.spouses = sps;
+  if (status === 'hoh' && !inp.dependents.length) inp.dependents = [kid(6)];
+  return inp;
+}
+// draft section 5: (required, optional, has a form line) for a person by job and home
+function plRole(job, home, j) {
+  const ny = job === 'NY' || job === 'NYY', nj = job === 'NJ', ykw = job === 'NYY' && home !== 'Yonkers';
+  if (job === 'none') return [false, false, false];
+  if (j === 'fed') return [true, false, true];
+  if (j === 'ny') return [ny, nj && home !== 'NJ', ny];
+  if (j === 'nyc') return [home === 'NYC' && ny, home === 'NYC' && nj, home === 'NYC' && ny];
+  if (j === 'yonkers') return [(home === 'Yonkers' && ny) || ykw, home === 'Yonkers' && nj, home === 'Yonkers' && ny];
+  return [nj, home === 'NJ' && ny, nj];
+}
+// Year tax per return and tax (draft section 7.1) plus the section 8 inputs, from the engine's values (no paystub).
+function plTaxes(inp) {
+  const x = clone(inp);
+  x.spouses.forEach(s => { delete s.paystub; });
+  delete x.withholdingPlan;
+  let r;
+  try { r = E.computeTaxes(x); } catch (e) { return null; }
+  const vs = inp.filingStatus === 'separate' ? r.returns.map(t => t.values) : [r.values];
+  return vs.map(v => ({ fed: v.fed_total_tax - v.fed_addl_medicare_withheld, ny: v.ny_tax, nyc: v.nyc_tax,
+    yonkers: v.yonkers_tax, nj: v.nj_total_tax, fedTotal: v.fed_total_tax, addl: v.fed_addl_medicare_withheld,
+    njCredits: v.nj_property_credit + v.nj_eitc + v.nj_care_credit + v.nj_ctc, v }));
+}
+const toMoney = c => Math.round(c) / 100;     // whole cents as a dollar amount with at most 2 decimals
+// One person's stub skeleton: frequency, paychecks left n, before the change b, pay per paycheck in cents.
+function plStub(R, freq, o) {
+  o = o || {};
+  const M = PL_M[freq];
+  const n = o.n != null ? o.n : R.chance(0.1) ? R.pick([0, 1, M]) : R.int(0, M);
+  const b = o.b != null ? o.b : R.chance(0.6) ? 0 : R.int(0, n);
+  const pay = o.pay != null ? o.pay : R.int(30000, 1500000);
+  return { freq, n, b, pay, td: {}, pc: {} };
+}
+// Steer tax j on one return to land `remaining` on target (whole dollars), spreading the projection over the holders.
+// Returns false when the target needs a negative projection.
+function plSteer(R, people, j, T, target, o) {
+  o = o || {};
+  const proj = T - target;
+  if (proj < 0) return false;
+  const holders = people.filter(p => p.stub && p.roles[j][0]);
+  const hs = holders.length ? holders : people.filter(p => p.stub && p.roles[j][1]).slice(0, o.optional ? 2 : 0);
+  if (!hs.length) return proj === 0;
+  let cents = proj * 100 + (o.jitter != null ? o.jitter : R.chance(0.2) ? R.pick([-50, 49, R.int(-50, 49)]) : 0);
+  if (cents < 0) cents = 0;
+  hs.forEach((p, k) => {
+    const st = p.stub;
+    const last = k === hs.length - 1;
+    const share = last ? cents : Math.floor(cents * R());
+    // per-check part first, the rest is "so far"
+    const pcMax = st.n > 0 ? Math.floor(share / st.n) : 0;
+    const pc = o.pc != null && o.pc[p.i] != null ? Math.min(o.pc[p.i], pcMax) : R.chance(0.1) ? 0 : R.int(0, Math.min(pcMax, Math.round(st.pay * 0.4)));
+    st.pc[j] = pc;
+    st.td[j] = share - pc * st.n;
+    cents -= share;
+  });
+  return true;
+}
+function plWrite(st, keep) {
+  const s = { frequency: st.freq, checksLeft: st.n, payPerCheck: toMoney(st.pay), withheldToDate: {}, withheldPerCheck: {} };
+  if (st.b || (keep && keep.b0)) s.checksBeforeChange = st.b;
+  PL_TAXES.forEach(j => {
+    if (st.td[j] != null) s.withheldToDate[j] = toMoney(st.td[j]);
+    if (st.pc[j] != null) s.withheldPerCheck[j] = toMoney(st.pc[j]);
+  });
+  return s;
+}
+// A whole helper household: jobs and salaries per person, stubs for working people, each tax steered to a target kind.
+// kinds: per tax 'short' | 'excess' | 'zero' | 'free' (random entries) | a number (remaining exactly).
+function plBuild(R, year, status, home, jobs, o) {
+  o = o || {};
+  const sal = jobs.map(j => (j === 'none' ? 0 : R.chance(0.5) ? R.int(20000, 140000) : R.int(140000, 600000)));
+  const inp = plInput(year, status, home, jobs, o.salaries || sal, o.extra);
+  const T = plTaxes(inp);
+  if (!T) return inp;
+  const people = jobs.map((job, i) => {
+    const onReturn = status === 'single' || status === 'hoh' ? i === 0 : true;
+    const freq = o.freqs ? o.freqs[i] : R.pick(PL_FREQS);
+    const stubIt = onReturn && (job !== 'none' || (o.noneStub && R.chance(0.5))) && !(o.noStub && o.noStub[i]);
+    const roles = {}; PL_TAXES.forEach(j => { roles[j] = plRole(job, home, j); });
+    return { i, job, roles, stub: stubIt ? plStub(R, freq, o.stub && o.stub[i]) : null };
+  });
+  plGroups(status).forEach((g, r) => {
+    const ppl = g.map(i => people[i]);
+    PL_TAXES.forEach(j => {
+      const kind = o.kinds && o.kinds[j] != null ? o.kinds[j] : R.pick(['short', 'short', 'excess', 'zero', 'free']);
+      const t = T[r][j];
+      let target = null;
+      if (typeof kind === 'number') target = kind;
+      else if (kind === 'short') target = R.chance(0.3) ? R.int(1, 60) : Math.round(R.logu(1, Math.max(2, Math.abs(t) * 0.3 + 50)));
+      else if (kind === 'excess') target = -(R.chance(0.3) ? R.int(1, 60) : Math.round(R.logu(1, Math.max(2, Math.abs(t) * 0.3 + 50))));
+      else if (kind === 'zero') target = 0;
+      if (target === null || !plSteer(R, ppl, j, t, target, { optional: R.chance(0.3) })) {
+        ppl.forEach(p => {
+          if (!p.stub || !(p.roles[j][0] || p.roles[j][1] || R.chance(0.05))) return;
+          p.stub.td[j] = R.chance(0.15) ? 0 : R.int(0, Math.max(100, Math.abs(t) * 80));
+          p.stub.pc[j] = R.chance(0.15) ? 0 : R.int(0, Math.max(100, Math.round(p.stub.pay * 0.1)));
+        });
+      }
+    });
+  });
+  people.forEach(p => { if (p.stub) inp.spouses[p.i].paystub = plWrite(p.stub); });
+  if (o.share !== undefined) inp.withholdingPlan = { extraShareA: o.share };
+  return inp;
+}
+const plShare = R => R.pick([undefined, null, 0, 1, 0.5, Math.round(R() * 10000) / 10000, Math.round(R() * 100) / 100]);
+
+// plan-none: paystubs that do not request the helper (draft section 3 "absent"), withholdingPlan alone (invariant 1)
+function planNone(R, n) {
+  const out = [];
+  const junk = [() => ({}), () => [], () => 'x', () => 7, () => true,
+    () => ({ frequency: null, checksLeft: '', payPerCheck: null, withheldToDate: { fed: null, nj: '' }, withheldPerCheck: {} }),
+    () => ({ unknownKey: 5, other: 'weekly' }), () => ({ withheldToDate: 5, withheldPerCheck: [1, 2] }),
+    () => ({ frequency: '' }), () => ({ withheldToDate: { fedx: 100 } })];
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(PL_YEARS), status = R.pick(PL_STATUSES), home = R.pick(PL_HOMES);
+    const jobs = [R.pick(PL_JOBS), R.pick(PL_JOBS)];
+    const inp = plInput(year, status, home, jobs, jobs.map(j => (j === 'none' ? 0 : R.int(15000, 400000))));
+    const k = R.int(0, 3);
+    if (k !== 1) inp.spouses.forEach(s => { if (R.chance(0.7)) s.paystub = R.pick(junk)(); });
+    if (k !== 0) inp.withholdingPlan = R.pick([{ extraShareA: R.pick([0.3, 2, -1, 0, 1, '0.5', true]) }, [], 'x', { other: 1 }, null]);
+    // one-person statuses never read spouses[1]: a given paystub there does not request the helper
+    if ((status === 'single' || status === 'hoh') && R.chance(0.3)) inp.spouses[1].paystub = { frequency: 'weekly', checksLeft: 3, payPerCheck: 1000, withheldToDate: { fed: 10 }, withheldPerCheck: { fed: 1 } };
+    out.push({ set: 'plan-none', label: `${year} ${status} ${home} ${jobs.join('/')} no helper input #${i}`, input: inp });
+  }
+  return out;
+}
+// plan-<status>-grid: every home x job (pair) x frequency x year, taxes steered to a random mix of outcomes
+function planGrid(R) {
+  const out = [];
+  for (const status of PL_STATUSES) for (const year of PL_YEARS) for (const home of PL_HOMES) {
+    const pairs = status === 'single' || status === 'hoh' ? PL_JOBS.map(j => [j, R.pick(PL_JOBS)]) : PL_JOBS.flatMap(a => PL_JOBS.map(b => [a, b]));
+    for (const jobs of pairs) {
+      const fps = status === 'joint' ? PL_FREQS.flatMap(a => PL_FREQS.map(b => [a, b])) : PL_FREQS.map(f => [f, R.pick(PL_FREQS)]);
+      const reps = status === 'joint' ? 1 : status === 'separate' ? 3 : 6;
+      for (const freqs of fps) for (let k = 0; k < reps; k++) {
+        const share = status === 'joint' || R.chance(0.2) ? plShare(R) : undefined;
+        const inp = plBuild(R, year, status, home, jobs, { freqs, share, noneStub: true });
+        out.push({ set: `plan-${status}-grid`, label: `${status} ${year} ${home} ${jobs.join('/')} ${freqs.join('/')} share ${share}`, input: inp });
+      }
+    }
+  }
+  return out;
+}
+// plan-joint-share: the split (draft 7.4) on both-eligible couples: by pay (equal and unequal), all on one, custom,
+// 5 decimals at a round4 half, out of range, not a number; pay per paycheck up to 10,000,000 (split product above 2^53)
+function planShare(R, n) {
+  const out = [];
+  const shares = [null, undefined, 0, 1, 0.5, 0.25, 0.75, 0.0001, 0.9999, 0.12345, 0.98765, 0.00005, 0.99995, -0.5, 1.5, 2, -0.00001,
+    1.00001, '0.5', true, false, [], {}];
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(PL_YEARS), home = R.pick(PL_HOMES);
+    const jobs = R.pick([['NY', 'NY'], ['NJ', 'NJ'], ['NY', 'NJ'], ['NYY', 'NY'], ['NJ', 'NYY'], ['NY', 'NYY']]);
+    const share = R.chance(0.7) ? R.pick(shares) : Math.round(R() * 1e4) / 1e4;
+    const big = R.chance(0.15);
+    const equal = R.chance(0.2);
+    const f = R.pick(PL_FREQS);
+    const stub = [{ pay: big ? R.int(1e8, 1e9) : undefined }, {}];
+    if (equal) { const s = plStub(R, f); stub[0] = { n: s.n, b: 0, pay: s.pay }; stub[1] = { n: s.n, b: 0, pay: s.pay }; }
+    const kinds = {}; PL_TAXES.forEach(j => { kinds[j] = R.pick(['short', 'excess', 'short']); });
+    if (big) kinds.fed = -R.int(1e6, 9e7);
+    const inp = plBuild(R, year, 'joint', home, jobs, { freqs: [f, equal ? f : R.pick(PL_FREQS)], share, stub, kinds,
+      salaries: big ? [R.int(2e7, 9e7), R.int(50000, 300000)] : undefined });
+    out.push({ set: 'plan-joint-share', label: `joint ${year} ${home} ${jobs.join('/')} share ${JSON.stringify(share)}${equal ? ' equal pay' : ''}${big ? ' big pay' : ''} #${i}`, input: inp });
+  }
+  return out;
+}
+// plan-partial: invalid and partial stub entries (draft section 4 V1 to V8, partial entries, incomplete returns)
+function planPartial(R, n) {
+  const out = [];
+  const bad = [() => 'abc', () => '12', () => ' ', () => true, () => false, () => [], () => ({}), () => -R.int(1, 5000),
+    () => -0.01, () => R.int(1, 99) + 0.5, () => 1e13, () => 0.001, () => 0.005, () => 1e15];
+  const keys = ['frequency', 'checksLeft', 'checksBeforeChange', 'payPerCheck', 'td', 'pc'];
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(PL_YEARS), status = R.pick(PL_STATUSES), home = R.pick(PL_HOMES);
+    const jobs = [R.pick(['NY', 'NJ', 'NYY', 'NY', 'NJ', 'none']), R.pick(PL_JOBS)];
+    const noStub = [false, R.chance(0.15)];
+    const inp = plBuild(R, year, status, home, jobs, { noStub, noneStub: true, share: status === 'joint' ? plShare(R) : undefined });
+    const g = status === 'single' || status === 'hoh' ? [0] : [0, 1];
+    const what = [];
+    const hits = R.int(1, 3);
+    for (let h = 0; h < hits; h++) {
+      const s = inp.spouses[R.pick(g)];
+      if (!s.paystub) continue;
+      const ps = s.paystub, k = R.pick(keys);
+      if (k === 'frequency') { const v = R.pick(['Weekly', 'WEEKLY', 'daily', 'quarterly', '', ' ', 52, true, null, 'biweekly ']); ps.frequency = v; what.push(`frequency ${JSON.stringify(v)}`); }
+      else if (k === 'checksLeft') { const v = R.pick([R.int(54, 200), -3, 2.7, 26.5, 27.9, 0.4, null, ''].concat([R.pick(bad)()])); ps.checksLeft = v; what.push(`checksLeft ${JSON.stringify(v)}`); }
+      else if (k === 'checksBeforeChange') { const v = R.pick([ps.checksLeft + R.int(1, 10), -1, 1.5, 0.9, null, ''].concat([R.pick(bad)()])); ps.checksBeforeChange = v; what.push(`checksBeforeChange ${JSON.stringify(v)}`); }
+      else if (k === 'payPerCheck') { const v = R.pick([R.pick(bad)(), null, '', 0, -100]); ps.payPerCheck = v; what.push(`payPerCheck ${JSON.stringify(v)}`); }
+      else {
+        const grp = k === 'td' ? 'withheldToDate' : 'withheldPerCheck', j = R.pick(PL_TAXES);
+        const v = R.chance(0.4) ? undefined : R.pick([null, '', R.pick(bad)()]);
+        if (R.chance(0.08)) { ps[grp] = R.pick([null, 5, 'x', []]); what.push(`${grp} ${JSON.stringify(ps[grp])}`); }
+        else { if (!ps[grp] || typeof ps[grp] !== 'object' || Array.isArray(ps[grp])) ps[grp] = {};
+          if (v === undefined) delete ps[grp][j]; else ps[grp][j] = v; what.push(`${grp}.${j} ${v === undefined ? 'missing' : JSON.stringify(v)}`); }
+      }
+    }
+    // a working spouse with salary 0 and no paystub is not active and does not make the return incomplete
+    if (R.chance(0.08) && status !== 'single' && status !== 'hoh' && jobs[1] !== 'none') { inp.spouses[1].salary = 0; delete inp.spouses[1].paystub; what.push('spouse 2 salary 0 no stub'); }
+    out.push({ set: 'plan-partial', label: `${status} ${year} ${home} ${jobs.join('/')} ${what.join('; ') || 'one spouse without stub'} #${i}`, input: inp });
+  }
+  return out;
+}
+// plan-edges: pinned boundaries of draft sections 4, 7 and 8 on single NJ, NY, NYC and Yonkers households
+function planEdges(R) {
+  const out = [];
+  const push = (label, inp) => out.push({ set: 'plan-edges', label, input: inp });
+  for (const year of PL_YEARS) for (const home of PL_HOMES) for (const job of ['NY', 'NJ', 'NYY']) {
+    const st = home === 'NJ' ? 'single' : R.pick(['single', 'hoh']);
+    const tag = `${year} ${home} ${st} ${job}`;
+    // remaining -1, 0, 1 for each tax; projected at the half-cent rounding edge
+    for (const j of PL_TAXES.filter(t => plRole(job, home, t).some(Boolean))) for (const d of [-1, 0, 1]) for (const jit of [-51, -50, 0, 49, 50]) {
+      const kinds = {}; PL_TAXES.forEach(t => { kinds[t] = 0; }); kinds[j] = d;
+      push(`${tag} ${j} remaining ${d} jitter ${jit}`, plEdge(R, year, st, home, job, { kinds, jitter: jit }));
+    }
+    // m = 0, 1, M; n = 0 with blank per-check entries; b = n; m = M = N + 1
+    for (const f of PL_FREQS) for (const [n, b] of [[0, 0], [1, 0], [1, 1], [2, 1], [PL_M[f], 0], [PL_M[f], PL_M[f]], [PL_M[f], 1], [PL_N[f], 0]]) {
+      for (const kind of ['short', 'excess']) {
+        const inp = plEdge(R, year, st, home, job, { freq: f, n, b, kinds: { fed: kind, ny: kind, nyc: kind, yonkers: kind, nj: kind } });
+        if (n === 0 && R.chance(0.5)) delete inp.spouses[0].paystub.withheldPerCheck;
+        push(`${tag} ${f} n ${n} b ${b} ${kind}`, inp);
+      }
+    }
+    // Step 3 cap boundary: x x 100 = W_pc x m (and one either side); W_pc 0 with an excess
+    for (const f of PL_FREQS) for (const d of [-1, 0, 1]) {
+      const m = R.int(1, PL_M[f]), wpc = R.int(1, 800);
+      push(`${tag} ${f} Step 3 cap x = W_pc x m ${d >= 0 ? '+' : ''}${d}`, plEdge(R, year, st, home, job, { freq: f, n: m, b: 0, kinds: { fed: -(wpc * m + d) }, pc: [wpc * 100] }));
+    }
+    for (const f of PL_FREQS) push(`${tag} ${f} federal excess with nothing withheld per check`, plEdge(R, year, st, home, job, { freq: f, kinds: { fed: -R.int(1, 3000) }, pc: [0] }));
+    // half-pay and exceeds-pay warnings: E_sum x 200 vs p, E_sum x 100 + W_sum vs p (one cent either side)
+    for (const f of PL_FREQS) for (const d of [-1, 0, 1]) {
+      const m = R.int(1, Math.min(6, PL_M[f])), e = R.int(50, 3000);
+      const only = { fed: e * m, ny: 0, nyc: 0, yonkers: 0, nj: 0 };
+      push(`${tag} ${f} half-pay boundary ${d}`, plEdge(R, year, st, home, job, { freq: f, n: m, b: 0, kinds: only, pcAll: 0, payFor: { e, half: true, d } }));
+      push(`${tag} ${f} exceeds-pay boundary ${d}`, plEdge(R, year, st, home, job, { freq: f, n: m, b: 0, kinds: only, payFor: { e, half: false, d } }));
+    }
+    // penalty-free boundaries (draft section 8): T_p - paid = floor - 1, floor, floor + 1; required - paid = -1, 0, 1
+    for (const d of [-1, 0, 1]) for (const fig of ['fed', 'ny', 'nj']) for (const kind of ['floor', 'pct']) {
+      push(`${tag} penalty ${fig} ${kind} ${d}`, plEdge(R, year, st, home, job, { penalty: { fig, kind, d } }));
+    }
+  }
+  // New Jersey refundable credits in the penalty test and negative year tax (credits above the tax)
+  for (const year of PL_YEARS) for (let i = 0; i < 40; i++) {
+    const deps = Array.from({ length: R.int(1, 3) }, () => kid(R.int(0, 12)));
+    const st = R.pick(['joint', 'hoh', 'single']);
+    const jobs = st === 'joint' ? [R.pick(['NJ', 'NY']), R.pick(['NJ', 'none'])] : ['NJ', 'none'];
+    const inp = plBuild(R, year, st, 'NJ', jobs, { salaries: [R.int(8000, 60000), R.int(5000, 30000)],
+      extra: { dependents: deps, childcare: R.pick([0, 3000, 8000]), propertyTax: R.pick([0, 4000]) } });
+    out.push({ set: 'plan-edges', label: `${year} NJ ${st} refundable credits #${i}`, input: inp });
+  }
+  return out;
+}
+// One single (or head of household) person with a steered stub. o: freq, n, b, kinds, jitter, pc (cents per check
+// for fed), payFor (pay per check set from the extra e: half-pay or exceeds-pay boundary), penalty pin.
+function plEdge(R, year, st, home, job, o) {
+  const f = o.freq || R.pick(PL_FREQS);
+  const n = o.n != null ? o.n : R.int(2, PL_M[f]);
+  const b = o.b != null ? o.b : 0;
+  const inp = plInput(year, st, home, [job, 'none'], [R.int(25000, 300000), 0]);
+  const T = plTaxes(inp);
+  if (!T) return inp;
+  const t = T[0];
+  const p = { i: 0, job, roles: {}, stub: { freq: f, n, b, pay: R.int(150000, 900000), td: {}, pc: {} } };
+  PL_TAXES.forEach(j => { p.roles[j] = plRole(job, home, j); });
+  const kinds = Object.assign({}, o.kinds || {});
+  if (o.penalty) {
+    const { fig, kind, d } = o.penalty;
+    const PW = { fed: [90, 1000], ny: [90, 300], nj: [80, 400] }[fig];
+    if (fig === 'fed') {
+      const Tp = t.fedTotal;
+      const paid = kind === 'floor' ? Tp - PW[1] - d : Math.ceil(Tp * PW[0] / 100) - d;
+      kinds.fed = Tp - (paid - t.addl) - t.addl;
+    } else if (fig === 'nj') {
+      const Tp = t.nj + t.njCredits;
+      const paid = kind === 'floor' ? Tp - PW[1] - d : Math.ceil(Tp * PW[0] / 100) - d;
+      kinds.nj = t.nj - (paid - t.njCredits);
+    } else {
+      const k = (home !== 'NJ' || job !== 'NJ' ? 1 : 0) + (home === 'NYC' ? 1 : 0) + (home === 'Yonkers' || job === 'NYY' ? 1 : 0);
+      const Tp = t.ny + t.nyc + t.yonkers;
+      const paid = kind === 'floor' ? Tp - PW[1] * k - d : Math.ceil(Tp * PW[0] / 100) - d;
+      // put the whole combined projection on the state tax; city and Yonkers withheld exactly their tax
+      kinds.nyc = 0; kinds.yonkers = 0;
+      kinds.ny = t.ny - (paid - t.nyc - t.yonkers);
+    }
+  }
+  PL_TAXES.forEach(j => {
+    const kind = kinds[j] != null ? kinds[j] : R.pick(['short', 'excess', 'zero']);
+    let target = typeof kind === 'number' ? kind : kind === 'zero' ? 0 : (kind === 'short' ? 1 : -1) * R.int(1, 2500);
+    const pc = o.pcAll != null ? { 0: o.pcAll } : j === 'fed' && o.pc ? { 0: o.pc[0] } : null;
+    if (!plSteer(R, [p], j, t[j], target, { jitter: o.jitter != null ? o.jitter : 0, pc, optional: true })) plSteer(R, [p], j, t[j], 0, { jitter: 0, optional: true });
+  });
+  if (o.pc && p.stub.pc.fed !== o.pc[0] && n > 0) {
+    // the requested per-check amount did not fit under the target: move the difference into "so far" if possible
+    const want = o.pc[0], diff = (want - p.stub.pc.fed) * n;
+    if (p.stub.td.fed != null && p.stub.td.fed - diff >= 0) { p.stub.td.fed -= diff; p.stub.pc.fed = want; }
+  }
+  if (o.payFor) {
+    const { e, half, d } = o.payFor;
+    const wsum = PL_TAXES.reduce((a, j) => a + (p.stub.pc[j] || 0), 0);
+    // extra per check is e only when fed alone is short; other taxes balanced
+    p.stub.pay = Math.max(1, (half ? e * 100 * 100 / PL_WARN_PCT : e * 100 + wsum) + d);
+  }
+  inp.spouses[0].paystub = plWrite(p.stub, { b0: R.chance(0.5) });
+  return inp;
+}
+// plan-yonkers and plan-cross: Yonkers workers at every home but Yonkers, Yonkers residents (with and without a job in
+// Yonkers), NJ-home New York workers and NY-home New Jersey workers with and without the other state's entries
+function planCross(R, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(PL_YEARS), status = R.pick(PL_STATUSES);
+    const yon = i % 2 === 0;
+    let home, jobs;
+    if (yon) { home = R.pick(PL_HOMES); jobs = [R.pick(['NYY', 'NYY', 'NY']), R.pick(['NYY', 'NJ', 'none', 'NY'])]; }
+    else { home = R.pick(PL_HOMES); jobs = home === 'NJ' ? ['NY', R.pick(['NY', 'NYY', 'NJ', 'none'])] : ['NJ', R.pick(['NJ', 'NY', 'none'])]; }
+    if (R.chance(0.5)) jobs.reverse();
+    const inp = plBuild(R, year, status, home, jobs, { share: status === 'joint' ? plShare(R) : undefined,
+      kinds: { nj: R.pick(['short', 'free', 'excess', 'zero']), ny: R.pick(['short', 'free', 'excess']) } });
+    // other state's entries blank on some stubs (optional tax: blank counts as 0)
+    inp.spouses.forEach(s => {
+      if (!s.paystub || !R.chance(0.4)) return;
+      const j = s.workState === 'NJ' ? R.pick(['ny', 'nyc', 'yonkers']) : 'nj';
+      delete s.paystub.withheldToDate[j]; delete s.paystub.withheldPerCheck[j];
+    });
+    out.push({ set: yon ? 'plan-yonkers' : 'plan-cross', label: `${status} ${year} ${home} ${jobs.join('/')} #${i}`, input: inp });
+  }
+  return out;
+}
+// plan-fuzz: unsteered random entries, seed only
+function planFuzz(R, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const year = R.pick(PL_YEARS), status = R.pick(PL_STATUSES), home = R.pick(PL_HOMES);
+    const jobs = [R.pick(PL_JOBS), R.pick(PL_JOBS)];
+    const inp = plInput(year, status, home, jobs, jobs.map(j => (j === 'none' ? 0 : R.chance(0.1) ? 0 : R.logu(5000, 2000000))),
+      R.chance(0.3) ? { dependents: [kid(R.int(0, 16))], childcare: R.pick([0, 5000]) } : {});
+    inp.spouses.forEach(s => {
+      if (R.chance(0.15)) return;
+      const f = R.chance(0.97) ? R.pick(PL_FREQS) : R.pick(['daily', 'Weekly', 7]);
+      const M = PL_M[f] || 12;
+      const ps = { frequency: f, checksLeft: R.chance(0.95) ? R.int(0, M) : R.odd(-5, 60), payPerCheck: R.chance(0.97) ? R.logu(50, 200000) : R.pick([0, -5, '100']),
+        withheldToDate: {}, withheldPerCheck: {} };
+      if (R.chance(0.4)) ps.checksBeforeChange = R.chance(0.95) ? R.int(0, ps.checksLeft > 0 ? Math.floor(ps.checksLeft) : 0) : R.odd(-2, 70);
+      PL_TAXES.forEach(j => {
+        if (R.chance(0.85)) ps.withheldToDate[j] = R.chance(0.1) ? 0 : R.logu(1, 200000);
+        if (R.chance(0.85)) ps.withheldPerCheck[j] = R.chance(0.1) ? 0 : R.logu(0.5, 20000);
+      });
+      s.paystub = ps;
+    });
+    if (R.chance(0.5)) inp.withholdingPlan = { extraShareA: R.chance(0.9) ? Math.round(R() * 1e5) / 1e5 : R.odd(-1, 2) };
+    out.push({ set: 'plan-fuzz', label: `fuzz ${status} ${year} ${home} ${jobs.join('/')} #${i}`, input: inp });
+  }
+  return out;
+}
+function planSets() {
+  const R = rng(20341213);
+  return [].concat(planNone(R, 2000), planGrid(R), planShare(R, 1500), planPartial(R, 4000), planEdges(R),
+    planCross(R, 3000), planFuzz(R, 8000));
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -1662,6 +2048,8 @@ function generate(opts) {
   if (!opts || opts.homes !== false) all.push(...mfsUnsettledSets());
   // City school credit federal AGI limit (ruling 13): appended last, no random draws.
   if (!opts || opts.homes !== false) all.push(...schoolAgiSets());
+  // Withholding helper (docs/spec.md section 16): appended last, own seed. generate({ plan: false }) leaves them out.
+  if (!opts || opts.plan !== false) all.push(...planSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }

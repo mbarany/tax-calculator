@@ -17,7 +17,7 @@ CLI: python3 ref.py < inputs.json  (JSON array of inputs) -> JSON array of outpu
 import copy
 import json
 import sys
-from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING, getcontext
+from decimal import Decimal, ROUND_HALF_UP, ROUND_CEILING, ROUND_FLOOR, getcontext
 
 getcontext().prec = 50
 D = Decimal
@@ -2523,7 +2523,405 @@ def compute(inp, _with_savings=True, pass_limit=None):
     res = {"filingStatus": status, "home": home, "values": _out(v), "warnings": uniq, "detail": detail}
     if rets is not None:
         res["returns"] = [{"spouse": r, "values": _out(rets[r])} for r in (0, 1)]
+    if _with_savings:
+        # helper draft section 7: runs once on the finished result, never inside the donation rerun
+        people = [{"workState": H["sp"][i]["ws"], "salary": H["sp"][i]["salary"], "yonkersWorker": H["sp"][i]["yk"],
+                   "paystub": _raw_paystub(inp, i)} for i in (0, 1)]
+        rvals = [x["values"] for x in res["returns"]] if rets is not None else [res["values"]]
+        plan = plan_withholding(year, status, home, people, inp.get("withholdingPlan"), rvals)
+        if plan is not None:
+            res["withholdingPlan"] = plan
     return res
+
+
+# ---------------------------------------------------------------------------
+# Withholding helper (docs/spec.md section 16). Integer arithmetic only: cents until
+# section 7.2 step 2, whole dollars after. Python ints are exact, so the section 7.4 split needs no special care.
+# ---------------------------------------------------------------------------
+WH_TAXES = ("fed", "ny", "nyc", "yonkers", "nj")
+WH_TAX_NAME = {"fed": "federal", "ny": "New York State", "nyc": "New York City", "yonkers": "Yonkers", "nj": "New Jersey"}
+WH_FREQS = ("weekly", "biweekly", "semimonthly", "monthly")
+HELPER_EXTRA_WARN_PERCENT = 50     # research 30 decision 7 (a page choice, the same every year); draft D2, 7.9
+
+
+def _wh_params(provisional, last_due):
+    return {
+        # draft section 10: research 29 1c and 6, Pub 15-T Table 3 (W3 p.10, W4 p.9); NYS-50-T-Y Table P (N7 p.25)
+        "periodsPerYear": {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12},
+        # draft C4; research 32 CHECK 6 (at most 53 weekly / 27 biweekly paydays in a 365 or 366 day year)
+        "maxChecksLeft": {"weekly": 53, "biweekly": 27, "semimonthly": 24, "monthly": 12},
+        "safeHarbourProvisional": provisional,      # R9; research 32 section 1 (2026 Form 2210 draft only, P3)
+        "fedSafeHarbourPercent": 90,                # Form 2210 line 5 (P1; 2026 draft P3)
+        "fedNoPenaltyBelow": 1000,                  # Form 2210 lines 4 and 7 (P1; P3)
+        "fedLastDueDate": last_due,                 # Form 1040-ES 4th payment (P13, P14)
+        "nySafeHarbourPercent": 90,                 # IT-2105.9 line 13 (P11); N12, N13
+        "nyNoPenaltyBelowPerTax": 300,              # IT-2105.9 line 15, IT-2105.9-I line 15 (P11, P12); R1
+        "nyLastDueDate": last_due,                  # IT-2105-I (P15, P16); also New York City and Yonkers
+        "njSafeHarbourPercent": 80,                 # NJ-2210 line 4a (J5, P6, P7)
+        "njNoPenaltyBelow": 400,                    # NJ-2210 line 3, NJ-2210NR (P6 to P9)
+        "njLastDueDate": last_due,                  # NJ-2210 "(D) Jan 15" (P6, P7); NJ-1040-ES (P17)
+    }
+
+
+WITHHOLDING = {2025: _wh_params(False, "2026-01-15"), 2026: _wh_params(True, "2027-01-15")}
+WH_DUE_KEY = {"fed": "fedLastDueDate", "ny": "nyLastDueDate", "nyc": "nyLastDueDate", "yonkers": "nyLastDueDate",
+              "nj": "njLastDueDate"}
+
+
+def _raw_paystub(inp, i):
+    sps = inp.get("spouses") or []
+    s = sps[i] if i < len(sps) else None
+    return s.get("paystub") if isinstance(s, dict) else None
+
+
+def _wh_blank(v):
+    """draft Terms: missing, null or the empty string."""
+    return v is None or (isinstance(v, str) and v == "")
+
+
+def _wh_number(v):
+    """draft Terms: a finite number; a boolean is never a number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float, Decimal)):
+        return False
+    return D(str(v)).is_finite()
+
+
+def _wh_cents(v):
+    """draft Terms: half up to the cent of the decimal value, as whole cents."""
+    return int(rhu(D(str(v)), 2) * 100)
+
+
+def _wh_floor(x):
+    return int(D(x).to_integral_value(rounding=ROUND_FLOOR))
+
+
+def _wh_sub(obj, key):
+    return obj.get(key) if isinstance(obj, dict) else None
+
+
+def _wh_stub_entries(ps):
+    """The 14 stub entries (draft section 3) of a JSON-object paystub."""
+    e = [ps.get("frequency"), ps.get("checksLeft"), ps.get("checksBeforeChange"), ps.get("payPerCheck")]
+    for grp in ("withheldToDate", "withheldPerCheck"):
+        e += [_wh_sub(ps.get(grp), j) for j in WH_TAXES]
+    return e
+
+
+def _wh_given(ps):
+    return isinstance(ps, dict) and not all(_wh_blank(x) for x in _wh_stub_entries(ps))
+
+
+def _wh_person(i, person, home, W, warn):
+    """draft section 4 checks V1 to V7 for one person with a given paystub. Returns the cleaned person."""
+    tag = SPOUSE_TAGS[i]
+    ws = person["workState"]
+    yk_worker = bool(person.get("yonkersWorker")) and ws == "NY" and home != "Yonkers"
+    p = {"i": i, "ws": ws, "salary": D(person.get("salary") or 0), "ykw": yk_worker, "given": False, "v1": False,
+         "active": False, "n": 0, "b": 0, "m": 0, "N": 0, "p": 0,
+         "wtd": {j: None for j in WH_TAXES}, "wpc": {j: None for j in WH_TAXES}}
+    ps = person.get("paystub")
+    if not _wh_given(ps):
+        return p
+    p["given"] = True
+    if ws == "none":                                   # V1
+        p["v1"] = True
+        warn("%s has no job; pay stub entries ignored." % tag)
+        return p
+    freq = ps.get("frequency")                          # V2
+    f_ok = False
+    if not _wh_blank(freq):
+        if isinstance(freq, str) and freq in WH_FREQS:
+            f_ok = True
+        else:
+            warn("%s pay frequency is not known; use weekly, biweekly, semimonthly or monthly." % tag)
+    n_ok, n = False, 0
+    if f_ok:                                            # V3
+        v = ps.get("checksLeft")
+        if _wh_blank(v):
+            pass
+        elif not _wh_number(v):
+            warn("%s paychecks left is not a number; left blank." % tag)
+        else:
+            dv = D(str(v))
+            M = W["maxChecksLeft"][freq]
+            used = 0 if dv < 0 else _wh_floor(dv)
+            used = min(used, M)
+            if D(used) != dv:
+                warn("%s paychecks left must be a whole number from 0 to %d; set to %d." % (tag, M, used))
+            n_ok, n = True, used
+    b = 0
+    if f_ok and n_ok:                                   # V4
+        v = ps.get("checksBeforeChange")
+        if _wh_blank(v):
+            b = 0
+        elif not _wh_number(v):
+            warn("%s paychecks before the change is not a number; left blank." % tag)
+            b = 0
+        else:
+            dv = D(str(v))
+            used = 0 if dv < 0 else _wh_floor(dv)
+            used = min(used, n)
+            if D(used) != dv:
+                warn("%s paychecks before the change must be a whole number from 0 to paychecks left; set to %d."
+                     % (tag, used))
+            b = used
+    pay_ok, pay = False, 0                              # V5
+    v = ps.get("payPerCheck")
+    label = "%s pay per paycheck" % tag
+    if _wh_blank(v):
+        pass
+    elif not _wh_number(v):
+        warn("%s is not a number; left blank." % label)
+    else:
+        pay_ok = True
+        if D(str(v)) < 0:
+            warn("%s was negative; set to 0." % label)
+            pay = 0
+        else:
+            pay = _wh_cents(v)
+    for grp, key, words in (("withheldToDate", "wtd", "withheld so far"), ("withheldPerCheck", "wpc", "withheld per paycheck")):
+        for j in WH_TAXES:                              # V6
+            v = _wh_sub(ps.get(grp), j)
+            label = "%s %s %s" % (tag, WH_TAX_NAME[j], words)
+            if _wh_blank(v):
+                continue
+            if not _wh_number(v):
+                warn("%s is not a number; left blank." % label)
+                continue
+            if D(str(v)) < 0:
+                warn("%s was negative; set to 0." % label)
+                p[key][j] = 0
+            else:
+                p[key][j] = _wh_cents(v)
+    if f_ok and n_ok and pay_ok:
+        p.update(active=True, n=n, b=b, m=n - b, N=W["periodsPerYear"][freq], p=pay)
+    else:                                               # V7
+        warn("%s withholding plan needs pay frequency, paychecks left and pay per paycheck." % tag)
+    return p
+
+
+def _wh_roles(p, home, j):
+    """draft section 5 for an active person: (required, optional, form line or None)."""
+    ws, ny_w, nj_w = p["ws"], p["ws"] == "NY", p["ws"] == "NJ"
+    if j == "fed":
+        return True, False, "W4"
+    if j == "ny":
+        return ny_w, nj_w and home in NY_HOMES, "IT2104_LINE3" if ny_w else None
+    if j == "nyc":
+        return home == "NYC" and ny_w, home == "NYC" and nj_w, "IT2104_LINE4" if home == "NYC" and ny_w else None
+    if j == "yonkers":
+        return ((home == "Yonkers" and ny_w) or p["ykw"], home == "Yonkers" and nj_w,
+                "IT2104_LINE5" if home == "Yonkers" and ny_w else None)
+    return nj_w, home == "NJ" and ny_w, "NJW4_LINE5" if nj_w else None
+
+
+def _wh_split(D_, E, a):
+    """draft section 7.4: D_ split over the eligible people E (one or two), exact integers. Returns {i: d_i}."""
+    if len(E) == 1:
+        return {E[0]["i"]: D_}
+    if a is None:
+        w = [E[0]["p"] * E[0]["n"], E[1]["p"] * E[1]["n"]]
+        if w[0] == 0 and w[1] == 0:
+            w = [1, 1]
+    else:
+        w = [a, 10000 - a]
+    W_ = w[0] + w[1]
+    small = 0 if w[0] <= w[1] else 1
+    d_small = (2 * D_ * w[small] + W_) // (2 * W_)
+    return {E[small]["i"]: d_small, E[1 - small]["i"]: D_ - d_small}
+
+
+def _wh_penalty(T_p, paid, pct, floor):
+    """draft section 8 general form."""
+    if pct is None or floor is None:
+        return None
+    required = (T_p * pct + 99) // 100 if T_p > 0 else 0
+    by_percent = max(0, required - paid)
+    by_small = max(0, T_p - paid - floor + 1)
+    return min(by_percent, by_small)
+
+
+def plan_withholding(year, status, home, people, withholding_plan, return_values):
+    """draft section 12 stage: year, filing status, home, the cleaned people (workState, salary, yonkersWorker, raw
+    paystub; two entries), the raw withholdingPlan and per return the values dict (the ten keys of section 12 are read).
+    Returns what result.withholdingPlan holds, or None when the helper is not requested."""
+    W = WITHHOLDING[year]
+    groups = [[0], [1]] if status == "separate" else [[0]] if status in ("single", "hoh") else [[0, 1]]
+    on_returns = [i for g in groups for i in g]
+    if not any(_wh_given(people[i].get("paystub")) for i in on_returns):
+        return None
+    warnings = []
+
+    def warn(s):
+        if s not in warnings:
+            warnings.append(s)
+
+    P = {i: _wh_person(i, people[i], home, W, warn) for i in on_returns}
+    a = None
+    if status == "joint":                               # V8
+        v = _wh_sub(withholding_plan, "extraShareA")
+        if not _wh_blank(v) and _wh_number(v):
+            share = D(str(v))
+            if share < 0:
+                warn("withholdingPlan.extraShareA must be between 0 and 1; set to 0.")
+                share = D(0)
+            elif share > 1:
+                warn("withholdingPlan.extraShareA must be between 0 and 1; set to 1.")
+                share = D(1)
+            a = int(rhu(share, 4) * 10000)
+    plans = []
+    for r, g in enumerate(groups):
+        ppl = [P[i] for i in g]
+        if not any(p["given"] and not p["v1"] for p in ppl):
+            status_r = "NO_INPUT"
+        else:
+            bad = any(p["given"] and not p["v1"] and not p["active"] for p in ppl)
+            no_stub = [p for p in ppl if p["ws"] in ("NY", "NJ") and p["salary"] > 0 and not p["given"]]
+            for p in no_stub:
+                warn("%s works but has no pay stub entries; the withholding plan for this return is incomplete."
+                     % SPOUSE_TAGS[p["i"]])
+            status_r = "INCOMPLETE" if bad or no_stub else "READY"
+        if status_r != "READY":
+            plans.append({"status": status_r, "people": list(g), "fed": None, "ny": None, "nyc": None, "yonkers": None,
+                          "nj": None, "penalty_free": None})
+            continue
+        plans.append(_wh_return(year, home, W, ppl, g, a, return_values[r], warn))
+    return {"returns": plans, "warnings": warnings}
+
+
+def _wh_return(year, home, W, ppl, g, a, vals, warn):
+    act = [p for p in ppl if p["active"]]
+    T = {"fed": vals["fed_total_tax"] - vals["fed_addl_medicare_withheld"], "ny": vals["ny_tax"], "nyc": vals["nyc_tax"],
+         "yonkers": vals["yonkers_tax"], "nj": vals["nj_total_tax"]}
+    out = {"status": "READY", "people": list(g)}
+    for j in WH_TAXES:
+        roles = {p["i"]: _wh_roles(p, home, j) for p in act}
+        person = {p["i"]: {"spouse": p["i"], "line": "NONE", "share": 0, "checks": p["m"] if p["active"] else 0,
+                           "extra_per_check": 0, "step3_add": 0, "over_per_check": 0} for p in ppl}
+        plan = {"status": None, "reason": "NONE", "tax": T[j], "projected_withheld": None, "remaining": None,
+                "extra_total": 0, "direct_payment": 0, "due_date": None, "balance_after": None}
+        missing = False
+        for p in act:                                   # section 4 "Partial entries"
+            if roles[p["i"]][0] and (p["wtd"][j] is None or (p["wpc"][j] is None and p["n"] > 0)):
+                missing = True
+                warn("%s %s withheld so far and withheld per paycheck are both needed." % (SPOUSE_TAGS[p["i"]], WH_TAX_NAME[j]))
+        if missing:
+            plan["status"] = "MISSING_INPUT"
+        else:
+            P_ = sum((p["wtd"][j] or 0) + (p["wpc"][j] or 0) * p["n"] for p in act)
+            proj = (P_ + 50) // 100
+            rem = T[j] - proj
+            plan.update(projected_withheld=proj, remaining=rem)
+            applicable = any(roles[i][0] or roles[i][1] for i in roles)
+            has_line = [p for p in act if roles[p["i"]][2] is not None]
+            E = [p for p in has_line if p["m"] > 0]
+            if not applicable and T[j] == 0 and P_ == 0:
+                plan.update(status="NOT_APPLICABLE", balance_after=rem)
+            elif rem == 0:
+                plan.update(status="BALANCED", balance_after=rem)
+            elif rem > 0 and E:                           # 7.5 increase
+                s = _wh_split(rem, E, a)
+                total = 0
+                for p in E:
+                    pp = person[p["i"]]
+                    pp["share"] = s[p["i"]]
+                    e = (s[p["i"]] + p["m"] - 1) // p["m"] if s[p["i"]] > 0 else 0
+                    pp["extra_per_check"] = e
+                    total += e * p["m"]
+                    if e > 0:
+                        ln = roles[p["i"]][2]
+                        pp["line"] = "W4_STEP4C" if ln == "W4" else ln
+                plan.update(status="INCREASE", extra_total=total, balance_after=rem - total)
+            elif rem > 0:                                 # 7.5 pay directly
+                if has_line:
+                    plan.update(status="PAY_DIRECTLY_TOO_LATE", reason="TOO_LATE")
+                else:
+                    if j == "yonkers" and any(p["ykw"] for p in act):
+                        reason = "ASK_EMPLOYER_YONKERS"
+                    elif any(roles[p["i"]][1] for p in act):
+                        reason = "OUT_OF_STATE_EMPLOYER"
+                    else:
+                        reason = "NO_JOB_FOR_TAX"
+                    plan.update(status="PAY_DIRECTLY_NO_LINE", reason=reason)
+                plan.update(direct_payment=rem, due_date=W[WH_DUE_KEY[j]], balance_after=0)
+            elif j == "fed":                              # 7.6 federal excess
+                X = -rem
+                if not E:
+                    plan.update(status="OVER_WITHHELD", reason="TOO_LATE", balance_after=rem)
+                else:
+                    x = _wh_split(X, E, a)
+                    step3, applied, capped = {}, 0, False
+                    for p in E:
+                        xi = x[p["i"]]
+                        person[p["i"]]["share"] = xi
+                        if xi <= 0:
+                            step3[p["i"]] = 0
+                            continue
+                        wpc = p["wpc"]["fed"] or 0
+                        if xi * 100 <= wpc * p["m"]:
+                            st = xi * p["N"] // p["m"]
+                        else:
+                            st = wpc * p["N"] // 100
+                            capped = True
+                        step3[p["i"]] = st
+                        applied += st * p["m"] // p["N"]
+                    if sum(step3.values()) == 0:
+                        for p in E:
+                            person[p["i"]]["over_per_check"] = x[p["i"]] // p["m"]
+                        plan.update(status="OVER_WITHHELD", balance_after=rem)
+                    else:
+                        for p in E:
+                            if step3[p["i"]] > 0:
+                                person[p["i"]]["step3_add"] = step3[p["i"]]
+                                person[p["i"]]["line"] = "W4_STEP3"
+                        plan.update(status="DECREASE_STEP3_CAPPED" if capped else "DECREASE_STEP3",
+                                    balance_after=rem + applied)
+            else:                                         # 7.7 New York and New Jersey excess
+                plan.update(status="OVER_WITHHELD", balance_after=rem)
+                if not E:
+                    plan["reason"] = "TOO_LATE" if has_line else "NONE"
+                else:
+                    x = _wh_split(-rem, E, a)
+                    for p in E:
+                        person[p["i"]]["share"] = x[p["i"]]
+                        person[p["i"]]["over_per_check"] = x[p["i"]] // p["m"]
+        plan["people"] = [person[i] for i in g]
+        out[j] = plan
+    for p in act:                                       # 7.9 large-extra warnings
+        e_sum = sum(out[j]["people"][g.index(p["i"])]["extra_per_check"] for j in WH_TAXES)
+        if e_sum <= 0:
+            continue
+        w_sum = sum(p["wpc"][j] or 0 for j in WH_TAXES)
+        tag = SPOUSE_TAGS[p["i"]]
+        if e_sum * 100 + w_sum > p["p"]:
+            warn("%s extra withholding plus what is already withheld is more than each paycheck; an employer cannot "
+                 "withhold more than the pay, so pay the rest directly." % tag)
+        elif e_sum * 100 * 100 > HELPER_EXTRA_WARN_PERCENT * p["p"]:
+            warn("%s extra withholding is more than half of each paycheck." % tag)
+    # section 8: penalty-free amount
+    miss = lambda *js: any(out[j]["status"] == "MISSING_INPUT" for j in js)
+    credits = vals["nj_property_credit"] + vals["nj_eitc"] + vals["nj_care_credit"] + vals["nj_ctc"]
+    pf = {"fed": None, "ny": None, "nj": None, "provisional": W["safeHarbourProvisional"]}
+    if not miss("fed"):
+        pf["fed"] = _wh_penalty(vals["fed_total_tax"], out["fed"]["projected_withheld"] + vals["fed_addl_medicare_withheld"],
+                                W["fedSafeHarbourPercent"], W["fedNoPenaltyBelow"])
+    if not miss("ny", "nyc", "yonkers"):
+        k = 0
+        if home in NY_HOMES or any(p["ws"] == "NY" for p in ppl):
+            k += 1
+        if home == "NYC":
+            k += 1
+        if home == "Yonkers" or any(p["ykw"] for p in ppl):
+            k += 1
+        per = W["nyNoPenaltyBelowPerTax"]
+        pf["ny"] = _wh_penalty(vals["ny_tax"] + vals["nyc_tax"] + vals["yonkers_tax"],
+                               sum(out[j]["projected_withheld"] for j in ("ny", "nyc", "yonkers")),
+                               W["nySafeHarbourPercent"], None if per is None else per * k)
+    if not miss("nj"):
+        pf["nj"] = _wh_penalty(vals["nj_total_tax"] + credits, out["nj"]["projected_withheld"] + credits,
+                               W["njSafeHarbourPercent"], W["njNoPenaltyBelow"])
+    out["penalty_free"] = pf
+    return out
 
 
 def main():

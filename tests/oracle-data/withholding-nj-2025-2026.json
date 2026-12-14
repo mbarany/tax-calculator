@@ -1,0 +1,257 @@
+{
+ "meta": {
+  "source": "New Jersey Division of Taxation, Tables for Percentage Method of Withholding, 'Applicable to Wages, Salaries, and Commissions Paid on and after October 1, 2020' (annual payroll period); same annual tables printed on Form NJ-W4 (1-21) page 2",
+  "source_url": [
+   "https://www.nj.gov/treasury/taxation/pdf/withholdingtables.pdf",
+   "https://www.nj.gov/treasury/taxation/pdf/current/njw4.pdf",
+   "https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf (NJ-WT September 2025, page 24: which rate, allowance table)"
+  ],
+  "fetched": "2026-12-12",
+  "years": "2025 and 2026 (tables applicable to wages paid on and after October 1, 2020; NJ-W4 revision 1-21 in both years)",
+  "note": "tax = base + rate x (taxable wages - over); taxable wages = wages - allowances x allowance value. Rate A: filing status box 1 or 3; Rate B: box 2, 4 or 5 with line 3 blank; otherwise the letter on line 3."
+ },
+ "allowance_value": {
+  "weekly": 19.2,
+  "biweekly": 38.4,
+  "semimonthly": 41.6,
+  "monthly": 83.3,
+  "quarterly": 250,
+  "semiannual": 500,
+  "annual": 1000,
+  "daily_or_miscellaneous": 2.7
+ },
+ "annual": {
+  "A": [
+   {
+    "over": 0,
+    "not_over": 20000,
+    "base": 0,
+    "rate": 0.015
+   },
+   {
+    "over": 20000,
+    "not_over": 35000,
+    "base": 300,
+    "rate": 0.02
+   },
+   {
+    "over": 35000,
+    "not_over": 40000,
+    "base": 600,
+    "rate": 0.039
+   },
+   {
+    "over": 40000,
+    "not_over": 75000,
+    "base": 795,
+    "rate": 0.061
+   },
+   {
+    "over": 75000,
+    "not_over": 500000,
+    "base": 2930,
+    "rate": 0.07
+   },
+   {
+    "over": 500000,
+    "not_over": 1000000,
+    "base": 32680,
+    "rate": 0.099
+   },
+   {
+    "over": 1000000,
+    "not_over": null,
+    "base": 82180,
+    "rate": 0.118
+   }
+  ],
+  "B": [
+   {
+    "over": 0,
+    "not_over": 20000,
+    "base": 0,
+    "rate": 0.015
+   },
+   {
+    "over": 20000,
+    "not_over": 50000,
+    "base": 300,
+    "rate": 0.02
+   },
+   {
+    "over": 50000,
+    "not_over": 70000,
+    "base": 900,
+    "rate": 0.027
+   },
+   {
+    "over": 70000,
+    "not_over": 80000,
+    "base": 1440,
+    "rate": 0.039
+   },
+   {
+    "over": 80000,
+    "not_over": 150000,
+    "base": 1830,
+    "rate": 0.061
+   },
+   {
+    "over": 150000,
+    "not_over": 500000,
+    "base": 6100,
+    "rate": 0.07
+   },
+   {
+    "over": 500000,
+    "not_over": 1000000,
+    "base": 30600,
+    "rate": 0.099
+   },
+   {
+    "over": 1000000,
+    "not_over": null,
+    "base": 80100,
+    "rate": 0.118
+   }
+  ],
+  "C": [
+   {
+    "over": 0,
+    "not_over": 20000,
+    "base": 0,
+    "rate": 0.015
+   },
+   {
+    "over": 20000,
+    "not_over": 40000,
+    "base": 300,
+    "rate": 0.023
+   },
+   {
+    "over": 40000,
+    "not_over": 50000,
+    "base": 760,
+    "rate": 0.028
+   },
+   {
+    "over": 50000,
+    "not_over": 60000,
+    "base": 1040,
+    "rate": 0.035
+   },
+   {
+    "over": 60000,
+    "not_over": 150000,
+    "base": 1390,
+    "rate": 0.056
+   },
+   {
+    "over": 150000,
+    "not_over": 500000,
+    "base": 6430,
+    "rate": 0.066
+   },
+   {
+    "over": 500000,
+    "not_over": 1000000,
+    "base": 29530,
+    "rate": 0.099
+   },
+   {
+    "over": 1000000,
+    "not_over": null,
+    "base": 79030,
+    "rate": 0.118
+   }
+  ],
+  "D": [
+   {
+    "over": 0,
+    "not_over": 20000,
+    "base": 0,
+    "rate": 0.015
+   },
+   {
+    "over": 20000,
+    "not_over": 40000,
+    "base": 300,
+    "rate": 0.027
+   },
+   {
+    "over": 40000,
+    "not_over": 50000,
+    "base": 840,
+    "rate": 0.034
+   },
+   {
+    "over": 50000,
+    "not_over": 60000,
+    "base": 1180,
+    "rate": 0.043
+   },
+   {
+    "over": 60000,
+    "not_over": 150000,
+    "base": 1610,
+    "rate": 0.056
+   },
+   {
+    "over": 150000,
+    "not_over": 500000,
+    "base": 6650,
+    "rate": 0.065
+   },
+   {
+    "over": 500000,
+    "not_over": 1000000,
+    "base": 29400,
+    "rate": 0.099
+   },
+   {
+    "over": 1000000,
+    "not_over": null,
+    "base": 78900,
+    "rate": 0.118
+   }
+  ],
+  "E": [
+   {
+    "over": 0,
+    "not_over": 20000,
+    "base": 0,
+    "rate": 0.015
+   },
+   {
+    "over": 20000,
+    "not_over": 35000,
+    "base": 300,
+    "rate": 0.02
+   },
+   {
+    "over": 35000,
+    "not_over": 100000,
+    "base": 600,
+    "rate": 0.058
+   },
+   {
+    "over": 100000,
+    "not_over": 500000,
+    "base": 4370,
+    "rate": 0.065
+   },
+   {
+    "over": 500000,
+    "not_over": 1000000,
+    "base": 30370,
+    "rate": 0.099
+   },
+   {
+    "over": 1000000,
+    "not_over": null,
+    "base": 79870,
+    "rate": 0.118
+   }
+  ]
+ }
+}

@@ -3192,6 +3192,436 @@ _u = nyh(2025, "joint", 2.0, [("NY", 50000), ("none", 0)])
 checkeq("ruling 6: unknown home shown by its string form", sorted(_u["warnings"]), ['Unknown home "2"; New Jersey used.'])
 
 
+# =====================================================================================================
+# Withholding helper (docs/spec.md section 16). Expected numbers are the hand-worked ones of research 32
+# section 3 (cases 1 to 13, whole households) and the draft's section 12 (stage level). Row shape as their tables:
+# (status, reason, tax, projected_withheld, remaining, extra_total, direct_payment, due_date, balance_after,
+#  [(line, share, checks, extra_per_check, step3_add, over_per_check) per person]).
+# =====================================================================================================
+WP_KEYS = ("status", "reason", "tax", "projected_withheld", "remaining", "extra_total", "direct_payment", "due_date",
+           "balance_after")
+WP_PERSON = ("line", "share", "checks", "extra_per_check", "step3_add", "over_per_check")
+
+
+def _wp_row(row, people):
+    d = dict(zip(WP_KEYS, row[:9]))
+    d["people"] = [dict(zip(WP_PERSON, pr), spouse=i) for i, pr in zip(people, row[9])]
+    return d
+
+
+def wp_return(name, got, people, checks, rows, pf):
+    """One READY return: every tax plan (unlisted taxes NOT_APPLICABLE with zeros), people and penalty_free."""
+    checkeq(name + " status", got["status"], "READY")
+    checkeq(name + " people", got["people"], people)
+    for j in ref.WH_TAXES:
+        row = rows.get(j) or ("NOT_APPLICABLE", "NONE", 0, 0, 0, 0, 0, None, 0,
+                              [("NONE", 0, m, 0, 0, 0) for m in checks])
+        checkeq("%s %s plan" % (name, j), got[j], _wp_row(row, people))
+    checkeq(name + " penalty_free", got["penalty_free"], dict(zip(("fed", "ny", "nj", "provisional"), pf)))
+
+
+def wp_empty(name, got, status, people):
+    checkeq(name, got, {"status": status, "people": people, "fed": None, "ny": None, "nyc": None, "yonkers": None,
+                        "nj": None, "penalty_free": None})
+
+
+def wp_warn(name, plan, want):
+    checkeq(name + " warnings (set)", sorted(set(plan["warnings"])), sorted(want))
+    checkeq(name + " warnings each once", len(plan["warnings"]), len(set(plan["warnings"])))
+
+
+def wp_tax_values(name, vals, want):
+    for k, v in want.items():
+        check("%s year tax %s" % (name, k), vals[k], v)
+
+
+WPV = ("fed_total_tax", "fed_addl_medicare_withheld", "ny_tax", "nyc_tax", "yonkers_tax", "nj_total_tax",
+       "nj_property_credit", "nj_eitc", "nj_care_credit", "nj_ctc")
+
+
+def wp_vals(**kw):
+    v = dict.fromkeys(WPV, 0)
+    v.update(kw)
+    return v
+
+
+def wp_person(ws, salary, paystub=None, yk=False):
+    return {"workState": ws, "salary": salary, "yonkersWorker": yk, "paystub": paystub}
+
+
+def stub(freq, n, pay, td, pc, before=None):
+    s = {"frequency": freq, "checksLeft": n, "payPerCheck": pay, "withheldToDate": td, "withheldPerCheck": pc}
+    if before is not None:
+        s["checksBeforeChange"] = before
+    return s
+
+
+HALF = "%s extra withholding is more than half of each paycheck."
+OVERPAY = ("%s extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold "
+           "more than the pay, so pay the rest directly.")
+
+# ---------------- research 32 case 1: NJ home, joint, 2025, both New York jobs, split by pay
+_c = ref.compute({"year": 2025, "filingStatus": "joint", "home": "NJ", "spouses": [
+    {"workState": "NY", "salary": 150000, "paystub": stub("biweekly", 8, 5769.23, {"fed": 15400, "ny": 6300}, {"fed": 850, "ny": 350})},
+    {"workState": "NY", "salary": 90000, "paystub": stub("semimonthly", 8, 3750, {"fed": 5800, "ny": 2900}, {"fed": 360, "ny": 180}, 2)}]})
+wp_tax_values("W4H r32 c1", _c["values"], {"fed_total_tax": 35734, "fed_addl_medicare_withheld": 0, "ny_tax": 13437,
+                                           "nyc_tax": 0, "yonkers_tax": 0, "nj_total_tax": 0})
+wp_return("W4H r32 c1", _c["withholdingPlan"]["returns"][0], [0, 1], [8, 6], {
+    "fed": ("INCREASE", "NONE", 35734, 30880, 4854, 4858, 0, None, -4,
+            [("W4_STEP4C", 2942, 8, 368, 0, 0), ("W4_STEP4C", 1912, 6, 319, 0, 0)]),
+    "ny": ("OVER_WITHHELD", "NONE", 13437, 13440, -3, 0, 0, None, -3, [("NONE", 2, 8, 0, 0, 0), ("NONE", 1, 6, 0, 0, 0)]),
+    "nj": ("BALANCED", "NONE", 0, 0, 0, 0, 0, None, 0, [("NONE", 0, 8, 0, 0, 0), ("NONE", 0, 6, 0, 0, 0)])},
+    (1281, 0, 0, False))
+checkeq("W4H r32 c1 one return", len(_c["withholdingPlan"]["returns"]), 1)
+wp_warn("W4H r32 c1", _c["withholdingPlan"], [])
+
+# ---------------- case 2: NJ home, joint, 2026, New York job and New Jersey job, custom share 0.25
+_c = ref.compute({"year": 2026, "filingStatus": "joint", "home": "NJ", "withholdingPlan": {"extraShareA": 0.25}, "spouses": [
+    {"workState": "NY", "salary": 130000, "paystub": stub("weekly", 10, 2500, {"fed": 18000, "ny": 5600}, {"fed": 400, "ny": 125})},
+    {"workState": "NJ", "salary": 70000, "paystub": stub("biweekly", 5, 2692.31, {"fed": 4400, "nj": 1900}, {"fed": 210, "nj": 85}, 1)}]})
+wp_tax_values("W4H r32 c2", _c["values"], {"fed_total_tax": 26340, "fed_addl_medicare_withheld": 0, "ny_tax": 6933,
+                                           "nj_total_tax": 2999})
+wp_return("W4H r32 c2", _c["withholdingPlan"]["returns"][0], [0, 1], [10, 4], {
+    "fed": ("DECREASE_STEP3", "NONE", 26340, 27450, -1110, 0, 0, None, -1,
+            [("W4_STEP3", 278, 10, 0, 1445, 0), ("W4_STEP3", 832, 4, 0, 5408, 0)]),
+    "ny": ("INCREASE", "NONE", 6933, 6850, 83, 90, 0, None, -7, [("IT2104_LINE3", 83, 10, 9, 0, 0), ("NONE", 0, 4, 0, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 2999, 2325, 674, 676, 0, None, -2, [("NONE", 0, 10, 0, 0, 0), ("NJW4_LINE5", 674, 4, 169, 0, 0)])},
+    (0, 0, 75, True))
+wp_warn("W4H r32 c2", _c["withholdingPlan"], [])
+
+# ---------------- case 3: NJ home, single, 2026, New York job, New Jersey tax left (no NJ-W4 line)
+_c = ref.compute({"year": 2026, "filingStatus": "single", "home": "NJ", "interest": 40000, "spouses": [
+    {"workState": "NY", "salary": 95000, "paystub": stub("semimonthly", 4, 3958.33, {"fed": 12600, "ny": 4000}, {"fed": 600, "ny": 190}, 1)}]})
+wp_tax_values("W4H r32 c3", _c["values"], {"fed_total_tax": 21134, "fed_addl_medicare_withheld": 0, "ny_tax": 5092,
+                                           "nj_total_tax": 1899})
+wp_return("W4H r32 c3", _c["withholdingPlan"]["returns"][0], [0], [3], {
+    "fed": ("INCREASE", "NONE", 21134, 15000, 6134, 6135, 0, None, -1, [("W4_STEP4C", 6134, 3, 2045, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 5092, 4760, 332, 333, 0, None, -1, [("IT2104_LINE3", 332, 3, 111, 0, 0)]),
+    "nj": ("PAY_DIRECTLY_NO_LINE", "OUT_OF_STATE_EMPLOYER", 1899, 0, 1899, 0, 1899, "2027-01-15", 0, [("NONE", 0, 3, 0, 0, 0)])},
+    (4021, 0, 1500, True))
+wp_warn("W4H r32 c3", _c["withholdingPlan"], [HALF % "Spouse 1"])
+
+# ---------------- case 4: NY home, head of household, 2025, New Jersey job: capped Step 3, New York paid directly
+_c = ref.compute({"year": 2025, "filingStatus": "hoh", "home": "NY", "dependents": [{"age": 8}], "spouses": [
+    {"workState": "NJ", "salary": 85000, "paystub": stub("biweekly", 6, 3269.23, {"fed": 6200, "nj": 1500}, {"fed": 300, "nj": 70}, 2)}]})
+wp_tax_values("W4H r32 c4", _c["values"], {"fed_total_tax": 4825, "fed_addl_medicare_withheld": 0, "ny_tax": 1806,
+                                           "nyc_tax": 0, "yonkers_tax": 0, "nj_total_tax": 1785})
+wp_return("W4H r32 c4", _c["withholdingPlan"]["returns"][0], [0], [4], {
+    "fed": ("DECREASE_STEP3_CAPPED", "NONE", 4825, 8000, -3175, 0, 0, None, -1975, [("W4_STEP3", 3175, 4, 0, 7800, 0)]),
+    "ny": ("PAY_DIRECTLY_NO_LINE", "OUT_OF_STATE_EMPLOYER", 1806, 0, 1806, 0, 1806, "2026-01-15", 0, [("NONE", 0, 4, 0, 0, 0)]),
+    "nj": ("OVER_WITHHELD", "NONE", 1785, 1920, -135, 0, 0, None, -135, [("NONE", 135, 4, 0, 0, 33)])},
+    (0, 1507, 0, False))
+wp_warn("W4H r32 c4", _c["withholdingPlan"], [])
+
+# ---------------- case 5: NYC home, single, 2026: state short, city over, combined penalty test
+_c = ref.compute({"year": 2026, "filingStatus": "single", "home": "NYC", "spouses": [
+    {"workState": "NY", "salary": 120000, "paystub": stub("monthly", 3, 10000, {"fed": 14100, "ny": 4500, "nyc": 3300},
+                                                          {"fed": 1150, "ny": 500, "nyc": 280}, 1)}]})
+wp_tax_values("W4H r32 c5", _c["values"], {"fed_total_tax": 17570, "fed_addl_medicare_withheld": 0, "ny_tax": 6181,
+                                           "nyc_tax": 3904})
+wp_return("W4H r32 c5", _c["withholdingPlan"]["returns"][0], [0], [2], {
+    "fed": ("INCREASE", "NONE", 17570, 17550, 20, 20, 0, None, 0, [("W4_STEP4C", 20, 2, 10, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 6181, 6000, 181, 182, 0, None, -1, [("IT2104_LINE3", 181, 2, 91, 0, 0)]),
+    "nyc": ("OVER_WITHHELD", "NONE", 3904, 4140, -236, 0, 0, None, -236, [("NONE", 236, 2, 0, 0, 118)])},
+    (0, 0, 0, True))
+wp_warn("W4H r32 c5", _c["withholdingPlan"], [])
+
+# ---------------- case 6: Yonkers home, joint, 2026, all on Spouse 1: state and Yonkers each on their own line
+_c = ref.compute({"year": 2026, "filingStatus": "joint", "home": "Yonkers", "withholdingPlan": {"extraShareA": 1}, "spouses": [
+    {"workState": "NY", "salary": 160000, "paystub": stub("biweekly", 7, 6153.85, {"fed": 19000, "ny": 7000, "yonkers": 1150},
+                                                          {"fed": 900, "ny": 380, "yonkers": 63})},
+    {"workState": "NY", "salary": 60000, "paystub": stub("weekly", 14, 1153.85, {"fed": 3300, "ny": 1700, "yonkers": 280},
+                                                         {"fed": 85, "ny": 45, "yonkers": 7.50}, 2)}]})
+wp_tax_values("W4H r32 c6", _c["values"], {"fed_total_tax": 30740, "fed_addl_medicare_withheld": 0, "ny_tax": 12033,
+                                           "yonkers_tax": 2016})
+wp_return("W4H r32 c6", _c["withholdingPlan"]["returns"][0], [0, 1], [7, 12], {
+    "fed": ("INCREASE", "NONE", 30740, 29790, 950, 952, 0, None, -2, [("W4_STEP4C", 950, 7, 136, 0, 0), ("NONE", 0, 12, 0, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 12033, 11990, 43, 49, 0, None, -6, [("IT2104_LINE3", 43, 7, 7, 0, 0), ("NONE", 0, 12, 0, 0, 0)]),
+    "yonkers": ("INCREASE", "NONE", 2016, 1976, 40, 42, 0, None, -2, [("IT2104_LINE5", 40, 7, 6, 0, 0), ("NONE", 0, 12, 0, 0, 0)])},
+    (0, 0, 0, True))
+wp_warn("W4H r32 c6", _c["withholdingPlan"], [])
+
+# ---------------- case 7: NJ home, joint, 2025, Yonkers job for Spouse 1, Spouse 2 not working (paystub ignored)
+_c = ref.compute({"year": 2025, "filingStatus": "joint", "home": "NJ", "spouses": [
+    {"workState": "NY", "workInYonkers": True, "salary": 110000,
+     "paystub": stub("semimonthly", 6, 4583.33, {"fed": 6000, "ny": 3600, "yonkers": 300}, {"fed": 400, "ny": 200, "yonkers": 20}, 1)},
+    {"workState": "none", "paystub": {"frequency": "weekly"}}]})
+wp_tax_values("W4H r32 c7", _c["values"], {"fed_total_tax": 8946, "fed_addl_medicare_withheld": 0, "ny_tax": 4850,
+                                           "yonkers_tax": 550, "nj_total_tax": 0})
+wp_return("W4H r32 c7", _c["withholdingPlan"]["returns"][0], [0, 1], [5, 0], {
+    "fed": ("INCREASE", "NONE", 8946, 8400, 546, 550, 0, None, -4, [("W4_STEP4C", 546, 5, 110, 0, 0), ("NONE", 0, 0, 0, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 4850, 4800, 50, 50, 0, None, 0, [("IT2104_LINE3", 50, 5, 10, 0, 0), ("NONE", 0, 0, 0, 0, 0)]),
+    "yonkers": ("PAY_DIRECTLY_NO_LINE", "ASK_EMPLOYER_YONKERS", 550, 420, 130, 0, 130, "2026-01-15", 0,
+                [("NONE", 0, 5, 0, 0, 0), ("NONE", 0, 0, 0, 0, 0)]),
+    "nj": ("BALANCED", "NONE", 0, 0, 0, 0, 0, None, 0, [("NONE", 0, 5, 0, 0, 0), ("NONE", 0, 0, 0, 0, 0)])},
+    (0, 0, 0, False))
+wp_warn("W4H r32 c7", _c["withholdingPlan"], ["Spouse 2 has no job; pay stub entries ignored."])
+
+# ---------------- case 8: NY home, married filing separately, 2026, only Spouse 1 enters a stub
+_c = ref.compute({"year": 2026, "filingStatus": "separate", "home": "NY", "spouses": [
+    {"workState": "NY", "salary": 140000, "paystub": stub("biweekly", 4, 5384.62, {"fed": 17800, "ny": 6200}, {"fed": 780, "ny": 300})},
+    {"workState": "NJ", "salary": 60000}]})
+wp_tax_values("W4H r32 c8 return 0", _c["returns"][0]["values"], {"fed_total_tax": 22469, "fed_addl_medicare_withheld": 0,
+                                                                  "ny_tax": 7588, "nj_total_tax": 0})
+wp_tax_values("W4H r32 c8 return 1", _c["returns"][1]["values"], {"fed_total_tax": 5023, "ny_tax": 876, "nj_total_tax": 1769})
+wp_return("W4H r32 c8 return 0", _c["withholdingPlan"]["returns"][0], [0], [4], {
+    "fed": ("INCREASE", "NONE", 22469, 20920, 1549, 1552, 0, None, -3, [("W4_STEP4C", 1549, 4, 388, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 7588, 7400, 188, 188, 0, None, 0, [("IT2104_LINE3", 188, 4, 47, 0, 0)])},
+    (0, 0, 0, True))
+wp_empty("W4H r32 c8 return 1", _c["withholdingPlan"]["returns"][1], "NO_INPUT", [1])
+checkeq("W4H r32 c8 two returns", len(_c["withholdingPlan"]["returns"]), 2)
+wp_warn("W4H r32 c8", _c["withholdingPlan"], [])
+
+# ---------------- case 9: NJ home, single, 2025, no paychecks left (blank per-check entries count as 0)
+_c = ref.compute({"year": 2025, "filingStatus": "single", "home": "NJ", "spouses": [
+    {"workState": "NJ", "salary": 75000, "paystub": {"frequency": "weekly", "checksLeft": 0, "payPerCheck": 1442.31,
+                                                     "withheldToDate": {"fed": 7400, "nj": 2200}}}]})
+wp_tax_values("W4H r32 c9", _c["values"], {"fed_total_tax": 7955, "fed_addl_medicare_withheld": 0, "nj_total_tax": 2597})
+wp_return("W4H r32 c9", _c["withholdingPlan"]["returns"][0], [0], [0], {
+    "fed": ("PAY_DIRECTLY_TOO_LATE", "TOO_LATE", 7955, 7400, 555, 0, 555, "2026-01-15", 0, [("NONE", 0, 0, 0, 0, 0)]),
+    "nj": ("PAY_DIRECTLY_TOO_LATE", "TOO_LATE", 2597, 2200, 397, 0, 397, "2026-01-15", 0, [("NONE", 0, 0, 0, 0, 0)])},
+    (0, 0, 0, False))
+wp_warn("W4H r32 c9", _c["withholdingPlan"], [])
+
+# ---------------- case 10: NYC home, joint, 2025, partial and out-of-range input
+_s1 = {"workState": "NY", "salary": 100000, "paystub": {"frequency": "semimonthly", "checksLeft": 30.7, "checksBeforeChange": "2",
+       "payPerCheck": 4166.67, "withheldToDate": {"fed": 2000, "ny": 800, "nyc": 400}, "withheldPerCheck": {"fed": 300, "ny": 160}}}
+_w10 = ["withholdingPlan.extraShareA must be between 0 and 1; set to 1.",
+        "Spouse 1 paychecks left must be a whole number from 0 to 24; set to 24.",
+        "Spouse 1 paychecks before the change is not a number; left blank."]
+_c = ref.compute({"year": 2025, "filingStatus": "joint", "home": "NYC", "withholdingPlan": {"extraShareA": 1.7},
+                  "spouses": [_s1, {"workState": "none"}]})
+wp_tax_values("W4H r32 c10a", _c["values"], {"fed_total_tax": 7746, "fed_addl_medicare_withheld": 0, "ny_tax": 4285,
+                                             "nyc_tax": 2729})
+wp_return("W4H r32 c10a", _c["withholdingPlan"]["returns"][0], [0, 1], [24, 0], {
+    "fed": ("DECREASE_STEP3", "NONE", 7746, 9200, -1454, 0, 0, None, 0, [("W4_STEP3", 1454, 24, 0, 1454, 0), ("NONE", 0, 0, 0, 0, 0)]),
+    "ny": ("OVER_WITHHELD", "NONE", 4285, 4640, -355, 0, 0, None, -355, [("NONE", 355, 24, 0, 0, 14), ("NONE", 0, 0, 0, 0, 0)]),
+    "nyc": ("MISSING_INPUT", "NONE", 2729, None, None, 0, 0, None, None, [("NONE", 0, 24, 0, 0, 0), ("NONE", 0, 0, 0, 0, 0)])},
+    (0, None, 0, False))
+wp_warn("W4H r32 c10a", _c["withholdingPlan"], _w10 + ["Spouse 1 New York City withheld so far and withheld per paycheck are both needed."])
+_c = ref.compute({"year": 2025, "filingStatus": "joint", "home": "NYC", "withholdingPlan": {"extraShareA": 1.7}, "spouses": [
+    _s1, {"workState": "NY", "salary": 40000, "paystub": {"frequency": "biweekly", "checksLeft": 10, "payPerCheck": "1538.46"}}]})
+wp_tax_values("W4H r32 c10b", _c["values"], {"fed_total_tax": 13698, "ny_tax": 6700, "nyc_tax": 4185})
+wp_empty("W4H r32 c10b", _c["withholdingPlan"]["returns"][0], "INCOMPLETE", [0, 1])
+wp_warn("W4H r32 c10b", _c["withholdingPlan"], _w10 + ["Spouse 2 pay per paycheck is not a number; left blank.",
+                                                       "Spouse 2 withholding plan needs pay frequency, paychecks left and pay per paycheck."])
+_c = ref.compute({"year": 2025, "filingStatus": "joint", "home": "NYC", "withholdingPlan": {"extraShareA": 1.7},
+                  "spouses": [_s1, {"workState": "NY", "salary": 40000}]})
+wp_empty("W4H r32 c10c", _c["withholdingPlan"]["returns"][0], "INCOMPLETE", [0, 1])
+wp_warn("W4H r32 c10c", _c["withholdingPlan"], _w10 + [
+    "Spouse 2 works but has no pay stub entries; the withholding plan for this return is incomplete."])
+
+# ---------------- case 11: NJ home, head of household, 2026, Step 3 capped and New Jersey refundable credits
+_c = ref.compute({"year": 2026, "filingStatus": "hoh", "home": "NJ", "dependents": [{"age": 4}, {"age": 9}], "spouses": [
+    {"workState": "NJ", "salary": 50000, "paystub": stub("weekly", 4, 961.54, {"fed": 2400, "nj": 600}, {"fed": 50, "nj": 12})}]})
+wp_tax_values("W4H r32 c11", _c["values"], {"fed_total_tax": -3461, "fed_addl_medicare_withheld": 0, "nj_total_tax": -740,
+                                            "nj_property_credit": 0, "nj_eitc": 725, "nj_ctc": 750, "nj_care_credit": 0})
+wp_return("W4H r32 c11", _c["withholdingPlan"]["returns"][0], [0], [4], {
+    "fed": ("DECREASE_STEP3_CAPPED", "NONE", -3461, 2600, -6061, 0, 0, None, -5861, [("W4_STEP3", 6061, 4, 0, 2600, 0)]),
+    "nj": ("OVER_WITHHELD", "NONE", -740, 648, -1388, 0, 0, None, -1388, [("NONE", 1388, 4, 0, 0, 347)])},
+    (0, 0, 0, True))
+wp_warn("W4H r32 c11", _c["withholdingPlan"], [])
+
+# ---------------- case 12: NJ home, married filing separately, 2025 (extraShareA ignored, no warning)
+_c = ref.compute({"year": 2025, "filingStatus": "separate", "home": "NJ", "withholdingPlan": {"extraShareA": 0.3}, "spouses": [
+    {"workState": "NJ", "salary": 90000, "paystub": stub("biweekly", 3, 3461.54, {"fed": 9900, "nj": 3500}, {"fed": 420, "nj": 140}, 1)},
+    {"workState": "NY", "salary": 70000, "paystub": stub("monthly", 2, 5833.33, {"fed": 5900, "ny": 2700}, {"fed": 480, "ny": 230})}]})
+wp_tax_values("W4H r32 c12 return 0", _c["returns"][0]["values"], {"fed_total_tax": 11255, "nj_total_tax": 3545, "ny_tax": 0,
+                                                                   "fed_addl_medicare_withheld": 0})
+wp_tax_values("W4H r32 c12 return 1", _c["returns"][1]["values"], {"fed_total_tax": 6855, "ny_tax": 3247, "nj_total_tax": 0,
+                                                                   "fed_addl_medicare_withheld": 0})
+wp_return("W4H r32 c12 return 0", _c["withholdingPlan"]["returns"][0], [0], [2], {
+    "fed": ("INCREASE", "NONE", 11255, 11160, 95, 96, 0, None, -1, [("W4_STEP4C", 95, 2, 48, 0, 0)]),
+    "nj": ("OVER_WITHHELD", "NONE", 3545, 3920, -375, 0, 0, None, -375, [("NONE", 375, 2, 0, 0, 187)])},
+    (0, 0, 0, False))
+wp_return("W4H r32 c12 return 1", _c["withholdingPlan"]["returns"][1], [1], [2], {
+    "fed": ("DECREASE_STEP3", "NONE", 6855, 6860, -5, 0, 0, None, 0, [("W4_STEP3", 5, 2, 0, 30, 0)]),
+    "ny": ("INCREASE", "NONE", 3247, 3160, 87, 88, 0, None, -1, [("IT2104_LINE3", 87, 2, 44, 0, 0)]),
+    "nj": ("BALANCED", "NONE", 0, 0, 0, 0, 0, None, 0, [("NONE", 0, 2, 0, 0, 0)])},
+    (0, 0, 0, False))
+wp_warn("W4H r32 c12", _c["withholdingPlan"], [])
+
+# ---------------- case 13: NJ home, joint, 2026, all on Spouse 2, extra above the paycheck, New Jersey care credit
+_c = ref.compute({"year": 2026, "filingStatus": "joint", "home": "NJ", "dependents": [{"age": 2}, {"age": 7}], "childcare": 8000,
+                  "withholdingPlan": {"extraShareA": 0}, "spouses": [
+    {"workState": "NJ", "salary": 90000, "paystub": stub("biweekly", 3, 3461.54, {"fed": 2900, "nj": 1500}, {"fed": 110, "nj": 60})},
+    {"workState": "NJ", "salary": 25000, "paystub": stub("weekly", 3, 480.77, {"fed": 100, "nj": 150}, {"fed": 0, "nj": 5}, 1)}]})
+wp_tax_values("W4H r32 c13", _c["values"], {"fed_total_tax": 2943, "fed_addl_medicare_withheld": 0, "nj_total_tax": 2883,
+                                            "nj_property_credit": 0, "nj_eitc": 0, "nj_ctc": 0, "nj_care_credit": 420})
+wp_return("W4H r32 c13", _c["withholdingPlan"]["returns"][0], [0, 1], [3, 2], {
+    "fed": ("OVER_WITHHELD", "NONE", 2943, 3330, -387, 0, 0, None, -387, [("NONE", 0, 3, 0, 0, 0), ("NONE", 387, 2, 0, 0, 193)]),
+    "nj": ("INCREASE", "NONE", 2883, 1845, 1038, 1038, 0, None, 0, [("NONE", 0, 3, 0, 0, 0), ("NJW4_LINE5", 1038, 2, 519, 0, 0)])},
+    (0, 0, 378, True))
+wp_warn("W4H r32 c13", _c["withholdingPlan"], [OVERPAY % "Spouse 2"])
+
+# ---------------- draft section 12 case 1 (research 30 worked example 1), stage level and whole household
+_d1 = [wp_person("NY", 119999.88, stub("biweekly", 6, 4615.38, {"fed": 7723.00, "ny": 4743.60}, {"fed": 386.15, "ny": 237.18})),
+       wp_person("NY", 79999.92, stub("semimonthly", 6, 3333.33, {"fed": 3929.94, "ny": 2794.86}, {"fed": 218.33, "ny": 155.27}))]
+_d1v = wp_vals(fed_total_tax=26340, ny_tax=10666)
+_d1rows = {
+    "fed": ("INCREASE", "NONE", 26340, 15280, 11060, 11064, 0, None, -4, [("W4_STEP4C", 6422, 6, 1071, 0, 0), ("W4_STEP4C", 4638, 6, 773, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 10666, 9893, 773, 774, 0, None, -1, [("IT2104_LINE3", 449, 6, 75, 0, 0), ("IT2104_LINE3", 324, 6, 54, 0, 0)]),
+    "nj": ("BALANCED", "NONE", 0, 0, 0, 0, 0, None, 0, [("NONE", 0, 6, 0, 0, 0), ("NONE", 0, 6, 0, 0, 0)])}
+_p = ref.plan_withholding(2026, "joint", "NJ", _d1, None, [_d1v])
+wp_return("W4H draft c1 stage", _p["returns"][0], [0, 1], [6, 6], _d1rows, (8426, 0, 0, True))
+wp_warn("W4H draft c1 stage", _p, [])
+_c = ref.compute({"year": 2026, "filingStatus": "joint", "home": "NJ", "spouses": [
+    {"workState": "NY", "salary": 119999.88, "paystub": _d1[0]["paystub"]}, {"workState": "NY", "salary": 79999.92, "paystub": _d1[1]["paystub"]}]})
+wp_tax_values("W4H draft c1", _c["values"], {"fed_total_tax": 26340, "fed_addl_medicare_withheld": 0, "ny_tax": 10666, "nj_total_tax": 0})
+wp_return("W4H draft c1 household", _c["withholdingPlan"]["returns"][0], [0, 1], [6, 6], _d1rows, (8426, 0, 0, True))
+# case 1b: extraShareA 1 (all on the higher paying job)
+_p = ref.plan_withholding(2026, "joint", "NJ", _d1, {"extraShareA": 1}, [_d1v])
+wp_return("W4H draft c1b stage", _p["returns"][0], [0, 1], [6, 6], {
+    "fed": ("INCREASE", "NONE", 26340, 15280, 11060, 11064, 0, None, -4, [("W4_STEP4C", 11060, 6, 1844, 0, 0), ("NONE", 0, 6, 0, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 10666, 9893, 773, 774, 0, None, -1, [("IT2104_LINE3", 773, 6, 129, 0, 0), ("NONE", 0, 6, 0, 0, 0)]),
+    "nj": _d1rows["nj"]}, (8426, 0, 0, True))
+wp_warn("W4H draft c1b stage", _p, [])
+
+# ---------------- draft case 2: New York City single filer after a raise (research 30 worked example 2)
+_d2 = stub("semimonthly", 6, 4583.33, {"fed": 9327.48, "ny": 3540.60, "nyc": 2686.44}, {"fed": 640.42, "ny": 231.30, "nyc": 172.86})
+_d2rows = {
+    "fed": ("INCREASE", "NONE", 13176, 13170, 6, 6, 0, None, 0, [("W4_STEP4C", 6, 6, 1, 0, 0)]),
+    "ny": ("OVER_WITHHELD", "NONE", 4861, 4928, -67, 0, 0, None, -67, [("NONE", 67, 6, 0, 0, 11)]),
+    "nyc": ("OVER_WITHHELD", "NONE", 3175, 3724, -549, 0, 0, None, -549, [("NONE", 549, 6, 0, 0, 91)])}
+_p = ref.plan_withholding(2026, "single", "NYC", [wp_person("NY", 99999.96, _d2), wp_person("none", 0)], None,
+                          [wp_vals(fed_total_tax=13176, ny_tax=4861, nyc_tax=3175)])
+wp_return("W4H draft c2 stage", _p["returns"][0], [0], [6], _d2rows, (0, 0, 0, True))
+wp_warn("W4H draft c2 stage", _p, [])
+_c = ref.compute({"year": 2026, "filingStatus": "single", "home": "NYC", "spouses": [{"workState": "NY", "salary": 99999.96, "paystub": _d2}]})
+wp_tax_values("W4H draft c2", _c["values"], {"fed_total_tax": 13176, "fed_addl_medicare_withheld": 0, "ny_tax": 4861, "nyc_tax": 3175})
+wp_return("W4H draft c2 household", _c["withholdingPlan"]["returns"][0], [0], [6], _d2rows, (0, 0, 0, True))
+
+# ---------------- draft case 3: refund with a Step 3 entry; 3b capped; 3c nothing to cut
+for _nm, _fed, _row in (
+        ("3", (6400, 400), ("DECREASE_STEP3", "NONE", 9000, 10400, -1400, 0, 0, None, 0, [("W4_STEP3", 1400, 10, 0, 3640, 0)])),
+        ("3b", (9600, 50), ("DECREASE_STEP3_CAPPED", "NONE", 9000, 10100, -1100, 0, 0, None, -600, [("W4_STEP3", 1100, 10, 0, 1300, 0)])),
+        ("3c", (10400, 0), ("OVER_WITHHELD", "NONE", 9000, 10400, -1400, 0, 0, None, -1400, [("NONE", 1400, 10, 0, 0, 140)]))):
+    _p = ref.plan_withholding(2026, "single", "NJ", [wp_person("NJ", 78000, stub("biweekly", 10, 3000, {"fed": _fed[0], "nj": 1500},
+                                                                                 {"fed": _fed[1], "nj": 60})), wp_person("none", 0)],
+                              None, [wp_vals(fed_total_tax=9000, nj_total_tax=2000)])
+    wp_return("W4H draft c%s stage" % _nm, _p["returns"][0], [0], [10], {
+        "fed": _row, "nj": ("OVER_WITHHELD", "NONE", 2000, 2100, -100, 0, 0, None, -100, [("NONE", 100, 10, 0, 0, 10)])},
+        (0, 0, 0, True))
+    wp_warn("W4H draft c%s stage" % _nm, _p, [])
+
+# ---------------- draft case 4: married filing separately, NY home, Spouse 1 works NY, Spouse 2 works NJ
+_d4 = [wp_person("NY", 60000, stub("monthly", 3, 5000, {"fed": 4000, "ny": 1500}, {"fed": 300, "ny": 150})),
+       wp_person("NJ", 78000, stub("weekly", 4, 1500, {"fed": 2400, "nj": 1600}, {"fed": 50, "nj": 30}, 1))]
+for _share in (None, {"extraShareA": 0.3}, {"extraShareA": 7}):
+    _p = ref.plan_withholding(2026, "separate", "NY", _d4, _share,
+                              [wp_vals(fed_total_tax=5000, ny_tax=2000), wp_vals(fed_total_tax=3000, ny_tax=200, nj_total_tax=1800)])
+    _nm = "W4H draft c4 share %s" % (_share and _share["extraShareA"])
+    wp_return(_nm + " return A", _p["returns"][0], [0], [3], {
+        "fed": ("INCREASE", "NONE", 5000, 4900, 100, 102, 0, None, -2, [("W4_STEP4C", 100, 3, 34, 0, 0)]),
+        "ny": ("INCREASE", "NONE", 2000, 1950, 50, 51, 0, None, -1, [("IT2104_LINE3", 50, 3, 17, 0, 0)])}, (0, 0, 0, True))
+    wp_return(_nm + " return B", _p["returns"][1], [1], [3], {
+        "fed": ("INCREASE", "NONE", 3000, 2600, 400, 402, 0, None, -2, [("W4_STEP4C", 400, 3, 134, 0, 0)]),
+        "nj": ("INCREASE", "NONE", 1800, 1720, 80, 81, 0, None, -1, [("NJW4_LINE5", 80, 3, 27, 0, 0)]),
+        "ny": ("PAY_DIRECTLY_NO_LINE", "OUT_OF_STATE_EMPLOYER", 200, 0, 200, 0, 200, "2027-01-15", 0, [("NONE", 0, 3, 0, 0, 0)])},
+        (0, 0, 0, True))
+    wp_warn(_nm, _p, [])
+
+# ---------------- draft case 5: New Jersey resident working in New Jersey, joint, Spouse 2 not working
+_p = ref.plan_withholding(2026, "joint", "NJ", [
+    wp_person("NJ", 144000, stub("semimonthly", 8, 6000, {"fed": 7000.40, "nj": 2200}, {"fed": 300, "nj": 90}, 2)),
+    wp_person("none", 0)], None, [wp_vals(fed_total_tax=12000, nj_total_tax=3000)])
+wp_return("W4H draft c5 stage", _p["returns"][0], [0, 1], [6, 0], {
+    "fed": ("INCREASE", "NONE", 12000, 9400, 2600, 2604, 0, None, -4, [("W4_STEP4C", 2600, 6, 434, 0, 0), ("NONE", 0, 0, 0, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 3000, 2920, 80, 84, 0, None, -4, [("NJW4_LINE5", 80, 6, 14, 0, 0), ("NONE", 0, 0, 0, 0, 0)])},
+    (1400, 0, 0, True))
+wp_warn("W4H draft c5 stage", _p, [])
+
+# ---------------- draft case 6: New York City resident, large extra (half-pay warning)
+_p = ref.plan_withholding(2026, "single", "NYC", [
+    wp_person("NY", 48000, stub("monthly", 2, 4000, {"fed": 15000, "ny": 3800, "nyc": 2300}, {"fed": 900, "ny": 300, "nyc": 200})),
+    wp_person("none", 0)], None, [wp_vals(fed_total_tax=20000, ny_tax=5000, nyc_tax=3000)])
+wp_return("W4H draft c6 stage", _p["returns"][0], [0], [2], {
+    "fed": ("INCREASE", "NONE", 20000, 16800, 3200, 3200, 0, None, 0, [("W4_STEP4C", 3200, 2, 1600, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 5000, 4400, 600, 600, 0, None, 0, [("IT2104_LINE3", 600, 2, 300, 0, 0)]),
+    "nyc": ("INCREASE", "NONE", 3000, 2700, 300, 300, 0, None, 0, [("IT2104_LINE4", 300, 2, 150, 0, 0)])},
+    (1200, 100, 0, True))
+wp_warn("W4H draft c6 stage", _p, [HALF % "Spouse 1"])
+
+# ---------------- draft case 7: Yonkers job for a New Jersey resident
+_p = ref.plan_withholding(2026, "single", "NJ", [
+    wp_person("NY", 65000, stub("biweekly", 5, 2500, {"fed": 6500, "ny": 2400, "yonkers": 180}, {"fed": 300, "ny": 110, "yonkers": 10}),
+              yk=True), wp_person("none", 0)], None, [wp_vals(fed_total_tax=8000, ny_tax=3000, yonkers_tax=250, nj_total_tax=30)])
+wp_return("W4H draft c7 stage", _p["returns"][0], [0], [5], {
+    "fed": ("BALANCED", "NONE", 8000, 8000, 0, 0, 0, None, 0, [("NONE", 0, 5, 0, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 3000, 2950, 50, 50, 0, None, 0, [("IT2104_LINE3", 50, 5, 10, 0, 0)]),
+    "yonkers": ("PAY_DIRECTLY_NO_LINE", "ASK_EMPLOYER_YONKERS", 250, 230, 20, 0, 20, "2027-01-15", 0, [("NONE", 0, 5, 0, 0, 0)]),
+    "nj": ("PAY_DIRECTLY_NO_LINE", "OUT_OF_STATE_EMPLOYER", 30, 0, 30, 0, 30, "2027-01-15", 0, [("NONE", 0, 5, 0, 0, 0)])},
+    (0, 0, 0, True))
+wp_warn("W4H draft c7 stage", _p, [])
+
+# ---------------- draft case 8: zero paychecks left (also with every per-check entry blank)
+for _nm, _pc1, _pc2 in (("", {"fed": 600, "ny": 250}, {"fed": 700, "nj": 100}), (" per-check blank", {}, {})):
+    _p = ref.plan_withholding(2026, "joint", "NJ", [
+        wp_person("NY", 130000, stub("biweekly", 0, 5000, {"fed": 18000, "ny": 6100}, _pc1)),
+        wp_person("NJ", 48000, stub("monthly", 0, 4000, {"fed": 9000, "nj": 2000}, _pc2))], None,
+        [wp_vals(fed_total_tax=30000, ny_tax=6000, nj_total_tax=2500)])
+    z = [("NONE", 0, 0, 0, 0, 0)] * 2
+    wp_return("W4H draft c8 stage" + _nm, _p["returns"][0], [0, 1], [0, 0], {
+        "fed": ("PAY_DIRECTLY_TOO_LATE", "TOO_LATE", 30000, 27000, 3000, 0, 3000, "2027-01-15", 0, z),
+        "ny": ("OVER_WITHHELD", "TOO_LATE", 6000, 6100, -100, 0, 0, None, -100, z),
+        "nj": ("PAY_DIRECTLY_TOO_LATE", "TOO_LATE", 2500, 2000, 500, 0, 500, "2027-01-15", 0, z)},
+        (0, 0, 0, True))
+    wp_warn("W4H draft c8 stage" + _nm, _p, [])
+
+# ---------------- draft case 9: no helper input: no withholdingPlan key, every existing output unchanged (invariant 1)
+_base9 = {"year": 2026, "filingStatus": "joint", "home": "NJ", "propertyTax": 9000, "dependents": [{"age": 5}],
+          "spouses": [{"workState": "NY", "salary": 120000, "withheld": {"fed": 15000, "ny": 6000}}, {"workState": "NJ", "salary": 60000}]}
+_r9 = ref.compute(_base9)
+check("W4H draft c9 base has no withholdingPlan", "withholdingPlan" in _r9, False)
+for _nm, _wp, _ps in (("extraShareA 0.3 alone", {"extraShareA": 0.3}, None), ("extraShareA 2 alone", {"extraShareA": 2}, None),
+                      ("paystub {}", None, {}), ("paystub []", None, []), ('paystub frequency ""', None, {"frequency": ""}),
+                      ("paystub unknown key", None, {"unknownKey": 5}), ('paystub "x"', None, "x"),
+                      ("withheld groups not objects", None, {"withheldToDate": 5, "withheldPerCheck": [1]}),
+                      ("all entries null", {"extraShareA": -1}, {"frequency": None, "checksLeft": None, "checksBeforeChange": "",
+                                                                 "payPerCheck": None, "withheldToDate": {"fed": None, "nj": ""}})):
+    _x = copy.deepcopy(_base9)
+    if _wp is not None:
+        _x["withholdingPlan"] = _wp
+    if _ps is not None:
+        for _sp in _x["spouses"]:
+            _sp["paystub"] = copy.deepcopy(_ps)
+    _r = ref.compute(_x)
+    check("W4H draft c9 %s: no withholdingPlan" % _nm, "withholdingPlan" in _r, False)
+    checkeq("W4H draft c9 %s: values and warnings unchanged" % _nm, [_r["values"], _r["warnings"], _r["filingStatus"], _r["home"]],
+            [_r9["values"], _r9["warnings"], _r9["filingStatus"], _r9["home"]])
+# a one-person status never reads spouses[1]: a paystub there alone does not request the helper
+_x = {"year": 2025, "filingStatus": "single", "home": "NJ", "spouses": [{"workState": "NJ", "salary": 50000},
+      {"workState": "NJ", "salary": 50000, "paystub": stub("weekly", 3, 900, {"fed": 1}, {"fed": 1})}]}
+check("W4H single ignores Spouse 2 paystub", "withholdingPlan" in ref.compute(_x), False)
+
+# ---------------- draft case 10: Yonkers resident, state and Yonkers each on their own line (R4)
+_p = ref.plan_withholding(2026, "single", "Yonkers", [
+    wp_person("NY", 60000, stub("monthly", 4, 5000, {"fed": 10000, "ny": 2800, "yonkers": 500}, {"fed": 500, "ny": 250, "yonkers": 40})),
+    wp_person("none", 0)], None, [wp_vals(fed_total_tax=12000, ny_tax=4000, yonkers_tax=700)])
+wp_return("W4H draft c10 stage", _p["returns"][0], [0], [4], {
+    "fed": ("BALANCED", "NONE", 12000, 12000, 0, 0, 0, None, 0, [("NONE", 0, 4, 0, 0, 0)]),
+    "ny": ("INCREASE", "NONE", 4000, 3800, 200, 200, 0, None, 0, [("IT2104_LINE3", 200, 4, 50, 0, 0)]),
+    "yonkers": ("INCREASE", "NONE", 700, 660, 40, 40, 0, None, 0, [("IT2104_LINE5", 40, 4, 10, 0, 0)])},
+    (0, 0, 0, True))
+wp_warn("W4H draft c10 stage", _p, [])
+
+# ---------------- draft case 11: New Jersey refundable credit in the penalty test (whole household: research 32 case 13)
+_p = ref.plan_withholding(2026, "joint", "NJ", [
+    wp_person("NJ", 90000, stub("biweekly", 3, 3461.54, {"fed": 2900, "nj": 1500}, {"fed": 110, "nj": 60})),
+    wp_person("NJ", 25000, stub("weekly", 3, 480.77, {"fed": 100, "nj": 150}, {"fed": 0, "nj": 5}, 1))], None,
+    [wp_vals(fed_total_tax=2943, nj_total_tax=2883, nj_care_credit=420)])
+_r = _p["returns"][0]
+checkeq("W4H draft c11 stage nj projected / remaining", (_r["nj"]["projected_withheld"], _r["nj"]["remaining"]), (1845, 1038))
+checkeq("W4H draft c11 stage penalty_free.nj", _r["penalty_free"]["nj"], 378)
+
+# ---------------- draft section 12 outside check: Pub 505 "$4,459 / 49 remaining paydays" gives "$91"
+_p = ref.plan_withholding(2026, "single", "NJ", [wp_person("NJ", 60000, stub("weekly", 49, 1200, {"fed": 0, "nj": 0}, {"fed": 0, "nj": 0})),
+                                                 wp_person("none", 0)], None, [wp_vals(fed_total_tax=4459)])
+_f = _p["returns"][0]["fed"]
+checkeq("W4H Pub 505 outside check", (_f["status"], _f["people"][0]["extra_per_check"], _f["extra_total"], _f["balance_after"]),
+        ("INCREASE", 91, 4459, 0))
+
+
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
     print("FAIL  " + f)

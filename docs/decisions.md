@@ -14,7 +14,109 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 - **Yonkers cap for a New Jersey resident: the resident credit.** The resident basis sets IT-201 line 41 to 0 (Homes 10). A fuller reading would build an IT-112-R for the resident basis, which lowers the cap: `research/23` household (d) has a cap of 1,097 with line 41 = 0 and 769 with the credit (neither binds on its 400 of tax).
 - **2026 alternative minimum tax and the itemized limitation.** The calculator follows the statute (IRC 56(b)(1)(E)) and leaves the limitation out of alternative minimum taxable income; the IRS draft 2026 Form 6251 has no line for it (2026-12-10 entry "Alternative minimum tax leaves out the 2026 itemized limitation"). Recheck when the final 2026 Form 6251 and its instructions are posted (irs.gov/pub/irs-pdf/f6251.pdf, i6251.pdf), and read the Joint Committee on Taxation general explanation (JCS-1-26) if it becomes reachable. If the final form keeps the limitation in, set `amtRemovesItemizedLimitation` to false or record a dispute.
 - **2026 federal amounts from IRS draft forms.** The separate-return SALT worksheet amounts, the 2026 Form 2441 non-joint percentage table, the 2026 itemized limitation starts, the separate AMT add-back (640,200, 50%) and 28% amounts, and the Form 8959 and 8960 2026 thresholds come from draft forms (filing statuses entry 15). Recheck when the final forms are published.
+- **Withholding helper: 2026 penalty forms not published.** The 2026 Form 2210 is posted only as an early release draft, its 2026 instructions are not posted, and the 2026 IT-2105.9 and IT-2105.9-I return 404 (2026-12-13, `research/32` section 1). The 2026 federal and New York safe-harbour values (90%, $1,000; 90%, $300 per tax) are provisional and flagged (Helper 18). Recheck at https://www.irs.gov/pub/irs-prior/i2210--2026.pdf and https://www.tax.ny.gov/pdf/2026/inc/it2105_9i_2026.pdf.
+- **Withholding helper: items `research/31` section 5 leaves open.** None changes a computation. (1) IT-2104 line 5 for a Yonkers worker who lives elsewhere: no text limits it to residents and none extends it to nonresidents; the helper gives no line and says to ask the employer (Helper 13). (2) A New Jersey resident whose only employer is in New York: no document says such an employer must accept an NJ-W4; the helper gives no line (Helper 13). (3) The IRS Tax Withholding Estimator's question list was not read (interactive tool). (4) Extra withholding larger than the paycheck: no official rule; the warnings of Helper 6 are a page choice. (5) 27 or 53 paydays: Pub 505 and Pub 15-T are not reconciled by any document; Helper 10 follows the employer's count. Not needed by the method of Helper 1: the "withhold at higher single rate" box, the IT-2104-I Part 5 and 6 charts, the Pub 15-T wage bracket tables, how NYS-50-T column 5 is built, and the older NJ-WT edition.
+- **Withholding helper: two choices for the owner to confirm.** The exceeds-pay warning (Helper 6) is new beside the owner's half-of-pay one. A joint return where one working spouse has no stub shows no plan at all, rather than a plan for the other spouse alone (Helper 11). Each is cheap to change before the page ships.
 - **HSA money outside payroll.** New Jersey and New York treatment of employer HSA contributions and of contributions made directly (outside payroll) is not settled by an official source, so neither is modelled (`research/12`).
+
+## 2026-12-13: Withholding helper
+
+`docs/spec.md` section 16 adds the withholding helper (the page calls it the W-4 helper): from optional pay stub entries it says, per tax and person, what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly, plus a penalty-free figure. The entries below are the owner decisions (1 to 4), the defaults taken (5 to 8), the choices made while writing the rules (9 to 11), the corrections from the review of the research (12 to 18, 21), the exact-arithmetic ruling (19) and eight readings settled by comparing the two builds (20). Research: `research/29` (forms and methods), `research/30` (design options), `research/31` (review), `research/32` (official text for the last checks and 13 hand-worked households).
+
+## 2026-12-13: Helper 1. Simple method: what is still owed, spread over the paychecks left
+
+Choice (owner): for each tax, the year's tax from the existing calculation, minus what will have been withheld (withheld so far plus the current per-paycheck amount times paychecks left), spread over the paychecks left after a new form takes effect. This is Publication 505 Worksheet 1-5 applied to every tax (`research/30` Design A). No simulation of employer payroll tables (`research/30` Design B). Reason: it needs only what is on a pay stub, is the IRS's own method for a mid-year change, and works the same for New York and New Jersey, where the forms only take a dollar amount per paycheck. Research: `research/29` 2a, W7 page 18; `research/30` "Recommendation".
+
+## 2026-12-13: Helper 2. Target: owe nothing; the penalty-free amount is a note
+
+Choice (owner): the plan aims for a balance of 0 for each tax. The least extra that avoids the underpayment penalty is shown beside it as a separate figure. That figure uses only this year's tax (90% federal and New York, 80% New Jersey, and the small-balance floors), not last year's: the penalty test is "the smaller of" this-year and last-year amounts, so leaving out last year can only make the figure larger, never wrongly "safe". The last-year route would need last year's tax per jurisdiction and last year's income (the 110% switch above $150,000, $75,000 separate): at least three more inputs per return used nowhere else. Research: `research/29` 3a W9 page 1, 3b N12, 3c J5 page 3; `research/32` P1 Form 2210 line 9 "Enter the smaller of line 5 or line 8".
+
+## 2026-12-13: Helper 3. A couple's extra is split by share of pay, with a control
+
+Choice (owner): on a joint return, each tax's extra (or excess) is split between the two people in proportion to their pay for the rest of the year (pay per paycheck times paychecks left). An option, `withholdingPlan.extraShareA`, puts it all on one named person or gives a custom share. Separate returns each stand alone. Rounding: the smaller share is rounded half up to a whole dollar and the other gets the rest, so the two always add up exactly. Research: Pub 505 "divide it between the jobs any way you wish" (`research/29` 2a, W7 page 5); `research/30` decision 4.
+
+## 2026-12-13: Helper 4. Too much withheld: a federal form entry only
+
+Choice (owner): when the projection is above the tax, the federal plan gives a W-4 Step 3 entry by the Publication 505 decrease method. New York and New Jersey show only the amount over-withheld per paycheck, no form entry. Review correction: never suggest extra allowances on IT-2104 or NJ-W4 to cut withholding; both forms make the employee certify entitlement to the allowances, under penalty. Research: `research/31` 1.2 (IT-2104 "I certify that I am entitled to the number of withholding allowances claimed", "A penalty of $500 may be imposed"; NJ-W4 line 7 "Under penalties of perjury"); `research/30` "Accuracy limits".
+
+## 2026-12-13: Helper 5. Too late in the year: an amount to pay directly, with the due date
+
+Default taken: when no paycheck is left after a new form could take effect, there is no form entry; the plan gives the amount to pay directly as an estimated payment and the year's last due date (January 15 of the next year for every tax). "Too late" is decided by a count the person enters (paychecks before a new form could take effect), not by a date: the engine has no date input, an employer may apply a new W-4 sooner than the 30-day limit, and only the person knows their pay dates. Research: `research/29` 1e, W5 page 26 ("no later than the start of the first payroll period ending on or after the 30th day"); `research/31` section 3; `research/30` hard case 7; `research/32` CHECK 3 for the dates.
+
+## 2026-12-13: Helper 6. Warnings when the extra is large
+
+Default taken: a warning when the extra per paycheck is more than half of that paycheck's gross pay (`research/30` decision 7; a page choice, kept as the constant `HELPER_EXTRA_WARN_PERCENT`). Added while writing the rules: a second warning, which replaces the first, when the extra plus what each paycheck already withholds for income tax is more than the gross pay, saying to pay the rest directly. Amounts are never capped: capping would break the target of Helper 2. No official rule sets a limit or an order (`research/31` section 5 item 9; `research/32` CHECK 9).
+
+## 2026-12-13: Helper 7. No 2027
+
+Default taken: the helper covers 2025 and 2026 only, like the rest of the calculator.
+
+## 2026-12-13: Helper 8. All helper inputs optional
+
+Default taken: every helper input is optional. With no pay stub entered, the result has no `withholdingPlan` key and every existing output is byte-identical (spec section 16.11 invariant 1; checked on every generated household, `docs/verification.md`).
+
+## 2026-12-13: Helper 9. Form entries in whole dollars
+
+Choice: an extra per paycheck is rounded up to a whole dollar; a Step 3 entry and every amount it removes are rounded down. Reason: every line accepts cents and none requires them, so whole dollars are valid; rounding up meets "owe nothing"; rounding down never makes a decrease cause an amount owed; a whole-dollar extra also survives an employer who rounds each paycheck to the dollar (Pub 15-T "You may also round the tax for the pay period to the nearest dollar"). Research: `research/32` CHECK 7; `research/29` 1c, W3 page 9.
+
+## 2026-12-13: Helper 10. Paychecks left up to 53 and 27; Step 3 uses the employer's count
+
+Choice: the person enters the paychecks actually left, up to 53 weekly, 27 every two weeks, 24 twice a month, 12 monthly. The Step 3 entry multiplies by Table 3's count (52, 26, 24, 12), which is what the employer divides by each period, so the cut per paycheck is exact in any year. Research: `research/32` CHECK 6; `research/31` M6; `research/29` 1c, W3 page 10.
+
+## 2026-12-13: Helper 11. A joint return with a working person without a stub gets no plan
+
+Choice: if a person on a joint return earns a salary but entered no pay stub, the whole return is `INCOMPLETE`. Reason: the projection is a sum over both people (Worksheet 1-5 line 4 adds all withholding); without one person's stub any shortfall would be wrong. Open for the owner to confirm (Open questions).
+
+## 2026-12-13: Helper 12. New York penalty test combined across state, city and Yonkers
+
+Review correction: the New York penalty-free figure is one test over New York State, New York City and Yonkers tax together: the floor is $300 times the number of those taxes the return has, and the 90% applies to the combined amount. Not one test per tax, as `research/29` had it. The plan itself stays per tax, because each form line is per tax. Research: `research/31` 1.1: IT-2105.9 (2025) "13 Multiply line 12 by 90% (.90)", "14 Income taxes withheld (from Form IT-201, lines 72, 73, and 74 ...)", "15 Subtract line 14 from line 12. If the result is less than $300, do not complete the rest of this form"; IT-2105.9-I line 15 "Multiply line e by $300".
+
+## 2026-12-13: Helper 13. No form line where official text supports none
+
+Review correction: a New Jersey resident whose only employer is in New York gets no NJ-W4 line; the New Jersey shortfall is paid directly (NJ-1040-ES). A New York resident whose only employer is in New Jersey gets no IT-2104 line; the New York shortfall is paid directly (IT-2105). A Yonkers worker who lives elsewhere gets no IT-2104 line 5; the plan says to ask the employer or pay directly. Research: `research/31` 2.1 (NJ-WT page 8 "You are not obligated to withhold New Jersey Income Tax if a New Jersey resident meets all three ..."; page 10 "An agreement in writing may be made"); 2.2 (NYS-50 part 3-B: out-of-state employers "are not required to withhold New York State, New York City, or Yonkers income taxes ... the employee may be required to make estimated payments of such income taxes using Form IT-2105"); section 5 item 4 (IT-2104-I names line 5 only for "Yonkers residents (line 5)").
+
+## 2026-12-13: Helper 14. Yonkers residents: line 5 on its own
+
+Review correction: an extra on IT-2104 line 3 does not raise Yonkers resident withholding, so a Yonkers resident's Yonkers shortfall goes on line 5 by itself, computed from its own shortfall. Research: `research/31` 2.3 (NYS-50 part 3-P "figure the amount that you would have withheld based on the number of exemptions claimed, then add the additional amount requested to this figure"; NYS-50-T-Y Method II step 5 "Multiply the result by 16.75% (0.1675)", the table amount before any extra).
+
+## 2026-12-13: Helper 15. The Step 3 decrease method as written
+
+Review correction: Publication 505 gives the Step 3 decrease for withholding "figured based on a 2026 Form W-4" (2025 edition: "a 2025 Form W-4"), not for any 2020-or-later form. The helper does not test that condition; the page states it. Research: `research/31` 2.4.
+
+## 2026-12-13: Helper 16. Additional Medicare Tax counted once
+
+Review correction: the federal amount to cover starts from the existing federal balance formula, `fed_total_tax` - `fed_addl_medicare_withheld`. Pay stubs show Additional Medicare withholding inside Medicare, not inside federal income tax, so the helper never adds it to its projection. Research: `research/31` 2.5; Pub 505 (2026) page 24.
+
+## 2026-12-13: Helper 17. New Jersey penalty base is the tax before refundable credits
+
+Correction from checking the penalty form (`research/32` CHECK 2): NJ-2210 line 1 is NJ-1040 line 50, the tax before the refundable credits, and line 2 counts those credits as paid. The first version of the rules used the tax after the credits, which was wrong whenever a New Jersey refundable credit is above 0 (`research/32` case 13: 378, not 462). Federal and New York bases were confirmed: Form 2210 line 4 is `fed_total_tax` exactly, with Additional Medicare withheld counted as paid; IT-2105.9 line 12 is the sum of the three New York tax keys.
+
+## 2026-12-13: Helper 18. 2026 penalty values provisional
+
+Choice: the 2026 federal and New York safe-harbour values carry a provisional flag (`safeHarbourProvisional`, shown in `penalty_free.provisional`) and a page note. Only an early release draft of the 2026 Form 2210 is posted, and the 2026 IT-2105.9 and IT-2105.9-I are not (404 on 2026-12-13). The 2026 New Jersey values are confirmed by the 2026 NJ-2210 and NJ-2210NR. Research: `research/32` section 1; `research/31` section 5 item 1.
+
+## 2026-12-13: Helper 19. Exact arithmetic at any size
+
+Ruling after the two builds were compared: every helper amount is computed in whole cents with exact integers of any size, from the cleaned inputs to the last output. No step may lose precision or fail to finish, however large a valid input is (a per-paycheck entry of 1e15 dollars is valid and must give the exact result). Outputs beyond the safe integer range are reported as plain numbers, the nearest representable value of the exact result; two builds agree when both report that same value. Evidence: the JavaScript build lost 1 to 3 dollars on `projected_withheld` when a per-paycheck entry was 1e13 dollars (a cents sum above 2^53) and did not return at 1e15; the Python build was exact. The engine now uses `BigInt` throughout the helper, and the generator includes a 1e15 per-paycheck case.
+
+## 2026-12-13: Helper 20. Eight readings settled by comparing the two builds
+
+Both builds took each of these readings independently, and the comparison confirmed them (27,768 of 27,768 helper households agree, `tests/diff/report.md`). Each is now written into spec section 16 as a rule.
+
+| | Reading | Where | Basis |
+|---|---|---|---|
+| a | The "works but has no pay stub" warning fires for every person with salary above 0 and no stub, on every return that is not `NO_INPUT`, even when another person already made the return `INCOMPLETE` | 16.4 | the rules did not say whether the warning fires once the return is already incomplete; decided 2026-12-13 |
+| b | A return whose only stub belongs to a person with no job is `NO_INPUT` | 16.4 | already in the rules ("not counting V1 persons") |
+| c | `NOT_APPLICABLE` needs projected withholding of exactly 0 cents, so a tax that is not applicable with under 50 cents projected is `BALANCED` | 16.7.2 | already in the rules (P is in cents); the consequence is now stated |
+| d | At a New Jersey home, the count of New York taxes for the penalty-free test includes New York State when any person on the return works in New York, whatever their stub or salary | 16.8 | the rules said "whatever their stub"; salary decided 2026-12-13 |
+| e | The couple share is rounded to 4 decimals from its shortest decimal string, half up | 16.4 V8 | the rules said only "round half up to 4 decimals"; decided 2026-12-13 |
+| f | The per-paycheck sum in the exceeds-pay warning includes entries for taxes the person neither owes nor may have withheld | 16.7.9 | already in the rules ("the five `withheldPerCheck` amounts") |
+| g | A missing return value among those the helper reads counts as 0 | 16.7.1 | the rules were silent; decided 2026-12-13 |
+| h | Money inputs become cents from the number's shortest decimal string, half up | 16.2 | already in the rules ("decimal value", Python `Decimal(str(x))`); the JavaScript side made explicit |
+
+## 2026-12-13: Helper 21. What the helper does not cover
+
+Review addition: six topics a careful preparer would expect get a page note and no computation: two employers and Social Security, Additional Medicare restarting at each employer, New Jersey withholding wages that differ from federal, withholding as a fixed amount (only an addition is allowed), claiming exempt, and years with 27 or 53 paydays (handled by Helper 10). Research: `research/31` section 3, M1 to M6; spec section 16.13.
 
 ## 2026-12-10: New York, New York City and Yonkers homes
 

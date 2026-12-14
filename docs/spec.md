@@ -1,6 +1,6 @@
 # Tax calculator rules (current)
 
-The contract that both implementations must follow exactly: the JavaScript engine (`src/engine.js`, `computeTaxes(input) -> result`) and the Python reference (`tests/reference/ref.py`). Every figure comes from the research files (`research/01` to `research/28`), each with a source and quote; never use a figure from memory. If a needed figure is missing or marked UNVERIFIED in research, stop and report it. Choices and their reasons are logged in `docs/decisions.md`; "Homes n" below names the entry "2026-12-10: Homes n" there.
+The contract that both implementations must follow exactly: the JavaScript engine (`src/engine.js`, `computeTaxes(input) -> result`) and the Python reference (`tests/reference/ref.py`). Every figure comes from the research files (`research/01` to `research/32`), each with a source and quote; never use a figure from memory. If a needed figure is missing or marked UNVERIFIED in research, stop and report it. Choices and their reasons are logged in `docs/decisions.md`; "Homes n" below names the entry "2026-12-10: Homes n" there, and "Helper n" the entry "2026-12-13: Helper n".
 
 How to read the rules:
 
@@ -29,6 +29,7 @@ How to read the rules:
 13. Invariants
 14. Year parameters
 15. Files and verification
+16. Withholding helper (the W-4 helper: inputs, validation, form lines by home and job, computation, penalty-free amount, outputs, warnings, year parameters, invariants, fixed cases, what it does not cover)
 
 ## 1. Scope and what is not covered
 
@@ -128,7 +129,7 @@ Not covered (the page lists these in a "Not covered" note):
 
 ## 2. Inputs
 
-Input is one JSON object. Spouses are A (index 0) and B (index 1); the page calls them Spouse 1 and Spouse 2.
+Input is one JSON object. Spouses are A (index 0) and B (index 1); the page calls them Spouse 1 and Spouse 2. The optional pay stub keys of the withholding helper (`spouses[i].paystub`, `withholdingPlan`) are in section 16.3; nothing in sections 3 to 15 reads them.
 
 | Key | Type | Default when missing | Meaning |
 |---|---|---|---|
@@ -724,7 +725,7 @@ The page labels a separate household balance "assumed" when it is assumed on eit
 
 ## 11. Outputs
 
-Result: `{ filingStatus, home, values: {...}, warnings: [strings], detail }`, plus `returns` for separate. `filingStatus` is the status used after section 3 check 0; `home` is the home used after check 0b. The engine's `detail` holds free-form intermediate form lines for audit; the reference need not return it, except `detail.pairChoice` for separate (below). All amounts are whole dollars except `ny_income_pct`, `nj_nr_income_pct` and `effective_rate` (fractions, 4 decimals). Booleans are marked. Every key exists at every home; the "NJ home value" or "NY home value" columns below say what it holds there.
+Result: `{ filingStatus, home, values: {...}, warnings: [strings], detail }`, plus `returns` for separate, plus `withholdingPlan` only when the helper is requested (section 16.9). `filingStatus` is the status used after section 3 check 0; `home` is the home used after check 0b. The engine's `detail` holds free-form intermediate form lines for audit; the reference need not return it, except `detail.pairChoice` for separate (below). All amounts are whole dollars except `ny_income_pct`, `nj_nr_income_pct` and `effective_rate` (fractions, 4 decimals). Booleans are marked. Every key exists at every home; the "NJ home value" or "NY home value" columns below say what it holds there.
 
 Federal:
 
@@ -1209,3 +1210,506 @@ Homes add:
 - Outside tools (`research/21` section 6, `research/26`): PolicyEngine-US 2.201.4 or later for IT-201 by status, New York City tax and credits, the Yonkers surcharge (its negative surcharges are a tool defect) and the Yonkers earnings tax above $30,000; OpenTaxSolver 2025 for IT-201 and New York City lines 47a, 48, 69, 69a. No tool checks IT-112-R, NJ-1040NR, the Yonkers earnings tax for New Jersey residents or at $30,000 or less, or NJ-COJ with Yonkers; those rest on hand-prepared returns (`research/23`, `research/28`) and the two implementations (`research/21` section 5 items 2, 3, 5, 6).
 - Blind hand-prepared returns: per year at least one NYS-home joint household with a New Jersey worker (IT-201, IT-112-R, NJ-1040NR), one NYC-home household with children (city credits including the elimination credit), one Yonkers-home household with refundable credits above the state tax, and one NJ-home household with a Yonkers worker and another New York worker (two NJ-COJ schedules).
 - Export format: the `home` field takes "NY", "NYC" and "Yonkers"; the fields `you.workInYonkers`, `spouse.workInYonkers`, `withheld.nyc`, `withheld.yonkers` and `dependents.age4to5` are added. Rules and versions in `docs/export-format.md`.
+
+Withholding helper adds:
+
+- Vectors: `research/32` cases 1 to 13 (10a to 10c included) end to end, every key of `withholdingPlan`; section 16.12 cases 1, 1b and 2 end to end and at the helper stage; section 16.12 cases 3 to 11 at the helper stage; the Pub 505 outside check. Cases 1 and 2 also pin the engine's year tax (26,340; 10,666; 13,176; 4,861; 3,175), and each `research/32` case lists its engine values; if the engine's tax changes, the helper expectations are recomputed by the same steps.
+- Differential generator: sets `plan-none` (no paystub, and `paystub` given as `{}`, `[]`, a string, all-blank entries, unknown keys only, and `withholdingPlan.extraShareA` alone in and out of range), `plan-joint-grid`, `plan-single-grid`, `plan-hoh-grid`, `plan-separate-grid` (every home and work state), `plan-joint-share` (`extraShareA` null, 0, 1, random with up to 4 decimals, 0.5 with equal and unequal pay), `plan-partial` (one required entry blank, per-check blank with `checksLeft` 0 and 1, unknown frequency, non-number strings, booleans in number fields, negatives, counts above the bound or fractional, a working spouse without a paystub, `workState` "none" with a paystub), `plan-edges` (m = 0, 1, 27, 53; `remaining` -1, 0, 1; the Step 3 cap boundary; both people capped at 0; the half-pay and exceeds-pay boundaries to the cent; penalty boundaries; New Jersey refundable credits; negative T; `extraShareA` with 5 decimals at a round4 half; per-paycheck entries up to 1e15 dollars), `plan-yonkers`, `plan-cross` and `plan-fuzz`. `node tests/diff/run.js --sets plan-` runs only these.
+- Property checks (both builds): invariants 1 to 8 and 10 of section 16.11 on every generated household.
+- Outside check: the Pub 505 Worksheet 1-5 example ($4,459 over 49 paydays is $91, `research/29` 2a, W7 page 5). No outside tool computes a withholding plan for New York or New Jersey (`research/29` section 7); the IRS Tax Withholding Estimator follows Worksheet 1-5 for federal (W11) and is usable only for a manual spot check of a federal Step 4(c) amount.
+- Page: `tests/ui.test.js` and `tests/e2e.test.js` type section 16.12 cases 1, 2 and 6 and `research/32` cases 3, 10a and 13 into the page and compare every shown number and warning.
+
+## 16. Withholding helper
+
+The page calls it the W-4 helper. Given optional pay stub entries, it says for each tax and each return what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly, per person, so that the year ends owing nothing, plus a penalty-free figure. It is Publication 505 Worksheet 1-5 (`research/29` 2a, W7 page 18) applied to every tax (`research/30` Design A). It never simulates an employer's payroll tables (Helper 1).
+
+Sources: `research/29` (forms and methods; source ids W1 to W14, N1 to N13, J1 to J7), `research/30` (design options), `research/31` (review of both, which corrects them where they differ), `research/32` (official text for the last checks, source ids P1 to P20, and 13 hand-worked households). "Helper n" names the entry "2026-12-13: Helper n" in `docs/decisions.md`.
+
+### 16.1 Scope
+
+- Covered: tax years 2025 and 2026; every filing status and home of this spec; pay every week, every two weeks, twice a month or every month.
+- Not covered: 2027 (Helper 7); bonuses and other pay outside the regular paycheck (a person can count a bonus's expected withholding only by folding it into "withheld so far"); a second job for one person (`research/30` "Income that changes during the year"); quarterly, semiannual and daily pay; IT-2104 and NJ-W4 allowance changes (Helper 4); any change to the existing inputs or outputs (section 16.6); the six topics of section 16.13.
+
+### 16.2 Terms
+
+These apply literally in both builds.
+
+- **JSON object**: a non-null object that is not an array (Python: a `dict`).
+- **Number**: a finite JSON number. A boolean is never a number (Python: `bool` is excluded although it subclasses `int`). A string, array, object, `NaN` or an infinity is "not a number".
+- **Blank**: the key is missing, or its value is `null` or the empty string `""`. Any other value, including `" "`, is not blank.
+- **Whole number**: a number with no fractional part (4 and 4.0 are whole).
+- **Spouse tag**: "Spouse 1" or "Spouse 2" (a one-person status uses "Spouse 1", as section 3).
+- **Return**: a return of the existing calculation (one for joint, single and head of household; two for separate, section 1).
+- **Tax j**: one of five, `fed`, `ny` (New York State), `nyc`, `yonkers`, `nj`, always taken in that order where an order matters.
+- **Cents** (decided 2026-12-13, Helper 20 reading h): a money entry becomes whole cents from the number's shortest decimal string (the shortest string that reads back as the same number: JavaScript `String(x)`, Python `repr(x)`, so `Decimal(str(x))`), rounded half up to the cent, exactly. 0.125 becomes 13 cents; 1e15 becomes 100,000,000,000,000,000 cents.
+- **Exact integer arithmetic** (Helper 19): every helper amount is an integer: cents from the cleaned inputs through section 16.7.2 step 1, whole dollars after. Integers have any size; no step may lose precision or fail to finish, however large a valid input is (a per-paycheck entry of 1e15 dollars is valid and gives the exact result). "a / b" with "floor" or "ceil" means the exact quotient rounded down or up; all operands are 0 or more unless a step says otherwise, so floor is truncation. No floating point decides a result. JavaScript uses `BigInt`. An output that exceeds the safe integer range is reported as a plain JSON number, the nearest representable value of the exact result; two builds agree when both report that same value.
+
+### 16.3 Inputs
+
+All keys are optional (Helper 8). Each person enters their own pay stub in every filing status (unlike `withheld`, which for joint holds the household total on `spouses[0]`).
+
+| Key | Type | Default when blank | Meaning |
+|---|---|---|---|
+| `spouses[i].paystub` | JSON object | absent | This person's pay stub entries |
+| `spouses[i].paystub.frequency` | "weekly", "biweekly", "semimonthly", "monthly" | not usable | How often paid: every week, every two weeks, twice a month, every month |
+| `spouses[i].paystub.checksLeft` | whole number | not usable | Regular paychecks still to come this year, after the latest pay stub |
+| `spouses[i].paystub.checksBeforeChange` | whole number | 0 | Of `checksLeft`, how many are paid before a new form could take effect |
+| `spouses[i].paystub.payPerCheck` | money | not usable | Gross pay on each remaining paycheck |
+| `spouses[i].paystub.withheldToDate.fed` / `.ny` / `.nyc` / `.yonkers` / `.nj` | money | blank | Income tax withheld so far this year (the stub's year-to-date column), per tax |
+| `spouses[i].paystub.withheldPerCheck.fed` / `.ny` / `.nyc` / `.yonkers` / `.nj` | money | blank | Income tax withheld on the latest regular paycheck, per tax |
+| `withholdingPlan.extraShareA` | number, 0 to 1 | null (split by pay) | Joint only: Spouse 1's share of each extra amount. 1: all on Spouse 1. 0: all on Spouse 2. Between: that share (Helper 3) |
+
+- The 14 **stub entries** are `frequency`, `checksLeft`, `checksBeforeChange`, `payPerCheck` and the ten withheld amounts. When `withheldToDate` (or `withheldPerCheck`) is not a JSON object, its five entries are blank, with no warning.
+- A `paystub` is **absent** when it is blank, is not a JSON object, or all 14 stub entries are blank; otherwise it is **given**. Other keys are ignored. A missing `spouses[i]` has an absent paystub.
+- The people on a return: joint, `spouses[0]` and `spouses[1]` on the one return; single and head of household, `spouses[0]` only, and `spouses[1]` is never read, never validated, never warned about (filing status invariant 2); separate, `spouses[r]` alone on return r.
+- `withholdingPlan.extraShareA` is read only for joint. The existing validation (section 3, including check 1) never reads `paystub` or `withholdingPlan`.
+- These figures come straight off a pay stub (`research/30` Design A inputs table; `research/29` 2b, W10: "Your most recent paystubs"). Export fields: `docs/export-format.md`.
+
+### 16.4 Validation, clamps, defaults and partial input
+
+The helper runs after `computeTaxes` has finished (section 16.7). It reads the cleaned values: filing status after section 3 check 0, home after check 0b, `workState` and `salary` after check 5 (`workState` "none" means salary 0), and the Yonkers worker flag after check 5b. Helper warnings go into `withholdingPlan.warnings`, never into the existing `warnings`. Exact strings: section 16.9.4 (codes PW1 to PW12); `<tag>` is the spouse tag, `<tax>` the tax name of section 16.9.4.
+
+**Helper requested**: at least one person on the household's returns has a given paystub (a person with `workState` "none" counts). If not, the result has no `withholdingPlan` key, nothing below runs, and no helper warning is produced, whatever `extraShareA` holds.
+
+Per person on a return whose paystub is given, in this order (a person whose paystub is absent skips V1 to V7):
+
+| # | Check | Action |
+|---|---|---|
+| V1 | `workState` is "none" | The paystub is ignored: PW1. Nothing else runs for this person; the person is not active and does not make the return incomplete |
+| V2 | `frequency` | Blank: not usable, no warning. Not blank and not exactly one of the four strings (case-sensitive; any non-string included): not usable, PW3 |
+| V3 | `checksLeft` (only when `frequency` is usable) | Blank: not usable, no warning. Not a number: not usable, PW6 with label `<tag> paychecks left`. A number v: if v < 0 use 0; else if not whole use floor(v); then if above M (section 16.10, for the frequency) use M. If the value used differs from v: PW4 once, with M and the value used |
+| V4 | `checksBeforeChange` (only when `frequency` and `checksLeft` are usable) | Blank: 0, no warning. Not a number: 0, PW6 with label `<tag> paychecks before the change`. A number v: if v < 0 use 0; else if not whole use floor(v); then if above n (`checksLeft` after V3) use n. If the value used differs from v: PW5 once, with the value used |
+| V5 | `payPerCheck` | Blank: not usable, no warning. Not a number: not usable, PW6 with label `<tag> pay per paycheck`. Negative: 0, PW7 with the same label. Then cents |
+| V6 | Each of the ten withheld entries, in the order `withheldToDate` fed, ny, nyc, yonkers, nj, then `withheldPerCheck` the same | Blank stays blank. Not a number: blank, PW6 with label `<tag> <tax> withheld so far` or `<tag> <tax> withheld per paycheck`. Negative: 0, PW7 with that label. Then cents |
+| V7 | The person is not active (V1 does not apply) | PW2, once |
+
+A person is **active** when V1 does not apply and `frequency`, `checksLeft` and `payPerCheck` are all usable. For an active person: n = `checksLeft` after V3; b = `checksBeforeChange` after V4; **effective checks** m = n - b (the paychecks after the change, 0 <= m <= n); N = Table 3 periods per year for the frequency (section 16.10); p = `payPerCheck` in cents. A person who is not active has m = 0 wherever an output shows it.
+
+Household check (only when the helper is requested and the status is joint):
+
+| # | Check | Action |
+|---|---|---|
+| V8 | `withholdingPlan.extraShareA` | `withholdingPlan` not a JSON object, or `extraShareA` blank or not a number: null (split by pay), no warning. Below 0: 0, PW9 with v = 0. Above 1: 1, PW9 with v = 1. Then a = round4(share) x 10,000, an integer from 0 to 10,000. round4 is applied to the number's shortest decimal string (as "Cents", section 16.2), half up (decided 2026-12-13, Helper 20 reading e): 0.12345 gives a = 1,235 |
+
+Return status (one per return, first match):
+
+| Status | When |
+|---|---|
+| `NO_INPUT` | No person on the return has a given paystub, not counting V1 persons. So a return whose only given paystub belongs to a person with `workState` "none" is `NO_INPUT` (Helper 20 reading b) |
+| `INCOMPLETE` | Some person on the return has a given paystub, V1 does not apply, and is not active (PW2 already fired); or some person on the return with `workState` "NY" or "NJ" and `salary` above 0 has an absent paystub (Helper 11) |
+| `READY` | Otherwise |
+
+PW8 (decided 2026-12-13, Helper 20 reading a): on every return that is not `NO_INPUT`, PW8 fires once for each person with `salary` above 0 (so `workState` "NY" or "NJ") whose paystub is absent, even when another person on the return already made it `INCOMPLETE`. A person with `workState` "NY" or "NJ", `salary` 0 and an absent paystub is simply not active and gets no PW8; their taxes are not counted in any projection.
+
+**Partial entries** (only on a `READY` return): for an active person and a tax j that is **required** for that person (section 16.5), the plan for j on that return is `MISSING_INPUT` when that person's `withheldToDate.j` is blank, or when `withheldPerCheck.j` is blank and n > 0. PW10 once per person and tax. Every other blank entry counts as 0: an optional tax, a tax that is neither, and `withheldPerCheck.j` when n = 0 (it multiplies nothing). An entry given for a tax that is neither required nor optional for the person still counts (it was withheld, so the return refunds it, as section 10 does for city and Yonkers withholding entered with no such tax).
+
+### 16.5 Which taxes and form lines apply to which person
+
+For an active person (V1 removes `workState` "none"). "Yonkers worker" is as section 1.
+
+| Tax | Required (the employer must withhold it) | Optional (an employer may withhold it; blank = 0) | Form line for extra withholding |
+|---|---|---|---|
+| `fed` | every active person | | W-4 Step 4(c) to increase, Step 3 to decrease (`research/29` 1a W1; 2a W7 page 18; `research/31` section 6) |
+| `ny` | `workState` "NY", every home: a nonresident working all days in New York is withheld on all wages (`research/29` 4c, N11 part I); a resident on all wages (N11 part F) | NY, NYC or Yonkers home and `workState` "NJ": an out-of-state employer is "not required to withhold" but may agree to (`research/31` 2.2, NYS-50 part 3-B) | IT-2104 line 3 "New York State amount", only when `workState` "NY" (`research/29` 4a, N1; `research/31` section 6: part 3-P has no residence condition). None for `workState` "NJ" (Helper 13) |
+| `nyc` | NYC home and `workState` "NY": "All wages paid to a New York City resident are also subject to New York City income tax withholding" (N11 part G) | NYC home and `workState` "NJ" (NYS-50 part 3-B, as `ny`) | IT-2104 line 4 "New York City amount", only NYC home and `workState` "NY" (N1; `research/31` section 6: residents only). None for `workState` "NJ" (Helper 13) |
+| `yonkers` | Yonkers home and `workState` "NY" (resident withholding, 16.75% of the state amount, N7, N11 part H); a Yonkers worker (nonresident earnings tax, N11 part J) | Yonkers home and `workState` "NJ" (NYS-50 part 3-B, as `ny`) | IT-2104 line 5 "Yonkers amount", only Yonkers home and `workState` "NY" (N1; IT-2104-I "Yonkers residents (line 5)", `research/31` section 5 item 4). A line 3 extra does not raise it, so a Yonkers resident's Yonkers shortfall goes on line 5 by itself (Helper 14). None for a Yonkers worker (Helper 13) |
+| `nj` | `workState` "NJ", every home: New Jersey withholds from residents and from nonresidents working in New Jersey (`research/29` 5c, J2 page 8; `research/31` 2.2) | NJ home and `workState` "NY": the employer "is not obligated" when New York's withholding is at least New Jersey's and may withhold by "agreement in writing" (`research/31` 2.1, J2 pages 8, 10) | NJ-W4 line 5 "Additional amount you want deducted from each pay", only when `workState` "NJ" (`research/29` 5a, J1; J2 page 10 "Any additional amount listed on line 5 of the Form NJ-W4"). None for `workState` "NY" (Helper 13) |
+
+Every form line belongs to a required tax; an optional tax never has a line. NJ-165 plays no part: it is only for Pennsylvania residents and military spouses (`research/29` 5c, J4).
+
+The same rules per home and job (R = required, O = optional, blank = neither; then the line, or the reason code used when the return has no line for that tax):
+
+| Home | Job | `fed` | `ny` | `nyc` | `yonkers` | `nj` |
+|---|---|---|---|---|---|---|
+| NJ | New York | R, W4 | R, IT2104_LINE3 | | | O, no line (`OUT_OF_STATE_EMPLOYER`) |
+| NJ | New York, in Yonkers | R, W4 | R, IT2104_LINE3 | | R, no line (`ASK_EMPLOYER_YONKERS`) | O, no line (`OUT_OF_STATE_EMPLOYER`) |
+| NJ | New Jersey | R, W4 | | | | R, NJW4_LINE5 |
+| NY | New York | R, W4 | R, IT2104_LINE3 | | | |
+| NY | New York, in Yonkers | R, W4 | R, IT2104_LINE3 | | R, no line (`ASK_EMPLOYER_YONKERS`) | |
+| NY | New Jersey | R, W4 | O, no line (`OUT_OF_STATE_EMPLOYER`) | | | R, NJW4_LINE5 |
+| NYC | New York | R, W4 | R, IT2104_LINE3 | R, IT2104_LINE4 | | |
+| NYC | New York, in Yonkers | R, W4 | R, IT2104_LINE3 | R, IT2104_LINE4 | R, no line (`ASK_EMPLOYER_YONKERS`) | |
+| NYC | New Jersey | R, W4 | O, no line (`OUT_OF_STATE_EMPLOYER`) | O, no line (`OUT_OF_STATE_EMPLOYER`) | | R, NJW4_LINE5 |
+| Yonkers | New York (in Yonkers or not: no earnings tax for residents) | R, W4 | R, IT2104_LINE3 | | R, IT2104_LINE5 | |
+| Yonkers | New Jersey | R, W4 | O, no line (`OUT_OF_STATE_EMPLOYER`) | | O, no line (`OUT_OF_STATE_EMPLOYER`) | R, NJW4_LINE5 |
+| any | none | ignored (V1) | | | | |
+
+"W4" is `W4_STEP4C` for an increase and `W4_STEP3` for a decrease. By status: joint puts both people's rows on the one return; single and head of household use `spouses[0]`'s row; separate gives each spouse's row its own return. A tax is **applicable** to a return when some active person on it has the tax as required or optional.
+
+### 16.6 Relation to the existing inputs and outputs
+
+- The helper never reads or changes `spouses[i].withheld.*`. Those keep their meaning (yearly totals for the household from the last pay stubs, `docs/export-format.md`; sections 2 and 10).
+- The existing balances (`fed_balance`, `ny_balance`, `nyc_balance`, `yonkers_balance`, `nj_balance`, per return for separate) keep using `withheld.*` exactly as section 10 says. The helper never changes them, nor `values`, `warnings`, `returns`, `filingStatus`, `home` (section 16.11 invariants 1 and 2). `detail` is in neither contract.
+- `salary` stays the whole year's gross pay. The helper does not check it against the pay stub (`research/30` "Income that changes during the year": the person enters pay to date plus pay per paycheck times paychecks left as the year's salary).
+- The helper reads the year's tax from the finished result (section 16.7.1). Through the federal and state loop (section 1, L1), federal tax for an itemizer depends on `withheld.*` where entered, else on the computed state tax. With `withheld.*` blank the loop already assumes the state tax paid equals the year's tax, which is what the helper aims for. The helper does not rerun the calculation with its own projection.
+
+### 16.7 Computation
+
+Runs once, after the existing result is final (after the `donation_savings` rerun; the helper never runs inside that rerun and does not read `donation_savings`). Per return with status `READY`, for each tax j in order. For a return not `READY`, every tax plan and `penalty_free` are null.
+
+#### 16.7.1 Tax to cover, per return (whole dollars)
+
+From the return's `values` (joint and one-person: `values`; separate: `returns[r].values`). A value the helper reads that is missing counts as 0 (decided 2026-12-13, Helper 20 reading g).
+
+| Tax | T (tax to cover) | Reason |
+|---|---|---|
+| `fed` | `fed_total_tax` - `fed_addl_medicare_withheld` | Helper 16. The existing `fed_balance` formula (section 10) with `fed_withheld` left out; section 16.7.2 puts the projection in its place. Additional Medicare withholding enters here and only here: the stub's federal income tax line excludes it (`research/31` 2.5: "Pay stubs show it inside Medicare, not inside federal income tax"), the person never adds it to "withheld so far", and the helper never adds it to the projection |
+| `ny` | `ny_tax` | |
+| `nyc` | `nyc_tax` | |
+| `yonkers` | `yonkers_tax` | |
+| `nj` | `nj_total_tax` | the balance the engine reports (`nj_balance` = `nj_total_tax` - `nj_withheld`), so refundable credits are already in T |
+
+T can be negative (refundable credits); the steps below handle that like any other value.
+
+#### 16.7.2 Projected withholding and the amount left (Worksheet 1-5 lines 2 to 5)
+
+For each tax j and each active person on the return: W_td = withheld so far, W_pc = withheld per paycheck (cents; blank = 0 except where "Partial entries" makes the plan `MISSING_INPUT`).
+
+1. Projected, cents: P = sum over active people on the return of (W_td + W_pc x n). (Worksheet 1-5 line 4: "Add lines 2, 3a, and 3b"; line 3a "multiply the amount of federal income tax now being withheld each payday by the number of paydays remaining", `research/29` 2a, W7 page 18.) Every remaining paycheck counts, including those before the change. P >= 0.
+2. `projected_withheld` = floor((P + 50) / 100): P rounded half up to whole dollars. This is the rounding section 10 applies to an entered withholding, so a person who copies the projection into `withheld.*` sees the same balance.
+3. `remaining` = T - `projected_withheld`. Whole dollars, signed: above 0 is a shortfall S = `remaining`; below 0 is an excess X = -`remaining` (line 5).
+
+Status for the tax, first match:
+
+| # | Status | When |
+|---|---|---|
+| 1 | `MISSING_INPUT` | "Partial entries" (section 16.4) |
+| 2 | `NOT_APPLICABLE` | the tax is not applicable to the return (section 16.5), T = 0 and P = 0, with P in cents (Helper 20 reading c). So a tax that is not applicable, with T = 0 and P from 1 to 49 cents, has `projected_withheld` 0 and `remaining` 0 and is `BALANCED` |
+| 3 | `BALANCED` | `remaining` = 0 |
+| 4 | shortfall statuses | `remaining` > 0: sections 16.7.3 to 16.7.5 |
+| 5 | excess statuses | `remaining` < 0: section 16.7.6 for `fed`, 16.7.7 for the others |
+
+A tax that is not applicable but has T or P above 0 is not `NOT_APPLICABLE`; it runs rows 3 to 5 like any other (an entry withheld for a tax nobody owes is a refund, `OVER_WITHHELD` with reason `NONE`).
+
+#### 16.7.3 Who can take the extra
+
+Eligible people E for tax j: active people on the return who have a form line for j (section 16.5) and m > 0, in spouse index order.
+
+#### 16.7.4 The split
+
+Used for a shortfall S and an excess X alike; D is S or X (whole dollars, above 0). The result is d_i, each person's part, with d_i = 0 for every person not in E (Helper 3).
+
+- E has one person: that person gets d = D (the share option has no effect).
+- E has two people (joint only): weights. If a is null (V8): w_1 = p_1 x n_1 and w_2 = p_2 x n_2 (cents per paycheck times all paychecks left, "pay for the rest of the year"); if both are 0, w_1 = w_2 = 1. If a is a number: w_1 = a, w_2 = 10,000 - a.
+- The "smaller" person has the smaller weight; equal weights: Spouse 1. With W = w_1 + w_2: d_small = floor((2 x D x w_small + W) / (2 x W)) (D x w_small / W rounded half up to a whole dollar, exact). d_other = D - d_small. So d_1 + d_2 = D exactly. A weight of 0 gives that person 0.
+
+A share option that names a person not in E (no line for that tax, or m = 0) has no effect: E has one person and that person gets D. This follows Pub 505: "You can apply the amount on Worksheet 1-5, line 5, to only one job or divide it between the jobs any way you wish. For each job ... divide that amount by the number of paydays remaining" (`research/29` 2a, W7 page 5).
+
+#### 16.7.5 Shortfall (`remaining` > 0)
+
+- **E not empty**: status `INCREASE`, reason `NONE`. Split S into s_i. For each person in E: `extra_per_check` e_i = ceil(s_i / m_i) = floor((s_i + m_i - 1) / m_i); e_i = 0 when s_i = 0 (Helper 9). The line is `W4_STEP4C` for `fed` ("Add the amount, if any, on Step 4(c) of your previous Form W-4 to the amount on line 6", W7 page 18), `IT2104_LINE3`, `IT2104_LINE4` or `IT2104_LINE5` for `ny`, `nyc`, `yonkers`, `NJW4_LINE5` for `nj`, shown only when e_i > 0. Each tax has its own line: a Yonkers resident's `ny` extra goes on line 3 and the `yonkers` extra on line 5, each from its own shortfall (Helper 14). The output is an amount to add to whatever is on that line now, never a fixed total (`research/31` M4, Pub 15 page 26: "an employee may specify a dollar amount to be withheld each pay period in addition to the amount of withholding based on filing status"). `extra_total` = sum of e_i x m_i. `balance_after` = `remaining` - `extra_total` (0 or a small refund).
+- **E empty, and some active person on the return has a form line for j** (every such person has m = 0): status `PAY_DIRECTLY_TOO_LATE`, reason `TOO_LATE` (Helper 5).
+- **E empty, and no active person on the return has a form line for j**: status `PAY_DIRECTLY_NO_LINE` (Helper 13), reason, first match: `ASK_EMPLOYER_YONKERS` when j is `yonkers` and an active person on the return is a Yonkers worker; `OUT_OF_STATE_EMPLOYER` when j is optional for an active person on the return; otherwise `NO_JOB_FOR_TAX` (no active person on the return has a job that withholds this tax; for example New York tax at a NJ home whose only New York worker has no stub and no salary).
+- Both pay-directly statuses: `direct_payment` = S, `due_date` = the tax's last estimated payment due date for the year (section 16.10; `nyc` and `yonkers` use the New York date), `extra_total` 0, `balance_after` 0. Direct payment is the estimated tax payment (1040-ES, IT-2105, NJ-1040-ES; `research/30` hard case 7; IT-2105 named in NYS-50 part 3-B, `research/31` 2.2; NJ-1040-ES vouchers, `research/31` 2.1). Pub 505: "You can't give your employer a payment to cover federal income tax withholding on salaries and wages for past pay periods or a payment for estimated tax" (`research/29` 2a, W7 page 5).
+
+#### 16.7.6 Federal excess (`fed`, `remaining` < 0)
+
+Pub 505 decrease: "Add the amount, if any, on Step 3 of your previous Form W-4 to the product of line 6 of Worksheet 1-5 multiplied by the total number of paydays in 2026 and enter the result on Step 3 of your new Form W-4" (`research/29` 2a, W7 page 18; confirmed `research/31` section 6). Pub 505 gives this for withholding "figured based on a 2026 Form W-4" (`research/31` 2.4); the helper does not test that condition, the page states it (Helper 15). The employer divides Step 3 by Table 3's count each pay period and floors the result at 0 per period (Worksheet 1A lines 3b, 3c, `research/29` 1c, W3 page 10), so the helper multiplies by N (Helper 10). The helper takes the person's current federal withholding per paycheck W_pc as the most Step 3 can remove per paycheck; it cannot see a Step 4(c) amount already on the form, which Step 3 does not reduce (page note, section 16.14).
+
+- **E empty** (every active person has m = 0): status `OVER_WITHHELD`, reason `TOO_LATE`, every per-person number 0, `balance_after` = `remaining`.
+- **E not empty**: split X into x_i. For each person in E with x_i > 0 (W_pc in cents, blank 0):
+  - not capped when x_i x 100 <= W_pc x m_i: `step3_add` = floor(x_i x N_i / m_i);
+  - capped otherwise (the cut is more than the whole current withholding, which Step 3 cannot go below, line 3c): `step3_add` = floor(W_pc x N_i / 100), which is 0 when W_pc is 0;
+  - applied_i = floor(`step3_add` x m_i / N_i) whole dollars: what the entry removes over the m_i paychecks.
+- Status, first match: the sum of `step3_add` over the people is 0 (nothing can be cut): `OVER_WITHHELD`, reason `NONE`, `over_per_check` = floor(x_i / m_i) for each person in E, `step3_add` 0, `balance_after` = `remaining`. Some person in E with x_i > 0 is capped: `DECREASE_STEP3_CAPPED`. Otherwise `DECREASE_STEP3`. Both decrease statuses: reason `NONE`, line `W4_STEP3` for each person with `step3_add` > 0, `balance_after` = `remaining` + sum of applied_i (0 or a small refund when nobody is capped; larger when capped).
+
+#### 16.7.7 New York and New Jersey excess (`ny`, `nyc`, `yonkers`, `nj`, `remaining` < 0)
+
+Status `OVER_WITHHELD`, no form entry and never a count of extra allowances (Helper 4; IT-2104 has no dollar decrease line, `research/30` "Accuracy limits"; allowances need a certified entitlement, `research/31` 1.2). `balance_after` = `remaining`.
+
+- E empty: every per-person number 0; reason `TOO_LATE` when some active person on the return has a form line for j, else `NONE`.
+- E not empty: reason `NONE`; split X into x_i; `over_per_check` = floor(x_i / m_i) for each person in E.
+
+#### 16.7.8 Per-person fields
+
+Every tax plan lists every person of `ReturnPlan.people` (section 16.9.1), in that order. Fields not set by the steps above are 0. `checks` is m for an active person, 0 otherwise. `share` is d_i (s_i or x_i) for a person in E, 0 otherwise. `line` is the line of section 16.7.5 when `extra_per_check` > 0, `W4_STEP3` when `step3_add` > 0, and "NONE" in every other case (also with `over_per_check` > 0).
+
+#### 16.7.9 Large-extra warnings (Helper 6)
+
+Per active person on a `READY` return: E_sum = sum over the five tax plans of that person's `extra_per_check` (whole dollars; 0 for a plan that is not `INCREASE`); W_sum = sum of that person's five `withheldPerCheck` amounts in cents, blank 0. W_sum includes the entries for taxes the person neither owes nor may have withheld (decided 2026-12-13, Helper 20 reading f). Only when E_sum > 0, first match:
+
+1. E_sum x 100 + W_sum > p: PW12 (the extra plus what each paycheck already withholds for income tax is more than the gross pay; an employer cannot withhold more than it pays, `research/32` CHECK 9).
+2. E_sum x 100 x 100 > 50 x p: PW11 (more than half of the gross pay per paycheck; `research/30` decision 7).
+
+The 50 is the module constant `HELPER_EXTRA_WARN_PERCENT`. Neither warning changes any amount: the extra is never capped at the pay (Helper 2).
+
+### 16.8 Penalty-free amount
+
+Per `READY` return, three figures (whole dollars, 0 or more): the least extra withholding, on top of the projection, that avoids the underpayment penalty by this year's figures alone (Helper 2). A figure is null when a tax plan it reads is `MISSING_INPUT` (`fed` reads the `fed` plan; `ny` reads `ny`, `nyc` and `yonkers`; `nj` reads `nj`), or when a parameter it uses is null.
+
+General form, with T_p the tax shown on the penalty form, paid the withholding the form counts, pct and floor from section 16.10 (all integers):
+
+1. required = ceil(T_p x pct / 100) = floor((T_p x pct + 99) / 100) when T_p > 0; 0 when T_p <= 0.
+2. by_percent = max(0, required - paid).
+3. by_small = max(0, T_p - paid - floor + 1) (the balance after withholding must be "less than" the floor).
+4. figure = min(by_percent, by_small).
+
+| Figure | T_p | paid | pct | floor | Source |
+|---|---|---|---|---|---|
+| `penalty_free.fed` | `fed_total_tax` | fed `projected_withheld` + `fed_addl_medicare_withheld` | `fedSafeHarbourPercent` | `fedNoPenaltyBelow` | Form 2210 line 4 "Current year tax. Combine lines 1, 2, and 3" = Form 1040 line 22 + Schedule 2 lines 11 and 12 - refundable credits, which is `fed_total_tax`; line 6 "Withholding taxes" = Form 1040 line 25d, which includes the Additional Medicare Tax withheld (line 25c); line 5 "Multiply line 4 by 90%"; lines 4 and 7 "If less than $1,000, stop" (`research/32` CHECK 2, P1, P2, P4, P5; 2026 draft P3 the same) |
+| `penalty_free.ny` (one combined figure, Helper 12) | `ny_tax` + `nyc_tax` + `yonkers_tax` | sum of the three `projected_withheld` | `nySafeHarbourPercent` | `nyNoPenaltyBelowPerTax` x k | IT-2105.9 line 12 "Current year tax (subtract line 11 from line 1)" (tax after the refundable credits of lines 2 to 10, which is the sum of the three keys, home invariant 15), line 13 "Multiply line 12 by 90%", line 14 withholding "from Form IT-201, lines 72, 73, and 74", line 15 "less than $300"; IT-2105.9-I line 15 "Multiply line e by $300" (`research/31` 1.1; `research/32` CHECK 2, P11, P12) |
+| `penalty_free.nj` | `nj_total_tax` + `nj_property_credit` + `nj_eitc` + `nj_care_credit` + `nj_ctc` | nj `projected_withheld` + the same four credits | `njSafeHarbourPercent` | `njNoPenaltyBelow` | NJ-2210 line 1 "Tax (line 50, Form NJ-1040)", the tax before the refundable credits; line 2 "the total of lines 55, 56, 58, 59, 60, 61, 62, 63, 64, and 65" (withholding, property tax credit, earned income credit, ..., care credit, child tax credit); line 3 "If less than $400"; line 4a "Multiply the amount on line 1 by .80 (80%)". NJ-2210NR the same with NJ-1040NR line 47, which has no refundable credit in scope (the four credit keys are 0 at a NY home) (`research/32` CHECK 2, P6 to P10; Helper 17) |
+
+For the federal figure, Additional Medicare withholding is part of "paid" because it is part of the tax (`fed_total_tax` includes Form 8959, section 11) and counts as withholding (`research/31` 2.5, Pub 505 page 24). This is the same single count as section 16.7.1: T_p - paid = fed `remaining` (Helper 16). For New Jersey the four credits sit on both sides, so T_p - paid = nj `remaining`, but the 80% applies to the larger line 50 amount.
+
+k = the number of New York taxes the return is subject to (the IT-2105.9-I line 15 worksheet lines a to d; MCTMT is out of scope), counted from the people on the return:
+
+- New York State when the return has a New York return: at a NY home always; at a NJ home when some person on the return has `workState` "NY" (as section 1), whatever that person's paystub or salary (decided 2026-12-13, Helper 20 reading d).
+- New York City at a NYC home.
+- Yonkers at a Yonkers home, or when a person on the return is a Yonkers worker (Helper 12).
+
+k = 0 makes the floor 0; then T_p is 0 as well (no New York return, no city or Yonkers tax), so the figure is 0.
+
+`penalty_free.provisional` (boolean) = `PARAMS[year].withholding.safeHarbourProvisional`: true for 2026, because the 2026 Form 2210 is only an early release draft and its instructions and the 2026 IT-2105.9 and IT-2105.9-I are not published (`research/32` section 1); the 2026 New Jersey values are confirmed by the 2026 NJ-2210 and NJ-2210NR (Helper 18).
+
+Each figure is at most the shortfall of the same tax or taxes (by_small < T_p - paid + 1), so it never exceeds owing nothing. The figure holds for withholding, which counts as paid evenly over the year (`research/29` 3a W9 page 4; 3b N12; 3c J5 line 6). An estimated payment counts on its date, and "The penalty is figured separately for each installment due date" (W9 page 1); so for a pay-directly status the page says an earlier-quarter penalty may still apply (`research/30` hard case 7).
+
+### 16.9 Outputs
+
+#### 16.9.1 Where
+
+`result.withholdingPlan` exists only when the helper is requested (section 16.4). Shape:
+
+```
+withholdingPlan: {
+  returns: [ ReturnPlan, ... ],   // one per return; index r as the existing result (separate: r = spouse index)
+  warnings: [ strings ]           // a set: each string at most once, order not part of the contract
+}
+ReturnPlan: {
+  status: "READY" | "INCOMPLETE" | "NO_INPUT",
+  people: [ spouse indices on the return ],   // joint [0, 1]; single, hoh [0]; separate [r]
+  fed: TaxPlan | null, ny: TaxPlan | null, nyc: TaxPlan | null, yonkers: TaxPlan | null, nj: TaxPlan | null,
+  penalty_free: { fed: int | null, ny: int | null, nj: int | null, provisional: bool } | null
+}
+```
+
+Every key shown is always present (a value may be null as shown). Tests compare `warnings` as sets of strings.
+
+#### 16.9.2 TaxPlan
+
+| Key | Type | Meaning |
+|---|---|---|
+| `status` | string, section 16.9.3 | |
+| `reason` | string, section 16.9.3 | why no form entry |
+| `tax` | int | T (section 16.7.1), for every status |
+| `projected_withheld` | int or null | section 16.7.2 step 2; null for `MISSING_INPUT` |
+| `remaining` | int or null | T - `projected_withheld`; positive owed, negative refund, before any change; null for `MISSING_INPUT` |
+| `extra_total` | int | sum of `extra_per_check` x effective checks; 0 unless `INCREASE` |
+| `direct_payment` | int | amount to pay directly; 0 unless a pay-directly status |
+| `due_date` | string "YYYY-MM-DD" or null | section 16.10 date for a pay-directly status; null otherwise |
+| `balance_after` | int or null | expected balance after the entries (or payment); null for `MISSING_INPUT`; `remaining` for `NOT_APPLICABLE`, `BALANCED` and `OVER_WITHHELD` |
+| `people` | array, one per person in `ReturnPlan.people`, same order | PersonPlan |
+
+PersonPlan:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `spouse` | 0 or 1 | |
+| `line` | string | "W4_STEP4C", "W4_STEP3", "IT2104_LINE3", "IT2104_LINE4", "IT2104_LINE5", "NJW4_LINE5", "NONE" (section 16.7.8) |
+| `share` | int | d_i of section 16.7.4 (s_i or x_i), else 0 |
+| `checks` | int | effective checks m (0 for a person not active) |
+| `extra_per_check` | int | e_i (section 16.7.5), else 0 |
+| `step3_add` | int | section 16.7.6, else 0 |
+| `over_per_check` | int | sections 16.7.6 and 16.7.7, else 0 |
+
+`MISSING_INPUT`: `projected_withheld`, `remaining`, `balance_after` null; every other number 0 (`tax` is T, `checks` is m); `line` "NONE". All amounts are whole dollars. No other key is part of the contract.
+
+#### 16.9.3 Status and reason codes
+
+Fixed lists; code never builds a decision from free text.
+
+| Code | Level | Meaning |
+|---|---|---|
+| `READY`, `INCOMPLETE`, `NO_INPUT` | return | section 16.4 |
+| `MISSING_INPUT` | tax | a required stub entry is blank |
+| `NOT_APPLICABLE` | tax | the tax does not concern this return |
+| `BALANCED` | tax | projection equals the tax |
+| `INCREASE` | tax | extra per paycheck on a form line |
+| `PAY_DIRECTLY_TOO_LATE` | tax | a form line exists but no paycheck is left after a change |
+| `PAY_DIRECTLY_NO_LINE` | tax | no form line for this tax for anyone on the return |
+| `DECREASE_STEP3` | tax (`fed` only) | Step 3 entry |
+| `DECREASE_STEP3_CAPPED` | tax (`fed` only) | Step 3 entry that brings at least one person's federal withholding to 0; a refund remains |
+| `OVER_WITHHELD` | tax | refund; amount per paycheck shown where a person can take it, no form entry |
+
+Reason codes: `NONE` (an entry was given, or nothing to do), `TOO_LATE` (a line exists but no paycheck is left after a change), `OUT_OF_STATE_EMPLOYER` (the person's only employer is in the other state and need not withhold this tax; pay directly), `ASK_EMPLOYER_YONKERS` (Yonkers nonresident earnings tax; no form line is stated; ask the employer or pay directly), `NO_JOB_FOR_TAX` (no active person on the return has a job that withholds this tax; pay directly). `MISSING_INPUT`, `NOT_APPLICABLE`, `BALANCED`, `INCREASE` and `DECREASE_*` always carry `NONE`; `OVER_WITHHELD` carries `NONE` or `TOO_LATE`.
+
+#### 16.9.4 Warnings (exact strings)
+
+Tax names: `fed` "federal", `ny` "New York State", `nyc` "New York City", `yonkers` "Yonkers", `nj` "New Jersey". `<M>` and `<v>` are plain integers (no separators); `<v>` for PW9 is 0 or 1.
+
+| Code | Fires | String |
+|---|---|---|
+| PW1 | V1 | `<tag> has no job; pay stub entries ignored.` |
+| PW2 | V7 | `<tag> withholding plan needs pay frequency, paychecks left and pay per paycheck.` |
+| PW3 | V2 | `<tag> pay frequency is not known; use weekly, biweekly, semimonthly or monthly.` |
+| PW4 | V3 | `<tag> paychecks left must be a whole number from 0 to <M>; set to <v>.` |
+| PW5 | V4 | `<tag> paychecks before the change must be a whole number from 0 to paychecks left; set to <v>.` |
+| PW6 | V3 to V6 | `<label> is not a number; left blank.` |
+| PW7 | V5, V6 | `<label> was negative; set to 0.` |
+| PW8 | return status | `<tag> works but has no pay stub entries; the withholding plan for this return is incomplete.` |
+| PW9 | V8 | `withholdingPlan.extraShareA must be between 0 and 1; set to <v>.` |
+| PW10 | partial entries | `<tag> <tax> withheld so far and withheld per paycheck are both needed.` |
+| PW11 | section 16.7.9 | `<tag> extra withholding is more than half of each paycheck.` |
+| PW12 | section 16.7.9 | `<tag> extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.` |
+
+The page rewrites each into plain words (`WARNING_REWRITES`), as section 11 requires.
+
+### 16.10 Year parameters
+
+Group `PARAMS[year].withholding`; code never compares the year (hard rule 4). The large-extra share (50%) is the module constant `HELPER_EXTRA_WARN_PERCENT = 50`, citing `research/30` decision 7 (a page choice, the same every year).
+
+| Key | 2025 | 2026 | Source |
+|---|---|---|---|
+| `periodsPerYear.weekly` / `.biweekly` / `.semimonthly` / `.monthly` (N) | 52 / 26 / 24 / 12 | 52 / 26 / 24 / 12 | `research/29` 1c and 6: Pub 15-T Table 3 "Monthly Semimonthly Biweekly Weekly ... 12 24 26 52" (W3 page 10; W4 page 9 "the same lines"); NYS-50-T-Y Table P (N7 page 25) agrees |
+| `maxChecksLeft.weekly` / `.biweekly` / `.semimonthly` / `.monthly` (M) | 53 / 27 / 24 / 12 | 53 / 27 / 24 / 12 | Helper 10; `research/32` CHECK 6 (a 365 or 366 day year holds at most 53 weekly and 27 biweekly paydays; twice a month and monthly are fixed) |
+| `safeHarbourProvisional` | false | true | Helper 18; `research/32` section 1: 2026 Form 2210 draft only (P3), 2026 IT-2105.9 and IT-2105.9-I not published (404 on 2026-12-13) |
+| `fedSafeHarbourPercent` | 90 | 90 | 2025: Form 2210 line 5 "Multiply line 4 by 90% (0.90)" (`research/32` P1); W9 page 1 "90% of your 2025 tax". 2026: draft Form 2210 (2026) line 5 the same (P3); W7 page 24 "90% of your total expected tax for 2026" (`research/29` 3a) |
+| `fedNoPenaltyBelow` | 1000 | 1000 | 2025: Form 2210 lines 4 and 7 "If less than $1,000, stop" (P1); W9 pages 1, 2. 2026: draft Form 2210 (2026) the same (P3); W7 page 21 "at least $1,000" |
+| `fedLastDueDate` | "2026-01-15" | "2027-01-15" | Form 1040-ES (2025) page 3 "4th payment ... Jan. 15, 2026"; (2026) page 5 "Jan. 15, 2027" (`research/32` CHECK 3, P13, P14); W7 page 25 |
+| `nySafeHarbourPercent` | 90 | 90 | 2025: IT-2105.9 line 13 "Multiply line 12 by 90% (.90)" (P11); N12. 2026: N13 "at least 90%" (`research/29` 3b) |
+| `nyNoPenaltyBelowPerTax` | 300 | 300 | 2025: IT-2105.9 line 15 "less than $300" and IT-2105.9-I "Multiply line e by $300" (`research/31` 1.1; P11, P12); 2026: N13 "at least $300 of either New York State, New York City, or Yonkers tax" (estimate requirement). Used once on the combined New York figure (Helper 12) |
+| `nyLastDueDate` (also New York City and Yonkers) | "2026-01-15" | "2027-01-15" | IT-2105-I (2025) page 1 "January 15, 2026"; IT-2105 (2025) "Calendar-year filer due dates: ... January 15, 2026"; IT-2105-I (2026) and IT-2105 (2026) "January 15, 2027" (`research/32` CHECK 3, P15, P16) |
+| `njSafeHarbourPercent` | 80 | 80 | NJ-2210 (2025) line 4a ".80 (80%)" and page 3 "at least 80% of your 2025 tax liability" (J5; P6); NJ-2210 (2026) the same with "2026" (P7) |
+| `njNoPenaltyBelow` | 400 | 400 | NJ-2210 (2025) line 3 "If less than $400" (J5; P6); NJ-2210 (2026) line 3 the same (P7); NJ-2210NR both years the same (P8, P9) |
+| `njLastDueDate` | "2026-01-15" | "2027-01-15" | NJ-2210 (2025) "(D) Jan 15, 2026" (J5; P6); NJ-1040-ES (2026) "JANUARY 15, 2027" (J6; P17) and NJ-2210 (2026) "(D) Jan 15, 2027" (P7) |
+
+None of the four January dates falls on a weekend or holiday (2026-01-15 is a Thursday, 2027-01-15 a Friday); the forms print dates already shifted ("June 16, 2025"), so the parameter is the printed date. If a future year leaves a parameter unknown it is null: a null due date gives `due_date` null, and a null percent or floor gives a null `penalty_free` figure.
+
+### 16.11 Invariants
+
+1. **No helper input, no change.** With every person's `paystub` absent (any `withholdingPlan`, including an out-of-range `extraShareA`), the result has no `withholdingPlan` key and is byte-identical to the result without the helper: every existing vector and generated household (Helper 8).
+2. **Helper never changes existing outputs.** For every input, `filingStatus`, `home`, `values`, `warnings`, `returns` are identical with and without the helper keys.
+3. **Split sums.** For `INCREASE`, `DECREASE_*` and `OVER_WITHHELD` with E not empty: the sum of `share` over the people equals |`remaining`| exactly.
+4. **Increase covers the shortfall.** For `INCREASE`: 0 <= `extra_total` - `remaining` <= sum over people with `share` > 0 of (`checks` - 1). So `balance_after` is between -(that sum) and 0.
+5. **Decrease never causes owing.** For `DECREASE_*`: `remaining` <= `balance_after` <= 0. For each person with `step3_add` > 0: applied <= `share`; if not capped, `share` - applied < 1 + `checks` / N (below 2.04 for every frequency, as `checks` <= M <= N + 1).
+6. **Whole dollars, signs.** Every amount is an integer; `extra_per_check`, `step3_add`, `over_per_check`, `extra_total`, `direct_payment`, `share`, `checks` and every `penalty_free` figure are 0 or more.
+7. **Pay directly covers it.** For a pay-directly status, `direct_payment` = `remaining` > 0, `balance_after` = 0 and `due_date` is the year's date for that tax.
+8. **No line where none is supported.** No PersonPlan has `NJW4_LINE5` for a person with `workState` "NY"; `IT2104_LINE3`, `IT2104_LINE4` or `IT2104_LINE5` for a person with `workState` "NJ"; `IT2104_LINE4` outside a NYC home; `IT2104_LINE5` outside a Yonkers home, so never for a Yonkers worker (Helper 13). No output names an allowance (Helper 4). `line` is not "NONE" exactly when `extra_per_check` > 0 or `step3_add` > 0.
+9. **Additional Medicare once.** fed `remaining` equals the existing `fed_balance` the engine would report with `fed_withheld` = `projected_withheld` (Helper 16).
+10. **Penalty-free bounds.** `penalty_free.fed` <= max(0, fed `remaining`); `penalty_free.ny` <= max(0, sum of the ny, nyc, yonkers `remaining`); `penalty_free.nj` <= max(0, nj `remaining`).
+11. **Joint swap.** Swapping `spouses[0]` and `spouses[1]` (every per-person key including `paystub`) and replacing `extraShareA` s by 1 - s swaps every PersonPlan's numbers between the two people (each keeps its `spouse` index), leaves every return-level and tax-level value identical, and swaps "Spouse 1" and "Spouse 2" in every warning string. Holds when `extraShareA` is null or has at most 4 decimals, and the two weights of section 16.7.4 differ for every split (an exact tie goes to Spouse 1, as filing status invariant 3).
+12. **Separate stands alone.** Each return's plan depends only on its own spouse's entries and its own `returns[r].values`; `extraShareA` has no effect and produces no warning.
+13. **One-person ignores Spouse 2.** `spouses[1]` (its `paystub` included) has no effect on the plan or its warnings for single and head of household.
+14. **End to end.** For a tax with status `INCREASE` on a return where neither federal nor New York itemizes (`fed_itemizes` and `ny_itemizes` false, so the year's tax does not depend on withholding entries), entering `withheld` for that tax as `projected_withheld` + `extra_total` (household total on `spouses[0]` for joint, the spouse's own for separate, other jurisdictions blank) gives an existing balance equal to `balance_after` (`research/30` "How to verify").
+
+### 16.12 Fixed test cases
+
+Two sets.
+
+- **Whole households**: `research/32` section 3, cases 1 to 13 (10a to 10c included): input, the engine's year tax, and every expected output key, worked by hand under these rules before either build existed. `research/32` section 4 compares them with the cases below.
+- **Helper stage alone**: the cases below. Both builds expose the stage (`_internal.planWithholding` in the engine, `plan_withholding` in the reference). It takes the year, filing status, home, the cleaned people (`workState`, `salary`, Yonkers worker flag, raw `paystub`), the raw `withholdingPlan`, and per return the ten values `fed_total_tax`, `fed_addl_medicare_withheld`, `ny_tax`, `nyc_tax`, `yonkers_tax`, `nj_total_tax`, `nj_property_credit`, `nj_eitc`, `nj_care_credit`, `nj_ctc`; it returns what `withholdingPlan` would hold.
+
+In the cases below the four New Jersey credits are 0 and the reason is `NONE` unless stated. Cases 1 and 2 are the `research/30` worked examples as whole households (the year's tax from the engine, as `research/30` reports it; `research/31` section 4 reproduced every input figure). Blank entries are omitted. NYC and Yonkers plans not mentioned are `NOT_APPLICABLE` with zeros. All 2026 (so `penalty_free.provisional` true) unless stated.
+
+**Case 1: New Jersey couple, both working in New York (`research/30` worked example 1).** Joint, NJ home. Spouse 1 salary 119,999.88, NY, `biweekly` (N 26), `checksLeft` 6, `payPerCheck` 4,615.38, fed so far 7,723.00, per check 386.15, ny 4,743.60 / 237.18. Spouse 2 salary 79,999.92, NY, `semimonthly` (N 24), `checksLeft` 6, `payPerCheck` 3,333.33, fed 3,929.94 / 218.33, ny 2,794.86 / 155.27. No `withheld.*`. Year's tax: `fed_total_tax` 26,340, `fed_addl_medicare_withheld` 0, `ny_tax` 10,666, `nj_total_tax` 0 (credit for New York tax 8,570 equals the tax 8,570).
+
+- Federal: P = 772,300 + 6 x 38,615 + 392,994 + 6 x 21,833 = 1,527,982 cents; `projected_withheld` = floor(1,528,032 / 100) = 15,280; `remaining` 11,060. Weights w_1 = 461,538 x 6 = 2,769,228, w_2 = 333,333 x 6 = 1,999,998, W = 4,769,226; smaller is Spouse 2: d_2 = floor((2 x 11,060 x 1,999,998 + 4,769,226) / 9,538,452) = floor(44,244,725,016 / 9,538,452) = 4,638; d_1 = 6,422. e_1 = ceil(6,422 / 6) = 1,071; e_2 = ceil(4,638 / 6) = 773. `extra_total` = 6,426 + 4,638 = 11,064; `balance_after` -4.
+- New York State: P = 474,360 + 6 x 23,718 + 279,486 + 6 x 15,527 = 989,316; `projected_withheld` 9,893; `remaining` 773. d_2 = floor(3,096,766,134 / 9,538,452) = 324; d_1 = 449. e_1 = 75; e_2 = 54. `extra_total` 774; `balance_after` -1.
+- New Jersey: optional for both, blank = 0; T 0, P 0, but applicable: `BALANCED`. (With New Jersey tax left it would be `PAY_DIRECTLY_NO_LINE` with `OUT_OF_STATE_EMPLOYER`.)
+- All 6 paychecks count as after the change (`checksBeforeChange` 0), as `research/30` did; `research/31` section 3 notes the 30-day rule may cost one or two of them.
+- Penalty-free: fed required = ceil(26,340 x 90 / 100) = 23,706; by_percent 8,426; by_small = 26,340 - 15,280 - 1,000 + 1 = 10,061; figure 8,426. ny: T_p 10,666, paid 9,893, k 1; required 9,600 < 9,893: 0. nj 0. Large extra: Spouse 1 E_sum 1,146: 11,460,000 <= 50 x 461,538 and 114,600 + 38,615 + 23,718 <= 461,538; Spouse 2 E_sum 827: 8,270,000 <= 50 x 333,333 and 82,700 + 21,833 + 15,527 <= 333,333: no warning.
+
+| Tax | status | tax | projected | remaining | extra_total | balance_after | Spouse 1 (line, share, checks, extra) | Spouse 2 |
+|---|---|---|---|---|---|---|---|---|
+| fed | INCREASE | 26,340 | 15,280 | 11,060 | 11,064 | -4 | W4_STEP4C, 6,422, 6, 1,071 | W4_STEP4C, 4,638, 6, 773 |
+| ny | INCREASE | 10,666 | 9,893 | 773 | 774 | -1 | IT2104_LINE3, 449, 6, 75 | IT2104_LINE3, 324, 6, 54 |
+| nj | BALANCED | 0 | 0 | 0 | 0 | 0 | NONE, 0, 6, 0 | NONE, 0, 6, 0 |
+
+`penalty_free` { fed 8,426, ny 0, nj 0 }. Warnings: none.
+
+**Case 1b**: case 1 with `extraShareA` 1 (the `research/30` layout, all on the higher paying job). a = 10,000; w_2 = 0, so Spouse 1 gets all: fed e_1 = ceil(11,060 / 6) = 1,844 (`extra_total` 11,064, `balance_after` -4), ny e_1 = ceil(773 / 6) = 129 (`extra_total` 774, `balance_after` -1); Spouse 2 all 0 with line "NONE" and `checks` 6. These match `research/30` ("W-4 Step 4(c): 0 + 1,844", "IT-2104 line 3: 129").
+
+**Case 2: New York City single filer after a raise (`research/30` worked example 2).** Single, NYC home. Salary 99,999.96, NY, `semimonthly`, `checksLeft` 6, `payPerCheck` 4,583.33; fed 9,327.48 / 640.42, ny 3,540.60 / 231.30, nyc 2,686.44 / 172.86. Year's tax: fed 13,176 (Additional Medicare 0), ny 4,861, nyc 3,175.
+
+- fed: P = 932,748 + 6 x 64,042 = 1,317,000; projected 13,170; remaining 6; e = 1; `INCREASE`, `extra_total` 6, `balance_after` 0.
+- ny: P = 354,060 + 6 x 23,130 = 492,840; projected 4,928; remaining -67; `OVER_WITHHELD`, `over_per_check` floor(67 / 6) = 11, share 67, `balance_after` -67.
+- nyc: P = 268,644 + 6 x 17,286 = 372,360; projected 3,724; remaining -549; `OVER_WITHHELD`, `over_per_check` 91, share 549, `balance_after` -549.
+- nj: `NOT_APPLICABLE`.
+- Penalty-free: fed by_small = 13,176 - 13,170 - 999 < 0: 0. ny (combined): T_p 8,036, paid 8,652, k 2; T_p - paid = -616: 0. nj 0. No warnings. No allowance count is given for either New York refund (Helper 4; `research/30` had found about 52 city allowances would be needed).
+
+**Case 3: refund with a Step 3 entry.** Single, NJ home, works NJ, `biweekly` (N 26), `checksLeft` 10, `payPerCheck` 3,000; fed 6,400.00 / 400.00; nj 1,500.00 / 60.00. Values: `fed_total_tax` 9,000, Additional Medicare 0, `nj_total_tax` 2,000.
+
+- fed: P = 1,040,000; projected 10,400; remaining -1,400. x = 1,400, m = 10; 140,000 <= 400,000, not capped. `step3_add` = floor(1,400 x 26 / 10) = 3,640; applied = floor(3,640 x 10 / 26) = 1,400. `DECREASE_STEP3`, line W4_STEP3, `balance_after` 0.
+- nj: P = 210,000; projected 2,100; remaining -100; `OVER_WITHHELD`, `over_per_check` 10, `balance_after` -100.
+- ny: `NOT_APPLICABLE`. Penalty-free: all 0.
+
+**Case 3b (capped)**: case 3 with fed 9,600.00 / 50.00. P = 1,010,000; projected 10,100; remaining -1,100; 110,000 > 50,000, capped: `step3_add` = floor(5,000 x 26 / 100) = 1,300; applied = floor(1,300 x 10 / 26) = 500. `DECREASE_STEP3_CAPPED`, `balance_after` -600.
+
+**Case 3c (nothing to cut)**: case 3 with fed 10,400.00 / 0.00. P = 1,040,000; remaining -1,400; capped with `step3_add` 0; the sum is 0: `OVER_WITHHELD`, reason `NONE`, `over_per_check` 140, line NONE, `balance_after` -1,400.
+
+**Case 4: married filing separately, NY home, Spouse 1 works NY, Spouse 2 works NJ.**
+
+- Return A (Spouse 1, `monthly`, N 12, `checksLeft` 3, `payPerCheck` 5,000; fed 4,000 / 300; ny 1,500 / 150). Values: `fed_total_tax` 5,000, Additional Medicare 0, `ny_tax` 2,000, `nj_total_tax` 0. fed: projected 4,900; remaining 100; e = 34; `extra_total` 102; `balance_after` -2. ny: projected 1,950; remaining 50; e = 17, IT2104_LINE3; `extra_total` 51; `balance_after` -1. nj `NOT_APPLICABLE`. Penalty-free all 0.
+- Return B (Spouse 2, `weekly`, N 52, `checksLeft` 4, `checksBeforeChange` 1, so m = 3, `payPerCheck` 1,500; fed 2,400 / 50; nj 1,600 / 30; ny blank). Values: `fed_total_tax` 3,000, `ny_tax` 200 (after the credit for New Jersey tax), `nj_total_tax` 1,800. fed: projected 2,600; remaining 400; e = 134; `extra_total` 402; `balance_after` -2. nj: projected 1,720; remaining 80; e = 27, NJW4_LINE5; `extra_total` 81; `balance_after` -1. ny: optional for Spouse 2, no line: projected 0, remaining 200, `PAY_DIRECTLY_NO_LINE`, `OUT_OF_STATE_EMPLOYER`, `direct_payment` 200, `due_date` "2027-01-15", `balance_after` 0. Penalty-free all 0.
+- `extraShareA` has no effect on either return (invariant 12).
+
+**Case 5: New Jersey resident working in New Jersey, joint, Spouse 2 not working.** Spouse 1 NJ, `semimonthly` (N 24), `checksLeft` 8, `checksBeforeChange` 2 (m = 6), `payPerCheck` 6,000; fed 7,000.40 / 300.00; nj 2,200.00 / 90.00. Spouse 2 `workState` "none", no paystub. Values: `fed_total_tax` 12,000, Additional Medicare 0, `nj_total_tax` 3,000.
+
+- fed: P = 940,040; projected floor(940,090 / 100) = 9,400; remaining 2,600; only Spouse 1 eligible: e = 434; `extra_total` 2,604; `balance_after` -4. Spouse 2: line NONE, checks 0.
+- nj: P = 292,000; projected 2,920; remaining 80; e = 14; `extra_total` 84; `balance_after` -4. ny `NOT_APPLICABLE`.
+- Penalty-free fed: required 10,800; by_percent 1,400; by_small 1,601; figure 1,400. nj 0. ny 0. Large extra: 448 per check, no warning.
+
+**Case 6: New York City resident, large extra.** Single, NYC home, works NY, `monthly` (N 12), `checksLeft` 2, `payPerCheck` 4,000; fed 15,000 / 900; ny 3,800 / 300; nyc 2,300 / 200. Values: `fed_total_tax` 20,000, Additional Medicare 0, `ny_tax` 5,000, `nyc_tax` 3,000.
+
+- fed: projected 16,800; remaining 3,200; e = 1,600 (W4_STEP4C); `balance_after` 0. ny: projected 4,400; remaining 600; e = 300 (IT2104_LINE3). nyc: projected 2,700; remaining 300; e = 150 (IT2104_LINE4).
+- Large extra: E_sum 2,050. Exceeds-pay: 205,000 + 90,000 + 30,000 + 20,000 = 345,000 <= 400,000, no. Half-pay: 20,500,000 > 20,000,000: warning `Spouse 1 extra withholding is more than half of each paycheck.`
+- Penalty-free fed: required 18,000; by_percent 1,200; by_small 2,201; figure 1,200. ny: T_p 8,000, paid 7,100, k 2 (floor 600); required 7,200; by_percent 100; by_small 301; figure 100. nj 0.
+
+**Case 7: Yonkers job for a New Jersey resident.** Single, NJ home, works NY, `workInYonkers` true, `biweekly` (N 26), `checksLeft` 5, `payPerCheck` 2,500; fed 6,500 / 300; ny 2,400 / 110; yonkers 180 / 10; nj blank. Values: `fed_total_tax` 8,000, Additional Medicare 0, `ny_tax` 3,000, `yonkers_tax` 250, `nj_total_tax` 30.
+
+- fed: projected 8,000; `BALANCED`. ny: projected 2,950; remaining 50; e = 10 (IT2104_LINE3).
+- yonkers: required (Yonkers worker), projected 230; remaining 20; no line: `PAY_DIRECTLY_NO_LINE`, `ASK_EMPLOYER_YONKERS`, `direct_payment` 20, `due_date` "2027-01-15".
+- nj: optional, projected 0, remaining 30; `PAY_DIRECTLY_NO_LINE`, `OUT_OF_STATE_EMPLOYER`, `direct_payment` 30, `due_date` "2027-01-15".
+- Penalty-free: fed 0; ny combined T_p 3,250, paid 3,180, k 2: 0; nj 0.
+
+**Case 8: zero paychecks left.** Joint, NJ home. Spouse 1 NY, `biweekly`, `checksLeft` 0, `payPerCheck` 5,000; fed 18,000 / 600; ny 6,100 / 250. Spouse 2 NJ, `monthly`, `checksLeft` 0, `payPerCheck` 4,000; fed 9,000 / 700; nj 2,000 / 100. Values: `fed_total_tax` 30,000, Additional Medicare 0, `ny_tax` 6,000, `nj_total_tax` 2,500.
+
+- fed: projected 27,000; remaining 3,000; both have a W-4 line but m = 0: `PAY_DIRECTLY_TOO_LATE`, `TOO_LATE`, `direct_payment` 3,000, `due_date` "2027-01-15", `balance_after` 0.
+- ny: projected 6,100; remaining -100; E empty, Spouse 1 has a line: `OVER_WITHHELD`, `TOO_LATE`, `over_per_check` 0, `balance_after` -100.
+- nj: projected 2,000; remaining 500; line only for Spouse 2, m = 0: `PAY_DIRECTLY_TOO_LATE`, `TOO_LATE`, `direct_payment` 500.
+- Penalty-free: fed 0 (required 27,000 = paid); nj 0 (required 2,000 = paid); ny 0. Every person: checks 0, every amount 0, line NONE. The same with every "per check" entry blank (n = 0).
+
+**Case 9: no helper input.** Any existing vector with no `paystub`: no `withholdingPlan` key; output byte-identical (invariant 1). Also with `withholdingPlan.extraShareA` 0.3 (and 2) alone, and with `paystub: {}`, `paystub: []`, `paystub: {"frequency": ""}` and `paystub: {"unknownKey": 5}` on both people.
+
+**Case 10: Yonkers resident, state and Yonkers each on their own line.** Single, Yonkers home, works NY, `monthly` (N 12), `checksLeft` 4, `payPerCheck` 5,000; fed 10,000 / 500; ny 2,800 / 250; yonkers 500 / 40. Values: `fed_total_tax` 12,000, Additional Medicare 0, `ny_tax` 4,000, `yonkers_tax` 700.
+
+- fed: projected 12,000; `BALANCED`. ny: projected 3,800; remaining 200; e = 50 (IT2104_LINE3). yonkers: projected 660; remaining 40; e = 10 (IT2104_LINE5). The line 3 extra does not reduce the Yonkers figure (Helper 14).
+- Penalty-free: ny combined T_p 4,700, paid 4,460, k 2: 0. fed 0, nj 0.
+
+**Case 11: New Jersey refundable credit in the penalty test.** Joint, NJ home, both NJ (stage level). Values: `nj_total_tax` 2,883, `nj_care_credit` 420, other credits 0; New Jersey P = 184,500. nj remaining 1,038. T_p = 3,303; paid = 2,265; required = ceil(3,303 x 80 / 100) = 2,643; by_percent 378; by_small 639; `penalty_free.nj` 378 (whole household: `research/32` case 13).
+
+**Outside check.** Pub 505: "$4,459 ÷ 49 remaining paydays" gives "$91" (`research/29` 2a, W7 page 5): one eligible person, remaining 4,459, m 49: e = 91, `extra_total` 4,459, `balance_after` 0.
+
+### 16.13 What the helper does not cover
+
+From `research/31` section 3 (Helper 21). None changes a computation; each is a page note near the helper.
+
+| # | Topic | Official text (`research/31` section 3) | What the page says |
+|---|---|---|---|
+| M1 | Two employers in one year and Social Security | Pub 505 (2026) page 24: "you will have excess social security or tier 1 railroad retirement tax withholding for 2026 only if your wages and compensation from two or more employers are more than $184,500" | "If you changed jobs this year and earned more than $184,500 in total, some Social Security tax may come back to you when you file. The plan does not count it." |
+| M2 | Additional Medicare Tax restarts at each employer | Pub 15 (2026) page 30: "You're required to begin withholding Additional Medicare Tax in the pay period in which you pay wages in excess of $200,000 to an employee" | "With two employers in one year, each starts the extra 0.9% Medicare withholding only above $200,000 of its own pay, so the calculator may count more of it as already withheld than your stubs show." |
+| M3 | New Jersey withholding wages differ from federal | NJ-WT page 6: subject to withholding: "Employee contributions to retirement plans other than a 401(k) in the year they are made", "401(k) contributions that exceed the federal limit" | Nothing for the plan (it works from the stub). The page says: "Use the New Jersey amounts on your stub as shown; they can be figured on different pay than the federal ones." |
+| M4 | Withholding cannot be a fixed amount, only an addition | Pub 15 (2026) page 26: "Your employees may not base their withholding amounts on a fixed dollar amount or percentage. However, an employee may specify a dollar amount to be withheld each pay period in addition" | Every number is shown as "add $X to line Y", never as a total to withhold (section 16.7.5) |
+| M5 | Claiming exempt | Form W-4 (2026) page 2: "You will need to submit a new Form W-4 by February 16, 2027"; Pub 15 (2026) page 27: "an employee must give you a new Form W-4 by February 15" | The plan never suggests "exempt". If the person asks: "Exempt is only for people who owed no federal income tax last year and expect to owe none this year; it is not a way to lower withholding." |
+| M6 | Years with 27 biweekly or 53 weekly paydays | Pub 505 (2026) page 18 multiplies by "the total number of paydays in 2026"; Pub 15-T Worksheet 1A divides Step 3 by Table 3's count ("Biweekly ... 26") | Covered by Helper 10: the person enters the paychecks actually left (up to 27 or 53) and Step 3 uses Table 3's count, which is what the employer divides by |
+
+### 16.14 Page notes (not rules)
+
+What the page shows around the helper. These are not part of either build's contract.
+
+- A collapsed section per working person, "Plan the rest of the year", asking in plain words: how often you are paid; how many paychecks are left this year; how many of those come before a new form could start; gross pay per paycheck; for each tax shown on the stub, the amount taken out so far this year and on the latest paycheck. Show only the taxes of section 16.5 for that person (required and optional). Whole numbers only for the two counts, up to the bound of section 16.10.
+- Next to "paychecks left": "Count the paychecks you will actually get. In some years there are 27 every-two-weeks or 53 weekly paydays." (Helper 10.)
+- Next to "paychecks before a new form could start": "Your employer has up to about 30 days to use a new form", with the quote "begin withholding no later than the start of the first payroll period ending on or after the 30th day from the date when you received the replacement Form W-4" (`research/29` 1e, W5 page 26; Helper 5).
+- Per person and tax: "Add $X to line Y of form Z", the remaining refund or amount owed, and for pay-directly statuses "Pay $X directly by <date>" with the reason in plain words (too late in the year; "this form has no line for it, ask your employer or pay directly"; or, for `NO_JOB_FOR_TAX`, "no job here withholds this tax"). For New York and New Jersey over-withholding: "About $X too much is taken out of each paycheck; you get it back when you file."
+- For an `INCREASE` or `DECREASE_*` result, the January note: "In January, give your employer a new form again: an amount sized for the last few paychecks of this year is far too much for a whole year" (`research/29` 2a, W7 page 18: "The later in the year you change your Form W-4, the more important it is that you submit a new form the following January.").
+- Federal Step 3: "Add $X to the amount on Step 3 now (0 if blank). Leave Step 4(c) as it is. This is the IRS method when your current W-4 is a <year> form; if your W-4 is from an earlier year, fill in a new <year> W-4 the same way and add $X on Step 3." (Helper 15.) If capped: "This only brings federal withholding to zero; if Step 4(c) has an amount, lower it first." For a federal `OVER_WITHHELD` with a person in E: "No federal income tax is taken out of your paychecks now, so a new form cannot lower it; you get it back when you file."
+- Never a total amount to withhold, only an amount added to the line (`research/31` M4). Never more allowances on IT-2104 or NJ-W4 to cut withholding (Helper 4): "You get the extra back when you file. Allowances on the New York and New Jersey forms follow their worksheets, not the refund."
+- Penalty-free note: "Paying at least $X more through withholding is enough to avoid a penalty. To owe nothing, use the amounts above." The New York note is one figure for state, city and Yonkers together (Helper 12). For a pay-directly status: "A payment made in January counts only from that date; a penalty for earlier in the year may still apply." For 2026 add: "The 2026 federal and New York penalty forms are not out yet; this uses this year's IRS and New York rules as published so far." (Helper 18.)
+- Next to a January due date (optional): federal "You don't have to make the payment due January 15 if you file your return by February 2, 2026 (2025 tax) or February 1, 2027 (2026 tax) and pay the entire balance due"; New York "If you file your New York return on or before January 31 and pay the full balance, you do not have to make the January 15 payment" (`research/32` CHECK 3, P13 to P15).
+- New York and New Jersey dollar lines work only by agreement with the employer ("under special agreement with your employer", `research/29` 4a N1; "An agreement in writing", 5b J2 page 10).
+- Reason `OUT_OF_STATE_EMPLOYER`, New Jersey tax at a New York job: "Your employer is in New York and does not have to withhold New Jersey tax. It may agree to; otherwise pay New Jersey directly with an estimated payment (NJ-1040-ES)." New York, New York City or Yonkers tax at a New Jersey job: "Your employer is in New Jersey and does not have to withhold New York tax. It may agree to; otherwise pay New York directly with an estimated payment (IT-2105)." (Helper 13.)
+- Reason `ASK_EMPLOYER_YONKERS`: "No form line is set out for the Yonkers tax on people who work in Yonkers but live elsewhere. Ask your employer whether it will withhold more, or pay it directly with an estimated payment (IT-2105)." (Helper 13.)
+- A Yonkers resident: "Extra on line 3 does not raise the Yonkers amount; the Yonkers extra goes on line 5." (Helper 14.)
+- Always: "This is an estimate from the numbers you entered. It assumes each remaining paycheck withholds what the latest one did."
+- Offer, by button only, to copy the projected totals into "taxes already paid" (`research/30` decision 2, recommended; not decided by the owner, so the page only offers it).
+- Each helper warning needs a `WARNING_REWRITES` and `WARNING_KINDS` entry (section 11).
