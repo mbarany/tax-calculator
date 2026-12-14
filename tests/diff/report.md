@@ -340,4 +340,4 @@ Checked on the 29955 joint scenarios the engine computed (single, head of househ
      - 1 x: Real rule: spec: New Jersey resident rules (no-tax threshold) / research 13: line 29 at or below $20,000 owes no NJ tax, above it the full Tax Table amount applies (a cliff), and the property tax deduction or $50 credit unlocks at the same point (research 09 sec 9). Here NJ tax rose 0 -> 44 but total_tax still fell because the federal total moved -40 (federal EIC +40, refundable child credit +0 on the raise).
    - fall / fed_regular_tax: 1, extreme -1. Smallest #17893 (spouse A +$100): `{"year":2026,"spouses":[{"ws":"NJ","salary":2195.65,"hsa":41.92,"withheld":{"fed":476.31,"ny":null,"nj":null}},{"ws":"NJ","salary":48102.43,"health":132.33,"hsa":53.98,"age55":true}],"deps":["2","15","14","5","6"],"interest":692.21,"ordDividends":32716.52,"qualDividends":24036.15,"ltGains":55481.5,"donations":2978.25,"propertyTax":24278.17}` total change -1. Federal tax table band, $100,000 table limit, or a standard / itemized switch.
 
-Run time: 347.4s.
+Run time: 129.7s.
