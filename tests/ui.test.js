@@ -2675,7 +2675,7 @@ test('tax already taken out: says income tax only', () => {
   // The note is static (never hidden by home or status) and sits between the section hint and the first box.
   assert.ok(template.indexOf('id="wh-hint"') < at && at < template.indexOf("moneyField('wh-fed'"));
   const note = template.slice(at, template.indexOf('</p>', at)).replace(/' \+\s*'/g, '');
-  assert.ok(note.endsWith('>Income tax only.'), note);
+  assert.ok(note.endsWith('>Income tax only. Leave out Social Security and Medicare.'), note);
   assert.ok(!/\$\('wh-only-hint'\)/.test(template), 'nothing hides or rewrites it');
 });
 test('filing separately: every split input reaches the engine under its own key; blank is half each', () => {
