@@ -26,7 +26,7 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 ## 2026-12-14: New Jersey no-tax threshold check corrected
 
-The comparison's invariant for the New Jersey no-tax threshold (entry 2026-12-09 below) now checks each NJ-1040 return at a New Jersey home on its own, each separate return by itself, against the threshold of its filing status (20,000 joint and head of household, 10,000 single and separate). Before, it used 20,000 for every status, added the two separate returns together, and also ran at New York homes, where the New Jersey return is the NJ-1040NR with other line definitions. So 6,149 of 73,188 households failed it in both builds, every one outside the rule it checks; the rule and both builds were right and the check was wrong. After the correction: 20,940 of 20,940 households hold in both builds (`tests/diff/report.md`, NJ no-tax threshold section).
+The comparison's invariant for the New Jersey no-tax threshold (entry 2026-12-09 below) now checks each NJ-1040 return at a New Jersey home on its own, each separate return by itself, against the threshold of its filing status (20,000 joint and head of household, 10,000 single and separate). Before, it used 20,000 for every status, added the two separate returns together, and also ran at New York homes, where the New Jersey return is the NJ-1040NR with other line definitions. So 6,149 of 73,188 households failed it in both builds, every one outside the rule it checks; the rule and both builds were right and the check was wrong. After the correction: 20,942 of 20,942 households hold in both builds (`tests/diff/report.md`, NJ no-tax threshold section).
 
 ## 2026-12-14: Extra Social Security from two or more employers
 
