@@ -9,7 +9,7 @@ The calculator's menu has **Export** and **Import**. Export writes a JSON file w
 3. A missing field always means its default (listed below). Empty fields and defaults are left out of the file.
 4. Field names are the calculation's own input names, grouped as `you`, `spouse` and household. They are never the page's element ids, so a redesign of the page never breaks an old file.
 5. When a format change is ever needed, the page gets an upgrade step `upgrade[n]: format n -> n+1` (`FILE_UPGRADES` in `src/page.html`). Import runs every step from the file's format up to the current one. Format 1 has no steps.
-6. A file whose `format` is higher than the page knows is refused: "This file was made by a newer version of the calculator. Open the newest version of the calculator to import it."
+6. A file whose `format` is higher than the page knows is refused: "This file is from a newer version of the calculator. Import it in the newest version."
 7. Every file in `tests/export-fixtures/` named `format-N-*.json` is permanent. Tests import each one and compare with the expectations recorded in `format-N-expected.json` or in a later `format-N-expected-<topic>.json` beside it (the filing status fixtures use `format-1-expected-filing-statuses.json`, the New York home fixtures `format-1-expected-new-york-homes.json`, the W-4 helper fixtures `format-1-expected-w4-helper.json`, the Social Security box fixtures `format-1-expected-social-security.json`). Fixtures and expectation files are only ever added, never edited or deleted.
 
 ## Top level

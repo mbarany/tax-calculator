@@ -295,7 +295,7 @@ const W4_SCENARIOS = [
 
 // ---------------------------------------------------------------- New York homes
 // Households typed into the page with a home picked by clicking its radio button. x: the city and Yonkers withholding boxes;
-// yonkers: who has a Yonkers job (ticked box); sep: filing separately inputs. A child aged 4 or 5 is also counted in "How many of them are 4 or 5".
+// yonkers: who has a Yonkers job (ticked box); sep: filing separately inputs. A child aged 4 or 5 is also counted in "How many are 4 or 5".
 const HOME_SCENARIOS = [
   { home: 'NY', status: 'joint', year: 2026, name: 'New York State home, both in New York, three kids (one aged 4), itemizes',
     f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '118,000', 's1-salary': '74,500', 's0-k401': '8,000', 'property-tax': '14,200', 'mortgage': '16,800',
@@ -666,18 +666,18 @@ function checkShown(dom, input, eng, ref, label) {
     assert.strictEqual(t, dom.keys[k], `${label}: copy of ${k} "${t}" differs from the original "${dom.keys[k]}"`);
     assert.strictEqual(t, expectedText(k, eng[k], eng), `${label}: copy of ${k} vs engine`);
   }
-  assert.strictEqual(dom.nyMethod, showNy ? 'New York figures tax as if all your income were New York income, then charges only the share earned in New York.'
+  assert.strictEqual(dom.nyMethod, showNy ? 'Figured on all your income, then cut to the share earned in New York.'
     : 'Neither of you works in New York, so there is no New York tax.', `${label}: NY sentence`);
   const njNoTax = eng.nj_gross_income > 0 && eng.nj_gross_income <= 20000;
   if (njNoTax) assert.strictEqual(eng.nj_tax_before_credits, 0, `${label}: no New Jersey tax at or below $20,000`);
   assert.strictEqual(dom.njMethod, njNoTax ? NJ_NO_TAX_LINE
-    : 'New Jersey taxes all your income, then gives a credit for New York tax on income both states tax.', `${label}: New Jersey sentence`);
+    : 'New Jersey taxes all your income, with a credit for New York tax on income both states tax.', `${label}: New Jersey sentence`);
   // The balances card also shows when only the extra Social Security credit is there.
   const anyWithholding = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null)) || eng.fed_excess_ss_credit > 0;
   assert.strictEqual(dom.hasBalance, anyWithholding, `${label}: "At tax time" balances shown only with withholding`);
   assert.deepStrictEqual(dom.outside, [], `${label}: values outside the band and result areas`);
   assert.ok(!/provisional/i.test(dom.text), `${label}: no provisional note`);
-  assert.ok(dom.text.includes('Saved in this browser only.'), `${label}: saved note`);
+  assert.ok(!dom.text.includes('Saved in this browser only.'), `${label}: no saved note (the footer says it)`);
 }
 
 function exactMoney(n) {
@@ -694,7 +694,7 @@ function checkDonations(dom, input, eng, engNoDon, refNoDon, label) {
   const more = Math.round((tax(x) - tax(x + 1000)) / 10);
   if (more > 0) assert.ok(new RegExp('about \\' + money(more) + '\\.').test(dom.donationRate), `${label}: per $100 "${dom.donationRate}" vs ${more}`);
   if (!(x > 0)) {
-    assert.strictEqual(dom.donationLine, 'Type an amount or move the slider to see how much tax giving saves.', `${label}: no donations`);
+    assert.strictEqual(dom.donationLine, 'Enter an amount or move the slider to see the tax saved.', `${label}: no donations`);
     assert.deepStrictEqual(dom.donation, {}, `${label}: no tax-by-tax table without donations`);
     return;
   }
@@ -876,7 +876,7 @@ function checkHsa(dom, input, eng, label) {
           assert.strictEqual(r.joint, money(joint), 'filing jointly instead: total');
           assert.strictEqual(Number(r.jointDiff), Math.round(joint) - Math.round(eng.total_tax), 'filing jointly instead: difference');
           if (sent.dependents.length) assert.ok(/^You claim .*\. Your spouse claims .*\./.test(r.note), r.note);
-          if (sent.dependents.length > 6) assert.ok(/tries only three splits/.test(r.note), r.note);
+          if (sent.dependents.length > 6) assert.ok(/only three splits are tried/.test(r.note), r.note);
         } else {
           assert.deepStrictEqual([r.cells, r.joint], [{}, null], 'no per-return numbers for one person');
           assert.strictEqual(r.spouseShown, false, 'second person hidden');
@@ -969,12 +969,12 @@ function checkHsa(dom, input, eng, label) {
           assert.strictEqual(sumOf(dom.lines[row]), eng[key], `${row} lines add up: ${JSON.stringify(dom.lines[row])}`);
         }
         if (nyHome) {
-          assert.strictEqual(dom.nyMethod.startsWith(njReturn ? 'New York taxes all your income, then gives a credit for New Jersey tax' : 'New York taxes all your income.'), true, dom.nyMethod);
+          assert.strictEqual(dom.nyMethod.startsWith(njReturn ? 'New York taxes all your income, with a credit for New Jersey tax' : 'New York taxes all your income.'), true, dom.nyMethod);
           if (njReturn && !separate) assert.strictEqual(dom.lines.nj.nj_nr_income_pct, expectedText('nj_nr_income_pct', eng.nj_nr_income_pct));
-          assert.ok(/New York has not published 2026 tax forms yet/.test(dom.lawNote) === (sc.year === 2026), 'state note: ' + dom.lawNote);
+          assert.ok(/^New York( has|,| and)[^]* not published 2026 tax forms yet/.test(dom.lawNote) === (sc.year === 2026), 'state note: ' + dom.lawNote);
         } else assert.ok(/New Jersey taxes all your income/.test(dom.njMethod), dom.njMethod);
-        if (sc.year === 2026 && nyc) assert.ok(/New York City (and Yonkers )?ha(s|ve) not published 2026 tax forms yet/.test(dom.lawNote), dom.lawNote);
-        if (sc.year === 2026 && yk) assert.ok(/Yonkers has not published|and Yonkers have not published/.test(dom.lawNote), dom.lawNote);
+        if (sc.year === 2026 && nyc) assert.ok(/New York City[^]* not published 2026 tax forms yet/.test(dom.lawNote), dom.lawNote);
+        if (sc.year === 2026 && yk) assert.ok(/Yonkers ha(s|ve) not published 2026 tax forms yet/.test(dom.lawNote), dom.lawNote);
         assert.ok(!/provisional/i.test(dom.text), 'plain words');
         // One balance row per tax, with the city and Yonkers withholding counted.
         assert.deepStrictEqual(dom.balanceRows, ['fed'].concat(nyHome || works('NY') ? ['ny'] : [], nyc ? ['nyc'] : [], yk ? ['yonkers'] : [], njReturn ? ['nj'] : []), 'balance rows');
@@ -1428,9 +1428,8 @@ function checkHsa(dom, input, eng, label) {
       await page.reveal('s0-healthfsa');
       assert.deepStrictEqual([await shown('s0-healthfsa'), await shown('s1-healthfsa')], [true, true]);
       const labels = await page.evalJs(`JSON.stringify(['s0-healthfsa', 's1-healthfsa', 'dcfsa-amount'].map(id => [document.querySelector('label[for=' + id + ']').textContent,
-        document.getElementById(id + '-hint').textContent]))`).then(JSON.parse);
-      assert.deepStrictEqual(labels, [['Health FSA', 'Set aside from pay before tax, calendar-year total'], ['Health FSA', 'Set aside from pay before tax, calendar-year total'],
-        ['Dependent care FSA', 'Set aside from pay before tax']]);
+        (document.getElementById(id + '-hint') || {}).textContent || '']))`).then(JSON.parse);
+      assert.deepStrictEqual(labels, [['Health FSA', 'Calendar-year total'], ['Health FSA', 'Calendar-year total'], ['Dependent care FSA', '']]);
       const order = await page.evalJs(`JSON.stringify([...document.querySelectorAll('#sec-paycheck fieldset')].map(fs => [...fs.querySelectorAll('input.money-input')].map(e => e.id)))`).then(JSON.parse);
       assert.deepStrictEqual(order, [['s0-k401', 's0-health', 's0-healthfsa', 's0-hsa'], ['s1-k401', 's1-health', 's1-healthfsa', 's1-hsa']]);
       assert.ok(await page.evalJs("!!document.getElementById('dcfsa-amount').closest('#sec-childcare') && !!document.getElementById('dcfsa-spouse').closest('#sec-childcare')"));
@@ -1606,7 +1605,7 @@ function checkHsa(dom, input, eng, label) {
       }
       for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!text.includes(word), `"${word}" in a visible input label or hint`);
       let ss = await page.evalJs("document.getElementById('sec-ss').textContent.replace(/\\s+/g, ' ')");
-      for (const a of ['Add up box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843']) {
+      for (const a of ['Add box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843']) {
         assert.ok(ss.includes(a), 'spec text: ' + a); ss = ss.split(a).join(' ');
       }
       for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ss.includes(word), `"${word}" in Less common situations outside the spec texts`);
@@ -1769,7 +1768,7 @@ function checkHsa(dom, input, eng, label) {
             kicker: c.querySelector('.result-kicker').textContent, sticky, results: !!document.getElementById('results') };
         })())`));
         assert.ok(m.visible && m.below && m.sameLeft && m.sameWidth, `${tab}: ${JSON.stringify(m)}`);
-        assert.strictEqual(m.kicker, 'What this means for your tax');
+        assert.strictEqual(m.kicker, 'Result');
         assert.deepStrictEqual(m.sticky, [], 'nothing sticky or fixed');
         assert.strictEqual(m.results, false, 'no results column');
       }
@@ -2020,7 +2019,7 @@ function checkHsa(dom, input, eng, label) {
           buttons: [...document.querySelectorAll('#clear-dialog button')].map(b => b.textContent),
           red: getComputedStyle(document.getElementById('clear-confirm')).backgroundColor, modal: document.getElementById('clear-dialog').matches(':modal') })`));
         assert.deepStrictEqual(d, { open: true, focus: 'clear-cancel', title: 'Clear 2026 data?',
-          body: 'This removes every number you entered for 2026. Other years are not touched. It cannot be undone.', buttons: ['Cancel', 'Clear 2026'],
+          body: 'Removes every number you entered for 2026. Other years stay. This cannot be undone.', buttons: ['Cancel', 'Clear 2026'],
           red: d.red, modal: true });
         assert.ok(/^rgb\((1[5-9]\d|2\d\d), /.test(d.red), 'destructive button is red: ' + d.red);
         if (how === 'cancel') await page.click('#clear-cancel');
@@ -2226,7 +2225,7 @@ function checkHsa(dom, input, eng, label) {
       await page.click('#more-btn'); await page.click('#menu-export');
       const one = JSON.parse(await page.evalJs(`JSON.stringify({ choice: document.getElementById('export-choice').hidden, body: document.getElementById('export-body').textContent,
         focus: document.activeElement.id, buttons: [...document.querySelectorAll('#export-dialog button')].map(b => b.textContent) })`));
-      assert.deepStrictEqual(one, { choice: true, body: 'Saves your 2026 numbers in a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.',
+      assert.deepStrictEqual(one, { choice: true, body: 'Saves your 2026 numbers in a file to import later or in another browser. It holds your numbers, so keep it private.',
         focus: 'export-confirm', buttons: ['Cancel', 'Download'] });
       await page.click('#export-confirm');
       const date = await today();
@@ -2331,7 +2330,7 @@ function checkHsa(dom, input, eng, label) {
       const cases = [
         ['notes.json', 'hello', 'This file could not be read. Choose a file exported from this calculator.'],
         ['other.json', JSON.stringify({ app: 'budget', format: 1, years: {} }), 'This file was not exported from this calculator.'],
-        ['newer.json', JSON.stringify({ app: 'tax-calculator', format: 2, years: { 2026: {} } }), 'This file was made by a newer version of the calculator. Open the newest version of the calculator to import it.'],
+        ['newer.json', JSON.stringify({ app: 'tax-calculator', format: 2, years: { 2026: {} } }), 'This file is from a newer version of the calculator. Import it in the newest version.'],
         ['big.json', ' '.repeat(1024 * 1024 + 10), 'This file is too large (over 1 MB) to be from this calculator.']
       ];
       for (const [name, text, want] of cases) {
