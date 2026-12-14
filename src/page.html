@@ -3630,11 +3630,13 @@
   }
 
   // A form with nothing typed and every choice at its default (first visit, or after Clear all).
+  // Choosing where you live or a filing status is not an entry: no red until a number or a job detail is given.
+  var ABOUT_YOU_IDS = { home: true, 'filing-status': true };
   function nothingEntered() {
     return MONEY_IDS.concat(PCT_IDS, W4_TEXT_IDS).every(function (id) { return String(val(id)).trim() === ''; }) &&
       COUNT_GROUPS.every(function (g) { return parseCount(val(g.id)) === 0 && /^\s*0?\s*$/.test(String(val(g.id))); }) &&
       CHECK_IDS.every(function (id) { return !isChecked(id); }) &&
-      Object.keys(SELECT_DEFAULTS).every(function (id) { return val(id) === SELECT_DEFAULTS[id]; });
+      Object.keys(SELECT_DEFAULTS).every(function (id) { return ABOUT_YOU_IDS[id] || val(id) === SELECT_DEFAULTS[id]; });
   }
 
   function pageChecks(input, v) {
