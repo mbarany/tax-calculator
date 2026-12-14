@@ -1994,6 +1994,16 @@ test('a blank form (first visit or after Clear) shows one neutral line and no re
     assert.ok(!/lvl-problem|lvl-caution|All set/.test(panel));
     for (const id of p.ui.SECTIONS) assert.strictEqual(run.sections[id].level, 'empty', id);
   }
+  // Choosing a home or a filing status on the first tab is not an entry: still one neutral line, no red.
+  for (const [id, values] of [['home', ['NY', 'NYC', 'Yonkers', 'NJ']], ['filing-status', ['separate', 'single', 'hoh', 'joint']]]) {
+    for (const v of values) {
+      p.type(id, v);
+      const pick = p.recalc();
+      assert.strictEqual(pick.checks.length, 0, id + '=' + v + ' ' + JSON.stringify(pick.checks.map(c => c.kind)));
+      assert.ok(pick.html.includes('<span>Enter a salary</span>') && !/id="check-pill"[^>]*lvl-problem/.test(pick.html), id + '=' + v);
+      for (const sec of p.ui.SECTIONS) assert.strictEqual(pick.sections[sec].level, 'empty', id + '=' + v + ' ' + sec);
+    }
+  }
   p.type('donations', '100');
   const run = p.recalc();
   assert.ok(run.checks.some(c => c.kind === 'no-income' && c.level === 'problem'), 'red once something is entered');
