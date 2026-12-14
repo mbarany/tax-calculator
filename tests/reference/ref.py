@@ -2521,8 +2521,18 @@ def _ss_fmt(c):
 
 
 def _ss_report(c):
-    """spec 17.5 Reporting a cent amount: the integer c / 100 when whole, else float(c) / 100."""
-    return c // 100 if c % 100 == 0 else float(c) / 100
+    """spec 17.5 (ruling SS 14): the exact integer c // 100 when whole, else the double nearest c / 100 (half even).
+    Integer true division is correctly rounded and never converts c itself to float. Past the largest double plus half
+    an ulp (only a two-person sum gets there) IEEE rounding gives an infinity, where Python would raise."""
+    if c % 100 == 0:
+        return c // 100
+    if abs(c) >= _SS_DOUBLE_OVERFLOW_CENTS:
+        return float("inf") if c > 0 else float("-inf")
+    return c / 100
+
+
+# |c| at or above this rounds to an infinity: (largest double + half its ulp) in cents
+_SS_DOUBLE_OVERFLOW_CENTS = (int(sys.float_info.max) + 2 ** (sys.float_info.max_exp - sys.float_info.mant_dig - 1)) * 100
 
 
 def ss_clean(inp, status, warnings):
@@ -2591,9 +2601,10 @@ def _ss_set(values, parts, balance=None):
 def apply_ss_credit(year, status, E, values, returns=None):
     """spec 17.5 and 17.6 on finished output values (whole dollars): per person credit_i = max(0, E - M), never
     pooled; per return C and fed_balance. Separate: returns = the two returns' values, household = their sum in
-    cents. Does nothing when no person of 17.2 has a given entry (invariant 1). Mutates the dicts."""
+    cents. Does nothing when no person of 17.2 has a given entry (invariant 1). Mutates the dicts. Returns the exact
+    credit C in cents per return (the helper's F = floor(C / 100), spec 17.8), or None when nothing was applied."""
     if not any(e is not None for e in E.values()):
-        return
+        return None
     M = ss_max_cents(year)
     cr = [0, 0]
     for i, e in E.items():
@@ -2602,8 +2613,9 @@ def apply_ss_credit(year, status, E, values, returns=None):
     if status == "separate":
         B = [_ss_set(returns[r], [cr[0] if r == 0 else 0, cr[1] if r == 1 else 0]) for r in (0, 1)]
         _ss_set(values, cr, B[0] + B[1])
-    else:
-        _ss_set(values, cr)
+        return [cr[0], cr[1]]
+    _ss_set(values, cr)
+    return [cr[0] + cr[1]]
 
 
 def compute(inp, _with_savings=True, pass_limit=None):
@@ -2647,13 +2659,14 @@ def compute(inp, _with_savings=True, pass_limit=None):
     res = {"filingStatus": status, "home": home, "values": _out(v), "warnings": uniq, "detail": detail}
     if rets is not None:
         res["returns"] = [{"spouse": r, "values": _out(rets[r])} for r in (0, 1)]
-    apply_ss_credit(year, status, ss_E, res["values"], [x["values"] for x in res["returns"]] if rets is not None else None)
+    ss_C = apply_ss_credit(year, status, ss_E, res["values"],
+                           [x["values"] for x in res["returns"]] if rets is not None else None)
     if _with_savings:
         # helper draft section 7: runs once on the finished result, never inside the donation rerun
         people = [{"workState": H["sp"][i]["ws"], "salary": H["sp"][i]["salary"], "yonkersWorker": H["sp"][i]["yk"],
                    "paystub": _raw_paystub(inp, i)} for i in (0, 1)]
         rvals = [x["values"] for x in res["returns"]] if rets is not None else [res["values"]]
-        plan = plan_withholding(year, status, home, people, inp.get("withholdingPlan"), rvals)
+        plan = plan_withholding(year, status, home, people, inp.get("withholdingPlan"), rvals, ss_C)
         if plan is not None:
             res["withholdingPlan"] = plan
     return res
@@ -2866,9 +2879,11 @@ def _wh_penalty(T_p, paid, pct, floor):
     return min(by_percent, by_small)
 
 
-def plan_withholding(year, status, home, people, withholding_plan, return_values):
+def plan_withholding(year, status, home, people, withholding_plan, return_values, ss_credit_cents=None):
     """draft section 12 stage: year, filing status, home, the cleaned people (workState, salary, yonkersWorker, raw
     paystub; two entries), the raw withholdingPlan and per return the values dict (the eleven keys of section 12 are read).
+    ss_credit_cents: per return the exact credit C in cents (compute passes it so F stays exact above 2^53 cents);
+    None reads F from the reported fed_excess_ss_credit (stage tests).
     Returns what result.withholdingPlan holds, or None when the helper is not requested."""
     W = WITHHOLDING[year]
     groups = [[0], [1]] if status == "separate" else [[0]] if status in ("single", "hoh") else [[0, 1]]
@@ -2910,15 +2925,19 @@ def plan_withholding(year, status, home, people, withholding_plan, return_values
             plans.append({"status": status_r, "people": list(g), "fed": None, "ny": None, "nyc": None, "yonkers": None,
                           "nj": None, "penalty_free": None})
             continue
-        plans.append(_wh_return(year, home, W, ppl, g, a, return_values[r], warn))
+        plans.append(_wh_return(year, home, W, ppl, g, a, return_values[r], warn,
+                                None if ss_credit_cents is None else ss_credit_cents[r]))
     return {"returns": plans, "warnings": warnings}
 
 
-def _wh_return(year, home, W, ppl, g, a, vals, warn):
+def _wh_return(year, home, W, ppl, g, a, vals, warn, ss_C=None):
     act = [p for p in ppl if p["active"]]
     # spec 17.8: the excess Social Security credit in whole dollars rounded down, F = floor(C / 100); absent: 0
     c_ss = vals.get("fed_excess_ss_credit")
-    F = _ss_cents(c_ss) // 100 if _wh_number(c_ss) else 0
+    if ss_C is not None:
+        F = ss_C // 100
+    else:
+        F = _ss_cents(c_ss) // 100 if _wh_number(c_ss) else 0
     T = {"fed": vals["fed_total_tax"] - vals["fed_addl_medicare_withheld"] - F, "ny": vals["ny_tax"], "nyc": vals["nyc_tax"],
          "yonkers": vals["yonkers_tax"], "nj": vals["nj_total_tax"]}
     out = {"status": "READY", "people": list(g)}
