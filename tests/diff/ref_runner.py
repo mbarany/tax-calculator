@@ -23,6 +23,12 @@ def main():
         except Exception as e:  # report, do not stop the batch
             out.append({"error": "%s: %s" % (type(e).__name__, e),
                         "trace": traceback.format_exc(limit=3)})
+    # REF_RUNNER_SLIM=1 (comparison shards): drop detail and trace, which run.js deletes unread anyway.
+    if os.environ.get("REF_RUNNER_SLIM") == "1":
+        for x in out:
+            if isinstance(x, dict):
+                x.pop("detail", None)
+                x.pop("trace", None)
     # The reference may return extra fields (e.g. a detail dict holding Decimals); serialize them as strings.
     json.dump(out, sys.stdout, default=str)
 

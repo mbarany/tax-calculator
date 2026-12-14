@@ -9,7 +9,7 @@ A single-page tax estimate for households living all year in New Jersey, New Yor
 | `node build.js` | Inlines `src/engine.js` into `src/page.html`, stamps the build date and commit in the footer, writes `tax-calculator.html` | instant |
 | `node tests/vectors.test.js` | Engine against fixed cases from the research and official tables | < 1 s |
 | `python3 tests/reference/test_ref.py` | Python reference against the same kind of cases | about 1 s |
-| `node tests/diff/run.js` | Engine vs Python reference on hundreds of thousands of seeded households; writes `tests/diff/report.md`. `--sets plan-` (comma-separated prefixes) runs only the named sets | slow |
+| `node tests/diff/run.js` | Engine vs Python reference on hundreds of thousands of seeded households; writes `tests/diff/report.md`. `--sets plan-` (comma-separated prefixes) runs only the named sets. CI splits it: `--shard i/n --out <dir>` runs the reference for one slice, `--assemble <dir>` runs the engine and the full comparison on all n slices (same report). Exits 1 on any mismatch or crash | slow |
 | `node tests/ui.test.js` | Page logic in a fake DOM plus headless Chrome layout checks (needs Chrome) | about 10 s |
 | `node tests/e2e.test.js` | Types households into the real page in headless Chrome, compares every shown number | slow |
 | `npm run build`, `npm run test:fast`, `npm run test:slow`, `npm test` | `test:fast` = vectors + reference + ui; `test:slow` = diff + e2e; `test` = both | |
