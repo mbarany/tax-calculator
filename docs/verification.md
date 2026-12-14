@@ -120,7 +120,7 @@ Run state on 2026-12-13: `node tests/vectors.test.js` 3,665 passed, 0 failed, 3 
 
 State in the repo on 2026-12-14. Rules: `docs/spec.md` section 17; choices: `docs/decisions.md` SS 1 to SS 16; research: `research/33`.
 
-No outside calculator was used for this credit. It is one subtraction per person (the amount taken out, all employers added, minus the year's maximum Social Security tax, never below 0), and spec 17.12 asks no outside tool to agree; nothing in `tests/oracles/` or `tests/audit/` touches it. The evidence instead is: the official text quoted in `research/33` (source ids E1 to E50: Form 1040, Schedule 3 and their instructions, Topic 608, the Form W-2 instructions, Publication 15, Publication 505, Form 2210, Form 8919, and the New Jersey and New York documents for the parts left out), the research's 17 worked examples by its index (federal F1 to F10, New Jersey N1 to N6), the 29 worked cases of spec 17.11 plus helper cases H1 to H3, both computed by hand, and the two independent builds compared on generated households.
+No outside calculator was used for this credit. It is one subtraction per person (the amount taken out, all employers added, minus the year's maximum Social Security tax, never below 0), and spec 17.12 asks no outside tool to agree; nothing in `tests/oracles/` or `tests/audit/` touches it. The evidence instead is: the official text quoted in `research/33` (source ids E1 to E50: Form 1040, Schedule 3 and their instructions, Topic 608, the Form W-2 instructions, Publication 15, Publication 505, Form 2210, Form 8919, and the New Jersey and New York documents for the parts left out), the research's 17 worked examples (federal F1 to F10, with F7 worked for both years, and New Jersey N1 to N6), the 29 worked cases of spec 17.11 plus helper cases H1 to H3, both computed by hand, and the two independent builds compared on generated households.
 
 | Check | Result | Source |
 |---|---|---|
@@ -135,7 +135,7 @@ Provisional: the 2026 Form 1040 line instruction for this credit comes from the 
 
 Not fetched: the Social Security Administration's contribution and benefit base page (https://www.ssa.gov/oact/cola/cbb.html) and its 2026 fact sheet returned HTTP 403 to the fetch tools, so no Social Security Administration text is quoted; the wage bases come from IRS documents only (`research/33` sections 1 and 7). The final 2026 Form 1040 instructions and the 2026 Form 2210 and its instructions returned 404.
 
-Run state on 2026-12-14: `node tests/vectors.test.js` 5,001 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 6,633 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 202 passed, 0 failed; `node tests/e2e.test.js` 165 checks, of which one or two (a different one each run: the footer, the build line, the export download) failed in three local runs made while another process loaded the same machine.
+Run state on 2026-12-14: `node tests/vectors.test.js` 5,001 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 6,633 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 202 passed, 0 failed; `node tests/e2e.test.js` 165 passed, 0 failed (two runs in a row on a quiet machine; earlier runs made while another process was rebuilding `tax-calculator.html` each failed one or two different checks on the footer, the build line or the export download, and are not counted).
 
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
