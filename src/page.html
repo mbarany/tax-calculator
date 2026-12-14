@@ -467,7 +467,7 @@
 <dialog class="confirm" id="clear-dialog" aria-labelledby="clear-title" aria-describedby="clear-body">
   <div class="dialog-body">
     <h2 id="clear-title">Clear this year's data?</h2>
-    <p id="clear-body">This removes every number you entered for this year. Other years are not touched. It cannot be undone.</p>
+    <p id="clear-body">Removes every number you entered for this year. Other years stay. This cannot be undone.</p>
     <div class="dialog-actions">
       <button type="button" id="clear-cancel" autofocus>Cancel</button>
       <button type="button" id="clear-confirm" class="danger">Clear everything</button>
@@ -477,7 +477,7 @@
 <dialog class="confirm" id="export-dialog" aria-labelledby="export-title" aria-describedby="export-body">
   <div class="dialog-body">
     <h2 id="export-title">Export your data</h2>
-    <p id="export-body">Saves a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.</p>
+    <p id="export-body">Saves a file to import later or in another browser. It holds your numbers, so keep it private.</p>
     <fieldset id="export-choice">
       <legend class="sr">What to export</legend>
       <label class="dialog-choice"><input type="radio" name="export-scope" id="export-this" value="this"><span id="export-this-text">This year</span></label>
@@ -559,7 +559,7 @@
   ];
   // New York home only: how many of the children under 6 are 4 or 5 (New York's child credit changes at age 4).
   // Not one of DEP_GROUPS: it is a part of "Under 6", sent at age 4 while the rest of that group is sent at age 3.
-  var AGE45 = { id: 'dep-4-5', label: 'How many of them are 4 or 5', hint: 'New York\'s child credit is smaller from age 4', age: 4, student: false };
+  var AGE45 = { id: 'dep-4-5', label: 'How many are 4 or 5', hint: 'New York\'s child credit is smaller from age 4', age: 4, student: false };
   var COUNT_GROUPS = DEP_GROUPS.concat([AGE45]);
   var PEOPLE = ['You', 'Your spouse'];
   var MONEY_IDS = ['s0-salary', 's1-salary', 'donations', 's0-k401', 's0-health', 's1-k401', 's1-health', 's0-hsa', 's1-hsa', 'childcare', 'dcfsa-amount',
@@ -596,7 +596,7 @@
     ['NJ', 'New Jersey', 'Anywhere in New Jersey.'],
     ['NY', 'New York State', 'Outside New York City and Yonkers.'],
     ['NYC', 'New York City', 'Any of the five boroughs.'],
-    ['Yonkers', 'Yonkers', 'The city of Yonkers, in New York State.']
+    ['Yonkers', 'Yonkers', 'The city of Yonkers.']
   ];
   var HOME_NAME = { NJ: 'New Jersey', NY: 'New York State', NYC: 'New York City', Yonkers: 'Yonkers' };
   var SELECT_OPTIONS = { 's0-work': ['NY', 'NJ', 'none'], 's1-work': ['NY', 'NJ', 'none'], 'dcfsa-spouse': ['0', '1'], 'hsa-coverage': ['family', 'self'] };
@@ -605,9 +605,9 @@
   var FILING_STATUSES = ['joint', 'separate', 'single', 'hoh'];
   var FILING_CHOICES = [
     ['joint', 'Married filing jointly', 'One return for the two of you.'],
-    ['separate', 'Married filing separately', 'Each of you files your own return. The calculator assumes you lived together all year.'],
+    ['separate', 'Married filing separately', 'Each of you files your own return. Assumes you lived together all year.'],
     ['single', 'Single', 'Not married on December 31.'],
-    ['hoh', 'Head of household', 'Unmarried on December 31, you paid more than half the cost of your home, and a child or other relative you support lived with you for more than half the year.']
+    ['hoh', 'Head of household', 'Unmarried on December 31, you paid over half the cost of your home, and a child or relative you support lived with you over half the year.']
   ];
   SELECT_OPTIONS['filing-status'] = FILING_STATUSES; SELECT_DEFAULTS['filing-status'] = 'joint';
   SELECT_OPTIONS.home = HOMES; SELECT_DEFAULTS.home = 'NJ';
@@ -745,7 +745,7 @@
   function homeChoiceHtml() {
     return choiceGroupHtml({ fieldId: 'home-field', describedBy: 'home-hint home-msg', legend: 'Where you live', saveId: 'home', def: 'NJ',
       name: 'home-pick', prefix: 'home-', choices: HOME_CHOICES,
-      extra: ' <span id="home-hint">All year. The calculator assumes everyone on your return lives there.</span>' });
+      extra: ' <span id="home-hint">Everyone on your return, all year.</span>' });
   }
   // Shows the hint of the picked choice only.
   function syncChoiceHints(prefix, values, picked) {
@@ -760,7 +760,7 @@
         selectField(p + 'work', 'Where the job is', [['NY', 'New York'], ['NJ', 'New Jersey'], ['none', 'Not working']]) +
         '<div class="field yonkers-field" id="' + p + 'yonkers-field" hidden><label class="check-inline" for="' + p + 'yonkers">' +
         '<input type="checkbox" id="' + p + 'yonkers" aria-describedby="' + p + 'yonkers-hint">This job is in Yonkers</label>' +
-        '<span class="hint" id="' + p + 'yonkers-hint">All pay from it counts as pay earned in Yonkers.</span></div>' +
+        '<span class="hint" id="' + p + 'yonkers-hint">All its pay counts as Yonkers pay.</span></div>' +
         '</fieldset>';
     }).join('') + '</div>';
   }
@@ -789,14 +789,14 @@
       '<input type="range" id="donations-range" class="don-range" min="0" max="10000" step="100" value="0" aria-valuetext="$0">' +
       '<div class="don-chart" id="donations-chart" aria-hidden="true"></div>' +
       '<div class="range-ends" aria-hidden="true"><span>$0</span><span id="donations-range-max">$10,000</span></div>' +
-      pctField('share-donations', 'Your share of the donations', 'Blank means half each. The official rule is what each of you gave yourself.') +
+      pctField('share-donations', 'Your share of the donations', 'Blank means half each. Officially, each deducts what they gave.') +
       '<div class="don-impact" id="donations-impact"></div>';
   }
   // HSA amount with the age checkbox beside it; the whole block hides when that person is not working.
   function hsaField(p) {
     var id = p + 'hsa';
     return '<div id="' + p + 'hsa-field"><div class="field"><label for="' + id + '">HSA from your paycheck</label>' +
-      '<span class="hint" id="' + id + '-hint">Your own contributions for the year, not your employer\'s</span>' +
+      '<span class="hint" id="' + id + '-hint">Yours for the year, not your employer\'s</span>' +
       '<div class="hsa-row"><span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + id + '"' +
       ' aria-describedby="' + id + '-hint ' + id + '-msg"></span>' +
       '<label class="check-inline" for="' + p + 'age55"><input type="checkbox" id="' + p + 'age55">Age 55 or older</label></div>' +
@@ -806,7 +806,7 @@
     return perPerson(function (p) {
         return moneyField(p + 'k401', '401(k) contributions', 'Pre-tax only, not Roth') +
           moneyField(p + 'health', 'Health insurance premiums', 'Your share, before tax') +
-          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside from pay before tax, calendar-year total') + hsaField(p);
+          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside before tax, calendar-year total') + hsaField(p);
       }, 'paycheck') +
       '<div id="hsa-coverage-field" hidden>' + selectField('hsa-coverage', 'Health plan coverage', [['family', 'Family plan'], ['self', 'Self-only plans']]) + '</div>';
   }
@@ -816,31 +816,31 @@
       '<div id="dcfsa-spouse-field">' + selectField('dcfsa-spouse', 'Whose paycheck it comes from', [['0', 'You'], ['1', 'Your spouse']]) + '</div>' +
       '<div id="childcare-return-field" hidden>' + selectField('childcare-return', 'Which return the childcare costs go on',
         [['auto', 'Automatic: whoever claims more children under 13'], ['0', 'Yours'], ['1', 'Your spouse\'s']]) +
-      '<span class="hint">The costs only count on a return that claims a child under 13.</span></div></div>';
+      '<span class="hint">Counts only on a return that claims a child under 13.</span></div></div>';
   }
   function homeHtml() {
     return '<div class="grid2">' + moneyField('property-tax', 'Property tax', 'On your New Jersey home') +
       moneyField('mortgage', 'Mortgage interest') +
       pctField('share-property', 'Your share of the property tax', 'Blank means half each. New Jersey always splits it half each.') +
       pctField('share-mortgage', 'Your share of the mortgage interest', 'Blank means half each.') + '</div>' +
-      '<p class="hint" id="home-share-hint" hidden>Filing separately, the official rule is that each of you deducts what you paid yourself. ' +
-      'For payments from a joint account, half each is the usual split.</p>';
+      '<p class="hint" id="home-share-hint" hidden>Officially, each of you deducts what you paid. ' +
+      'For a joint account, half each is usual.</p>';
   }
   function investHtml() {
     return '<div class="grid2"><div>' + moneyField('interest', 'Interest', 'Bank and bond') +
-      '<p class="hint" id="interest-ny-note" hidden>Interest from United States Treasury bonds is counted here like bank interest. ' +
-      'New York does not tax it, so if you hold them your New York tax shown here may be a little high.</p></div>' +
+      '<p class="hint" id="interest-ny-note" hidden>New York does not tax Treasury bond interest, but it is counted here, ' +
+      'so if you hold them your New York tax may be a little high.</p></div>' +
       moneyField('ord-div', 'Dividends', 'All dividends') +
       moneyField('qual-div', 'Qualified dividends', 'The part marked qualified') +
       moneyField('st-gains', 'Short-term profits from sales', 'Held one year or less') +
       moneyField('lt-gains', 'Long-term profits from sales', 'Held over one year') +
-      pctField('share-invest', 'Your share of the investment income', 'Interest, dividends and profits from sales. Blank means half each, as for joint accounts.') + '</div>';
+      pctField('share-invest', 'Your share of the investment income', 'Interest, dividends and sales profits. Blank means half each.') + '</div>';
   }
   function withheldHtml() {
-    return '<p class="hint" id="wh-hint">Yearly totals for both of you, from your last pay stubs. Leave blank to skip.</p>' +
-      '<p class="hint" id="wh-only-hint">Income tax only. Do not add Social Security, Medicare, or state disability and family leave: ' +
-      'the calculator works those out from your salary and shows them on the Full breakdown tab. ' +
-      'Retirement and health amounts go in Paycheck deductions, on the Expenses and deductions tab.</p>' +
+    return '<p class="hint" id="wh-hint">Yearly totals for both of you, from your last pay stubs.</p>' +
+      '<p class="hint" id="wh-only-hint">Income tax only. Leave out Social Security, Medicare, and state disability and family leave, ' +
+      'which are figured from your salary. ' +
+      'Retirement and health amounts go under Paycheck deductions.</p>' +
       '<p class="sp-wh-head" id="wh-you-head" hidden>You</p>' +
       '<div class="grid2">' + moneyField('wh-fed', 'Federal income tax') +
       '<div id="wh-ny-field">' + moneyField('wh-ny', 'New York income tax') + '</div>' +
@@ -858,26 +858,26 @@
   var SS_TEXT = {
     group: 'Social Security taken out by more than one employer',
     most: 'Most people leave this blank.',
-    hint: 'Fill this in only if you worked for two or more employers this year, or if you think the wrong amount of Social Security was taken out of your pay. Otherwise leave it blank.',
-    label: ['Social Security taken out of your pay this year, all employers added together',
-      'Social Security taken out of your spouse\'s pay this year, all employers added together'],
+    hint: 'Fill this in only if you had two or more employers this year, or think the wrong amount of Social Security was taken out of your pay.',
+    label: ['Social Security taken out of your pay, all employers combined',
+      'Social Security taken out of your spouse\'s pay, all employers combined'],
     boxHint: function (max) {
-      return 'Add up box 4 of every W-2 form, or the year-to-date Social Security line of each employer\'s last pay stub. Count at most ' + max +
-        ' from any one employer. If the year is not over, enter what you expect by the end of the year.';
+      return 'Add box 4 of every W-2 form, or the year-to-date Social Security on each employer\'s last pay stub. Count at most ' + max +
+        ' per employer. Before the year ends, enter what you expect by year end.';
     },
     notes: function (max) {
       return [
-        'If two or more employers together took out more than ' + max + ' from one person, the extra comes back as part of your federal refund, or lowers what you owe. ' +
-          'Each of you is counted on your own: one person\'s extra never makes up for the other\'s.',
-        'If one employer took out more than ' + max + ' by itself, the part above ' + max + ' does not come back on your tax return. Ask that employer to pay it back. ' +
-          'If it will not, you can claim it from the Internal Revenue Service with Form 843. The calculator does not count it.',
-        'If you had only one employer and it took out too much, ask that employer to pay it back. It does not come back on your tax return, and the calculator does not count it.',
-        'If too little was taken out, you do not owe the difference on your return. It is your employer\'s to correct.',
-        'This changes only your federal refund or amount owed. It does not change your taxes, your take-home pay or any state amount. ' +
+        'If two or more employers together took out more than ' + max + ' from one person, the extra comes back on your federal return. ' +
+          'Each person is counted separately.',
+        'If one employer alone took out more than ' + max + ', ask it to pay back the part above that. It does not come back on your tax return. ' +
+          'If the employer will not pay, claim it from the Internal Revenue Service with Form 843. Not counted here.',
+        'Only one employer and it took out too much? Ask it to pay you back. It does not come back on your tax return and is not counted here.',
+        'If too little was taken out, you do not owe the difference on your return. Your employer corrects it.',
+        'This changes only your federal refund or amount owed, not your taxes, take-home pay or any state amount. ' +
           'Extra New Jersey and New York payroll amounts are not counted.'
       ];
     },
-    notNumber: 'The Social Security amount could not be read as a number, so it is left blank.',
+    notNumber: 'The Social Security amount is not a number, so it is left blank.',
     negative: 'Social Security taken out cannot be below zero, so it is counted as 0.',
     creditLine: 'Extra Social Security coming back'
   };
@@ -914,7 +914,7 @@
       if (box) box.hidden = !shown;
       if (none) {
         none.hidden = shown;
-        none.textContent = (i === 0 ? 'You are' : 'Your spouse is') + ' marked Not working, so there is nothing to enter here.';
+        none.textContent = (i === 0 ? 'You are' : 'Your spouse is') + ' marked Not working. Nothing to enter.';
       }
       if (who) who.hidden = one;
       if (hint) hint.textContent = SS_TEXT.boxHint(max);
@@ -950,12 +950,12 @@
     return '<fieldset class="w4-person" id="w4-p' + i + '"><legend>' + PEOPLE[i] + '</legend>' +
       '<p class="hint" id="' + p + 'none" hidden></p><div id="' + p + 'boxes"><div class="w4-basics">' +
       selectField(p + 'freq', sr + 'How often paid', [['', 'Pick one']].concat(W4_FREQUENCIES)) +
-      moneyField(p + 'pay', sr + 'Pay per paycheck', 'Gross pay on a regular paycheck, before anything is taken out') +
-      wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub. Count the paychecks you will actually get. ' +
-        'In some years there are 27 every-two-weeks or 53 weekly paydays.') +
-      wholeField(p + 'before', sr + 'Paychecks before a new form starts', 'Your employer has up to about 30 days to use a new form: it must start ' +
-        'by the first payroll period ending on or after the 30th day after it gets the form. Blank means 0.') +
-      '</div><p class="hint w4-tax-hint">Income tax taken out, from your latest pay stub: the year-to-date column, and the amount on the latest regular paycheck.</p>' +
+      moneyField(p + 'pay', sr + 'Pay per paycheck', 'A regular paycheck, before anything is taken out') +
+      wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub. Count the ones you will actually get ' +
+        '(some years have 27 every-two-weeks or 53 weekly paydays).') +
+      wholeField(p + 'before', sr + 'Paychecks before a new form starts', 'A new form must start by the first payroll period ending ' +
+        '30 or more days after your employer gets it. Blank means 0.') +
+      '</div><p class="hint w4-tax-hint">Income tax from your latest pay stub: year to date, and on the latest regular paycheck.</p>' +
       W4_TAXES.map(function (k) {
         var name = W4_TAX_NAMES[k] + ' income tax';
         return '<div class="w4-tax" id="' + p + k + '-row"><p class="w4-tax-name">' + name +
@@ -965,13 +965,13 @@
       }).join('') + '</div></fieldset>';
   }
   function w4Html() {
-    return '<p class="hint" id="w4-intro">What to put on your withholding forms so the year ends close to $0 owed. ' +
-      'Fill in each working person\'s latest pay stub. Nothing here changes the boxes in Tax already taken out.</p>' +
-      '<p class="hint" id="w4-raise">Got a raise or a bonus? <button type="button" class="link-btn" data-goto="s0-salary">Change your yearly total</button> ' +
-      'and this plan updates. Your yearly salary is pay so far plus pay per paycheck times paychecks left.</p>' +
+    return '<p class="hint" id="w4-intro">Enter each latest pay stub to see what to change on your withholding forms so the year ends near $0 owed. ' +
+      'This does not change Tax already taken out.</p>' +
+      '<p class="hint" id="w4-raise">Got a raise or bonus? <button type="button" class="link-btn" data-goto="s0-salary">Update your yearly salary</button> ' +
+      'to pay so far plus pay per paycheck times paychecks left.</p>' +
       w4PersonHtml(0) + w4PersonHtml(1) +
       '<div class="field w4-share-field" id="w4-share-field" hidden><label for="w4-share-mode">Who takes the extra</label>' +
-      '<span class="hint" id="w4-share-hint">When both of you need to add an amount for the same tax, it is split between your paychecks.</span>' +
+      '<span class="hint" id="w4-share-hint">Used when both of you need to add to the same tax.</span>' +
       '<select id="w4-share-mode" aria-describedby="w4-share-hint w4-share-msg"><option value="">Split by pay</option><option value="you">All on you</option>' +
       '<option value="spouse">All on your spouse</option><option value="custom">A share you choose</option></select>' +
       '<div id="w4-share-pct-field" hidden><label for="w4-share-pct">Your share of the extra</label><span class="pct">' +
@@ -1230,9 +1230,9 @@
     if (sp) sp.hidden = !separate;
     if (head) head.hidden = !separate;
     if (hint) {
-      hint.textContent = separate ? 'Each of you, from your own last pay stubs. Leave blank to skip.'
-        : isOnePerson(input) ? 'Yearly totals from your last pay stubs. Leave blank to skip.'
-        : 'Yearly totals for both of you, from your last pay stubs. Leave blank to skip.';
+      hint.textContent = separate ? 'Each of you, from your own last pay stubs.'
+        : isOnePerson(input) ? 'Yearly totals from your last pay stubs.'
+        : 'Yearly totals for both of you, from your last pay stubs.';
     }
   }
   // Filing status: a one-person status hides the second person everywhere (their entries stay saved);
@@ -1574,14 +1574,14 @@
   function splitNoteText(input) {
     var s = splitInfoNow;
     if (!input.dependents.length || !s) return '';
-    if (s.pending && !(s.found && s.found.claims)) return 'Finding the cheapest way to split the children between your two returns...';
+    if (s.pending && !(s.found && s.found.claims)) return 'Finding the cheapest way to split the children...';
     var text = claimsText(input);
     if (!s.autoIdx.length) return text;
     var f = s.found || {};
-    if (s.pending) return text + ' Checking whether another split costs less...';
+    if (s.pending) return text + ' Checking for a cheaper split...';
     if (f.fallback) {
-      return text + ' With more than ' + AUTO_SPLIT_MAX_DEPENDENTS + ' children set to Automatic, the calculator tries only three splits: all with you, ' +
-        'all with your spouse, and the higher earner claiming them all. This is the cheapest of those.';
+      return text + ' With more than ' + AUTO_SPLIT_MAX_DEPENDENTS + ' children on Automatic, only three splits are tried: all with you, ' +
+        'all with your spouse, or all with the higher earner. This is the cheapest.';
     }
     if (f.usedDefault) return text + ' No split costs less, so the higher earner claims them (' + plural(f.tried, 'split', 'splits') + ' tried).';
     return text + ' This is the cheapest of ' + plural(f.tried, 'way', 'ways') + ' to split them.';
@@ -1796,7 +1796,7 @@
     var item = $('menu-clear'), title = $('clear-title'), body = $('clear-body'), btn = $('clear-confirm');
     if (item) item.textContent = 'Clear ' + y + ' data';
     if (title) title.textContent = 'Clear ' + y + ' data?';
-    if (body) body.textContent = 'This removes every number you entered for ' + y + '. Other years are not touched. It cannot be undone.';
+    if (body) body.textContent = 'Removes every number you entered for ' + y + '. Other years stay. This cannot be undone.';
     if (btn) btn.textContent = 'Clear ' + y;
   }
   function applyState(data) {
@@ -2103,7 +2103,7 @@
     notJson: 'This file could not be read. Choose a file exported from this calculator.',
     notOurs: 'This file was not exported from this calculator.',
     tooBig: 'This file is too large (over 1 MB) to be from this calculator.',
-    tooNew: 'This file was made by a newer version of the calculator. Open the newest version of the calculator to import it.',
+    tooNew: 'This file is from a newer version of the calculator. Import it in the newest version.',
     empty: 'There is nothing in this file to import.'
   };
   function shortName(k) { k = String(k); return k.length > 40 ? k.slice(0, 40) + '...' : k; }
@@ -2318,11 +2318,11 @@
     if (years.length === 1) {
       exportScope = years[0];
       if (choice) choice.hidden = true;
-      if (body) body.textContent = 'Saves your ' + years[0] + ' numbers in a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.';
+      if (body) body.textContent = 'Saves your ' + years[0] + ' numbers in a file to import later or in another browser. It holds your numbers, so keep it private.';
     } else {
       exportScope = null;
       if (choice) choice.hidden = false;
-      if (body) body.textContent = 'Saves a file you can import later or in another browser. It holds your numbers, so keep it somewhere private.';
+      if (body) body.textContent = 'Saves a file to import later or in another browser. It holds your numbers, so keep it private.';
       var one = $('export-this'), all = $('export-all');
       $('export-this-text').textContent = 'This year (' + currentYear + ')' + (thisHas ? '' : ', nothing entered');
       $('export-all-text').textContent = 'All years (' + years.join(', ') + ')';
@@ -2594,8 +2594,8 @@
     list.forEach(function (w) { var m = w.match(NYC_PROVISIONAL), n = w.match(YONKERS_PROVISIONAL); if (m) nyc = m[1]; if (n) yk = n[1]; });
     if (!nyc && !yk) return '';
     var who = nyc && yk ? 'New York City and Yonkers have' : nyc ? 'New York City has' : 'Yonkers has';
-    return who + ' not published ' + (nyc || yk) + ' tax forms yet, so the ' + (nyc || yk) + ' ' + (nyc && yk ? 'city and Yonkers taxes here follow' : nyc ? 'city tax here follows' : 'Yonkers tax here follows') +
-      ' the current law and may change a little.';
+    return who + ' not published ' + (nyc || yk) + ' tax forms yet, so ' + (nyc && yk ? 'the city and Yonkers taxes' : nyc ? 'the city tax' : 'the Yonkers tax') +
+      ' may change a little.';
   }
 
   // who: [your part, your spouse's part] of a per-person line. One payer gets a tag; two get their shares under the label.
@@ -2698,7 +2698,7 @@
     var balances = anyWithholding(input) || ssCreditShown(v);
     return '<section class="card result" id="card-returns"><p class="result-kicker">Filing separately</p><h2>Your two returns</h2>' +
       returnsTable(input, w, rw, balances, 'returns-summary') +
-      (balances ? '' : '<p class="hint">Enter what was taken out of each paycheck to see each refund or amount owed.</p>') +
+      (balances ? '' : '<p class="hint">Enter tax already taken out to see each refund or amount owed.</p>') +
       '<p class="hint split-used" id="split-used">' + escapeHtml(splitNoteText(input) || 'No children to split.') + '</p>' +
       jointCompareLine(v, joint) + '</section>';
   }
@@ -2772,7 +2772,7 @@
     var c = homeCtx(input);
     if (c.ny) return nyHomeBreakdown(v, input, w, rw, c, fed, pay);
     var yk = c.yk ? taxRow('yonkers', 'Yonkers income tax', w, { amount: w.cell('yonkers_tax'), inner: yonkersInner(v, input, w, rw, c), share: shareOf(v, 'yonkers_tax') }) : '';
-    var ny = showNy ? linesTable(nyRows) + '<p class="hint" id="method-ny">New York figures tax as if all your income were New York income, then charges only the share earned in New York.</p>' +
+    var ny = showNy ? linesTable(nyRows) + '<p class="hint" id="method-ny">Figured on all your income, then cut to the share earned in New York.</p>' +
       nyShares + perReturnLine(rw, 'ny_tax', input)
       : '<p class="hint" id="method-ny">' + noNy + '</p>';
     var nj = linesTable([
@@ -2783,7 +2783,7 @@
       ['nj_eitc', 'Earned income credit', v.nj_eitc, 'credit'],
       ['nj_care_credit', 'Childcare credit', v.nj_care_credit, 'credit']
     ]) + '<p class="hint" id="method-nj">' + (njNoTaxLine(v, input.year)
-      || 'New Jersey taxes all your income, then gives a credit for New York tax on income both states tax.') + '</p>' + perReturnLine(rw, 'nj_total_tax');
+      || 'New Jersey taxes all your income, with a credit for New York tax on income both states tax.') + '</p>' + perReturnLine(rw, 'nj_total_tax');
     return '<section class="card" id="card-breakdown"><h2>Where the tax goes</h2>' +
       taxRow('fed', 'Federal income tax', w, { amount: w.cell('fed_total_tax'), inner: fed, share: shareOf(v, 'fed_total_tax') }) +
       taxRow('payroll', 'Social Security, Medicare and state payroll taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
@@ -2802,7 +2802,7 @@
   // gives no such warning for a New York resident return). The city and Yonkers notes come from the engine's warnings.
   function nyHomeNoteText(year, localNote) {
     var p = root.TaxEngine && root.TaxEngine.PARAMS && root.TaxEngine.PARAMS[year];
-    var state = p && p.ny && p.ny.provisional ? 'New York has not published ' + year + ' tax forms yet, so the ' + year + ' New York tax here follows the current law and may change a little.' : '';
+    var state = p && p.ny && p.ny.provisional ? 'New York has not published ' + year + ' tax forms yet, so the New York tax may change a little.' : '';
     return [state, localNote].filter(Boolean).join(' ');
   }
   // Per-return shares of a nonresident return, filing separately: "Share earned in New Jersey: on your return 40%".
@@ -2819,7 +2819,7 @@
       ['yonkers_earnings_tax', 'Yonkers tax on pay earned there', v.yonkers_earnings_tax]
     ];
     var who = c.yonkersHome ? 'Living in Yonkers, you pay a Yonkers tax that is a share of your New York State tax.' :
-      'Yonkers taxes pay earned at a Yonkers job by people who live elsewhere. Pay from a Yonkers job: ' +
+      'Yonkers taxes pay from a Yonkers job when you live elsewhere. Pay from a Yonkers job: ' +
       [0, 1].filter(function (i) { return input.spouses[i].workInYonkers === true; }).map(function (i) {
         return (onePersonNow() ? '' : personWord(i, true) + ' ') + w.cell(i ? 'yonkers_wages_b' : 'yonkers_wages_a');
       }).join(' · ') + '.';
@@ -2837,7 +2837,7 @@
       ['ny_care_credit', 'Childcare credit', v.ny_care_credit, 'credit'],
       ['ny_eitc', 'Earned income credit', v.ny_eitc, 'credit']
     ]) + '<p class="hint" id="method-ny">' + (c.njReturn
-      ? 'New York taxes all your income, then gives a credit for New Jersey tax on income both states tax.'
+      ? 'New York taxes all your income, with a credit for New Jersey tax on income both states tax.'
       : 'New York taxes all your income.') + ' Figured on New York taxable income of ' + w.cell('ny_taxable_income') + '.</p>' + perReturnLine(rw, 'ny_tax', input);
     var city = c.nyc ? taxRow('nyc', 'New York City income tax', w, { amount: w.cell('nyc_tax'), share: shareOf(v, 'nyc_tax'), inner: linesTable([
       ['nyc_tax_before_credits', 'Tax before credits', v.nyc_tax_before_credits],
@@ -2846,14 +2846,14 @@
       ['nyc_care_credit', 'Childcare credit', v.nyc_care_credit, 'credit'],
       ['nyc_eitc', 'Earned income credit', v.nyc_eitc, 'credit'],
       ['nyc_elimination_credit', 'Low-income credit', v.nyc_elimination_credit, 'credit']
-    ]) + '<p class="hint" id="method-nyc">Living in New York City, you pay city tax on all your income, figured on the same taxable income as New York State.</p>' +
+    ]) + '<p class="hint" id="method-nyc">City tax on all your income, figured on your New York State taxable income.</p>' +
       perReturnLine(rw, 'nyc_tax', input) }) : '';
     var yk = c.yk ? taxRow('yonkers', 'Yonkers income tax', w, { amount: w.cell('yonkers_tax'), inner: yonkersInner(v, input, w, rw, c), share: shareOf(v, 'yonkers_tax') }) : '';
     var noNj = one ? 'You do not work in New Jersey, so there is no New Jersey tax.' : 'Neither of you works in New Jersey, so there is no New Jersey tax.';
     var njRows = [['nj_tax_before_credits', 'Tax figured on all your income', v.nj_tax_before_credits]];
     if (!separate) njRows.push(['nj_nr_income_pct', 'Share of your income earned in New Jersey', v.nj_nr_income_pct, 'pct', 'always']);
     var nj = c.njReturn ? linesTable(njRows) +
-      '<p class="hint" id="method-nj">New Jersey figures tax as if all your income were New Jersey income, then charges only the share earned in New Jersey.</p>' +
+      '<p class="hint" id="method-nj">Figured on all your income, then cut to the share earned in New Jersey.</p>' +
       shareLine(input, rw, 'nj_nr_income_pct', 'NJ', 'New Jersey') + perReturnLine(rw, 'nj_total_tax', input)
       : '<p class="hint" id="method-nj">' + noNj + '</p>';
     return '<section class="card" id="card-breakdown"><h2>Where the tax goes</h2>' +
@@ -3180,7 +3180,7 @@
     var tX = num(v.total_tax), t0 = ctx.noDonation ? num(ctx.noDonation.values.total_tax) : (x > 0 ? taxAt(0) : tX);
     var saved = Math.round(t0 - tX), scan = donationScan(engine, input, scale), head;
     var give = '<strong data-donation="amount">' + escapeHtml(moneyExact(x)) + '</strong>';
-    if (x <= 0) head = 'Type an amount or move the slider to see how much tax giving saves.';
+    if (x <= 0) head = 'Enter an amount or move the slider to see the tax saved.';
     else if (saved > 0) {
       head = 'Giving ' + give + ' saves <strong data-donation="headline">' + fmtMoney(saved) + '</strong> in tax. ' +
         'Real cost to you: <strong data-donation="cost">' + escapeHtml(moneyExact(x - saved)) + '</strong>.';
@@ -3202,7 +3202,7 @@
       }).join('') + '</ul>';
       var atMax = Math.round(scan.pts[0].tax - scan.pts[scan.pts.length - 1].tax);
       if (atMax !== 0) {
-        h += '<p class="hint" id="donation-chart-note">The shaded line under the slider shows the tax saved at each amount, ' +
+        h += '<p class="hint" id="donation-chart-note">The shaded line shows the tax saved at each amount, ' +
           (atMax > 0 ? 'reaching ' + fmtMoney(atMax) : 'ending at ' + fmtMoney(atMax)) + ' at ' + fmtMoney(max) + '.</p>';
       }
     }
@@ -3381,7 +3381,7 @@
       '<table class="income"><thead><tr><th></th><th class="num" scope="col">Federal</th><th class="num" scope="col">New York</th>' +
       '<th class="num" scope="col">New Jersey</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
       '<p>Taxed by both states' + (njNoTaxLine(v, input.year) ? '' : ' (New Jersey credits the New York tax on it)') + ': <strong>' + w.cell('nj_income_taxed_by_ny') + '</strong></p>' +
-      '<p class="hint">Columns differ because each one counts wages differently. New Jersey taxes health premiums and health FSA money, for example.</p></section>';
+      '<p class="hint">Each tax counts wages differently. For example, New Jersey taxes health premiums and health FSA money.</p></section>';
   }
 
   // One row per concept; columns are [Federal, New York, New Jersey] keys, null = no such line (shown as a dash).
@@ -3571,29 +3571,29 @@
   }
 
   var NOT_COVERED = [
-    'Filing separately while living apart, legally separated or treated as unmarried (the calculator assumes you lived together all year)',
-    'Whether you qualify as head of household (the calculator uses the status you pick)',
+    'Filing separately while living apart, legally separated or treated as unmarried (assumes you lived together all year)',
+    'Whether you qualify as head of household (uses the status you pick)',
     'Qualifying surviving spouse, and being someone else\'s dependent',
-    'Civil unions, domestic partners and spouses living in different places (the calculator assumes you both live in the home you pick)',
+    'Civil unions, domestic partners and spouses living in different places (assumes you both live in the home you pick)',
     'Moving during the year, including into or out of New York City or Yonkers',
-    'Each spouse owning a different home (filing separately, the calculator assumes one shared home)',
+    'Each spouse owning a different home (assumes one shared home)',
     'Part-year residents', 'Self-employment income', 'Capital losses',
-    'Either spouse younger than 25 or 65 and older (the calculator assumes both are 25 to 64)',
+    'Either spouse younger than 25 or 65 and older (assumes both are 25 to 64)',
     'Deductions for tips, overtime and car loan interest',
-    'Yonkers tax on a job done partly outside Yonkers (all pay from a Yonkers job is counted as Yonkers pay)',
-    'Interest from United States Treasury bonds, which New York does not tax (it is counted like other interest here)',
+    'A Yonkers job done partly outside Yonkers (all its pay counts as Yonkers pay)',
+    'Treasury bond interest, which New York does not tax (counted like other interest)',
     'New York City and Yonkers tax on a job held by someone who lives elsewhere in New York State',
-    'Splitting New York wages by days worked from home (all wages from a New York job are treated as New York income)',
-    'More than one employer per spouse, apart from extra Social Security (enter the total pay from all jobs as the salary; extra Social Security goes under Less common situations)',
-    'New Jersey unemployment, disability and family leave amounts taken out by two or more employers above the yearly maximum (they come back on your New Jersey return and are not counted here)',
-    'New York disability and paid family leave amounts taken out by two employers (they do not come back on the tax return; ask your employers to share the disability amount)',
-    'Extra Social Security or Medicare taken out by a single employer (ask that employer to pay it back; it does not come back on your tax return)',
-    'Social Security and Medicare owed on tips, on life insurance your employer could not collect it on, or on pay from a job that treated you as a contractor when you were an employee',
+    'Splitting New York wages by days worked from home (all New York job pay counts as New York income)',
+    'More than one employer per spouse, apart from extra Social Security (enter total pay from all jobs as the salary)',
+    'New Jersey unemployment, disability and family leave over the yearly maximum from two or more employers (it comes back on your New Jersey return)',
+    'New York disability and paid family leave taken out by two employers (not refunded on your return; ask your employers to share the disability amount)',
+    'Extra Social Security or Medicare taken out by one employer (ask it to pay you back; it does not come back on your return)',
+    'Social Security and Medicare owed on tips, on life insurance your employer could not collect it on, or on pay from a job that wrongly treated you as a contractor',
     'Donated items and donor-advised fund gifts', 'Donation carryovers to later years',
     'Medical expense deductions', 'College savings (529) and tuition deductions', 'Private disability or family leave plans',
     'HSA money from your employer, or put in outside your paycheck',
-    'Health FSA money from your employer, and amounts carried over from an earlier year',
-    'Children without a Social Security number (every child and dependent is assumed to have one)'
+    'Health FSA money from your employer or carried over from an earlier year',
+    'Children without a Social Security number (assumes every child and dependent has one)'
   ];
 
   function groupDollarAmounts(s) {
@@ -3838,7 +3838,7 @@
       var raw = val(id);
       // The extra Social Security box says what the page does with the entry (left blank, or counted as 0), in the words of docs/spec.md section 17.10.
       if (!isMoneyText(raw)) add('problem', 'bad-entry', id, ssOf ? SS_TEXT.notNumber : 'This is not an amount. Enter a number like 12,500.');
-      else if (parseMoney(raw) < 0) add('problem', 'bad-entry', id, ssOf ? SS_TEXT.negative : 'This cannot be negative. Enter the amount without a minus sign.');
+      else if (parseMoney(raw) < 0) add('problem', 'bad-entry', id, ssOf ? SS_TEXT.negative : 'This cannot be negative. Remove the minus sign.');
     });
     (nyHome ? COUNT_GROUPS : DEP_GROUPS).forEach(function (g) {
       var raw = String(val(g.id)).trim();
@@ -4144,14 +4144,14 @@
   var W4_ESTIMATE_FORM = { fed: 'Form 1040-ES', ny: 'Form IT-2105', nyc: 'Form IT-2105', yonkers: 'Form IT-2105', nj: 'Form NJ-1040-ES' };
   var W4_REASON_TEXT = {
     NONE: function () { return 'No form line here can lower it.'; },
-    TOO_LATE: function () { return 'No paycheck is left after a new form would start, so a form change comes too late this year.'; },
+    TOO_LATE: function () { return 'Too late for a form change: no paychecks are left after it would start.'; },
     OUT_OF_STATE_EMPLOYER: function (k) {
-      return k === 'nj' ? 'Your employer is in New York and does not have to withhold New Jersey tax. It may agree to; otherwise pay New Jersey directly with an estimated payment (NJ-1040-ES).'
-        : 'Your employer is in New Jersey and does not have to withhold New York tax. It may agree to; otherwise pay New York directly with an estimated payment (IT-2105).';
+      return k === 'nj' ? 'Your New York employer does not have to withhold New Jersey tax. Ask it to, or pay New Jersey directly with an estimated payment (NJ-1040-ES).'
+        : 'Your New Jersey employer does not have to withhold New York tax. Ask it to, or pay New York directly with an estimated payment (IT-2105).';
     },
     ASK_EMPLOYER_YONKERS: function () {
-      return 'No form line is set out for the Yonkers tax on people who work in Yonkers but live elsewhere. ' +
-        'Ask your employer whether it will withhold more, or pay it directly with an estimated payment (IT-2105).';
+      return 'No form line covers Yonkers tax for people who work there but live elsewhere. ' +
+        'Ask your employer to withhold more, or pay it directly with an estimated payment (IT-2105).';
     },
     NO_JOB_FOR_TAX: function (k) { return 'No job on this return takes out this tax, so pay it directly with an estimated payment (' + W4_ESTIMATE_FORM[k].replace('Form ', '') + ').'; }
   };
@@ -4198,7 +4198,7 @@
         });
       });
       return '<div class="w4-block" data-w4-tax="' + key + '" data-status="' + status + '">' + head +
-        '<p>Tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + '. Enter both pay stub amounts for this tax to see the plan: ' + joinWords(links) + '.</p></div>';
+        '<p>Tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + '. Enter ' + joinWords(links) + ' to see the plan.</p></div>';
     }
     var facts = '<p class="w4-facts">Tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + SUMMARY_SEP + 'on track to be taken out ' +
       w4Num(key + '.projected_withheld', fmtMoney(t.projected_withheld)) + SUMMARY_SEP +
@@ -4209,7 +4209,7 @@
       people.forEach(function (x) {
         if (!(x.pp.extra_per_check > 0)) return;
         rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT[x.pp.line] + ', add ' + w4Num(x.key + '.extra_per_check', fmtMoney(x.pp.extra_per_check)) +
-          ' per paycheck to the amount there now (0 if blank), for the ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks after the change.');
+          ' per paycheck to what is there now, for the ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks after the change.');
         if (x.pp.line !== 'W4_STEP4C') notes.agreement = true;
       });
       notes.january = true;
@@ -4226,10 +4226,10 @@
       people.forEach(function (x) {
         if (!(x.pp.step3_add > 0)) return;
         rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT.W4_STEP3 + ', add ' + w4Num(x.key + '.step3_add', fmtMoney(x.pp.step3_add)) +
-          ' to the amount there now (0 if blank). Leave Step 4(c) as it is. This covers the ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks after the change.');
+          ' to what is there now. Leave Step 4(c) as it is. Covers the ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks after the change.');
       });
       var year = input.year;
-      var method = '<p class="w4-why">This is the IRS method when your current W-4 is a ' + year + ' form; if your W-4 is from an earlier year, ' +
+      var method = '<p class="w4-why">If your W-4 is from before ' + year + ', ' +
         'fill in a new ' + year + ' W-4 the same way and add the amount on Step 3.' +
         (status === 'DECREASE_STEP3_CAPPED' ? ' This only brings federal withholding to zero; if Step 4(c) has an amount, lower it first.' : '') + '</p>';
       notes.january = true;
@@ -4243,7 +4243,7 @@
         if (!takers.length) return block('<p>' + back + '</p>');
         var none = takers.filter(function (x) { return w4PayPerCheck(input, x.i, 'fed') === 0; });
         var why = none.length === takers.length
-          ? 'No federal income tax is taken out of ' + joinWords(none.map(function (x) { return x.i === 0 ? 'your' : 'your spouse\'s'; })) + ' paychecks now, so a new form cannot lower it; you get it back when you file.'
+          ? 'No federal income tax is taken out of ' + joinWords(none.map(function (x) { return x.i === 0 ? 'your' : 'your spouse\'s'; })) + ' paychecks now, so a new form cannot lower it.'
           : 'The amount is too small to change on the form.';
         return block('<p>' + why + ' ' + back + '</p>');
       }
@@ -4252,7 +4252,7 @@
       people.forEach(function (x) {
         if (!(x.pp.over_per_check > 0)) return;
         rows.push(w4Who(input, x.i) + ': about ' + w4Num(x.key + '.over_per_check', fmtMoney(x.pp.over_per_check)) +
-          ' too much is taken out of each paycheck; you get it back when you file.');
+          ' too much taken out per paycheck.');
       });
       if (rows.length) notes.noAllowances = true;
       return block(list(rows) + '<p>' + back + '</p>');
@@ -4272,8 +4272,8 @@
       var v = pf[x[0]];
       if (v === null || v === undefined || !shortOf(x[1])) return;
       var key = r + '.penalty.' + x[0];
-      out.push(x[2] + ': ' + (v > 0 ? 'paying at least ' + w4Num(key, fmtMoney(v)) + ' more through withholding is enough to avoid a penalty.'
-        : 'what is already on track avoids a penalty, so the extra needed for that is ' + w4Num(key, '$0') + '.') + ' To owe nothing, use the amounts above.');
+      out.push(x[2] + ': ' + (v > 0 ? 'withholding at least ' + w4Num(key, fmtMoney(v)) + ' more avoids a penalty.'
+        : 'no extra needed to avoid a penalty (' + w4Num(key, '$0') + ').') + ' To owe nothing, use the amounts above.');
       if (x[0] !== 'nj' && pf.provisional) notes.provisional = true;
     });
     return out;
@@ -4300,7 +4300,7 @@
         if (need.length) items.push(whose + ' ' + joinWords(need));
       });
       return '<section class="w4-return" data-w4-return="' + r + '" data-status="INCOMPLETE">' + head + '<p>' + W4_RETURN_STATUS_TEXT.INCOMPLETE +
-        ' before the plan can be worked out' + (items.length ? ': ' : '.') + '</p>' +
+        (items.length ? ': ' : '.') + '</p>' +
         (items.length ? '<ul class="w4-actions">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '') + '</section>';
     }
     var blocks = W4_TAXES.map(function (k) {
@@ -4318,13 +4318,13 @@
     var E = root.TaxEngine, P = E && E.PARAMS && E.PARAMS[year];
     var medi = P && P.fed && P.fed.addlMedicareWithholdThreshold, rate = P && P.fed && P.fed.addlMedicareRate;
     var items = [
-      'Extra Social Security from two or more employers counts in the plan only if you entered it under Less common situations.',
-      'With two employers in one year, each starts the extra ' + (rate ? fmtPct(rate, 1) + ' ' : '') + 'Medicare withholding only above ' +
-        (medi ? fmtMoney(medi) : 'its threshold') + ' of its own pay, so the calculator may count more of it as already withheld than your stubs show.',
-      'Use the New Jersey amounts on your stub as shown; they can be figured on different pay than the federal ones.',
-      'Every amount is something to add to a form line, never a total to withhold.',
-      'Exempt is only for people who owed no federal income tax last year and expect to owe none this year; it is not a way to lower withholding, and the plan never suggests it.',
-      'Years with 27 every-two-weeks or 53 weekly paydays: enter the paychecks you will actually get, and the plan uses them.'
+      'Extra Social Security from two or more employers counts only if entered under Less common situations.',
+      'With two employers, each withholds the extra ' + (rate ? fmtPct(rate, 1) + ' ' : '') + 'Medicare only above ' +
+        (medi ? fmtMoney(medi) : 'its threshold') + ' of its own pay, so the plan may count more as withheld than your stubs show.',
+      'Use the New Jersey amounts on your stub as shown. They can be figured on different pay than federal.',
+      'Every amount is added to a form line, never a total to withhold.',
+      'Exempt is only for people who owed no federal income tax last year and expect none this year. It is not a way to lower withholding.',
+      'In years with 27 every-two-weeks or 53 weekly paydays, enter the paychecks you will actually get.'
     ];
     return '<details class="w4-limits" id="w4-limits" data-open-key="w4-limits"' + (openDetails['w4-limits'] ? ' open' : '') + '>' +
       '<summary>What this helper does not cover</summary><ul>' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>';
@@ -4352,9 +4352,9 @@
       return (x.who === null ? '' : x.who === 1 ? 'your spouse, ' : 'you, ') + (x.tax === 'fed' ? 'federal' : W4_TAX_NAMES[x.tax]) +
         ' ' + w4Num('copy.' + x.id, fmtMoney(x.amount));
     }).join(', ');
-    return '<div class="w4-copy" id="w4-copy-box"><p>Projected for the whole year from these pay stubs: ' + list + '.</p>' +
+    return '<div class="w4-copy" id="w4-copy-box"><p>Projected for the year: ' + list + '.</p>' +
       '<button type="button" id="w4-copy" data-w4-copy="1">Copy these into Tax already taken out</button>' +
-      '<span class="hint">Only when you click. It replaces what is in those boxes now, so your refund or amount owed above then uses these totals.</span></div>';
+      '<span class="hint">Only when you click. Replaces what is in those boxes, so your refund or amount owed uses these totals.</span></div>';
   }
   function copyW4Totals() {
     var targets = w4CopyTargets(w4Now && w4Now.plan, w4Now && w4Now.input);
@@ -4372,22 +4372,22 @@
     w4Now = { plan: plan || null, input: input };
     var limits = w4LimitsHtml(input.year);
     if (!plan) {
-      var intro = people.length ? 'Fill in the pay stub boxes above to see what to change.' : 'No one on this return is marked as working, so there are no paychecks to adjust.';
+      var intro = people.length ? 'Fill in the pay stub boxes above to see what to change.' : 'No one on this return is working, so there are no paychecks to adjust.';
       return '<div class="w4-out" data-w4-state="empty"><p class="hint">' + intro + '</p>' + limits + '</div>';
     }
     var notes = {}, multi = plan.returns.length > 1;
     var body = plan.returns.map(function (rp, r) { return w4ReturnHtml(r, rp, input, multi, notes); }).join('');
     var large = plan.warnings.filter(function (w) { var k = w4WarningInfo(w).kind; return k === 'w4-large' || k === 'w4-over-pay'; }).map(function (w) { return w4WarningInfo(w).text; });
     var lines = large.slice();
-    if (notes.agreement) lines.push('New York and New Jersey dollar amounts on these forms work only by agreement with your employer.');
+    if (notes.agreement) lines.push('Your employer must agree to New York and New Jersey dollar amounts.');
     if (notes.yonkersLine) lines.push('Extra on line 3 does not raise the Yonkers amount; the Yonkers extra goes on line 5.');
     if (notes.noAllowances) lines.push('The New York and New Jersey forms cannot lower withholding by a chosen amount. You get the extra back when you file. ' +
-      'Allowances on the New York and New Jersey forms follow their worksheets, not the refund.');
-    if (notes.january) lines.push('In January, give your employer a new form again: an amount sized for the last few paychecks of this year is far too much for a whole year.');
+      'Their allowances follow the form worksheets, not the refund.');
+    if (notes.january) lines.push('In January, give your employer a new form again. These amounts are sized for this year\'s last few paychecks, far too much for a whole year.');
     if (notes.payDirect) lines.push('A payment made in January counts only from that date; a penalty for earlier in the year may still apply.');
-    if (notes.provisional) lines.push('The ' + input.year + ' federal and New York penalty forms are not out yet; this uses this year\'s IRS and New York rules as published so far.');
+    if (notes.provisional) lines.push('The ' + input.year + ' federal and New York penalty forms are not out yet, so this uses the rules published so far.');
     var ready = plan.returns.some(function (rp) { return rp.status === 'READY'; });
-    if (ready) lines.push('This is an estimate from the numbers you entered. It assumes each remaining paycheck withholds what the latest one did.');
+    if (ready) lines.push('Assumes each remaining paycheck withholds what the latest one did.');
     return '<div class="w4-out" data-w4-state="plan">' + body +
       (lines.length ? '<ul class="w4-notes">' + lines.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '') +
       (ready ? w4CopyHtml(plan, input) : '') + limits + '</div>';
@@ -4627,8 +4627,8 @@
       return true;
     }
     // No modal dialog support: fall back to the browser's own confirm box. Never clears without a yes.
-    if (typeof root.confirm === 'function' && root.confirm('Clear ' + currentYear + ' data? This removes every number you entered for ' +
-      currentYear + '. Other years are not touched. It cannot be undone.')) clearYear();
+    if (typeof root.confirm === 'function' && root.confirm('Clear ' + currentYear + ' data? Removes every number you entered for ' +
+      currentYear + '. Other years stay. This cannot be undone.')) clearYear();
     return false;
   }
   function closeClearDialog(confirmed) {

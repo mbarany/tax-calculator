@@ -225,7 +225,7 @@ function checkDonationBox(page, run) {
   if (x > 0 && saved > 0) assert.ok(box.includes(`Giving ${exact(x)} saves ${money(saved)} in tax. Real cost to you: ${exact(x - saved)}.`), box);
   else if (x > 0 && saved < 0) assert.ok(box.includes(`Giving ${exact(x)} raises your tax by ${money(-saved)}. Real cost to you: ${exact(x - saved)}.`), box);
   else if (x > 0) assert.ok(box.includes(`Giving ${exact(x)} does not change your tax this year`) && box.includes(`Real cost to you: the full ${exact(x)}.`), box);
-  else assert.ok(box.includes('Type an amount or move the slider to see how much tax giving saves.'), box);
+  else assert.ok(box.includes('Enter an amount or move the slider to see the tax saved.'), box);
   const more = Math.round((tax(x) - tax(x + 1000)) / 10);
   assert.strictEqual(d.more, more, 'per $100 figure vs engine');
   if (more > 0) assert.ok(new RegExp('(Each extra \\$100 from here saves|Each \\$100 more or less from here changes your tax by) about \\' + money(more) + '\\.').test(box), box);
@@ -267,11 +267,11 @@ function checkDisplay(page, run) {
   if (anyNy) {
     const ny = lineValues(h, 'row-ny');
     assert.strictEqual(ny.ny_income_pct, expectedText('ny_income_pct', v.ny_income_pct));
-    assert.ok(h.includes('New York figures tax as if all your income were New York income, then charges only the share earned in New York.'));
+    assert.ok(h.includes('Figured on all your income, then cut to the share earned in New York.'));
   } else assert.ok(h.includes('Neither of you works in New York, so there is no New York tax.'));
   const njNoTax = v.nj_gross_income > 0 && v.nj_gross_income <= 20000;
   assert.ok(h.includes(njNoTax ? 'New Jersey charges no income tax when your New Jersey income is $20,000 or less.'
-    : 'New Jersey taxes all your income, then gives a credit for New York tax on income both states tax.'));
+    : 'New Jersey taxes all your income, with a credit for New York tax on income both states tax.'));
   if (!(v.fed_addl_medicare > 0)) assert.ok(!/data-line="fed_addl_medicare"/.test(h));
   else assert.ok(h.includes('The extra Medicare tax is counted here, not under payroll taxes.'));
 
@@ -602,7 +602,7 @@ test('renderResults copes with empty or missing results', () => {
 
 console.log('HSA field, withholding, income by state');
 test('HSA: one field per person, age box, coverage choice; employer money listed as not covered', () => {
-  for (const s of ['<label for="\' + id + \'">HSA from your paycheck</label>', "Your own contributions for the year, not your employer\\'s",
+  for (const s of ['<label for="\' + id + \'">HSA from your paycheck</label>', "Yours for the year, not your employer\\'s",
     'Age 55 or older', "'Health plan coverage'", "'Family plan'", "'Self-only plans'"]) assert.ok(template.includes(s), 'template: ' + s);
   const p = loadPage();
   for (const s of p.input().spouses) assert.ok(s.hsa === 0 && s.age55 === false);
@@ -758,7 +758,7 @@ test('donations box wording: saves, raises, unchanged with the reason, rule of t
   r = curvePage(() => 9000, { fed_charity_deduction: 0 }, '500.50');
   assert.ok(r.box.includes('Giving $500.50 does not change your tax this year, because the standard deduction ($30,000) is larger than your itemized total ($20,000). Real cost to you: the full $500.50.'), r.box);
   r = curvePage(d => 20000 - 0.3 * d, {}, '');
-  assert.ok(r.box.includes('Type an amount or move the slider to see how much tax giving saves.'), r.box);
+  assert.ok(r.box.includes('Enter an amount or move the slider to see the tax saved.'), r.box);
   assert.ok(!/By tax/.test(r.box), 'no tax-by-tax table at $0');
 });
 test('turning points: tax-table rounding of a few dollars per step never makes a fake band', () => {
@@ -835,7 +835,7 @@ test('New Jersey income at or below $20,000: no New Jersey income tax, one plain
     const above = at(s);
     assert.ok(above.v.nj_tax_before_credits > 0, s + ' pays New Jersey tax');
     assert.ok(!above.h.includes(NJ_LINE), s + ': line not shown');
-    assert.ok(above.h.includes('New Jersey taxes all your income, then gives a credit for New York tax on income both states tax.'), s);
+    assert.ok(above.h.includes('New Jersey taxes all your income, with a credit for New York tax on income both states tax.'), s);
   }
 });
 // Where the tax goes: a paycheck tax line paid by one person carries that person's tag; paid by both, it shows both shares.
@@ -973,14 +973,14 @@ test('donation breakdown by jurisdiction adds up to donation_savings (real engin
 test('Not covered list: SPEC scope plus age, SSN and HSA items', () => {
   const h = loadPage().recalc().html;
   for (const item of ['Filing separately', 'Part-year residents', 'Self-employment income', 'Capital losses',
-    'Either spouse younger than 25 or 65 and older (the calculator assumes both are 25 to 64)',
+    'Either spouse younger than 25 or 65 and older (assumes both are 25 to 64)',
     'Deductions for tips, overtime and car loan interest', 'Yonkers tax', 'days worked from home',
     // docs/spec.md section 17.10: the two-employer item became five once extra Social Security is counted under Less common situations.
-    'More than one employer per spouse, apart from extra Social Security (enter the total pay from all jobs as the salary; extra Social Security goes under Less common situations)',
-    'New Jersey unemployment, disability and family leave amounts taken out by two or more employers above the yearly maximum (they come back on your New Jersey return and are not counted here)',
-    'New York disability and paid family leave amounts taken out by two employers (they do not come back on the tax return; ask your employers to share the disability amount)',
-    'Extra Social Security or Medicare taken out by a single employer (ask that employer to pay it back; it does not come back on your tax return)',
-    'Social Security and Medicare owed on tips, on life insurance your employer could not collect it on, or on pay from a job that treated you as a contractor when you were an employee',
+    'More than one employer per spouse, apart from extra Social Security (enter total pay from all jobs as the salary)',
+    'New Jersey unemployment, disability and family leave over the yearly maximum from two or more employers (it comes back on your New Jersey return)',
+    'New York disability and paid family leave taken out by two employers (not refunded on your return; ask your employers to share the disability amount)',
+    'Extra Social Security or Medicare taken out by one employer (ask it to pay you back; it does not come back on your return)',
+    'Social Security and Medicare owed on tips, on life insurance your employer could not collect it on, or on pay from a job that wrongly treated you as a contractor',
     'Donated items and donor-advised fund gifts', 'Donation carryovers', 'Medical expense deductions', '529',
     'Private disability or family leave plans', 'HSA money from your employer, or put in outside your paycheck', 'Children without a Social Security number']) {
     assert.ok(section(h, 'id="not-covered"').includes(item), 'not covered: ' + item);
@@ -1183,7 +1183,7 @@ test('HSA fields persist per year; copy and Clear include them; old version 3 da
 
 console.log('Health FSA and the Dependent care FSA label');
 test('Health FSA: one field per person right after health premiums; Dependent care FSA renamed in place', () => {
-  assert.ok(template.includes("moneyField(p + 'health', 'Health insurance premiums', 'Your share, before tax') +\n          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside from pay before tax, calendar-year total') + hsaField(p)"),
+  assert.ok(template.includes("moneyField(p + 'health', 'Health insurance premiums', 'Your share, before tax') +\n          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside before tax, calendar-year total') + hsaField(p)"),
     'Health FSA sits between health premiums and the HSA');
   assert.ok(template.includes("moneyField('dcfsa-amount', 'Dependent care FSA', 'Set aside from pay before tax')"), 'renamed label, same id and hint');
   assert.ok(!/dependent care account/i.test(template), 'no "dependent care account" wording left');
@@ -1228,7 +1228,7 @@ test('Health FSA lowers federal tax for a New York worker; New Jersey wages stay
     assert.deepStrictEqual([v.health_fsa_a, v.health_fsa_b, v.health_fsa_total], [3000, 2000, 5000]);
     const all = p.el('all-numbers').innerHTML;
     assert.ok(/id="health-fsa-numbers">Health FSA from your paycheck <span data-key="health_fsa_total">\$5,000<\/span>/.test(all), all);
-    assert.ok(run.html.includes('New Jersey taxes health premiums and health FSA money, for example.'));
+    assert.ok(run.html.includes('For example, New Jersey taxes health premiums and health FSA money.'));
     checkDisplay(p, run);
   }
 });
@@ -1634,7 +1634,7 @@ test('Clear touches only the selected year; menu item and dialog name that year'
     p.ui.switchYear(clear); p.type('s0-salary', '72,000'); p.ui.selectTab('paid');
     assert.strictEqual(p.el('menu-clear').textContent, `Clear ${clear} data`);
     assert.strictEqual(p.el('clear-title').textContent, `Clear ${clear} data?`);
-    assert.strictEqual(p.el('clear-body').textContent, `This removes every number you entered for ${clear}. Other years are not touched. It cannot be undone.`);
+    assert.strictEqual(p.el('clear-body').textContent, `Removes every number you entered for ${clear}. Other years stay. This cannot be undone.`);
     assert.strictEqual(p.el('clear-confirm').textContent, `Clear ${clear}`);
     p.ui.openClearDialog();      // no modal support in the fake page and no confirm box: nothing is cleared
     assert.strictEqual(p.input().spouses[0].salary, 72000);
@@ -1774,8 +1774,8 @@ test('choices: only the picked choice shows its hint, under the row; every hint 
   const about = panelHtml(p, 'about');
   assert.ok(/<span id="fs-joint-hint">One return for the two of you\.<\/span><span id="fs-separate-hint" hidden>/.test(about), 'first paint: joint only');
   assert.ok(/<span id="home-NJ-hint">Anywhere in New Jersey\.<\/span><span id="home-NY-hint" hidden>/.test(about), 'first paint: New Jersey only');
-  assert.ok(/<span id="home-hint">All year\. The calculator assumes everyone on your return lives there\.<\/span>/.test(about), 'the all-year note always shows');
-  assert.ok(about.includes('you paid more than half the cost of your home, and a child or other relative you support lived with you for more than half the year'));
+  assert.ok(/<span id="home-hint">Everyone on your return, all year\.<\/span>/.test(about), 'the all-year note always shows');
+  assert.ok(about.includes('you paid over half the cost of your home, and a child or relative you support lived with you over half the year'));
   const shown = (prefix, values) => values.filter(v => !p.el(prefix + v + '-hint').hidden);
   for (const s of ['separate', 'single', 'hoh', 'joint']) {
     p.type('filing-status', s);
@@ -1855,7 +1855,7 @@ test('three household fields map to spouse 1; spouse 2 always null; blank -> nul
   assert.deepStrictEqual(p.input().spouses.map(s => s.withheld), [{ fed: 31000, ny: null, nj: 0 }, { fed: null, ny: null, nj: null }]);
   const more = p.el('sections').innerHTML;
   for (const t of ['>Federal income tax<', '>New York income tax<', '>New Jersey income tax<',
-    'Yearly totals for both of you, from your last pay stubs. Leave blank to skip.']) {
+    'Yearly totals for both of you, from your last pay stubs.']) {
     assert.ok(more.includes(t), 'missing text: ' + t);
   }
   assert.ok(!/id="s[01]-wh-/.test(more), 'no per-person withholding fields left');
@@ -1887,7 +1887,7 @@ test('no form names, form numbers or boxes in any input label or hint', () => {
   const sections = p.el('sections').innerHTML, ssStart = sections.indexOf('<details class="panel sec" id="sec-ss"'), ssEnd = sections.indexOf('</details>', ssStart);
   assert.ok(ssStart > 0 && ssEnd > ssStart, 'Less common situations found');
   const ssText = unescape(sections.slice(ssStart, ssEnd).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-  const allowed = ['Add up box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843'];
+  const allowed = ['Add box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843'];
   let ssRest = ssText;
   for (const a of allowed) { assert.ok(ssRest.includes(a), 'spec text: ' + a); ssRest = ssRest.split(a).join(' '); }
   for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ssRest.includes(word), 'Less common situations has "' + word + '" outside the spec texts');
@@ -2390,7 +2390,7 @@ test('refused files: newer format, not JSON, not from this app, over 1 MB; nothi
   p.type('s0-salary', '90,000');
   const before = storage.getItem('nj-ny-tax-calculator');
   const E = JSON.parse(JSON.stringify(p.ui.IMPORT_ERRORS));
-  assert.strictEqual(E.tooNew, 'This file was made by a newer version of the calculator. Open the newest version of the calculator to import it.');
+  assert.strictEqual(E.tooNew, 'This file is from a newer version of the calculator. Import it in the newest version.');
   const cases = [
     [fileOf({ format: 2, years: { 2026: { you: { salary: 1 } } } }), E.tooNew],
     ['{not json', E.notJson], ['', E.notJson],
@@ -2642,7 +2642,7 @@ test('filing status: joint sends exactly what it sent before; the radios write o
   p.type('filing-status', 'nonsense');
   assert.deepStrictEqual(p.input(), before, 'an unreadable status is joint');
   assert.ok(template.includes('Married filing jointly') && template.includes('Married filing separately') && template.includes('Head of household'));
-  assert.ok(template.includes('you paid more than half the cost of your home, and a child or other relative you support lived with you for more than half the year'), 'head of household hint');
+  assert.ok(template.includes('you paid over half the cost of your home, and a child or relative you support lived with you over half the year'), 'head of household hint');
 });
 test('single and head of household: the second person is hidden, kept, restored, and never changes a result', () => {
   for (const status of ['single', 'hoh']) {
@@ -2675,9 +2675,9 @@ test('tax already taken out: says income tax only and names where the other amou
   // The note is static (never hidden by home or status) and sits between the section hint and the first box.
   assert.ok(template.indexOf('id="wh-hint"') < at && at < template.indexOf("moneyField('wh-fed'"));
   const note = template.slice(at, template.indexOf('</p>', at)).replace(/' \+\s*'/g, '');
-  assert.ok(note.includes('>Income tax only. Do not add Social Security, Medicare, or state disability and family leave: ' +
-    'the calculator works those out from your salary and shows them on the Full breakdown tab. ' +
-    'Retirement and health amounts go in Paycheck deductions, on the Expenses and deductions tab.'), note);
+  assert.ok(note.includes('>Income tax only. Leave out Social Security, Medicare, and state disability and family leave, ' +
+    'which are figured from your salary. ' +
+    'Retirement and health amounts go under Paycheck deductions.'), note);
   assert.ok(!/\$\('wh-only-hint'\)/.test(template), 'nothing hides or rewrites it');
   // The places it points to exist under those names.
   for (const name of ["title: 'Full breakdown'", "title: 'Expenses and deductions'", "title: 'Paycheck deductions'"]) assert.ok(template.includes(name), name);
@@ -2757,7 +2757,7 @@ test('filing separately: "Automatic" is the lowest total tax over every split, c
   const base = plain(r.input); base.dependents.forEach(d => delete d.claimedBy);
   const three = [E.computeTaxes(base)].concat([0, 1].map(w => { const c = JSON.parse(JSON.stringify(base)); c.dependents.forEach(d => { d.claimedBy = w; }); return E.computeTaxes(c); }));
   assert.strictEqual(r.result.values.total_tax, Math.min(...three.map(x => x.values.total_tax)));
-  assert.ok(/With more than 6 children set to Automatic, the calculator tries only three splits/.test(big.el('split-note').textContent));
+  assert.ok(/With more than 6 children on Automatic, only three splits are tried/.test(big.el('split-note').textContent));
   // A manual choice for one group: only the automatic groups are searched.
   const m = statusPage(Object.assign({}, FS_HOUSE, { 'claim-dep-u6': '1' }), 'separate');
   const mr = m.recalc();
@@ -2973,10 +2973,10 @@ function checkHomeDisplay(p, run) {
     const nj = lineValues(h, 'row-nj');
     assert.strictEqual(nj.nj_tax_before_credits, money(v.nj_tax_before_credits));
     if (!separate) assert.strictEqual(nj.nj_nr_income_pct, expectedText('nj_nr_income_pct', v.nj_nr_income_pct));
-    assert.ok(h.includes('New Jersey figures tax as if all your income were New Jersey income, then charges only the share earned in New Jersey.'));
+    assert.ok(h.includes('Figured on all your income, then cut to the share earned in New Jersey.'));
   }
   if (nyHome && !njReturn) assert.ok(h.includes(one ? 'You do not work in New Jersey, so there is no New Jersey tax.' : 'Neither of you works in New Jersey, so there is no New Jersey tax.'));
-  if (nyHome) assert.ok(h.includes(njReturn ? 'New York taxes all your income, then gives a credit for New Jersey tax on income both states tax.' : 'New York taxes all your income.'));
+  if (nyHome) assert.ok(h.includes(njReturn ? 'New York taxes all your income, with a credit for New Jersey tax on income both states tax.' : 'New York taxes all your income.'));
   // The provisional notes: the page's own for New York State, the engine's for the city and Yonkers, in plain words.
   const note = (/id="law-note">([^<]*)</.exec(h) || [])[1] || '';
   const year = input.year, nyProv = p.engine.PARAMS[year].ny.provisional;
@@ -3046,7 +3046,7 @@ test('where you live: which boxes show at each home and job', () => {
   assert.strictEqual(p.el('property-tax-hint').textContent, 'On your New Jersey home');
   p.type('home', 'NY'); p.recalc();
   assert.strictEqual(p.el('property-tax-hint').textContent, 'On your New York home');
-  assert.ok(/United States Treasury bonds/.test(template) && /New York does not tax it/.test(template), 'interest note');
+  assert.ok(/Treasury bond interest/.test(template) && /New York does not tax/.test(template), 'interest note');
   // Filing separately: each person's own boxes.
   const s = homePage(Object.assign({}, NY_HOUSE, { 's1-work': 'NY' }), 'NYC', 'separate');
   s.el('s1-yonkers').checked = true; s.el('inputs').dispatch('input', s.el('s1-yonkers')); s.recalc();
@@ -3131,7 +3131,7 @@ test('results at each home: every number equals the engine, rows and lines add u
   q.el('s0-yonkers').checked = true;
   const r = q.recalc();
   checkHomeDisplay(q, r);
-  assert.ok(r.result.values.yonkers_earnings_tax > 0 && r.html.includes('Yonkers taxes pay earned at a Yonkers job by people who live elsewhere.'));
+  assert.ok(r.result.values.yonkers_earnings_tax > 0 && r.html.includes('Yonkers taxes pay from a Yonkers job when you live elsewhere.'));
 });
 test('results at a New York home for every filing status, with the split search and the jointly comparison', () => {
   for (const status of ['separate', 'single', 'hoh']) {
@@ -3417,8 +3417,8 @@ test('W-4 helper: statuses and reasons in words (research 32), no code ever show
   for (const l of ['W4_STEP4C', 'W4_STEP3', 'IT2104_LINE3', 'IT2104_LINE4', 'IT2104_LINE5', 'NJW4_LINE5', 'NONE']) assert.ok(ui.W4_LINE_TEXT[l], 'line words: ' + l);
   // The words for each case.
   assert.ok(/Pay <b[^>]*>\$1,899<\/b> directly by <b[^>]*>January 15, 2027<\/b>\./.test(words[3]) && words[3].includes('does not have to withhold New Jersey tax'), 'case 3: out-of-state employer');
-  assert.ok(words[7].includes('Ask your employer whether it will withhold more'), 'case 7: Yonkers');
-  assert.ok(words[9].includes('a form change comes too late this year') && words[9].includes('(Form 1040-ES)') && words[9].includes('(Form NJ-1040-ES)'), 'case 9: too late');
+  assert.ok(words[7].includes('Ask your employer to withhold more'), 'case 7: Yonkers');
+  assert.ok(words[9].includes('Too late for a form change') && words[9].includes('(Form 1040-ES)') && words[9].includes('(Form NJ-1040-ES)'), 'case 9: too late');
   assert.ok(words[4].includes('This only brings federal withholding to zero'), 'case 4: capped');
   assert.ok(words[2].includes('Form W-4, Step 3, credits') && words[2].includes('Leave Step 4(c) as it is'), 'case 2: Step 3');
   assert.ok(words[6].includes('Form IT-2104, line 5, Yonkers amount') && words[6].includes('Form IT-2104, line 3, New York State amount'), 'case 6: lines');
@@ -3693,13 +3693,13 @@ function ssPage(fields, opts = {}) {
 }
 const SS_MAX = { 2025: '$10,918.20', 2026: '$11,439.00' };
 const SS_NOTES = max => [
-  'If two or more employers together took out more than ' + max + ' from one person, the extra comes back as part of your federal refund, or lowers what you owe. Each of you is counted on your own: one person\'s extra never makes up for the other\'s.',
-  'If one employer took out more than ' + max + ' by itself, the part above ' + max + ' does not come back on your tax return. Ask that employer to pay it back. If it will not, you can claim it from the Internal Revenue Service with Form 843. The calculator does not count it.',
-  'If you had only one employer and it took out too much, ask that employer to pay it back. It does not come back on your tax return, and the calculator does not count it.',
-  'If too little was taken out, you do not owe the difference on your return. It is your employer\'s to correct.',
-  'This changes only your federal refund or amount owed. It does not change your taxes, your take-home pay or any state amount. Extra New Jersey and New York payroll amounts are not counted.'
+  'If two or more employers together took out more than ' + max + ' from one person, the extra comes back on your federal return. Each person is counted separately.',
+  'If one employer alone took out more than ' + max + ', ask it to pay back the part above that. It does not come back on your tax return. If the employer will not pay, claim it from the Internal Revenue Service with Form 843. Not counted here.',
+  'Only one employer and it took out too much? Ask it to pay you back. It does not come back on your tax return and is not counted here.',
+  'If too little was taken out, you do not owe the difference on your return. Your employer corrects it.',
+  'This changes only your federal refund or amount owed, not your taxes, take-home pay or any state amount. Extra New Jersey and New York payroll amounts are not counted.'
 ];
-const ssBoxHint = max => 'Add up box 4 of every W-2 form, or the year-to-date Social Security line of each employer\'s last pay stub. Count at most ' + max + ' from any one employer. If the year is not over, enter what you expect by the end of the year.';
+const ssBoxHint = max => 'Add box 4 of every W-2 form, or the year-to-date Social Security on each employer\'s last pay stub. Count at most ' + max + ' per employer. Before the year ends, enter what you expect by year end.';
 const ssCheck = (run, kind) => run.checks.filter(c => c.kind === kind && /^s[01]-ssw$/.test(c.field || ''));
 const centsOf = t => { const m = /^(-?)\$([\d,]+)(?:\.(\d\d))?$/.exec(t); assert.ok(m, 'not page money: ' + t); return (m[1] ? -1 : 1) * (Number(m[2].replace(/,/g, '')) * 100 + Number(m[3] || 0)); };
 const balanceCents = t => t.startsWith('$0, nothing') ? 0 : t.startsWith('Refund of ') ? -centsOf(t.slice(10)) : centsOf(t.replace(/^(You owe|Owes) /, ''));
@@ -3713,8 +3713,8 @@ test('Less common situations: on the Taxes already paid tab between Tax already 
   assert.ok(/<summary[^]*Less common situations/.test(part), 'title');
   const text = unescape(part.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
   for (const t of ['Most people leave this blank.', 'Social Security taken out by more than one employer',
-    'Fill this in only if you worked for two or more employers this year, or if you think the wrong amount of Social Security was taken out of your pay. Otherwise leave it blank.',
-    'Social Security taken out of your pay this year, all employers added together', 'Social Security taken out of your spouse\'s pay this year, all employers added together',
+    'Fill this in only if you had two or more employers this year, or think the wrong amount of Social Security was taken out of your pay.',
+    'Social Security taken out of your pay, all employers combined', 'Social Security taken out of your spouse\'s pay, all employers combined',
     ssBoxHint(SS_MAX[2026])].concat(SS_NOTES(SS_MAX[2026]))) assert.ok(text.includes(t), 'missing: ' + t);
   assert.ok(/<label for="s0-ssw">/.test(part) && /<label for="s1-ssw">/.test(part), 'boxes are labelled');
   assert.ok(/aria-describedby="s0-ssw-hint/.test(part) || /id="s0-ssw-hint"/.test(part), 'hint tied to the box');
@@ -3830,7 +3830,7 @@ test('Less common situations: joint with both people above the maximum shows eac
 });
 test('Less common situations: the four notes in plain words, each linked to its box; bad entries need a fix, check notes can be confirmed', () => {
   const ui = loadPage().ui;
-  assert.strictEqual(ui.plainWarning('Spouse 1 Social Security withheld is not a number; left blank.'), 'The Social Security amount could not be read as a number, so it is left blank.');
+  assert.strictEqual(ui.plainWarning('Spouse 1 Social Security withheld is not a number; left blank.'), 'The Social Security amount is not a number, so it is left blank.');
   assert.strictEqual(ui.plainWarning('Spouse 2 Social Security withheld was negative; set to 0.'), 'Social Security taken out cannot be below zero, so it is counted as 0.');
   assert.strictEqual(ui.plainWarning('Spouse 2 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.'),
     'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.');
@@ -3858,7 +3858,7 @@ test('Less common situations: the four notes in plain words, each linked to its 
   assert.deepStrictEqual(plain(c3.map(c => [c.level, c.field, c.text])), [['caution', 's1-ssw',
     'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.']]);
   // Bad entries: the page's own check, a "Needs a fix" item, on the box, no confirm box.
-  for (const [typed, text] of [['abc', 'The Social Security amount could not be read as a number, so it is left blank.'], ['-500', 'Social Security taken out cannot be below zero, so it is counted as 0.']]) {
+  for (const [typed, text] of [['abc', 'The Social Security amount is not a number, so it is left blank.'], ['-500', 'Social Security taken out cannot be below zero, so it is counted as 0.']]) {
     const bad = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '90,000', 's0-ssw': typed });
     const items = bad.run.checks.filter(c => c.field === 's0-ssw');
     assert.deepStrictEqual(plain(items.map(c => [c.level, c.kind, c.text, c.key])), [['problem', 'bad-entry', text, null]], typed);
@@ -3929,7 +3929,7 @@ test('Less common situations: export and import round trip keeps both entries an
 test('Less common situations: the W-4 helper\'s first "does not cover" item points to the section', () => {
   const { html } = ssPage({ 's0-work': 'NY', 's0-salary': '100,000' });
   const limits = unescape(html.slice(html.indexOf('class="w4-limits"')));
-  assert.ok(/<ul><li>Extra Social Security from two or more employers counts in the plan only if you entered it under Less common situations\.<\/li>/.test(limits), 'new first item');
+  assert.ok(/<ul><li>Extra Social Security from two or more employers counts only if entered under Less common situations\.<\/li>/.test(limits), 'new first item');
   assert.ok(!html.includes('some Social Security tax may come back to you when you file'), 'old item gone');
 });
 
