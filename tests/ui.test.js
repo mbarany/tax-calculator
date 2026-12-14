@@ -1502,7 +1502,7 @@ test('every change is saved; a fresh page restores fields, counts, year and open
   assert.strictEqual(q.el('s0-salary').value, '123,456.78');
   assert.strictEqual(q.el('wh-fed').value, '0');
   assert.strictEqual(q.el('dep-college').value, '2');
-  for (const id of q.ui.SECTIONS) assert.strictEqual(q.el(id).open, ['sec-jobs', 'sec-donations', 'sec-home'].includes(id), id);
+  for (const id of q.ui.SECTIONS) assert.strictEqual(q.el(id).open, ['sec-about', 'sec-jobs', 'sec-donations', 'sec-home'].includes(id), id);
   assert.ok(/id="not-covered" data-open-key="notes" open>/.test(q.recalc().html), 'results section stays open');
   assert.strictEqual(q.recalc().html, p.recalc().html);
 });
@@ -1701,19 +1701,123 @@ test('2025: header totals equal the engine; a non-itemizer donation gets no dedu
 test('step bar: each step has its icon and label, no number; no end arrows; any step can be picked; no Back in the footers', () => {
   const p = loadPage(null, { storage: memoryStorage() });
   const tabs = p.el('tabs').innerHTML;
-  [['Income', 'jobs'], ['Family', 'deps'], ['Expenses and deductions', 'home'], ['Taxes already paid', 'withheld'], ['Full breakdown', 'table']].forEach(([t]) => {
+  [['About you', 'person'], ['Income', 'jobs'], ['Family', 'deps'], ['Expenses and deductions', 'home'], ['Taxes already paid', 'withheld'], ['Full breakdown', 'table']].forEach(([t]) => {
     assert.ok(new RegExp('<svg class="icon tab-icon"[^>]*>[^]*?</svg><span class="step-label"><span class="lbl-full">' + t.replace(/[()]/g, '\\$&') + '</span>').test(tabs), t);
   });
-  assert.strictEqual((tabs.match(/<svg class="icon tab-icon"/g) || []).length, 5, 'one icon per step');
+  assert.strictEqual((tabs.match(/<svg class="icon tab-icon"/g) || []).length, 6, 'one icon per step');
   assert.ok(!/step-num|>\d<\/span>/.test(tabs), 'no step numbers');
   assert.ok(!/step-arrow|step-prev|step-next|Previous section|Next section/.test(template), 'no arrows at the ends of the bar');
   for (const a of p.ui.TAB_IDS) for (const b of p.ui.TAB_IDS) { p.ui.selectTab(a); p.ui.selectTab(b); assert.strictEqual(p.ui.selectedTab(), b, a + ' to ' + b); }
   const sections = p.el('sections').innerHTML;
   assert.ok(!/>Back:/.test(sections), 'no Back buttons');
-  assert.strictEqual((sections.match(/class="nav-btn next"/g) || []).length, 4, 'Next on every tab but the last');
+  assert.strictEqual((sections.match(/class="nav-btn next"/g) || []).length, 5, 'Next on every tab but the last');
+  assert.deepStrictEqual((sections.match(/data-goto-tab="[a-z]+">Next: [^<]+/g) || []).map(x => x.split('>')[1]),
+    ['Next: Income', 'Next: Family', 'Next: Expenses and deductions', 'Next: Taxes already paid', 'Next: Full breakdown']);
   assert.ok(!/id="clear-all"|page-foot/.test(template), 'no Clear all in the footer');
   assert.ok(/<button type="button" class="more-btn" id="more-btn" aria-label="More options" aria-haspopup="menu" aria-expanded="false"/.test(template));
   assert.ok(/<dialog class="confirm" id="clear-dialog"/.test(template) && /<button type="button" id="clear-cancel" autofocus>Cancel<\/button>/.test(template));
+});
+// The slice of the form markup that belongs to one tab panel.
+function panelHtml(p, id) {
+  const all = p.el('sections').innerHTML, start = all.indexOf('id="panel-' + id + '"');
+  const next = all.indexOf('role="tabpanel"', start + 1);
+  return all.slice(start, next < 0 ? undefined : next);
+}
+test('About you is the first step and holds where you live and the filing status; the Income step no longer does', () => {
+  const p = loadPage(null, { storage: memoryStorage() });
+  assert.deepStrictEqual(Array.from(p.ui.TAB_IDS), ['about', 'income', 'family', 'expenses', 'paid', 'full']);
+  const tabs = p.el('tabs').innerHTML;
+  assert.ok(tabs.indexOf('id="tab-about"') >= 0 && tabs.indexOf('id="tab-about"') < tabs.indexOf('id="tab-income"'), 'About you comes first');
+  assert.ok(/id="tab-about"[^>]*title="About you"/.test(tabs) && /<span class="lbl-full">About you<\/span>/.test(tabs));
+  const about = panelHtml(p, 'about'), income = panelHtml(p, 'income');
+  for (const id of ['home-field', 'filing-field', 'home', 'filing-status', 'home-NJ', 'home-NY', 'home-NYC', 'home-Yonkers', 'fs-joint', 'fs-separate', 'fs-single', 'fs-hoh',
+    'sec-about', 'home-msg', 'filing-status-msg']) {
+    assert.ok(about.includes('id="' + id + '"'), 'About you holds ' + id);
+    assert.ok(!income.includes('id="' + id + '"'), 'Income does not hold ' + id);
+  }
+  assert.ok(about.includes('<legend>Where you live</legend>') && about.includes('<legend>Filing status</legend>'));
+  assert.ok(about.indexOf('<legend>Where you live</legend>') < about.indexOf('<legend>Filing status</legend>'), 'where you live first');
+  assert.ok(!/Where you live|Filing status|name="home-pick"|name="filing-pick"/.test(income), 'Income tab has neither question');
+  assert.ok(income.includes('id="sec-jobs"') && income.includes('id="s0-salary"'));
+  assert.ok(!about.includes('class="cat-result"'), 'no result card on About you');
+  assert.ok(/<details class="panel sec" id="sec-about" data-section="sec-about" open>/.test(about), 'starts open');
+  assert.strictEqual(p.ui.selectedTab(), 'about');
+  // Both groups keep real radio buttons, one name per group, each labelled and described by its own hint.
+  for (const [name, prefix, values] of [['home-pick', 'home-', ['NJ', 'NY', 'NYC', 'Yonkers']], ['filing-pick', 'fs-', ['joint', 'separate', 'single', 'hoh']]]) {
+    for (const v of values) {
+      assert.ok(new RegExp('<label class="fs-choice" for="' + prefix + v + '"><input type="radio" name="' + name + '" id="' + prefix + v + '" value="' + v + '"[^>]*aria-describedby="' +
+        prefix + v + '-hint">').test(about), prefix + v);
+      assert.ok(about.includes('<span id="' + prefix + v + '-hint"'), prefix + v + ' hint');
+    }
+  }
+});
+test('choices: only the picked choice shows its hint, under the row; every hint stays in the page', () => {
+  const p = loadPage(null, { storage: memoryStorage() });
+  const about = panelHtml(p, 'about');
+  assert.ok(/<span id="fs-joint-hint">One return for the two of you\.<\/span><span id="fs-separate-hint" hidden>/.test(about), 'first paint: joint only');
+  assert.ok(/<span id="home-NJ-hint">Anywhere in New Jersey\.<\/span><span id="home-NY-hint" hidden>/.test(about), 'first paint: New Jersey only');
+  assert.ok(/<span id="home-hint">All year\. The calculator assumes everyone on your return lives there\.<\/span>/.test(about), 'the all-year note always shows');
+  assert.ok(about.includes('you paid more than half the cost of your home, and a child or other relative you support lived with you for more than half the year'));
+  const shown = (prefix, values) => values.filter(v => !p.el(prefix + v + '-hint').hidden);
+  for (const s of ['separate', 'single', 'hoh', 'joint']) {
+    p.type('filing-status', s);
+    assert.deepStrictEqual(shown('fs-', ['joint', 'separate', 'single', 'hoh']), [s], 'status ' + s);
+  }
+  for (const h of ['NY', 'NYC', 'Yonkers', 'NJ']) {
+    p.type('home', h);
+    assert.deepStrictEqual(shown('home-', ['NJ', 'NY', 'NYC', 'Yonkers']), [h], 'home ' + h);
+    assert.deepStrictEqual(shown('fs-', ['joint', 'separate', 'single', 'hoh']), ['joint'], 'the other group is untouched');
+  }
+});
+test('starting tab: a first visit lands on About you; saved data lands on its saved tab, or on Income when that cannot be read', () => {
+  assert.strictEqual(loadPage(null, { storage: memoryStorage() }).ui.selectedTab(), 'about', 'first visit');
+  assert.strictEqual(loadPage().ui.selectedTab(), 'about', 'no storage at all');
+  const saved = tab => {
+    const data = { version: 3, year: 2026, open: {}, results: {}, years: { 2026: { 's0-salary': '90,000' } } };
+    if (tab !== undefined) data.tab = tab;
+    return loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify(data) }) }).ui.selectedTab();
+  };
+  for (const t of ['income', 'family', 'expenses', 'paid', 'full', 'about']) assert.strictEqual(saved(t), t, 'saved ' + t);
+  assert.strictEqual(saved('numbers'), 'full', 'the old name of the breakdown');
+  for (const t of [undefined, 'nonsense', null, 3]) assert.strictEqual(saved(t), 'income', 'returning visitor, saved tab ' + t);
+  // Saved under the page before the About you tab: same landing as then.
+  const v2 = { version: 2, year: 2025, open: {}, results: {}, fields: { 's0-salary': '64,000' } };
+  assert.strictEqual(loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify(v2) }) }).ui.selectedTab(), 'income');
+  // Unreadable storage counts as a first visit.
+  assert.strictEqual(loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': '{not json' }) }).ui.selectedTab(), 'about');
+});
+test('check list links to where you live and the filing status jump to About you and focus the picked choice', () => {
+  const p = loadPage(null, { storage: memoryStorage() });
+  let focused = null;
+  for (const id of ['home-NJ', 'home-NY', 'home-NYC', 'home-Yonkers', 'fs-joint', 'fs-separate', 'fs-single', 'fs-hoh']) p.el(id).focus = () => { focused = id; };
+  p.type('s0-salary', '90,000'); p.type('home', 'NYC'); p.type('filing-status', 'hoh');
+  const run = p.recalc();
+  const hoh = run.checks.find(c => c.field === 'filing-status');
+  assert.ok(hoh, 'head of household with no dependent is flagged on the filing status: ' + JSON.stringify(run.checks.map(c => c.kind)));
+  assert.strictEqual(run.sections['sec-about'].level, hoh.level === 'problem' ? 'problem' : 'caution', 'the About you section shows it');
+  assert.strictEqual(run.sections.tabs.about, run.sections['sec-about'].level, 'and so does its step');
+  assert.ok(run.html.includes('data-goto="filing-status"'), 'the check list links to it');
+  p.ui.selectTab('family'); p.el('sec-about').open = false;
+  assert.ok(p.ui.goTo('filing-status'));
+  assert.deepStrictEqual([p.ui.selectedTab(), p.el('sec-about').open, focused], ['about', true, 'fs-hoh']);
+  p.ui.selectTab('full');
+  assert.ok(p.ui.goTo('home'));
+  assert.deepStrictEqual([p.ui.selectedTab(), focused], ['about', 'home-NYC']);
+  assert.strictEqual(p.ui.warningMeta('Unknown home "Mars"; New Jersey used.').field, 'home');
+  // Fields of the Income step still lead there.
+  p.ui.goTo('s0-salary');
+  assert.strictEqual(p.ui.selectedTab(), 'income');
+});
+test('gatherInput is unchanged by the About you tab: every home and filing status gives what the page gave before', () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'ui-fixtures', 'gather-input-by-home-and-status.json'), 'utf8'));
+  assert.strictEqual(Object.keys(fx.expected).length, 16);
+  for (const home of ['NJ', 'NY', 'NYC', 'Yonkers']) for (const status of ['joint', 'separate', 'single', 'hoh']) {
+    const p = loadPage(null, { storage: memoryStorage() });
+    for (const [id, v] of Object.entries(fx.household)) { if (typeof v === 'boolean') p.el(id).checked = v; else p.el(id).value = v; }
+    p.type('home', home); p.type('filing-status', status);
+    p.ui.flushSplit();
+    assert.deepStrictEqual(p.input(), fx.expected[home + ' ' + status], home + ' ' + status);
+  }
 });
 test('opening the menu closes the check list, and opening the check list closes the menu', () => {
   const p = loadPage();
@@ -1921,6 +2025,7 @@ test('section summaries match what is entered, and show the empty wording when b
   const blank = loadPage(); blank.recalc();
   const sum = (p, id) => p.el(id + '-sum').textContent;
   assert.strictEqual(sum(blank, 'sec-jobs'), 'You $0 in New York · Spouse $0 in New Jersey');
+  assert.strictEqual(sum(blank, 'sec-about'), 'Living in New Jersey · Married filing jointly');
   for (const [id, t] of [['sec-deps', 'None'], ['sec-donations', 'None'], ['sec-paycheck', 'None'], ['sec-childcare', 'None'], ['sec-home', 'None'],
     ['sec-invest', 'None'], ['sec-withheld', 'Not entered']]) assert.strictEqual(sum(blank, id), t, id);
   const p = loadPage();
@@ -1939,6 +2044,13 @@ test('section summaries match what is entered, and show the empty wording when b
   assert.strictEqual(sum(p, 'sec-jobs'), 'You $180,000 in New York · Spouse not working', 'summary follows every change');
   p.type('dep-adult', '1');
   assert.strictEqual(sum(p, 'sec-deps'), '3 dependents: 1 under 6, 1 age 6 to 12, 1 other dependent');
+  // Where you live and the filing status are summed up on the About you tab only, not repeated on the Income tab.
+  p.type('home', 'Yonkers'); p.type('filing-status', 'single');
+  assert.strictEqual(sum(p, 'sec-about'), 'Living in Yonkers · Single');
+  assert.strictEqual(sum(p, 'sec-jobs'), 'You $180,000 in New York');
+  p.type('home', 'NJ'); p.type('filing-status', 'separate');
+  assert.strictEqual(sum(p, 'sec-about'), 'Living in New Jersey · Married filing separately');
+  assert.strictEqual(sum(p, 'sec-jobs'), 'You $180,000 in New York · Spouse not working');
 });
 test('Clear leaves open sections, results expanders, the selected tab and the year as they were', () => {
   const storage = memoryStorage();
@@ -1949,7 +2061,7 @@ test('Clear leaves open sections, results expanders, the selected tab and the ye
   p.el('inputs').dispatch('toggle', { getAttribute: () => 'notes', open: true });
   p.ui.selectTab('family');
   p.ui.clearYear();
-  for (const id of p.ui.SECTIONS) assert.strictEqual(p.el(id).open, ['sec-deps', 'sec-donations', 'sec-home'].includes(id), id);
+  for (const id of p.ui.SECTIONS) assert.strictEqual(p.el(id).open, ['sec-about', 'sec-deps', 'sec-donations', 'sec-home'].includes(id), id);
   assert.ok(/<details id="not-covered" data-open-key="notes" open>/.test(p.recalc().html), 'results expander still open');
   const saved = JSON.parse(storage.getItem(p.ui.STORAGE_KEY));
   assert.deepStrictEqual([saved.year, saved.tab, saved.years, saved.results], [2026, 'family', {}, { notes: true }]);
@@ -3267,7 +3379,7 @@ async function phoneCheck(scheme) {
     assert.strictEqual(await evalJs(STRESS_FILL), 'ok');
     const full = JSON.parse(await evalJs(LAYOUT_PROBE));
     const tabs = {};
-    for (const t of ['income', 'family', 'expenses', 'paid', 'full']) {
+    for (const t of ['about', 'income', 'family', 'expenses', 'paid', 'full']) {
       await evalJs(`document.getElementById('tab-${t}').click(), true`);
       tabs[t] = JSON.parse(await evalJs(LAYOUT_PROBE));
     }
@@ -3355,7 +3467,7 @@ async function statusLayoutCheck(W) {
       let split = '';
       for (let i = 0; i < 100 && (split = await evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await new Promise(r => setTimeout(r, 50));
       const row = { status, W, split, tabs: {} };
-      for (const t of ['income', 'family', 'expenses', 'paid', 'full']) {
+      for (const t of ['about', 'income', 'family', 'expenses', 'paid', 'full']) {
         await evalJs(`document.getElementById('tab-${t}').click(), true`);
         row.tabs[t] = JSON.parse(await evalJs(LAYOUT_PROBE));
       }
@@ -3396,7 +3508,7 @@ async function homeLayoutCheck(W) {
       let split = '';
       for (let i = 0; i < 100 && (split = await evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await new Promise(r => setTimeout(r, 50));
       const row = { home, status, W, split, tabs: {} };
-      for (const t of ['income', 'family', 'expenses', 'paid', 'full']) {
+      for (const t of ['about', 'income', 'family', 'expenses', 'paid', 'full']) {
         await evalJs(`document.getElementById('tab-${t}').click(), true`);
         row.tabs[t] = JSON.parse(await evalJs(LAYOUT_PROBE));
       }
@@ -3405,6 +3517,92 @@ async function homeLayoutCheck(W) {
           note: (document.getElementById('law-note') || {}).textContent || '' }; })())`));
       out.push(row);
     }
+    return out;
+  } finally { clearTimeout(timer); s.close(); }
+}
+
+// The step bar with six steps: at each width and with each step picked, the bar does not scroll sideways, the page does not
+// either, and every label that shows is shown whole. warn: a problem on every step, so each shows its status mark.
+const TAB_WARN_FILL = { 's0-salary': '90,000', 'interest': 'abc', 'childcare': '5,000', 'donations': 'abc', 'wh-fed': 'abc' };
+async function tabBarCheck(widths) {
+  const s = cdpSession(CHROME);
+  const timer = setTimeout(() => s.close(), 90000);
+  const out = [];
+  try {
+    const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (m, p) => s.send(m, p, sessionId);
+    const evalJs = async expr => (await call('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+    await call('Page.enable');
+    for (const W of widths) {
+      await call('Emulation.setDeviceMetricsOverride', { width: W, height: 800, deviceScaleFactor: 1, mobile: W < 600 });
+      for (const warn of [false, true]) {
+        await call('Page.navigate', { url: 'file://' + built.out });
+        for (let i = 0; i < 100 && (await evalJs("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) {
+          await new Promise(r => setTimeout(r, 50));
+        }
+        if (warn) await evalJs(`(() => { const f = ${JSON.stringify(TAB_WARN_FILL)}; for (const [k, v] of Object.entries(f)) document.getElementById(k).value = v;
+          const r = document.getElementById('fs-hoh'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true }));
+          document.getElementById('inputs').dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        for (const t of ['about', 'income', 'family', 'expenses', 'paid', 'full']) {
+          out.push(Object.assign({ W, warn, tab: t }, JSON.parse(await evalJs(`JSON.stringify((() => {
+            document.getElementById('tab-${t}').click();
+            const bar = document.getElementById('tabs'), tabs = [...bar.querySelectorAll('[role=tab]')];
+            const shown = l => getComputedStyle(l).display !== 'none' && getComputedStyle(l).position !== 'absolute';
+            const clipped = [...bar.querySelectorAll('.lbl-full, .lbl-short')].filter(shown).map(l => l.parentNode)
+              .filter(sl => sl.clientWidth === 0 || sl.scrollWidth > sl.clientWidth + 0.5).map(sl => sl.closest('[role=tab]').id);
+            const sel = document.getElementById('tab-${t}').querySelector('.step-label');
+            return { count: tabs.length, first: tabs[0].id, barScroll: bar.scrollWidth - bar.clientWidth, pageScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              clipped, selectedLabel: sel.textContent && sel.getBoundingClientRect().width > 20,
+              statuses: [...bar.querySelectorAll('.tab-status')].filter(e => e.getClientRects().length && e.querySelector('svg') && getComputedStyle(e.querySelector('svg')).display !== 'none').length,
+              barRight: Math.round(bar.getBoundingClientRect().right), W: innerWidth };
+          })())`))));
+        }
+      }
+    }
+    return out;
+  } finally { clearTimeout(timer); s.close(); }
+}
+
+// Keyboard on the two choice groups: Tab lands on the picked choice, arrow keys move and pick within the group (wrapping),
+// the hidden saved field follows, only the picked hint shows, and the focused choice has a visible outline.
+async function choiceKeysCheck() {
+  const s = cdpSession(CHROME);
+  const timer = setTimeout(() => s.close(), 60000);
+  try {
+    const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (m, p) => s.send(m, p, sessionId);
+    const evalJs = async expr => (await call('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+    await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await call('Page.enable');
+    await call('Page.navigate', { url: 'file://' + built.out });
+    for (let i = 0; i < 100 && (await evalJs("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) {
+      await new Promise(r => setTimeout(r, 50));
+    }
+    const CODES = { ArrowRight: 39, ArrowLeft: 37, ArrowDown: 40, ArrowUp: 38, Tab: 9 };
+    const key = async (k, shift) => {
+      await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code: k, windowsVirtualKeyCode: CODES[k], modifiers: shift ? 8 : 0 });
+      await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: CODES[k], modifiers: shift ? 8 : 0 });
+    };
+    const state = (save, prefix) => evalJs(`JSON.stringify((() => { const a = document.activeElement;
+      const label = a && a.closest && a.closest('.fs-choice');
+      return { focused: a && a.id, saved: document.getElementById('${save}').value,
+        checked: [...document.querySelectorAll('input[id^="${prefix}"][type=radio]')].filter(r => r.checked).map(r => r.id),
+        hints: [...document.querySelectorAll('[id^="${prefix}"][id$="-hint"]')].filter(h => !h.hidden).map(h => h.id),
+        outline: label ? getComputedStyle(label).outlineStyle : 'none' }; })())`).then(JSON.parse);
+    const out = {};
+    // Tab from the section heading: focus lands on the picked radio of the first group; Tab again, of the second.
+    await evalJs("document.getElementById('tab-about').click(), document.querySelector('#sec-about > summary').focus(), true");
+    await key('Tab');
+    out.homeStart = await state('home', 'home-');
+    out.home = [];
+    for (const k of ['ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowUp']) { await key(k); out.home.push(await state('home', 'home-')); }
+    await key('Tab');
+    out.fsStart = await state('filing-status', 'fs-');
+    out.fs = [];
+    for (const k of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft']) { await key(k); out.fs.push(await state('filing-status', 'fs-')); }
+    out.homeAfter = await state('home', 'home-');
     return out;
   } finally { clearTimeout(timer); s.close(); }
 }
@@ -3467,6 +3665,32 @@ async function asyncTest(name, fn) {
             assert.ok(/New York has not published/.test(r.seen.note), label + ': note');
           }
         }
+      });
+      if (scheme === 'light') await asyncTest('step bar with six steps at 360, 390, 768, 1024 and 1280: no sideways scroll, no clipped label, with and without step warnings', async () => {
+        const rows = await tabBarCheck([360, 390, 768, 1024, 1280]);
+        assert.strictEqual(rows.length, 5 * 2 * 6);
+        for (const r of rows) {
+          const label = `${r.W}px, ${r.warn ? 'warnings' : 'blank'}, ${r.tab} picked`;
+          assert.deepStrictEqual([r.count, r.first], [6, 'tab-about'], label);
+          assert.ok(r.barScroll <= 0, `${label}: the step bar scrolls by ${r.barScroll}px`);
+          assert.ok(r.pageScroll <= 0, `${label}: the page scrolls sideways by ${r.pageScroll}px`);
+          assert.ok(r.barRight <= r.W, `${label}: bar ends at ${r.barRight}`);
+          assert.deepStrictEqual(r.clipped, [], `${label}: clipped labels`);
+          assert.ok(r.selectedLabel, `${label}: the picked step shows its label`);
+          if (r.warn) assert.ok(r.statuses >= 5, `${label}: every step with a warning shows its mark (${r.statuses})`);
+        }
+      });
+      if (scheme === 'light') await asyncTest('where you live and filing status: arrow keys move and pick within each group, hint and saved field follow, focus is visible', async () => {
+        const r = await choiceKeysCheck();
+        const pick = (st, id, save, hint) => { assert.strictEqual(st.focused, id); assert.deepStrictEqual(st.checked, [id]); assert.strictEqual(st.saved, save); assert.deepStrictEqual(st.hints, hint); };
+        pick(r.homeStart, 'home-NJ', 'NJ', ['home-NJ-hint', 'home-hint']);
+        assert.notStrictEqual(r.homeStart.outline, 'none', 'keyboard focus is visible');
+        const homes = [['home-NY', 'NY'], ['home-NYC', 'NYC'], ['home-Yonkers', 'Yonkers'], ['home-NJ', 'NJ'], ['home-Yonkers', 'Yonkers'], ['home-NYC', 'NYC']];
+        r.home.forEach((st, i) => pick(st, homes[i][0], homes[i][1], [homes[i][0] + '-hint', 'home-hint']));
+        pick(r.fsStart, 'fs-joint', 'joint', ['fs-joint-hint']);
+        const fss = [['fs-separate', 'separate'], ['fs-single', 'single'], ['fs-hoh', 'hoh'], ['fs-joint', 'joint'], ['fs-hoh', 'hoh']];
+        r.fs.forEach((st, i) => pick(st, fss[i][0], fss[i][1], [fss[i][0] + '-hint']));
+        assert.deepStrictEqual([r.homeAfter.saved, r.homeAfter.checked], ['NYC', ['home-NYC']], 'arrows in one group leave the other alone');
       });
       await asyncTest(`header band (${scheme} mode): nothing spills out of it at 1280, 1024, 768 and 390px; at most 96px tall at 1280px`, async () => {
         const rows = await bandCheck(scheme);

@@ -113,6 +113,16 @@ One `<script id="engine-script">` (the inlined engine) and one `<script id="ui-s
 | `njNoTaxLine()` | reads `TaxEngine.PARAMS[year].nj.noTaxGrossThreshold` to explain a zero New Jersey tax. The page reads year numbers from the engine's PARAMS, never its own copy |
 | `updateCopyOffer()` | when the selected year is empty and another year has data, offers "Copy your entries from <year>" |
 
+### Tabs and sections
+
+| Name | Role |
+|---|---|
+| `CATEGORIES` | the six steps in order: About you (`about`: where you live and filing status, section `sec-about`), Income, Family, Expenses and deductions, Taxes already paid, Full breakdown. Each input step lists its collapsible `SECTIONS`; its footer button goes to the next step |
+| `DEFAULT_TAB`, `RETURNING_TAB` | a first visit starts on About you; saved data starts on its saved tab, or on Income when the saved tab cannot be read |
+| `SECTION_OF_FIELD` | the section (and so the step) of each field, used by the "go to" links of the check list; `home` and `filing-status` focus the picked radio button |
+| `fitTabs` | the step bar takes the widest form that fits without a cut label or sideways scroll: full labels, short labels (`fit-short`), then icons with the current step's label (`fit-icons`). Measured on load, on resize, on each step change and status change, so wider fonts and warning marks never cut a label |
+| `choiceGroupHtml`, `syncChoiceHints` | the two four-way choices (where you live, filing status): one compact row of radio buttons writing a hidden saved field, with only the picked choice's hint shown under the row |
+
 ### Inputs to engine keys
 
 `gatherInput()` builds the engine input from field ids. Spouse fields are prefixed `s0-` (you) and `s1-` (your spouse). The page sends `filingStatus` only when it is not joint, so joint input is the same as before filing statuses. What the page must show per status is in `docs/spec.md` section 11.
