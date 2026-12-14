@@ -814,6 +814,9 @@
   }
   function withheldHtml() {
     return '<p class="hint" id="wh-hint">Yearly totals for both of you, from your last pay stubs. Leave blank to skip.</p>' +
+      '<p class="hint" id="wh-only-hint">Income tax only. Do not add Social Security, Medicare, or state disability and family leave: ' +
+      'the calculator works those out from your salary and shows them on the Full breakdown tab. ' +
+      'Retirement and health amounts go in Paycheck deductions, on the Expenses and deductions tab.</p>' +
       '<p class="sp-wh-head" id="wh-you-head" hidden>You</p>' +
       '<div class="grid2">' + moneyField('wh-fed', 'Federal income tax') +
       '<div id="wh-ny-field">' + moneyField('wh-ny', 'New York income tax') + '</div>' +
@@ -3435,7 +3438,8 @@
     'Interest from United States Treasury bonds, which New York does not tax (it is counted like other interest here)',
     'New York City and Yonkers tax on a job held by someone who lives elsewhere in New York State',
     'Splitting New York wages by days worked from home (all wages from a New York job are treated as New York income)',
-    'More than one employer per spouse', 'Donated items and donor-advised fund gifts', 'Donation carryovers to later years',
+    'More than one employer per spouse (extra Social Security taken out by a second employer comes back when you file and is not counted here)',
+    'Donated items and donor-advised fund gifts', 'Donation carryovers to later years',
     'Medical expense deductions', 'College savings (529) and tuition deductions', 'Private disability or family leave plans',
     'HSA money from your employer, or put in outside your paycheck',
     'Health FSA money from your employer, and amounts carried over from an earlier year',
@@ -4319,7 +4323,7 @@
         '<div class="stat stat-main" title="After taxes and paycheck deductions"><span class="small">Take-home</span><span class="big">' + w.cell('take_home') + '</span></div>' +
         '<div class="stat"><span class="small">Total tax</span><span class="big">' + w.cell('total_tax') + '</span>' +
         '<span class="mix" aria-hidden="true">' + mix + '</span></div>' +
-        '<div class="stat" title="Share of total income going to tax"><span class="small">Tax rate</span><span class="big">' + w.cell('effective_rate') + '</span></div></div>'),
+        '<div class="stat" title="Share of total income going to tax"><span class="small">Effective tax rate</span><span class="big">' + w.cell('effective_rate') + '</span></div></div>'),
       part('band-checks', checksButton(checks)),
       part('checks-drop', checksList(checks)),
       part('res-income', (rw ? returnsCard(v, input, w, rw, joint) : '') + incomeCard(v, input, w)),
