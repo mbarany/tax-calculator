@@ -297,7 +297,7 @@ function checkDisplay(page, run) {
   if (run.donation) checkDonationBox(page, run);
   assert.ok(h.includes('This is an estimate, not tax advice.'));
   assert.ok(h.includes('<summary>What this does not cover</summary>'));
-  assert.ok(h.includes('Saved in this browser only.'));
+  assert.ok(!h.includes('Saved in this browser only.'), 'the footer already says the numbers stay in this browser');
   assert.ok(!/provisional/i.test(h), 'no provisional note in either year');
   assert.strictEqual(page.el('band').getAttribute('data-status'), 'ok');
 }
@@ -427,7 +427,7 @@ test('render order: band numbers, checks, then one result card per tab, full bre
   const headline = h.slice(at('id="headline"'), at('id="check-pill"'));
   for (const t of ['>Take-home<', '>Total tax<', '>Effective tax rate<']) assert.ok(headline.includes(t), t);
   assert.ok(!/class="hint"|<p\b/.test(headline), 'no sentences in the band');
-  for (const t of ['Federal income tax', 'Social Security, Medicare and state payroll taxes', 'New York income tax', 'New Jersey income tax']) {
+  for (const t of ['Federal income tax', 'Paycheck taxes', 'New York income tax', 'New Jersey income tax']) {
     assert.ok(h.includes('<span class="label">' + t + '</span>'), t);
   }
 });
@@ -439,8 +439,8 @@ test('expanded lines use plain labels and hide zeros', () => {
   const run = p.recalc(), h = run.html;
   checkDisplay(p, run);
   assert.ok(h.includes('<th scope="row">Tax on investment income (3.8%)</th>'));
-  assert.ok(h.includes('<th scope="row">Extra Medicare tax on high earners (0.9%)</th>'));
-  assert.ok(h.includes('<th scope="row">Credit for tax paid to New York</th>'));
+  assert.ok(h.includes('<th scope="row">Extra Medicare tax (0.9%)</th>'));
+  assert.ok(h.includes('<th scope="row">Credit for New York tax</th>'));
   assert.ok(!/data-line="fed_eitc"/.test(h), 'zero earned income credit hidden');
   const low = loadPage();
   low.set({ 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '18,000', 's1-salary': '9,000', 'dep-u6': '1', 'dep-6-12': '1' });
@@ -536,7 +536,7 @@ test('one comparison table: Federal | New York | New Jersey with shared rows, da
   }
   assert.ok(/<td class="num muted">-<\/td>/.test(row('Exemptions')), 'dash where a jurisdiction has no line');
   assert.ok(/data-same-as="fed_total_tax"/.test(row('Total tax')), 'total tax repeated as a copy');
-  assert.ok(/data-same-as="fed_withheld"/.test(row('Taken out during the year')), 'withholding repeated as a copy when the balance card shows it');
+  assert.ok(/data-same-as="fed_withheld"/.test(row('Taken out')), 'withholding repeated as a copy when the balance card shows it');
   assert.ok(v.fed_amt === 0 && !row('Minimum tax \\(AMT\\)') && /id="all-zero"[^]*data-key="fed_amt">\$0</.test(all), 'zero row folded into the $0 line');
   assert.ok(all.includes('<h3>Paycheck taxes, per person</h3>') && /scope="col">You<\/th><th class="num" scope="col">Your spouse</.test(all));
   assert.ok(!/<th scope="row">New York disability<\/th>/.test(all) || !(v.ny_sdi_a === 0 && v.ny_sdi_b === 0));
@@ -602,7 +602,7 @@ test('renderResults copes with empty or missing results', () => {
 
 console.log('HSA field, withholding, income by state');
 test('HSA: one field per person, age box, coverage choice; employer money listed as not covered', () => {
-  for (const s of ['<label for="\' + id + \'">HSA from your paycheck</label>', "Yours for the year, not your employer\\'s",
+  for (const s of ['<label for="\' + id + \'">HSA from your paycheck</label>', "Not your employer\\'s part",
     'Age 55 or older', "'Health plan coverage'", "'Family plan'", "'Self-only plans'"]) assert.ok(template.includes(s), 'template: ' + s);
   const p = loadPage();
   for (const s of p.input().spouses) assert.ok(s.hsa === 0 && s.age55 === false);
@@ -665,8 +665,8 @@ test('"Where your income is taxed" expander: rows, tags, columns, both-states li
   assert.deepStrictEqual(cells('income-row_a'), [money(v.fed_wages_a), money(v.ny_source_wages_a), money(v.nj_wages_a)]);
   assert.deepStrictEqual(cells('income-row_b'), [money(v.fed_wages_b), money(v.ny_source_wages_b), money(v.nj_wages_b)]);
   assert.deepStrictEqual(cells('income-row-inv'), [money(v.investment_income), 'not taxed', money(v.investment_income)]);
-  assert.ok(card.includes('Not New York income, but it raises the New York rate on your New York wages.'));
-  assert.ok(card.includes('Taxed by both states (New Jersey credits the New York tax on it): <strong><span data-key="nj_income_taxed_by_ny">' +
+  assert.ok(!card.includes('note-row'), 'no note row under the table');
+  assert.ok(card.includes('Taxed by both states: <strong><span data-key="nj_income_taxed_by_ny">' +
     money(v.nj_income_taxed_by_ny) + '</span></strong>'));
 });
 
@@ -1183,9 +1183,9 @@ test('HSA fields persist per year; copy and Clear include them; old version 3 da
 
 console.log('Health FSA and the Dependent care FSA label');
 test('Health FSA: one field per person right after health premiums; Dependent care FSA renamed in place', () => {
-  assert.ok(template.includes("moneyField(p + 'health', 'Health insurance premiums', 'Your share, before tax') +\n          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside before tax, calendar-year total') + hsaField(p)"),
+  assert.ok(template.includes("moneyField(p + 'health', 'Health insurance premiums', 'Your pre-tax share') +\n          moneyField(p + 'healthfsa', 'Health FSA', 'Calendar-year total') + hsaField(p)"),
     'Health FSA sits between health premiums and the HSA');
-  assert.ok(template.includes("moneyField('dcfsa-amount', 'Dependent care FSA', 'Set aside from pay before tax')"), 'renamed label, same id and hint');
+  assert.ok(template.includes("moneyField('dcfsa-amount', 'Dependent care FSA')"), 'renamed label, same id, no hint');
   assert.ok(!/dependent care account/i.test(template), 'no "dependent care account" wording left');
   const childcare = template.slice(template.indexOf('function childcareHtml'), template.indexOf('function homeHtml'));
   assert.ok(childcare.includes("'dcfsa-amount'") && childcare.includes("'dcfsa-spouse', 'Whose paycheck it comes from'"), 'still in Childcare with the whose-paycheck choice');
@@ -1228,7 +1228,7 @@ test('Health FSA lowers federal tax for a New York worker; New Jersey wages stay
     assert.deepStrictEqual([v.health_fsa_a, v.health_fsa_b, v.health_fsa_total], [3000, 2000, 5000]);
     const all = p.el('all-numbers').innerHTML;
     assert.ok(/id="health-fsa-numbers">Health FSA from your paycheck <span data-key="health_fsa_total">\$5,000<\/span>/.test(all), all);
-    assert.ok(run.html.includes('For example, New Jersey taxes health premiums and health FSA money.'));
+    assert.ok(!run.html.includes('Each tax counts wages differently'), 'the wages note is gone; the table shows the New Jersey wages');
     checkDisplay(p, run);
   }
 });
@@ -1772,10 +1772,10 @@ test('About you is the first step and holds where you live and the filing status
 test('choices: only the picked choice shows its hint, under the row; every hint stays in the page', () => {
   const p = loadPage(null, { storage: memoryStorage() });
   const about = panelHtml(p, 'about');
-  assert.ok(/<span id="fs-joint-hint">One return for the two of you\.<\/span><span id="fs-separate-hint" hidden>/.test(about), 'first paint: joint only');
-  assert.ok(/<span id="home-NJ-hint">Anywhere in New Jersey\.<\/span><span id="home-NY-hint" hidden>/.test(about), 'first paint: New Jersey only');
+  assert.ok(/<span id="fs-joint-hint"><\/span><span id="fs-separate-hint" hidden>Assumes you lived together all year\.<\/span>/.test(about), 'first paint: joint only (no hint of its own)');
+  assert.ok(/<span id="home-NJ-hint"><\/span><span id="home-NY-hint" hidden>Outside New York City and Yonkers\.<\/span>/.test(about), 'first paint: New Jersey only (no hint of its own)');
   assert.ok(/<span id="home-hint">Everyone on your return, all year\.<\/span>/.test(about), 'the all-year note always shows');
-  assert.ok(about.includes('you paid over half the cost of your home, and a child or relative you support lived with you over half the year'));
+  assert.ok(about.includes('paid over half the cost of your home, and a child or relative you support lived with you over half the year'));
   const shown = (prefix, values) => values.filter(v => !p.el(prefix + v + '-hint').hidden);
   for (const s of ['separate', 'single', 'hoh', 'joint']) {
     p.type('filing-status', s);
@@ -1855,7 +1855,7 @@ test('three household fields map to spouse 1; spouse 2 always null; blank -> nul
   assert.deepStrictEqual(p.input().spouses.map(s => s.withheld), [{ fed: 31000, ny: null, nj: 0 }, { fed: null, ny: null, nj: null }]);
   const more = p.el('sections').innerHTML;
   for (const t of ['>Federal income tax<', '>New York income tax<', '>New Jersey income tax<',
-    'Yearly totals for both of you, from your last pay stubs.']) {
+    'Year to date, from your last pay stubs.']) {
     assert.ok(more.includes(t), 'missing text: ' + t);
   }
   assert.ok(!/id="s[01]-wh-/.test(more), 'no per-person withholding fields left');
@@ -2595,7 +2595,7 @@ function checkStatusDisplay(p, run) {
     const joint = run.joint.values.total_tax;
     assert.ok(h.includes('data-joint="total">' + money(joint) + '<'), 'jointly comparison total');
     assert.ok(h.includes('data-joint-diff="' + (Math.round(joint) - Math.round(v.total_tax)) + '"'), 'jointly comparison difference');
-    assert.ok(/An estimate of the other choice/.test(h));
+    assert.ok(/<details class="more-numbers" id="returns-fold" data-open-key="returns">[^]*id="returns-summary"/.test(h), 'the two returns table is folded');
   } else {
     assert.deepStrictEqual(cells, {}, 'no per-return cells');
     assert.ok(!h.includes('id="card-returns"') && !h.includes('data-joint='));
@@ -2642,7 +2642,7 @@ test('filing status: joint sends exactly what it sent before; the radios write o
   p.type('filing-status', 'nonsense');
   assert.deepStrictEqual(p.input(), before, 'an unreadable status is joint');
   assert.ok(template.includes('Married filing jointly') && template.includes('Married filing separately') && template.includes('Head of household'));
-  assert.ok(template.includes('you paid over half the cost of your home, and a child or relative you support lived with you over half the year'), 'head of household hint');
+  assert.ok(template.includes('paid over half the cost of your home, and a child or relative you support lived with you over half the year'), 'head of household hint');
 });
 test('single and head of household: the second person is hidden, kept, restored, and never changes a result', () => {
   for (const status of ['single', 'hoh']) {
@@ -2664,23 +2664,19 @@ test('single and head of household: the second person is hidden, kept, restored,
     const direct = p.engine.computeTaxes(Object.assign({}, plain(input), { spouses: [plain(input).spouses[0]] }));
     assert.deepStrictEqual(plain(direct.values), plain(run.result.values), status + ': second person never counts');
     checkStatusDisplay(p, run);
-    assert.ok(p.el('wh-hint').textContent.startsWith('Yearly totals from your last pay stubs'));
+    assert.ok(p.el('wh-hint').textContent.startsWith('Year to date, from your last pay stubs'));
     p.type('filing-status', 'joint');
     assert.deepStrictEqual(p.input(), statusPage(FS_HOUSE).input(), status + ': switching back restores the second person');
   }
 });
-test('tax already taken out: says income tax only and names where the other amounts go', () => {
+test('tax already taken out: says income tax only', () => {
   const at = template.indexOf('id="wh-only-hint"');
   assert.ok(at > 0 && template.indexOf('id="wh-only-hint"', at + 1) < 0, 'one note');
   // The note is static (never hidden by home or status) and sits between the section hint and the first box.
   assert.ok(template.indexOf('id="wh-hint"') < at && at < template.indexOf("moneyField('wh-fed'"));
   const note = template.slice(at, template.indexOf('</p>', at)).replace(/' \+\s*'/g, '');
-  assert.ok(note.includes('>Income tax only. Leave out Social Security, Medicare, and state disability and family leave, ' +
-    'which are figured from your salary. ' +
-    'Retirement and health amounts go under Paycheck deductions.'), note);
+  assert.ok(note.endsWith('>Income tax only.'), note);
   assert.ok(!/\$\('wh-only-hint'\)/.test(template), 'nothing hides or rewrites it');
-  // The places it points to exist under those names.
-  for (const name of ["title: 'Full breakdown'", "title: 'Expenses and deductions'", "title: 'Paycheck deductions'"]) assert.ok(template.includes(name), name);
 });
 test('filing separately: every split input reaches the engine under its own key; blank is half each', () => {
   const p = statusPage(FS_HOUSE, 'separate');
@@ -2981,9 +2977,11 @@ function checkHomeDisplay(p, run) {
   const note = (/id="law-note">([^<]*)</.exec(h) || [])[1] || '';
   const year = input.year, nyProv = p.engine.PARAMS[year].ny.provisional;
   const cityProv = run.result.warnings.some(w => /^New York City \d{4} tax is provisional/.test(w)), ykProv = run.result.warnings.some(w => /^Yonkers \d{4} tax is provisional/.test(w));
-  assert.strictEqual(/New York has not published/.test(note), nyHome && nyProv, 'state note: ' + note);
-  assert.strictEqual(/New York City (and Yonkers )?ha(s|ve) not published/.test(note), cityProv, 'city note: ' + note);
-  assert.strictEqual(/Yonkers ha(s|ve) not published|and Yonkers have/.test(note), ykProv, 'Yonkers note: ' + note);
+  // One sentence naming each: "New York, New York City and Yonkers have not published 2026 tax forms yet, so these taxes may change a little."
+  assert.strictEqual(/^New York( has|,| and)/.test(note), nyHome && nyProv, 'state note: ' + note);
+  assert.strictEqual(/New York City/.test(note), cityProv, 'city note: ' + note);
+  assert.strictEqual(/Yonkers/.test(note), ykProv, 'Yonkers note: ' + note);
+  if (note) assert.ok(/ ha(s|ve) not published \d{4} tax forms yet, so th(is tax|ese taxes) may change a little\.$/.test(note), 'note wording: ' + note);
   if (year === 2026) assert.ok(!nyHome || nyProv, '2026 New York tax is provisional');
   if (nyc && year === 2026) assert.ok(cityProv, '2026 city tax is provisional');
   if (yk && year === 2026) assert.ok(ykProv, '2026 Yonkers tax is provisional');
@@ -3118,7 +3116,7 @@ test('results at each home: every number equals the engine, rows and lines add u
       const h = run.html;
       assert.ok(h.includes('id="row-ny"') && h.includes('New York State income tax'), home + ': resident return');
       assert.ok(/data-key="ny_resident_credit"/.test(h) && run.result.values.ny_resident_credit > 0, home + ': credit for tax paid to New Jersey shown');
-      assert.ok(p.el('res-income').innerHTML.includes('Taxed by both states (New York credits the New Jersey tax on it)'));
+      assert.ok(p.el('res-income').innerHTML.includes('Taxed by both states: <strong>'));
     }
   }
   // No New Jersey job: no New Jersey column, a line that says so.
@@ -3416,12 +3414,12 @@ test('W-4 helper: statuses and reasons in words (research 32), no code ever show
   }
   for (const l of ['W4_STEP4C', 'W4_STEP3', 'IT2104_LINE3', 'IT2104_LINE4', 'IT2104_LINE5', 'NJW4_LINE5', 'NONE']) assert.ok(ui.W4_LINE_TEXT[l], 'line words: ' + l);
   // The words for each case.
-  assert.ok(/Pay <b[^>]*>\$1,899<\/b> directly by <b[^>]*>January 15, 2027<\/b>\./.test(words[3]) && words[3].includes('does not have to withhold New Jersey tax'), 'case 3: out-of-state employer');
+  assert.ok(/Pay <b[^>]*>\$1,899<\/b> directly by <b[^>]*>January 15, 2027<\/b> with an estimated payment \(Form NJ-1040-ES\)\./.test(words[3]) && words[3].includes('does not have to withhold New Jersey tax'), 'case 3: out-of-state employer');
   assert.ok(words[7].includes('Ask your employer to withhold more'), 'case 7: Yonkers');
   assert.ok(words[9].includes('Too late for a form change') && words[9].includes('(Form 1040-ES)') && words[9].includes('(Form NJ-1040-ES)'), 'case 9: too late');
   assert.ok(words[4].includes('This only brings federal withholding to zero'), 'case 4: capped');
-  assert.ok(words[2].includes('Form W-4, Step 3, credits') && words[2].includes('Leave Step 4(c) as it is'), 'case 2: Step 3');
-  assert.ok(words[6].includes('Form IT-2104, line 5, Yonkers amount') && words[6].includes('Form IT-2104, line 3, New York State amount'), 'case 6: lines');
+  assert.ok(words[2].includes('Form W-4, Step 3,') && words[2].includes('Leave Step 4(c) as it is'), 'case 2: Step 3');
+  assert.ok(words[6].includes('Form IT-2104, line 5,') && words[6].includes('Form IT-2104, line 3,'), 'case 6: lines');
   assert.ok(words[13].includes('No federal income tax is taken out of your spouse\'s paychecks now'), 'case 13: nothing to lower');
   assert.ok(words[5].includes('The New York and New Jersey forms cannot lower withholding by a chosen amount'), 'case 5: state over-withheld note');
   assert.ok(words[5].includes('federal and New York penalty forms are not out yet'), 'case 5: 2026 penalty wording');
@@ -3429,6 +3427,29 @@ test('W-4 helper: statuses and reasons in words (research 32), no code ever show
   assert.ok(/data-goto="s0-ps-pc-nyc"/.test(words['10a']) && words['10a'].includes('Needs both pay stub amounts'), 'case 10a: missing box linked');
   assert.ok(words['10c'].includes('More entries needed') && /data-goto="s1-ps-freq"/.test(words['10c']), 'case 10c: incomplete names the box');
   assert.ok(words[8].includes('Nothing entered') && /data-goto="s1-ps-freq"/.test(words[8]), 'case 8: return 2 has no input');
+});
+test('folds: the detail behind each result sits in a closed fold, and the visible part keeps what to do', () => {
+  // W-4 helper: the action line is shown; the figures, penalty floor and method notes are under "How this is figured".
+  const { html } = w4Page(W4_CASES[1]);
+  const how = html.slice(html.indexOf('id="w4-how"'));
+  assert.ok(/<details class="w4-limits w4-how" id="w4-how" data-open-key="w4-how"><summary>How this is figured<\/summary>/.test(html), 'W-4 fold, closed');
+  const shown = html.slice(0, html.indexOf('id="w4-how"'));
+  assert.ok(/per paycheck to what is there now/.test(shown) && !/Tax for the year|Expected when you file|avoids a penalty|Assumes each remaining/.test(shown), 'only the action is shown');
+  assert.ok(/Tax for the year/.test(how) && /Assumes each remaining paycheck withholds what the latest one did\./.test(how), 'figures in the fold');
+  assert.ok(how.includes('A new form must start by the first payroll period ending 30 or more days after your employer gets it.'), 'employer timing in the fold');
+  assert.ok(/Only when you click\./.test(shown), 'the copy button still says it acts only on a click');
+  // Full breakdown, donations, filing separately.
+  const p = statusPage(FS_HOUSE, 'separate');
+  p.set({ donations: '3,000' });
+  const run = p.recalc(), all = p.el('all-numbers').innerHTML;
+  assert.ok(/<details class="more-numbers" id="more-numbers" data-open-key="more-numbers"><summary>More numbers<\/summary>[^]*Paycheck taxes, per person/.test(all), 'more numbers fold, closed');
+  assert.ok(all.indexOf('<table class="compare">') < all.indexOf('id="more-numbers"'), 'the main table stays shown');
+  assert.ok(/<details class="more-numbers" id="each-return" data-open-key="each-return"><summary>Each return<\/summary>[^]*id="returns-full"/.test(p.el('res-full').innerHTML), 'each return fold');
+  assert.ok(/id="joint-compare"[^]*<details class="more-numbers" id="returns-fold"/.test(p.el('res-income').innerHTML), 'jointly comparison shown above the folded table');
+  const don = p.el('donations-impact').innerHTML;
+  assert.ok(/id="donation-line"[^]*<details data-open-key="donations" id="donation-details"><summary>Details<\/summary>[^]*id="donation-rate"/.test(don), 'donation detail folded under the headline');
+  assert.ok(!/<details[^>]* open/.test(p.el('panel-full').innerHTML), 'no fold opens by itself');
+  checkStatusDisplay(p, run);
 });
 test('W-4 helper: a visible On track tax and the no-job reason have words (engine output adjusted)', () => {
   const real = loadPage().engine;
@@ -3785,7 +3806,7 @@ test('Less common situations: the credit line shows the engine number with cents
   assert.ok(!/id="ss-split"/.test(html), 'no split for one person');
   // Full breakdown, All the numbers: a row of its own between Taken out during the year and the balance.
   const all = p.el('all-numbers').innerHTML;
-  assert.ok(/Taken out during the year[^]*Extra Social Security coming back[^]*Refund or amount owed/.test(all), 'row order');
+  assert.ok(/Taken out<[^]*Extra Social Security coming back[^]*Refund or amount owed/.test(all), 'row order');
   assert.ok(new RegExp('data-same-as="fed_excess_ss_credit">\\$861\\.80<').test(all), 'copy in All the numbers');
   const cell = k => (new RegExp('data-(?:key|same-as)="' + k + '">([^<]*)<').exec(html) || [])[1];
   const total = centsOf(cell('fed_total_tax')), withheld = centsOf(cell('fed_withheld')), medicare = centsOf(cell('fed_addl_medicare_withheld') || '$0');
@@ -4365,7 +4386,7 @@ async function asyncTest(name, fn) {
             }
             assert.strictEqual(r.seen.nycRow, r.home === 'NYC', label + ': city row');
             assert.ok(r.seen.ykRow, label + ': Yonkers row (home or job)');
-            assert.ok(/New York has not published/.test(r.seen.note), label + ': note');
+            assert.ok(/^New York( has|,| and)[^]* not published/.test(r.seen.note), label + ': note');
           }
         }
       });

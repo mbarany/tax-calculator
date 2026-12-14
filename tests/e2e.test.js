@@ -677,7 +677,7 @@ function checkShown(dom, input, eng, ref, label) {
   assert.strictEqual(dom.hasBalance, anyWithholding, `${label}: "At tax time" balances shown only with withholding`);
   assert.deepStrictEqual(dom.outside, [], `${label}: values outside the band and result areas`);
   assert.ok(!/provisional/i.test(dom.text), `${label}: no provisional note`);
-  assert.ok(dom.text.includes('Saved in this browser only.'), `${label}: saved note`);
+  assert.ok(!dom.text.includes('Saved in this browser only.'), `${label}: no saved note (the footer says it)`);
 }
 
 function exactMoney(n) {
@@ -971,10 +971,10 @@ function checkHsa(dom, input, eng, label) {
         if (nyHome) {
           assert.strictEqual(dom.nyMethod.startsWith(njReturn ? 'New York taxes all your income, with a credit for New Jersey tax' : 'New York taxes all your income.'), true, dom.nyMethod);
           if (njReturn && !separate) assert.strictEqual(dom.lines.nj.nj_nr_income_pct, expectedText('nj_nr_income_pct', eng.nj_nr_income_pct));
-          assert.ok(/New York has not published 2026 tax forms yet/.test(dom.lawNote) === (sc.year === 2026), 'state note: ' + dom.lawNote);
+          assert.ok(/^New York( has|,| and)[^]* not published 2026 tax forms yet/.test(dom.lawNote) === (sc.year === 2026), 'state note: ' + dom.lawNote);
         } else assert.ok(/New Jersey taxes all your income/.test(dom.njMethod), dom.njMethod);
-        if (sc.year === 2026 && nyc) assert.ok(/New York City (and Yonkers )?ha(s|ve) not published 2026 tax forms yet/.test(dom.lawNote), dom.lawNote);
-        if (sc.year === 2026 && yk) assert.ok(/Yonkers has not published|and Yonkers have not published/.test(dom.lawNote), dom.lawNote);
+        if (sc.year === 2026 && nyc) assert.ok(/New York City[^]* not published 2026 tax forms yet/.test(dom.lawNote), dom.lawNote);
+        if (sc.year === 2026 && yk) assert.ok(/Yonkers ha(s|ve) not published 2026 tax forms yet/.test(dom.lawNote), dom.lawNote);
         assert.ok(!/provisional/i.test(dom.text), 'plain words');
         // One balance row per tax, with the city and Yonkers withholding counted.
         assert.deepStrictEqual(dom.balanceRows, ['fed'].concat(nyHome || works('NY') ? ['ny'] : [], nyc ? ['nyc'] : [], yk ? ['yonkers'] : [], njReturn ? ['nj'] : []), 'balance rows');
@@ -1428,9 +1428,8 @@ function checkHsa(dom, input, eng, label) {
       await page.reveal('s0-healthfsa');
       assert.deepStrictEqual([await shown('s0-healthfsa'), await shown('s1-healthfsa')], [true, true]);
       const labels = await page.evalJs(`JSON.stringify(['s0-healthfsa', 's1-healthfsa', 'dcfsa-amount'].map(id => [document.querySelector('label[for=' + id + ']').textContent,
-        document.getElementById(id + '-hint').textContent]))`).then(JSON.parse);
-      assert.deepStrictEqual(labels, [['Health FSA', 'Set aside before tax, calendar-year total'], ['Health FSA', 'Set aside before tax, calendar-year total'],
-        ['Dependent care FSA', 'Set aside from pay before tax']]);
+        (document.getElementById(id + '-hint') || {}).textContent || '']))`).then(JSON.parse);
+      assert.deepStrictEqual(labels, [['Health FSA', 'Calendar-year total'], ['Health FSA', 'Calendar-year total'], ['Dependent care FSA', '']]);
       const order = await page.evalJs(`JSON.stringify([...document.querySelectorAll('#sec-paycheck fieldset')].map(fs => [...fs.querySelectorAll('input.money-input')].map(e => e.id)))`).then(JSON.parse);
       assert.deepStrictEqual(order, [['s0-k401', 's0-health', 's0-healthfsa', 's0-hsa'], ['s1-k401', 's1-health', 's1-healthfsa', 's1-hsa']]);
       assert.ok(await page.evalJs("!!document.getElementById('dcfsa-amount').closest('#sec-childcare') && !!document.getElementById('dcfsa-spouse').closest('#sec-childcare')"));
@@ -1769,7 +1768,7 @@ function checkHsa(dom, input, eng, label) {
             kicker: c.querySelector('.result-kicker').textContent, sticky, results: !!document.getElementById('results') };
         })())`));
         assert.ok(m.visible && m.below && m.sameLeft && m.sameWidth, `${tab}: ${JSON.stringify(m)}`);
-        assert.strictEqual(m.kicker, 'What this means for your tax');
+        assert.strictEqual(m.kicker, 'Result');
         assert.deepStrictEqual(m.sticky, [], 'nothing sticky or fixed');
         assert.strictEqual(m.results, false, 'no results column');
       }

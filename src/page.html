@@ -282,6 +282,7 @@
   .sec-icon { color: var(--accent); }
   .sec-title { font-weight: 700; font-size: 1.05rem; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sec-status { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; font-weight: 600; flex: 0 0 auto; }
+  details.sec[open] .sec-sum { display: none; }
   .sec-sum { display: block; color: var(--muted); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 46px; }
   .lvl-problem { color: var(--bad); } .lvl-caution { color: var(--warn); } .lvl-ok { color: var(--good); }
   .lvl-empty { color: var(--muted); } .lvl-info { color: var(--info); }
@@ -321,6 +322,8 @@
   .notes p { margin: 4px 0; }
   .notes ul { margin: 6px 0 0; padding-left: 20px; }
   .notes details > summary { font-weight: normal; }
+  details.more-numbers { margin-top: 12px; }
+  details.more-numbers[open] > summary { margin-bottom: 8px; }
   /* Where you live and filing status: four compact choices in a row (2 x 2 on a phone); only the picked one's hint shows below. */
   .filing-field { margin: 0; }
   .filing-msg { margin: 0 0 12px; }
@@ -354,7 +357,6 @@
   .w4-person { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .w4-basics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; }
   @media (min-width: 600px) { .w4-basics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-  .w4-tax-hint { margin: 0 0 6px; }
   .w4-tax { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: end; }
   .w4-tax .w4-tax-name { grid-column: 1 / -1; margin: 2px 0 0; font-weight: 600; }
   .w4-tax .field { margin-bottom: 8px; }
@@ -559,7 +561,7 @@
   ];
   // New York home only: how many of the children under 6 are 4 or 5 (New York's child credit changes at age 4).
   // Not one of DEP_GROUPS: it is a part of "Under 6", sent at age 4 while the rest of that group is sent at age 3.
-  var AGE45 = { id: 'dep-4-5', label: 'How many are 4 or 5', hint: 'New York\'s child credit is smaller from age 4', age: 4, student: false };
+  var AGE45 = { id: 'dep-4-5', label: 'How many are 4 or 5', age: 4, student: false };
   var COUNT_GROUPS = DEP_GROUPS.concat([AGE45]);
   var PEOPLE = ['You', 'Your spouse'];
   var MONEY_IDS = ['s0-salary', 's1-salary', 'donations', 's0-k401', 's0-health', 's1-k401', 's1-health', 's0-hsa', 's1-hsa', 'childcare', 'dcfsa-amount',
@@ -593,10 +595,10 @@
   // Where the household lives all year (engine `home`). New Jersey is the default and is never sent, so its input is exactly as before.
   var HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
   var HOME_CHOICES = [
-    ['NJ', 'New Jersey', 'Anywhere in New Jersey.'],
+    ['NJ', 'New Jersey', ''],
     ['NY', 'New York State', 'Outside New York City and Yonkers.'],
-    ['NYC', 'New York City', 'Any of the five boroughs.'],
-    ['Yonkers', 'Yonkers', 'The city of Yonkers.']
+    ['NYC', 'New York City', ''],
+    ['Yonkers', 'Yonkers', '']
   ];
   var HOME_NAME = { NJ: 'New Jersey', NY: 'New York State', NYC: 'New York City', Yonkers: 'Yonkers' };
   var SELECT_OPTIONS = { 's0-work': ['NY', 'NJ', 'none'], 's1-work': ['NY', 'NJ', 'none'], 'dcfsa-spouse': ['0', '1'], 'hsa-coverage': ['family', 'self'] };
@@ -604,10 +606,10 @@
   // Filing status (engine `filingStatus`). Joint is the default and is never sent, so joint input is exactly as before.
   var FILING_STATUSES = ['joint', 'separate', 'single', 'hoh'];
   var FILING_CHOICES = [
-    ['joint', 'Married filing jointly', 'One return for the two of you.'],
-    ['separate', 'Married filing separately', 'Each of you files your own return. Assumes you lived together all year.'],
+    ['joint', 'Married filing jointly', ''],
+    ['separate', 'Married filing separately', 'Assumes you lived together all year.'],
     ['single', 'Single', 'Not married on December 31.'],
-    ['hoh', 'Head of household', 'Unmarried on December 31, you paid over half the cost of your home, and a child or relative you support lived with you over half the year.']
+    ['hoh', 'Head of household', 'Unmarried on December 31, paid over half the cost of your home, and a child or relative you support lived with you over half the year.']
   ];
   SELECT_OPTIONS['filing-status'] = FILING_STATUSES; SELECT_DEFAULTS['filing-status'] = 'joint';
   SELECT_OPTIONS.home = HOMES; SELECT_DEFAULTS.home = 'NJ';
@@ -759,8 +761,7 @@
         moneyField(p + 'salary', 'Yearly salary', 'Before deductions') +
         selectField(p + 'work', 'Where the job is', [['NY', 'New York'], ['NJ', 'New Jersey'], ['none', 'Not working']]) +
         '<div class="field yonkers-field" id="' + p + 'yonkers-field" hidden><label class="check-inline" for="' + p + 'yonkers">' +
-        '<input type="checkbox" id="' + p + 'yonkers" aria-describedby="' + p + 'yonkers-hint">This job is in Yonkers</label>' +
-        '<span class="hint" id="' + p + 'yonkers-hint">All its pay counts as Yonkers pay.</span></div>' +
+        '<input type="checkbox" id="' + p + 'yonkers">This job is in Yonkers</label></div>' +
         '</fieldset>';
     }).join('') + '</div>';
   }
@@ -773,7 +774,7 @@
       '<input type="text" inputmode="numeric" class="count-input" id="' + g.id + '" value="0">' +
       '<button type="button" data-step="' + g.id + '" data-delta="1" aria-label="One more: ' + g.label + '">+</button>' +
       '</span></div><div class="claim-row" id="claim-' + g.id + '-row" hidden>' +
-      selectField('claim-' + g.id, 'Who claims <span id="claim-' + g.id + '-who">them</span> on a return', CLAIM_CHOICES) + '</div>';
+      selectField('claim-' + g.id, 'Who claims <span id="claim-' + g.id + '-who">them</span>', CLAIM_CHOICES) + '</div>';
   }
   function depsHtml() {
     return '<p class="hint" id="deps-hint">Age at the end of the year.</p>' +
@@ -789,14 +790,14 @@
       '<input type="range" id="donations-range" class="don-range" min="0" max="10000" step="100" value="0" aria-valuetext="$0">' +
       '<div class="don-chart" id="donations-chart" aria-hidden="true"></div>' +
       '<div class="range-ends" aria-hidden="true"><span>$0</span><span id="donations-range-max">$10,000</span></div>' +
-      pctField('share-donations', 'Your share of the donations', 'Blank means half each. Officially, each deducts what they gave.') +
+      pctField('share-donations', 'Your share of the donations', 'What you gave. Blank means half each.') +
       '<div class="don-impact" id="donations-impact"></div>';
   }
   // HSA amount with the age checkbox beside it; the whole block hides when that person is not working.
   function hsaField(p) {
     var id = p + 'hsa';
     return '<div id="' + p + 'hsa-field"><div class="field"><label for="' + id + '">HSA from your paycheck</label>' +
-      '<span class="hint" id="' + id + '-hint">Yours for the year, not your employer\'s</span>' +
+      '<span class="hint" id="' + id + '-hint">Not your employer\'s part</span>' +
       '<div class="hsa-row"><span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + id + '"' +
       ' aria-describedby="' + id + '-hint ' + id + '-msg"></span>' +
       '<label class="check-inline" for="' + p + 'age55"><input type="checkbox" id="' + p + 'age55">Age 55 or older</label></div>' +
@@ -805,42 +806,37 @@
   function paycheckHtml() {
     return perPerson(function (p) {
         return moneyField(p + 'k401', '401(k) contributions', 'Pre-tax only, not Roth') +
-          moneyField(p + 'health', 'Health insurance premiums', 'Your share, before tax') +
-          moneyField(p + 'healthfsa', 'Health FSA', 'Set aside before tax, calendar-year total') + hsaField(p);
+          moneyField(p + 'health', 'Health insurance premiums', 'Your pre-tax share') +
+          moneyField(p + 'healthfsa', 'Health FSA', 'Calendar-year total') + hsaField(p);
       }, 'paycheck') +
       '<div id="hsa-coverage-field" hidden>' + selectField('hsa-coverage', 'Health plan coverage', [['family', 'Family plan'], ['self', 'Self-only plans']]) + '</div>';
   }
   function childcareHtml() {
     return '<div class="grid2">' + moneyField('childcare', 'Childcare you paid for', 'For children under 13') +
-      moneyField('dcfsa-amount', 'Dependent care FSA', 'Set aside from pay before tax') +
+      moneyField('dcfsa-amount', 'Dependent care FSA') +
       '<div id="dcfsa-spouse-field">' + selectField('dcfsa-spouse', 'Whose paycheck it comes from', [['0', 'You'], ['1', 'Your spouse']]) + '</div>' +
       '<div id="childcare-return-field" hidden>' + selectField('childcare-return', 'Which return the childcare costs go on',
         [['auto', 'Automatic: whoever claims more children under 13'], ['0', 'Yours'], ['1', 'Your spouse\'s']]) +
-      '<span class="hint">Counts only on a return that claims a child under 13.</span></div></div>';
+      '<span class="hint">Needs a child under 13 on that return.</span></div></div>';
   }
   function homeHtml() {
     return '<div class="grid2">' + moneyField('property-tax', 'Property tax', 'On your New Jersey home') +
       moneyField('mortgage', 'Mortgage interest') +
-      pctField('share-property', 'Your share of the property tax', 'Blank means half each. New Jersey always splits it half each.') +
-      pctField('share-mortgage', 'Your share of the mortgage interest', 'Blank means half each.') + '</div>' +
-      '<p class="hint" id="home-share-hint" hidden>Officially, each of you deducts what you paid. ' +
-      'For a joint account, half each is usual.</p>';
+      pctField('share-property', 'Your share of the property tax', 'What you paid. Blank means half each.') +
+      pctField('share-mortgage', 'Your share of the mortgage interest', 'What you paid. Blank means half each.') + '</div>';
   }
   function investHtml() {
-    return '<div class="grid2"><div>' + moneyField('interest', 'Interest', 'Bank and bond') +
-      '<p class="hint" id="interest-ny-note" hidden>New York does not tax Treasury bond interest, but it is counted here, ' +
-      'so if you hold them your New York tax may be a little high.</p></div>' +
-      moneyField('ord-div', 'Dividends', 'All dividends') +
+    return '<div class="grid2"><div>' + moneyField('interest', 'Interest') +
+      '<p class="hint" id="interest-ny-note" hidden>Treasury bond interest is counted, though New York does not tax it.</p></div>' +
+      moneyField('ord-div', 'Dividends') +
       moneyField('qual-div', 'Qualified dividends', 'The part marked qualified') +
       moneyField('st-gains', 'Short-term profits from sales', 'Held one year or less') +
       moneyField('lt-gains', 'Long-term profits from sales', 'Held over one year') +
-      pctField('share-invest', 'Your share of the investment income', 'Interest, dividends and sales profits. Blank means half each.') + '</div>';
+      pctField('share-invest', 'Your share of the investment income', 'Blank means half each.') + '</div>';
   }
   function withheldHtml() {
-    return '<p class="hint" id="wh-hint">Yearly totals for both of you, from your last pay stubs.</p>' +
-      '<p class="hint" id="wh-only-hint">Income tax only. Leave out Social Security, Medicare, and state disability and family leave, ' +
-      'which are figured from your salary. ' +
-      'Retirement and health amounts go under Paycheck deductions.</p>' +
+    return '<p class="hint" id="wh-hint">Year to date, from your last pay stubs.</p>' +
+      '<p class="hint" id="wh-only-hint">Income tax only.</p>' +
       '<p class="sp-wh-head" id="wh-you-head" hidden>You</p>' +
       '<div class="grid2">' + moneyField('wh-fed', 'Federal income tax') +
       '<div id="wh-ny-field">' + moneyField('wh-ny', 'New York income tax') + '</div>' +
@@ -950,12 +946,9 @@
     return '<fieldset class="w4-person" id="w4-p' + i + '"><legend>' + PEOPLE[i] + '</legend>' +
       '<p class="hint" id="' + p + 'none" hidden></p><div id="' + p + 'boxes"><div class="w4-basics">' +
       selectField(p + 'freq', sr + 'How often paid', [['', 'Pick one']].concat(W4_FREQUENCIES)) +
-      moneyField(p + 'pay', sr + 'Pay per paycheck', 'A regular paycheck, before anything is taken out') +
-      wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub. Count the ones you will actually get ' +
-        '(some years have 27 every-two-weeks or 53 weekly paydays).') +
-      wholeField(p + 'before', sr + 'Paychecks before a new form starts', 'A new form must start by the first payroll period ending ' +
-        '30 or more days after your employer gets it. Blank means 0.') +
-      '</div><p class="hint w4-tax-hint">Income tax from your latest pay stub: year to date, and on the latest regular paycheck.</p>' +
+      moneyField(p + 'pay', sr + 'Pay per paycheck', 'Before deductions') +
+      wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub') +
+      wholeField(p + 'before', sr + 'Paychecks before a new form starts', 'Blank means 0.') + '</div>' +
       W4_TAXES.map(function (k) {
         var name = W4_TAX_NAMES[k] + ' income tax';
         return '<div class="w4-tax" id="' + p + k + '-row"><p class="w4-tax-name">' + name +
@@ -965,13 +958,11 @@
       }).join('') + '</div></fieldset>';
   }
   function w4Html() {
-    return '<p class="hint" id="w4-intro">Enter each latest pay stub to see what to change on your withholding forms so the year ends near $0 owed. ' +
-      'This does not change Tax already taken out.</p>' +
-      '<p class="hint" id="w4-raise">Got a raise or bonus? <button type="button" class="link-btn" data-goto="s0-salary">Update your yearly salary</button> ' +
-      'to pay so far plus pay per paycheck times paychecks left.</p>' +
+    return '<p class="hint" id="w4-intro">Enter your latest regular pay stubs to plan your withholding forms.</p>' +
+      '<p class="hint" id="w4-raise">Raise or bonus? <button type="button" class="link-btn" data-goto="s0-salary">Update your yearly salary</button>.</p>' +
       w4PersonHtml(0) + w4PersonHtml(1) +
       '<div class="field w4-share-field" id="w4-share-field" hidden><label for="w4-share-mode">Who takes the extra</label>' +
-      '<span class="hint" id="w4-share-hint">Used when both of you need to add to the same tax.</span>' +
+      '<span class="hint" id="w4-share-hint">When you both need to add to one tax.</span>' +
       '<select id="w4-share-mode" aria-describedby="w4-share-hint w4-share-msg"><option value="">Split by pay</option><option value="you">All on you</option>' +
       '<option value="spouse">All on your spouse</option><option value="custom">A share you choose</option></select>' +
       '<div id="w4-share-pct-field" hidden><label for="w4-share-pct">Your share of the extra</label><span class="pct">' +
@@ -1230,9 +1221,7 @@
     if (sp) sp.hidden = !separate;
     if (head) head.hidden = !separate;
     if (hint) {
-      hint.textContent = separate ? 'Each of you, from your own last pay stubs.'
-        : isOnePerson(input) ? 'Yearly totals from your last pay stubs.'
-        : 'Yearly totals for both of you, from your last pay stubs.';
+      hint.textContent = separate ? 'Each of you, from your own last pay stubs.' : 'Year to date, from your last pay stubs.';
     }
   }
   // Filing status: a one-person status hides the second person everywhere (their entries stay saved);
@@ -1243,8 +1232,6 @@
     syncChoiceHints('fs-', FILING_STATUSES, status);
     ['jobs-p1', 'paycheck-p1', 'dcfsa-spouse-field'].forEach(function (id) { var e = $(id); if (e) e.hidden = one; });
     PCT_IDS.concat(['childcare-return']).forEach(function (id) { var e = $(id + '-field'); if (e) e.hidden = !separate; });
-    var hh = $('home-share-hint');
-    if (hh) hh.hidden = !separate;
     var depCount = depCountsFor(input);
     COUNT_GROUPS.forEach(function (g) { var e = $('claim-' + g.id + '-row'); if (e) e.hidden = !(separate && depCount[g.id] > 0); });
     var who = $('claim-dep-u6-who');
@@ -1274,8 +1261,6 @@
     if (note) note.hidden = !nyHome;
     var pt = $('property-tax-hint');
     if (pt) pt.textContent = nyHome ? 'On your New York home' : 'On your New Jersey home';
-    var ps = $('share-property-hint');
-    if (ps) ps.textContent = nyHome ? 'Blank means half each.' : 'Blank means half each. New Jersey always splits it half each.';
   }
   // HSA inputs show only for someone who works; the coverage choice only once an HSA amount is entered.
   function syncHsaFields(input) {
@@ -1584,7 +1569,7 @@
         'all with your spouse, or all with the higher earner. This is the cheapest.';
     }
     if (f.usedDefault) return text + ' No split costs less, so the higher earner claims them (' + plural(f.tried, 'split', 'splits') + ' tried).';
-    return text + ' This is the cheapest of ' + plural(f.tried, 'way', 'ways') + ' to split them.';
+    return text + ' The cheapest of ' + plural(f.tried, 'split', 'splits') + '.';
   }
 
   // Household withholding totals go on spouse 1; spouse 2 gets null (the engine counts a null as 0 once one is filled).
@@ -2449,10 +2434,10 @@
 
   // Plain labels for every contract key. kind: money (default), credit, pct, balance, change, bool:<true>:<false>.
   var LABELS = {
-    fed_wages: ['Wages after paycheck deductions'],
+    fed_wages: ['Wages after deductions'],
     fed_agi: ['Total income after paycheck deductions'],
     fed_std_deduction: ['Standard deduction'],
-    fed_salt_deduction: ['State and local taxes you can deduct (after the limit)'],
+    fed_salt_deduction: ['State and local taxes (capped)'],
     fed_charity_deduction: ['Donations deducted'],
     fed_itemized_total: ['Itemized deductions total'],
     fed_itemizes: ['Deduction used', 'bool:Itemized deductions:Standard deduction'],
@@ -2464,7 +2449,7 @@
     fed_actc: ['Refundable part of the child tax credit', 'credit'],
     fed_eitc: ['Earned income credit', 'credit'],
     fed_niit: ['Tax on investment income (3.8%)'],
-    fed_addl_medicare: ['Extra Medicare tax on high earners'],
+    fed_addl_medicare: ['Extra Medicare tax (0.9%)'],
     fed_addl_medicare_withheld: ['Extra Medicare tax already taken out of pay'],
     fed_total_tax: ['Federal income tax'],
     fed_withheld: ['Federal tax taken out of pay'],
@@ -2475,15 +2460,15 @@
     nj_ui: ['New Jersey unemployment and workforce'], nj_tdi: ['New Jersey disability'], nj_fli: ['New Jersey family leave'],
     payroll_total: ['Social Security, Medicare and state payroll taxes'],
     ny_federal_agi: ['Federal income New York starts from'],
-    ny_source_income: ['Income earned in New York'],
+    ny_source_income: ['Earned in New York'],
     ny_deduction: ['New York deduction'],
     ny_itemizes: ['Deduction used', 'bool:Itemized deductions:Standard deduction'],
     ny_exemptions: ['Dependent exemptions'],
     ny_taxable_income: ['Taxable income (all sources)'],
     ny_tax_before_credits: ['Tax figured on all your income'],
     ny_credits: ['Credits', 'credit'],
-    ny_base_tax: ['Tax after credits, before the New York share'],
-    ny_income_pct: ['Share of your income earned in New York', 'pct'],
+    ny_base_tax: ['Tax before New York share'],
+    ny_income_pct: ['Share earned in New York', 'pct'],
     ny_tax: ['New York income tax'],
     ny_withheld: ['New York tax taken out of pay'],
     ny_balance: ['New York refund or amount owed', 'balance'],
@@ -2493,7 +2478,7 @@
     nj_uses_property_deduction: ['Property tax benefit used', 'bool:Property tax deduction:$50 property tax credit'],
     nj_taxable_income: ['Taxable income'],
     nj_tax_before_credits: ['Tax before credits'],
-    nj_coj_credit: ['Credit for tax paid to New York', 'credit'],
+    nj_coj_credit: ['Credit for New York tax', 'credit'],
     nj_property_credit: ['Property tax credit', 'credit'],
     nj_ctc: ['Child tax credit', 'credit'],
     nj_eitc: ['Earned income credit', 'credit'],
@@ -2506,13 +2491,13 @@
     hsa_total: ['HSA from your paycheck'], hsa: ['HSA from your paycheck'],
     health_fsa_total: ['Health FSA from your paycheck'], health_fsa: ['Health FSA from your paycheck'],
     ny_household_credit: ['New York household credit', 'credit'],
-    ny_resident_credit: ['Credit for tax paid to New Jersey', 'credit'],
+    ny_resident_credit: ['Credit for New Jersey tax', 'credit'],
     ny_income_taxed_by_nj: ['Income taxed by both states'],
     ny_escc: ['New York child credit', 'credit'],
     ny_care_credit: ['New York childcare credit', 'credit'],
     ny_eitc: ['New York earned income credit', 'credit'],
     nj_nr_source_income: ['Income earned in New Jersey'],
-    nj_nr_income_pct: ['Share of your income earned in New Jersey', 'pct'],
+    nj_nr_income_pct: ['Share earned in New Jersey', 'pct'],
     nyc_taxable_income: ['New York City taxable income'],
     nyc_tax_before_credits: ['New York City tax before credits'],
     nyc_household_credit: ['New York City household credit', 'credit'],
@@ -2593,9 +2578,13 @@
     var list = Array.isArray(warnings) ? warnings.map(String) : [], nyc = null, yk = null;
     list.forEach(function (w) { var m = w.match(NYC_PROVISIONAL), n = w.match(YONKERS_PROVISIONAL); if (m) nyc = m[1]; if (n) yk = n[1]; });
     if (!nyc && !yk) return '';
-    var who = nyc && yk ? 'New York City and Yonkers have' : nyc ? 'New York City has' : 'Yonkers has';
-    return who + ' not published ' + (nyc || yk) + ' tax forms yet, so ' + (nyc && yk ? 'the city and Yonkers taxes' : nyc ? 'the city tax' : 'the Yonkers tax') +
-      ' may change a little.';
+    return provisionalText([nyc ? 'New York City' : null, yk ? 'Yonkers' : null], nyc || yk);
+  }
+  // "New York and New York City have not published 2026 tax forms yet, so these taxes may change a little."
+  function provisionalText(names, year) {
+    names = names.filter(Boolean);
+    return joinWords(names) + (names.length > 1 ? ' have' : ' has') + ' not published ' + year + ' tax forms yet, so ' +
+      (names.length > 1 ? 'these taxes' : 'this tax') + ' may change a little.';
   }
 
   // who: [your part, your spouse's part] of a per-person line. One payer gets a tag; two get their shares under the label.
@@ -2691,16 +2680,16 @@
     var jt = Math.round(num(joint.values.total_tax)), diff = jt - Math.round(num(v.total_tax));
     var how = diff > 0 ? fmtMoney(diff) + ' more than filing separately' : diff < 0 ? fmtMoney(-diff) + ' less than filing separately' : 'the same as filing separately';
     return '<p class="joint-compare" id="joint-compare">Filing jointly instead: total tax of <strong data-joint="total">' + escapeHtml(fmtMoney(jt)) +
-      '</strong>, <span data-joint="diff" data-joint-diff="' + diff + '">' + escapeHtml(how) + '</span>.' +
-      ' <span class="hint">An estimate of the other choice, from the same entries.</span></p>';
+      '</strong>, <span data-joint="diff" data-joint-diff="' + diff + '">' + escapeHtml(how) + '</span>.</p>';
   }
   function returnsCard(v, input, w, rw, joint) {
     var balances = anyWithholding(input) || ssCreditShown(v);
     return '<section class="card result" id="card-returns"><p class="result-kicker">Filing separately</p><h2>Your two returns</h2>' +
+      jointCompareLine(v, joint) +
+      '<details class="more-numbers" id="returns-fold" data-open-key="returns"' + (openDetails.returns ? ' open' : '') + '><summary>Each return</summary>' +
       returnsTable(input, w, rw, balances, 'returns-summary') +
       (balances ? '' : '<p class="hint">Enter tax already taken out to see each refund or amount owed.</p>') +
-      '<p class="hint split-used" id="split-used">' + escapeHtml(splitNoteText(input) || 'No children to split.') + '</p>' +
-      jointCompareLine(v, joint) + '</section>';
+      '<p class="hint split-used" id="split-used">' + escapeHtml(splitNoteText(input) || 'No children to split.') + '</p></details></section>';
   }
   // Under each tax in the full breakdown: what each return pays. A tax only one person's return has is "all on" that return.
   function returnOwners(input, key) {
@@ -2747,7 +2736,7 @@
       ['fed_ctc_nonrefundable', 'Child and dependent tax credit', v.fed_ctc_nonrefundable, 'credit'],
       ['fed_care_credit', 'Childcare credit', v.fed_care_credit, 'credit'],
       ['fed_niit', 'Tax on investment income (3.8%)', v.fed_niit],
-      ['fed_addl_medicare', 'Extra Medicare tax on high earners (0.9%)', v.fed_addl_medicare],
+      ['fed_addl_medicare', 'Extra Medicare tax (0.9%)', v.fed_addl_medicare],
       ['fed_actc', 'Refundable part of the child tax credit', v.fed_actc, 'credit'],
       ['fed_eitc', 'Earned income credit', v.fed_eitc, 'credit']
     ]) + '<p class="hint">Figured on taxable income of ' + escapeHtml(fmtMoney(v.fed_taxable_income)) + (separate ? ' (both returns together)' : '') + ', after ' + fedDeduction + '.' +
@@ -2763,7 +2752,7 @@
       ['ny_credits', 'Credits', v.ny_credits, 'credit']
     ];
     // Filing separately the New York share is each return's own, so there is no one household share.
-    if (!separate) nyRows.push(['ny_income_pct', 'Share of your income earned in New York', v.ny_income_pct, 'pct', 'always']);
+    if (!separate) nyRows.push(['ny_income_pct', 'Share earned in New York', v.ny_income_pct, 'pct', 'always']);
     var nyReturns = separate ? [0, 1].filter(function (i) { return input.spouses[i].workState === 'NY'; }) : [];
     var nyShares = nyReturns.length ? '<p class="hint per-return" data-per-return="ny_income_pct">Share earned in New York: ' + nyReturns.map(function (i) {
       return (i ? 'on your spouse\'s return ' : 'on your return ') + rw.cell(i, 'ny_income_pct', 'pct'); }).join(' · ') +
@@ -2777,7 +2766,7 @@
       : '<p class="hint" id="method-ny">' + noNy + '</p>';
     var nj = linesTable([
       ['nj_tax_before_credits', 'Tax before credits', v.nj_tax_before_credits],
-      ['nj_coj_credit', 'Credit for tax paid to New York', v.nj_coj_credit, 'credit'],
+      ['nj_coj_credit', 'Credit for New York tax', v.nj_coj_credit, 'credit'],
       ['nj_property_credit', 'Property tax credit', v.nj_property_credit, 'credit'],
       ['nj_ctc', 'Child tax credit', v.nj_ctc, 'credit'],
       ['nj_eitc', 'Earned income credit', v.nj_eitc, 'credit'],
@@ -2786,24 +2775,27 @@
       || 'New Jersey taxes all your income, with a credit for New York tax on income both states tax.') + '</p>' + perReturnLine(rw, 'nj_total_tax');
     return '<section class="card" id="card-breakdown"><h2>Where the tax goes</h2>' +
       taxRow('fed', 'Federal income tax', w, { amount: w.cell('fed_total_tax'), inner: fed, share: shareOf(v, 'fed_total_tax') }) +
-      taxRow('payroll', 'Social Security, Medicare and state payroll taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
+      taxRow('payroll', 'Paycheck taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
       taxRow('ny', 'New York income tax', w, { amount: w.cell('ny_tax'), inner: ny, share: shareOf(v, 'ny_tax') }) + yk +
       taxRow('nj', 'New Jersey income tax', w, { amount: w.cell('nj_total_tax'), inner: nj, share: shareOf(v, 'nj_total_tax') }) +
       breakdownEnd(v, input, w, rw) + '</section>';
   }
   function breakdownEnd(v, input, w, rw) {
-    var note = isNyHome(input) ? nyHomeNoteText(input.year, localNoteText(lastWarnings)) : localNoteText(lastWarnings);
+    var note = isNyHome(input) ? nyHomeNoteText(input.year, lastWarnings) : localNoteText(lastWarnings);
     return '<div class="tax-total"><span>Total tax</span><span data-sum="total_tax">' + escapeHtml(fmtMoney(v.total_tax)) + '</span></div>' +
       '<p class="hint" id="gross-line">On total income of ' + w.cell('gross_income') + '</p>' +
       (note ? '<p class="hint" id="law-note">' + escapeHtml(note) + '</p>' : '') +
-      (separateNow() ? '<h3>Each return</h3>' + returnsTable(input, w, rw, anyWithholding(input) || ssCreditShown(v), 'returns-full') : '');
+      (separateNow() ? '<details class="more-numbers" id="each-return" data-open-key="each-return"' + (openDetails['each-return'] ? ' open' : '') +
+        '><summary>Each return</summary>' + returnsTable(input, w, rw, anyWithholding(input) || ssCreditShown(v), 'returns-full') + '</details>' : '');
   }
   // At a New York home the page itself says when the state numbers are provisional (PARAMS ny.provisional; draft ruling 8: the engine
   // gives no such warning for a New York resident return). The city and Yonkers notes come from the engine's warnings.
-  function nyHomeNoteText(year, localNote) {
+  function nyHomeNoteText(year, warnings) {
     var p = root.TaxEngine && root.TaxEngine.PARAMS && root.TaxEngine.PARAMS[year];
-    var state = p && p.ny && p.ny.provisional ? 'New York has not published ' + year + ' tax forms yet, so the New York tax may change a little.' : '';
-    return [state, localNote].filter(Boolean).join(' ');
+    if (!(p && p.ny && p.ny.provisional)) return localNoteText(warnings);
+    var list = Array.isArray(warnings) ? warnings.map(String) : [];
+    var nyc = list.some(function (w) { return NYC_PROVISIONAL.test(w); }), yk = list.some(function (w) { return YONKERS_PROVISIONAL.test(w); });
+    return provisionalText(['New York', nyc ? 'New York City' : null, yk ? 'Yonkers' : null], year);
   }
   // Per-return shares of a nonresident return, filing separately: "Share earned in New Jersey: on your return 40%".
   function shareLine(input, rw, key, st, name) {
@@ -2831,7 +2823,7 @@
     var ny = linesTable([
       ['ny_tax_before_credits', 'Tax figured on all your income', v.ny_tax_before_credits],
       ['ny_household_credit', 'Household credit', v.ny_household_credit, 'credit'],
-      ['ny_resident_credit', 'Credit for tax paid to New Jersey', v.ny_resident_credit, 'credit'],
+      ['ny_resident_credit', 'Credit for New Jersey tax', v.ny_resident_credit, 'credit'],
       ['ny_other_credits', 'Other credits', other, 'credit'],
       ['ny_escc', 'Child credit', v.ny_escc, 'credit'],
       ['ny_care_credit', 'Childcare credit', v.ny_care_credit, 'credit'],
@@ -2851,21 +2843,21 @@
     var yk = c.yk ? taxRow('yonkers', 'Yonkers income tax', w, { amount: w.cell('yonkers_tax'), inner: yonkersInner(v, input, w, rw, c), share: shareOf(v, 'yonkers_tax') }) : '';
     var noNj = one ? 'You do not work in New Jersey, so there is no New Jersey tax.' : 'Neither of you works in New Jersey, so there is no New Jersey tax.';
     var njRows = [['nj_tax_before_credits', 'Tax figured on all your income', v.nj_tax_before_credits]];
-    if (!separate) njRows.push(['nj_nr_income_pct', 'Share of your income earned in New Jersey', v.nj_nr_income_pct, 'pct', 'always']);
+    if (!separate) njRows.push(['nj_nr_income_pct', 'Share earned in New Jersey', v.nj_nr_income_pct, 'pct', 'always']);
     var nj = c.njReturn ? linesTable(njRows) +
       '<p class="hint" id="method-nj">Figured on all your income, then cut to the share earned in New Jersey.</p>' +
       shareLine(input, rw, 'nj_nr_income_pct', 'NJ', 'New Jersey') + perReturnLine(rw, 'nj_total_tax', input)
       : '<p class="hint" id="method-nj">' + noNj + '</p>';
     return '<section class="card" id="card-breakdown"><h2>Where the tax goes</h2>' +
       taxRow('fed', 'Federal income tax', w, { amount: w.cell('fed_total_tax'), inner: fed, share: shareOf(v, 'fed_total_tax') }) +
-      taxRow('payroll', 'Social Security, Medicare and state payroll taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
+      taxRow('payroll', 'Paycheck taxes', w, { amount: w.cell('payroll_total'), inner: pay, share: shareOf(v, 'payroll_total') }) +
       taxRow('ny', 'New York State income tax', w, { amount: w.cell('ny_tax'), inner: ny, share: shareOf(v, 'ny_tax') }) + city + yk +
       taxRow('nj', 'New Jersey income tax', w, { amount: w.cell('nj_total_tax'), inner: nj, share: shareOf(v, 'nj_total_tax') }) +
       breakdownEnd(v, input, w, rw) + '</section>';
   }
 
   function balanceEmptyCard() {
-    return '<section class="card result" id="card-balance-empty"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2>' +
+    return '<section class="card result" id="card-balance-empty"><p class="result-kicker">Result</p><h2>At tax time</h2>' +
       '<p class="hint">Enter what was taken out to see your refund or amount owed.</p></section>';
   }
   // The federal row's extra Social Security line (docs/spec.md section 17.10), shown only when there is some. Joint: each
@@ -2892,7 +2884,7 @@
     });
     if (separateNow() && rw) {
       var rows = jrows.filter(function (r) { return have.indexOf(r[1]) >= 0; });
-      return '<section class="card result" id="card-balance"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2>' +
+      return '<section class="card result" id="card-balance"><p class="result-kicker">Result</p><h2>At tax time</h2>' +
         '<table class="returns" id="returns-balance"><thead><tr><th></th><th class="num" scope="col">You</th><th class="num" scope="col">Your spouse</th>' +
         '<th class="num" scope="col">Together</th></tr></thead><tbody>' + rows.map(function (r) {
           // A return counts as assumed when its own amount was left blank.
@@ -2905,7 +2897,7 @@
         }).join('') + '</tbody></table></section>';
     }
     var rows = jrows;
-    return '<section class="card result" id="card-balance"><p class="result-kicker">What this means for your tax</p><h2>At tax time</h2><table><tbody>' + rows.map(function (r) {
+    return '<section class="card result" id="card-balance"><p class="result-kicker">Result</p><h2>At tax time</h2><table><tbody>' + rows.map(function (r) {
       var assumed = withheldWasBlank(input, r[1]);
       var b = fmtBalance(v[r[1] + '_balance']);
       return '<tr data-jurisdiction="' + r[1] + '"><th scope="row">' + r[0] +
@@ -3194,27 +3186,27 @@
     }
     var more = Math.round((tX - taxAt(x + DON_WINDOW)) / 10), less = x >= DON_WINDOW ? taxAt(x - DON_WINDOW) - tX : 0;
     var bands = scan.bands, max = scale.max;
-    var h = '<p class="don-head" id="donation-line">' + head + '</p>' +
-      '<p id="donation-rate">' + escapeHtml(donationRateText(x, more, less)) + '</p>';
+    var h = '<p class="don-head" id="donation-line">' + head + '</p>',
+      d = '<p id="donation-rate">' + escapeHtml(donationRateText(x, more, less)) + '</p>';
     if (bands.length) {
-      h += '<ul class="don-bands" id="donation-bands" aria-label="How the saving changes with the amount">' + bands.map(function (b, i) {
+      d += '<ul class="don-bands" id="donation-bands" aria-label="How the saving changes with the amount">' + bands.map(function (b, i) {
         return '<li>' + escapeHtml(bandText(b, i, bands.length, scan, max)) + '</li>';
       }).join('') + '</ul>';
       var atMax = Math.round(scan.pts[0].tax - scan.pts[scan.pts.length - 1].tax);
       if (atMax !== 0) {
-        h += '<p class="hint" id="donation-chart-note">The shaded line shows the tax saved at each amount, ' +
+        d += '<p class="hint" id="donation-chart-note">The shaded line shows the tax saved at each amount, ' +
           (atMax > 0 ? 'reaching ' + fmtMoney(atMax) : 'ending at ' + fmtMoney(atMax)) + ' at ' + fmtMoney(max) + '.</p>';
       }
     }
     var b = x > 0 && ctx.noDonation ? donationBreakdown(v, ctx.noDonation) : null;
     if (b && (Math.round(b.fed) || Math.round(b.ny) || Math.round(b.nyc) || Math.round(b.yonkers) || Math.round(b.nj))) {
       var rows = byTaxRows(input);
-      h += '<details data-open-key="donations"' + (openDetails.donations ? ' open' : '') + '><summary>By tax</summary>' +
-        '<table class="donation-breakdown"><tbody>' + rows.map(function (r) {
+      d += '<table class="donation-breakdown"><tbody>' + rows.map(function (r) {
           return '<tr><th scope="row">' + r[1] + '</th><td class="num" data-donation="' + r[0] + '">' + escapeHtml(changeText(b[r[0]])) + '</td></tr>';
         }).join('') + '<tr class="total"><th scope="row">Total tax</th><td class="num" data-donation="total">' + escapeHtml(changeText(saved)) + '</td></tr></tbody></table>' +
-        '<p class="hint">Compared with giving nothing.</p></details>';
+        '<p class="hint">Compared with giving nothing.</p>';
     }
+    h += '<details data-open-key="donations" id="donation-details"' + (openDetails.donations ? ' open' : '') + '><summary>Details</summary>' + d + '</details>';
     return { html: h, chart: bands.length ? donationChart(scan, max, x) : '', saved: saved, more: more, less: less, bands: bands, scale: scale };
   }
   // Keeps the slider in step with the number box. keepScale: the slider itself moved, so its range must not jump.
@@ -3263,10 +3255,10 @@
     ]);
     var exemptions = resultRows(v, w, [
       { label: 'New York dependent exemptions', key: showNy ? 'ny_exemptions' : '_none' },
-      { label: onePersonNow() ? 'New Jersey exemptions (you and your dependents)' : separateNow() ? 'New Jersey exemptions (both returns)' : 'New Jersey exemptions (you, your spouse and dependents)', key: 'nj_exemptions' }
+      { label: separateNow() ? 'New Jersey exemptions (both returns)' : 'New Jersey exemptions', key: 'nj_exemptions' }
     ]);
     var none = input.dependents.length ? 'No family credits at your income.' : 'Add a child to see credits.';
-    return '<section class="card result" id="card-family"><p class="result-kicker">What this means for your tax</p><h2>Credits for your family</h2>' +
+    return '<section class="card result" id="card-family"><p class="result-kicker">Result</p><h2>Credits for your family</h2>' +
       (credits ? '<table class="lines-table"><tbody>' + credits + '</tbody></table>' : '<p class="hint" id="family-none">' + none + '</p>') +
       (exemptions ? '<table class="lines-table"><tbody>' + exemptions + '</tbody></table>' : '') + '</section>';
   }
@@ -3287,10 +3279,10 @@
     ]);
     var exemptions = resultRows(v, w, [
       { label: 'New York dependent exemptions', key: 'ny_exemptions' },
-      { label: onePersonNow() ? 'New Jersey exemptions (you and your dependents)' : separateNow() ? 'New Jersey exemptions (both returns)' : 'New Jersey exemptions (you, your spouse and dependents)', key: c.njReturn ? 'nj_exemptions' : '_none' }
+      { label: separateNow() ? 'New Jersey exemptions (both returns)' : 'New Jersey exemptions', key: c.njReturn ? 'nj_exemptions' : '_none' }
     ]);
     var none = input.dependents.length ? 'No family credits at your income.' : 'Add a child to see credits.';
-    return '<section class="card result" id="card-family"><p class="result-kicker">What this means for your tax</p><h2>Credits for your family</h2>' +
+    return '<section class="card result" id="card-family"><p class="result-kicker">Result</p><h2>Credits for your family</h2>' +
       (credits ? '<table class="lines-table"><tbody>' + credits + '</tbody></table>' : '<p class="hint" id="family-none">' + none + '</p>') +
       (exemptions ? '<table class="lines-table"><tbody>' + exemptions + '</tbody></table>' : '') + '</section>';
   }
@@ -3303,17 +3295,17 @@
       { label: 'Deduction used', key: 'fed_itemizes', keep: true },
       { label: 'Standard deduction', key: 'fed_std_deduction', keep: true },
       { label: 'Itemized total', key: 'fed_itemized_total', keep: true },
-      { label: 'State and local taxes (after the limit)', key: 'fed_salt_deduction' },
+      { label: 'State and local taxes (capped)', key: 'fed_salt_deduction' },
       { label: 'Donations deducted', key: 'fed_charity_deduction' }
     ]) + (homeCtx(input).nyReturn ? group('New York', [
       { label: 'Deduction used', key: 'ny_itemizes', keep: true },
       { label: 'Amount', key: 'ny_deduction', keep: true }
     ]) : '') + (isNyHome(input) ? '' : group('New Jersey', [
       { label: 'Benefit used', key: 'nj_uses_property_deduction', keep: true },
-      { label: 'Deduction amount', key: 'nj_property_deduction' },
+      { label: 'Deduction', key: 'nj_property_deduction' },
       { label: 'Credit amount', key: 'nj_property_credit' }
     ]));
-    return '<section class="card result" id="card-deductions"><p class="result-kicker">What this means for your tax</p><h2>What your deductions did</h2>' +
+    return '<section class="card result" id="card-deductions"><p class="result-kicker">Result</p><h2>What your deductions did</h2>' +
       '<div class="ded-grid">' + body + '</div>' + hsaImpact(v, input, w, noHsa) + '</section>';
   }
 
@@ -3362,7 +3354,7 @@
       }).join('') + '<tr class="total"><th scope="row">Total tax</th><td class="num" data-hsa="total">' + escapeHtml(changeText(saved)) + '</td></tr></tbody></table>' +
       '<p class="hint">Compared with no HSA money.</p></details>';
     return '<div class="hsa-impact" id="hsa-impact"><h3>HSA</h3><p id="hsa-line">Your HSA of ' + w.cell('hsa_total') + ' ' + head + '</p>' +
-      '<p class="hint" id="hsa-why">' + escapeHtml(why) + '</p>' + (saved !== 0 ? table : '') + '</div>';
+      (saved !== 0 ? table.replace('<summary>By tax</summary>', '<summary>By tax</summary><p class="hint" id="hsa-why">' + escapeHtml(why) + '</p>') : '') + '</div>';
   }
 
   function incomeCard(v, input, w) {
@@ -3375,13 +3367,11 @@
         ['fed_wages', 'ny_source_wages', 'nj_wages'].map(function (k) { return '<td class="num">' + w.cell(k + suf) + '</td>'; }).join('') + '</tr>';
     });
     rows.push('<tr id="income-row-inv"><th scope="row">Investment income</th><td class="num">' + w.cell('investment_income') + '</td>' +
-      '<td class="num muted">not taxed</td><td class="num" data-same-as="investment_income">' + escapeHtml(fmtMoney(v.investment_income)) + '</td></tr>' +
-      '<tr class="note-row"><td colspan="4"><span class="hint">Not New York income, but it raises the New York rate on your New York wages.</span></td></tr>');
-    return '<section class="card result" id="card-income"><p class="result-kicker">What this means for your tax</p><h2>Where your income is taxed</h2>' +
+      '<td class="num muted">not taxed</td><td class="num" data-same-as="investment_income">' + escapeHtml(fmtMoney(v.investment_income)) + '</td></tr>');
+    return '<section class="card result" id="card-income"><p class="result-kicker">Result</p><h2>Where your income is taxed</h2>' +
       '<table class="income"><thead><tr><th></th><th class="num" scope="col">Federal</th><th class="num" scope="col">New York</th>' +
       '<th class="num" scope="col">New Jersey</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
-      '<p>Taxed by both states' + (njNoTaxLine(v, input.year) ? '' : ' (New Jersey credits the New York tax on it)') + ': <strong>' + w.cell('nj_income_taxed_by_ny') + '</strong></p>' +
-      '<p class="hint">Each tax counts wages differently. For example, New Jersey taxes health premiums and health FSA money.</p></section>';
+      '<p>Taxed by both states: <strong>' + w.cell('nj_income_taxed_by_ny') + '</strong></p></section>';
   }
 
   // One row per concept; columns are [Federal, New York, New Jersey] keys, null = no such line (shown as a dash).
@@ -3399,44 +3389,42 @@
     rows.push('<tr id="income-row-inv"><th scope="row">Investment income</th><td class="num">' + w.cell('investment_income') + '</td>' +
       '<td class="num" data-same-as="investment_income">' + escapeHtml(fmtMoney(v.investment_income)) + '</td>' +
       (c.njReturn ? '<td class="num muted">not taxed</td>' : '') + '</tr>');
-    var both = c.njReturn ? '<p>Earned in New Jersey: <strong>' + w.cell('nj_nr_source_income') + '</strong>. Taxed by both states (New York credits the New Jersey tax on it): <strong>' +
+    var both = c.njReturn ? '<p>Earned in New Jersey: <strong>' + w.cell('nj_nr_source_income') + '</strong>. Taxed by both states: <strong>' +
       w.cell('ny_income_taxed_by_nj') + '</strong></p>' : '';
-    return '<section class="card result" id="card-income"><p class="result-kicker">What this means for your tax</p><h2>Where your income is taxed</h2>' +
+    return '<section class="card result" id="card-income"><p class="result-kicker">Result</p><h2>Where your income is taxed</h2>' +
       '<table class="income"><thead><tr><th></th>' + cols.map(function (k) { return '<th class="num" scope="col">' + k[0] + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + rows.join('') + '</tbody></table>' + both +
-      '<p class="hint">Living in ' + HOME_NAME[c.home] + ', all your income is taxed by New York' + (c.nyc ? ' and New York City' : c.yonkersHome ? ' and Yonkers' : '') + '.' +
-      (c.njReturn ? ' New Jersey taxes only the pay earned there, and New York gives a credit for that tax.' : '') + '</p></section>';
+      '</tr></thead><tbody>' + rows.join('') + '</tbody></table>' + both + '</section>';
   }
   function comparisonRows(v) {
     var fedUsed = v.fed_itemizes ? 'fed_itemized_total' : 'fed_std_deduction';
     var fedUnused = v.fed_itemizes ? 'fed_std_deduction' : 'fed_itemized_total';
     return [
       { label: 'Total income', keys: ['fed_agi', 'ny_federal_agi', 'nj_gross_income'] },
-      { label: 'Wages after paycheck deductions', keys: ['fed_wages', null, null] },
-      { label: 'Income earned in New York', keys: [null, 'ny_source_income', null] },
+      { label: 'Wages after deductions', keys: ['fed_wages', null, null] },
+      { label: 'Earned in New York', keys: [null, 'ny_source_income', null] },
       { label: 'Deduction used', keys: ['fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction'], keep: true },
-      { label: 'Deduction amount', keys: [fedUsed, 'ny_deduction', 'nj_property_deduction'] },
-      { label: v.fed_itemizes ? 'Standard deduction (not used)' : 'Itemized deductions total (not used)', keys: [fedUnused, null, null] },
-      { label: 'State and local taxes deducted (after the limit)', keys: ['fed_salt_deduction', null, null] },
+      { label: 'Deduction', keys: [fedUsed, 'ny_deduction', 'nj_property_deduction'] },
+      { label: v.fed_itemizes ? 'Standard deduction' : 'Itemized total', keys: [fedUnused, null, null] },
+      { label: 'State and local taxes (capped)', keys: ['fed_salt_deduction', null, null] },
       { label: 'Donations deducted', keys: ['fed_charity_deduction', null, null] },
       { label: 'Exemptions', keys: [null, 'ny_exemptions', 'nj_exemptions'] },
       { label: 'Taxable income', keys: ['fed_taxable_income', 'ny_taxable_income', 'nj_taxable_income'] },
       { label: 'Tax before credits', keys: ['fed_regular_tax', 'ny_tax_before_credits', 'nj_tax_before_credits'] },
       { label: 'Minimum tax (AMT)', keys: ['fed_amt', null, null] },
       { label: 'Tax on investment income (3.8%)', keys: ['fed_niit', null, null] },
-      { label: 'Extra Medicare tax on high earners', keys: ['fed_addl_medicare', null, null] },
+      { label: 'Extra Medicare tax (0.9%)', keys: ['fed_addl_medicare', null, null] },
       { label: 'Child tax credit', keys: ['fed_ctc_nonrefundable', null, 'nj_ctc'] },
       { label: 'Refundable part of the child tax credit', keys: ['fed_actc', null, null] },
       { label: 'Earned income credit', keys: ['fed_eitc', null, 'nj_eitc'] },
       { label: 'Childcare credit', keys: ['fed_care_credit', null, 'nj_care_credit'] },
       { label: 'New York credits (all together)', keys: [null, 'ny_credits', null] },
-      { label: 'Credit for tax paid to New York', keys: [null, null, 'nj_coj_credit'] },
+      { label: 'Credit for New York tax', keys: [null, null, 'nj_coj_credit'] },
       { label: 'Property tax credit', keys: [null, null, 'nj_property_credit'] },
-      { label: 'Tax after credits, before the New York share', keys: [null, 'ny_base_tax', null] },
-      { label: 'Share of your income earned in New York', keys: [null, separateNow() ? null : 'ny_income_pct', null], keep: !separateNow() },
+      { label: 'Tax before New York share', keys: [null, 'ny_base_tax', null] },
+      { label: 'Share earned in New York', keys: [null, separateNow() ? null : 'ny_income_pct', null], keep: !separateNow() },
       { label: 'Total tax', keys: ['fed_total_tax', 'ny_tax', 'nj_total_tax'] },
       { label: 'Extra Medicare tax already taken out of pay', keys: ['fed_addl_medicare_withheld', null, null] },
-      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] }
+      { label: 'Taken out', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] }
     ].concat(ssCreditRows(v), [
       { label: 'Refund or amount owed', keys: ['fed_balance', 'ny_balance', 'nj_balance'], keep: true }
     ]);
@@ -3457,32 +3445,32 @@
     var fedUnused = v.fed_itemizes ? 'fed_std_deduction' : 'fed_itemized_total', sep = separateNow();
     return [
       { label: 'Total income', keys: ['fed_agi', 'ny_federal_agi', 'nj_gross_income'] },
-      { label: 'Wages after paycheck deductions', keys: ['fed_wages', null, null] },
+      { label: 'Wages after deductions', keys: ['fed_wages', null, null] },
       { label: 'Income earned in New Jersey', keys: [null, null, 'nj_nr_source_income'] },
       { label: 'Deduction used', keys: ['fed_itemizes', 'ny_itemizes', null], keep: true },
-      { label: 'Deduction amount', keys: [fedUsed, 'ny_deduction', null] },
-      { label: v.fed_itemizes ? 'Standard deduction (not used)' : 'Itemized deductions total (not used)', keys: [fedUnused, null, null] },
-      { label: 'State and local taxes deducted (after the limit)', keys: ['fed_salt_deduction', null, null] },
+      { label: 'Deduction', keys: [fedUsed, 'ny_deduction', null] },
+      { label: v.fed_itemizes ? 'Standard deduction' : 'Itemized total', keys: [fedUnused, null, null] },
+      { label: 'State and local taxes (capped)', keys: ['fed_salt_deduction', null, null] },
       { label: 'Donations deducted', keys: ['fed_charity_deduction', null, null] },
       { label: 'Exemptions', keys: [null, 'ny_exemptions', 'nj_exemptions'] },
       { label: 'Taxable income', keys: ['fed_taxable_income', 'ny_taxable_income', 'nj_taxable_income'] },
       { label: 'Tax before credits', keys: ['fed_regular_tax', 'ny_tax_before_credits', 'nj_tax_before_credits'] },
       { label: 'Minimum tax (AMT)', keys: ['fed_amt', null, null] },
       { label: 'Tax on investment income (3.8%)', keys: ['fed_niit', null, null] },
-      { label: 'Extra Medicare tax on high earners', keys: ['fed_addl_medicare', null, null] },
+      { label: 'Extra Medicare tax (0.9%)', keys: ['fed_addl_medicare', null, null] },
       { label: 'Household credit', keys: [null, 'ny_household_credit', null] },
-      { label: 'Credit for tax paid to New Jersey', keys: [null, 'ny_resident_credit', null] },
+      { label: 'Credit for New Jersey tax', keys: [null, 'ny_resident_credit', null] },
       { label: 'Income taxed by both states', keys: [null, 'ny_income_taxed_by_nj', null] },
-      { label: 'Credits before the child and earned income credits (all together)', keys: [null, 'ny_credits', null] },
+      { label: 'Credits before child and earned income credits', keys: [null, 'ny_credits', null] },
       { label: 'Tax after those credits', keys: [null, 'ny_base_tax', null] },
       { label: 'Child tax credit', keys: ['fed_ctc_nonrefundable', 'ny_escc', null] },
       { label: 'Refundable part of the child tax credit', keys: ['fed_actc', null, null] },
       { label: 'Earned income credit', keys: ['fed_eitc', 'ny_eitc', null] },
       { label: 'Childcare credit', keys: ['fed_care_credit', 'ny_care_credit', null] },
-      { label: 'Share of your income earned in New Jersey', keys: [null, null, sep || !c.njReturn ? null : 'nj_nr_income_pct'], keep: !sep && c.njReturn },
+      { label: 'Share earned in New Jersey', keys: [null, null, sep || !c.njReturn ? null : 'nj_nr_income_pct'], keep: !sep && c.njReturn },
       { label: 'Total tax', keys: ['fed_total_tax', 'ny_tax', 'nj_total_tax'] },
       { label: 'Extra Medicare tax already taken out of pay', keys: ['fed_addl_medicare_withheld', null, null] },
-      { label: 'Taken out during the year', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] }
+      { label: 'Taken out', keys: ['fed_withheld', 'ny_withheld', 'nj_withheld'] }
     ].concat(ssCreditRows(v), [
       { label: 'Refund or amount owed', keys: ['fed_balance', 'ny_balance', 'nj_balance'], keep: true }
     ]);
@@ -3500,13 +3488,13 @@
       h += table('New York City', 'all-nyc', [['nyc_taxable_income', 'Taxable income'], ['nyc_tax_before_credits', 'Tax before credits'],
         ['nyc_household_credit', 'Household credit'], ['nyc_base_tax', 'Tax after the household credit'], ['nyc_school_credit', 'School tax credit'],
         ['nyc_care_credit', 'Childcare credit'], ['nyc_eitc', 'Earned income credit'], ['nyc_elimination_credit', 'Low-income credit'],
-        ['nyc_tax', 'Total tax'], ['nyc_withheld', 'Taken out during the year'], ['nyc_balance', 'Refund or amount owed', 'balance']]);
+        ['nyc_tax', 'Total tax'], ['nyc_withheld', 'Taken out'], ['nyc_balance', 'Refund or amount owed', 'balance']]);
     }
     if (c.yk) {
       var wages = c.yonkersHome ? [] : one ? [['yonkers_wages_a', 'Pay from a Yonkers job']] :
         [['yonkers_wages_a', 'Pay from a Yonkers job, you'], ['yonkers_wages_b', 'Pay from a Yonkers job, your spouse']];
       h += table('Yonkers', 'all-yonkers', [['yonkers_surcharge', 'Resident tax']].concat(wages, [['yonkers_earnings_tax', 'Tax on pay earned there'],
-        ['yonkers_tax', 'Total tax'], ['yonkers_withheld', 'Taken out during the year'], ['yonkers_balance', 'Refund or amount owed', 'balance']]));
+        ['yonkers_tax', 'Total tax'], ['yonkers_withheld', 'Taken out'], ['yonkers_balance', 'Refund or amount owed', 'balance']]));
     }
     return h ? '<div class="local-tables">' + h + '</div>' : '';
   }
@@ -3548,25 +3536,28 @@
       if (isZero(v.health_fsa_total) && isZero(v.health_fsa_a) && isZero(v.health_fsa_b)) zeroItems.push(fsaText);
       else fsaLine = '<p id="health-fsa-numbers">' + fsaText + '</p>';
     }
-    if (zeroItems.length) h += '<p class="hint" id="all-zero">$0 for you: ' + zeroItems.join(', ') + '.</p>';
     if (input) h += localTables(v, w, input);
-    if (!w.placed.donation_savings) h += '<p>Tax saved by your donations: ' + w.cell('donation_savings') + '</p>';
-    h += hsaLine + fsaLine;
+    // Folded under "More numbers": the $0 lines, the donation and HSA amounts, and each person's paycheck taxes.
+    var more = zeroItems.length ? '<p class="hint" id="all-zero">$0 for you: ' + zeroItems.join(', ') + '.</p>' : '';
+    if (!w.placed.donation_savings) more += '<p>Tax saved by your donations: ' + w.cell('donation_savings') + '</p>';
+    more += hsaLine + fsaLine;
 
     var payRows = PAYROLL_PARTS.filter(function (p) { return !(isZero(v[p + '_a']) && (one || isZero(v[p + '_b']))); });
     var payZero = PAYROLL_PARTS.filter(function (p) { return payRows.indexOf(p) < 0; });
-    h += one ? '<h3>Paycheck taxes</h3>' : '<h3>Paycheck taxes, per person</h3>';
+    more += one ? '<h3>Paycheck taxes</h3>' : '<h3>Paycheck taxes, per person</h3>';
     if (payRows.length) {
-      h += '<div class="table-scroll"><table class="compare"><thead><tr><th></th><th class="num" scope="col">' + PEOPLE[0] + '</th>' +
+      more += '<div class="table-scroll"><table class="compare"><thead><tr><th></th><th class="num" scope="col">' + PEOPLE[0] + '</th>' +
         (one ? '' : '<th class="num" scope="col">' + PEOPLE[1] + '</th>') + '</tr></thead><tbody>' + payRows.map(function (p) {
           return '<tr><th scope="row">' + labelOf(p)[0] + '</th><td class="num">' + w.cell(p + '_a') + '</td>' + (one ? '' : '<td class="num">' + w.cell(p + '_b') + '</td>') + '</tr>';
         }).join('') + '</tbody></table></div>';
     }
     if (payZero.length) {
-      h += '<p class="hint" id="pay-zero">$0 for you: ' + payZero.map(function (p) {
+      more += '<p class="hint" id="pay-zero">$0 for you: ' + payZero.map(function (p) {
         return labelOf(p)[0] + (one ? ' ' + w.cell(p + '_a') : ' (' + PEOPLE[0].toLowerCase() + ' ' + w.cell(p + '_a') + ', ' + PEOPLE[1].toLowerCase() + ' ' + w.cell(p + '_b') + ')');
       }).join(', ') + '.</p>';
     }
+    h += '<details class="more-numbers" id="more-numbers" data-open-key="more-numbers"' + (openDetails['more-numbers'] ? ' open' : '') +
+      '><summary>More numbers</summary>' + more + '</details>';
     return '<section class="card" id="card-all"><h2>All the numbers</h2>' + h + '</section>';
   }
 
@@ -4155,9 +4146,9 @@
     },
     NO_JOB_FOR_TAX: function (k) { return 'No job on this return takes out this tax, so pay it directly with an estimated payment (' + W4_ESTIMATE_FORM[k].replace('Form ', '') + ').'; }
   };
-  var W4_LINE_TEXT = { W4_STEP4C: 'Form W-4, Step 4(c), extra withholding', W4_STEP3: 'Form W-4, Step 3, credits',
-    IT2104_LINE3: 'Form IT-2104, line 3, New York State amount', IT2104_LINE4: 'Form IT-2104, line 4, New York City amount',
-    IT2104_LINE5: 'Form IT-2104, line 5, Yonkers amount', NJW4_LINE5: 'Form NJ-W4, line 5, additional amount', NONE: 'no form line' };
+  var W4_LINE_TEXT = { W4_STEP4C: 'Form W-4, Step 4(c)', W4_STEP3: 'Form W-4, Step 3',
+    IT2104_LINE3: 'Form IT-2104, line 3', IT2104_LINE4: 'Form IT-2104, line 4',
+    IT2104_LINE5: 'Form IT-2104, line 5', NJW4_LINE5: 'Form NJ-W4, line 5', NONE: 'no form line' };
   var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var w4Now = null;
   function w4Who(input, i) { return i === 0 || isOnePerson(input) ? 'You' : 'Your spouse'; }
@@ -4197,43 +4188,45 @@
           links.push(w4Goto(b[0], (isOnePerson(input) || rp.people.length === 1 ? '' : (i === 0 ? 'your ' : 'your spouse\'s ')) + b[1]));
         });
       });
+      (notes.how = notes.how || []).push((notes.returnName ? notes.returnName + ', ' : '') + name + ': tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + '.');
       return '<div class="w4-block" data-w4-tax="' + key + '" data-status="' + status + '">' + head +
-        '<p>Tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + '. Enter ' + joinWords(links) + ' to see the plan.</p></div>';
+        '<p>Enter ' + joinWords(links) + ' to see the plan.</p></div>';
     }
-    var facts = '<p class="w4-facts">Tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + SUMMARY_SEP + 'on track to be taken out ' +
+    // The figures behind the plan go in the folded "How this is figured" list; the block keeps only what to do.
+    var facts = 'Tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + SUMMARY_SEP + 'on track to be taken out ' +
       w4Num(key + '.projected_withheld', fmtMoney(t.projected_withheld)) + SUMMARY_SEP +
-      (t.remaining > 0 ? 'short by ' : t.remaining < 0 ? 'too much by ' : 'difference ') + w4Amount(key + '.remaining', t.remaining) + '</p>';
-    var after = '<p>Expected when you file: ' + w4Balance(key + '.balance_after', t.balance_after) + '.</p>';
+      (t.remaining > 0 ? 'short by ' : t.remaining < 0 ? 'too much by ' : 'difference ') + w4Amount(key + '.remaining', t.remaining) + '.';
+    var after = ' Expected when you file: ' + w4Balance(key + '.balance_after', t.balance_after) + '.';
+    var howName = (notes.returnName ? notes.returnName + ', ' : '') + name;
     if (status === 'BALANCED') return block('<p>Nothing to change.</p>');
     if (status === 'INCREASE') {
       people.forEach(function (x) {
         if (!(x.pp.extra_per_check > 0)) return;
         rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT[x.pp.line] + ', add ' + w4Num(x.key + '.extra_per_check', fmtMoney(x.pp.extra_per_check)) +
-          ' per paycheck to what is there now, for the ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks after the change.');
+          ' per paycheck to what is there now, for ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks.');
         if (x.pp.line !== 'W4_STEP4C') notes.agreement = true;
       });
       notes.january = true;
-      return block(list(rows) + after);
+      return block(list(rows), after);
     }
     if (status === 'PAY_DIRECTLY_TOO_LATE' || status === 'PAY_DIRECTLY_NO_LINE') {
       notes.payDirect = true;
       var reason = W4_REASON_TEXT[t.reason] ? W4_REASON_TEXT[t.reason](k) : '';
-      var form = t.reason === 'TOO_LATE' ? ' with an estimated payment (' + W4_ESTIMATE_FORM[k] + ')' : '';
       return block('<p>Pay ' + w4Num(key + '.direct_payment', fmtMoney(t.direct_payment)) + ' directly by ' +
-        w4Num(key + '.due_date', w4Date(t.due_date)) + form + '.</p><p class="w4-why">' + reason + '</p>');
+        w4Num(key + '.due_date', w4Date(t.due_date)) + ' with an estimated payment (' + W4_ESTIMATE_FORM[k] + ').</p>', reason ? ' ' + reason : '');
     }
     if (status === 'DECREASE_STEP3' || status === 'DECREASE_STEP3_CAPPED') {
       people.forEach(function (x) {
         if (!(x.pp.step3_add > 0)) return;
         rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT.W4_STEP3 + ', add ' + w4Num(x.key + '.step3_add', fmtMoney(x.pp.step3_add)) +
-          ' to what is there now. Leave Step 4(c) as it is. Covers the ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks after the change.');
+          ' to what is there now. Leave Step 4(c) as it is. Covers ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks.');
       });
       var year = input.year;
       var method = '<p class="w4-why">If your W-4 is from before ' + year + ', ' +
         'fill in a new ' + year + ' W-4 the same way and add the amount on Step 3.' +
         (status === 'DECREASE_STEP3_CAPPED' ? ' This only brings federal withholding to zero; if Step 4(c) has an amount, lower it first.' : '') + '</p>';
       notes.january = true;
-      return block(list(rows) + method + after);
+      return block(list(rows) + method, after);
     }
     if (status === 'OVER_WITHHELD') {
       var takers = people.filter(function (x) { return x.pp.share > 0; });
@@ -4259,7 +4252,10 @@
     }
     return '';
     function list(items) { return items.length ? '<ul class="w4-actions">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : ''; }
-    function block(body) { return '<div class="w4-block" data-w4-tax="' + key + '" data-status="' + status + '">' + head + facts + body + '</div>'; }
+    function block(body, more) {
+      (notes.how = notes.how || []).push(howName + ': ' + facts + (more || ''));
+      return '<div class="w4-block" data-w4-tax="' + key + '" data-status="' + status + '">' + head + body + '</div>';
+    }
   }
   // Draft section 8: the penalty-free amount per return, shown only for a tax still short.
   function w4PenaltyHtml(r, rp, notes) {
@@ -4272,14 +4268,16 @@
       var v = pf[x[0]];
       if (v === null || v === undefined || !shortOf(x[1])) return;
       var key = r + '.penalty.' + x[0];
-      out.push(x[2] + ': ' + (v > 0 ? 'withholding at least ' + w4Num(key, fmtMoney(v)) + ' more avoids a penalty.'
+      out.push((notes.returnName ? notes.returnName + ', ' : '') + x[2] + ': ' + (v > 0 ? 'withholding at least ' + w4Num(key, fmtMoney(v)) + ' more avoids a penalty.'
         : 'no extra needed to avoid a penalty (' + w4Num(key, '$0') + ').') + ' To owe nothing, use the amounts above.');
       if (x[0] !== 'nj' && pf.provisional) notes.provisional = true;
     });
     return out;
   }
   function w4ReturnHtml(r, rp, input, multi, notes) {
-    var head = multi ? '<h3 class="w4-return-head">' + (rp.people[0] === 0 ? 'Your return' : 'Your spouse\'s return') + '</h3>' : '';
+    var title = rp.people[0] === 0 ? 'Your return' : 'Your spouse\'s return';
+    var head = multi ? '<h3 class="w4-return-head">' + title + '</h3>' : '';
+    notes.returnName = multi ? title : '';
     if (rp.status === 'NO_INPUT') {
       var who = rp.people[0];
       if (input.spouses[who].workState === 'none') return '';
@@ -4310,9 +4308,8 @@
       return t && t.status !== 'NOT_APPLICABLE' && !quiet ? w4TaxHtml(r, k, t, rp, input, notes) : '';
     }).join('');
     if (inputHome(input) === 'Yonkers' && ['ny', 'yonkers'].some(function (k) { return rp[k] && rp[k].status === 'INCREASE'; })) notes.yonkersLine = true;
-    var pen = w4PenaltyHtml(r, rp, notes);
-    return '<section class="w4-return" data-w4-return="' + r + '" data-status="READY">' + head + blocks +
-      (pen.length ? '<ul class="w4-penalty">' + pen.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '') + '</section>';
+    notes.penalty = (notes.penalty || []).concat(w4PenaltyHtml(r, rp, notes));
+    return '<section class="w4-return" data-w4-return="' + r + '" data-status="READY">' + head + blocks + '</section>';
   }
   function w4LimitsHtml(year) {
     var E = root.TaxEngine, P = E && E.PARAMS && E.PARAMS[year];
@@ -4354,7 +4351,7 @@
     }).join(', ');
     return '<div class="w4-copy" id="w4-copy-box"><p>Projected for the year: ' + list + '.</p>' +
       '<button type="button" id="w4-copy" data-w4-copy="1">Copy these into Tax already taken out</button>' +
-      '<span class="hint">Only when you click. Replaces what is in those boxes, so your refund or amount owed uses these totals.</span></div>';
+      '<span class="hint">Only when you click. Replaces what is in those boxes.</span></div>';
   }
   function copyW4Totals() {
     var targets = w4CopyTargets(w4Now && w4Now.plan, w4Now && w4Now.input);
@@ -4372,25 +4369,29 @@
     w4Now = { plan: plan || null, input: input };
     var limits = w4LimitsHtml(input.year);
     if (!plan) {
-      var intro = people.length ? 'Fill in the pay stub boxes above to see what to change.' : 'No one on this return is working, so there are no paychecks to adjust.';
-      return '<div class="w4-out" data-w4-state="empty"><p class="hint">' + intro + '</p>' + limits + '</div>';
+      var intro = people.length ? '' : '<p class="hint">No one on this return is working, so there are no paychecks to adjust.</p>';
+      return '<div class="w4-out" data-w4-state="empty">' + intro + limits + '</div>';
     }
     var notes = {}, multi = plan.returns.length > 1;
     var body = plan.returns.map(function (rp, r) { return w4ReturnHtml(r, rp, input, multi, notes); }).join('');
     var large = plan.warnings.filter(function (w) { var k = w4WarningInfo(w).kind; return k === 'w4-large' || k === 'w4-over-pay'; }).map(function (w) { return w4WarningInfo(w).text; });
-    var lines = large.slice();
-    if (notes.agreement) lines.push('Your employer must agree to New York and New Jersey dollar amounts.');
+    // Shown: what changes what you do. Folded under "How this is figured": the figures, the penalty floor and the method notes.
+    var lines = large.slice(), how = (notes.how || []).concat(notes.penalty || []);
     if (notes.yonkersLine) lines.push('Extra on line 3 does not raise the Yonkers amount; the Yonkers extra goes on line 5.');
-    if (notes.noAllowances) lines.push('The New York and New Jersey forms cannot lower withholding by a chosen amount. You get the extra back when you file. ' +
+    if (notes.january) lines.push('In January, give your employer a new form again. These amounts are too high for a whole year.');
+    if (notes.agreement) how.push('Your employer must agree to New York and New Jersey dollar amounts.');
+    if (notes.noAllowances) how.push('The New York and New Jersey forms cannot lower withholding by a chosen amount. You get the extra back when you file. ' +
       'Their allowances follow the form worksheets, not the refund.');
-    if (notes.january) lines.push('In January, give your employer a new form again. These amounts are sized for this year\'s last few paychecks, far too much for a whole year.');
-    if (notes.payDirect) lines.push('A payment made in January counts only from that date; a penalty for earlier in the year may still apply.');
-    if (notes.provisional) lines.push('The ' + input.year + ' federal and New York penalty forms are not out yet, so this uses the rules published so far.');
+    if (notes.payDirect) how.push('A payment made in January counts only from that date; a penalty for earlier in the year may still apply.');
+    if (notes.provisional) how.push('The ' + input.year + ' federal and New York penalty forms are not out yet, so this uses the rules published so far.');
     var ready = plan.returns.some(function (rp) { return rp.status === 'READY'; });
-    if (ready) lines.push('Assumes each remaining paycheck withholds what the latest one did.');
+    if (ready) how.push('Assumes each remaining paycheck withholds what the latest one did.');
+    how.push('A new form must start by the first payroll period ending 30 or more days after your employer gets it.');
     return '<div class="w4-out" data-w4-state="plan">' + body +
       (lines.length ? '<ul class="w4-notes">' + lines.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '') +
-      (ready ? w4CopyHtml(plan, input) : '') + limits + '</div>';
+      (ready ? w4CopyHtml(plan, input) : '') +
+      '<details class="w4-limits w4-how" id="w4-how" data-open-key="w4-how"' + (openDetails['w4-how'] ? ' open' : '') + '>' +
+      '<summary>How this is figured</summary><ul>' + how.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>' + limits + '</div>';
   }
   function w4Summary(input) {
     var plan = w4Now && w4Now.plan;
@@ -4475,7 +4476,7 @@
   }
 
   function notesHtml() {
-    return '<footer class="notes" id="notes"><p id="saved-note">Saved in this browser only.</p>' +
+    return '<footer class="notes" id="notes">' +
       '<details id="not-covered" data-open-key="notes"' + (openDetails.notes ? ' open' : '') + '><summary>What this does not cover</summary>' +
       '<ul>' + NOT_COVERED.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' +
       '<p>This is an estimate, not tax advice.</p></details></footer>';

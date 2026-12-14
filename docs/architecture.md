@@ -129,6 +129,7 @@ One `<script id="engine-script">` (the inlined engine) and one `<script id="ui-s
 | `SECTION_OF_FIELD` | the section (and so the step) of each field, used by the "go to" links of the check list; `home` and `filing-status` focus the picked radio button |
 | `fitTabs` | the step bar takes the widest form that fits without a cut label or sideways scroll: full labels, short labels (`fit-short`), then icons with the current step's label (`fit-icons`). Measured on load, on resize, on each step change and status change, so wider fonts and warning marks never cut a label |
 | `choiceGroupHtml`, `syncChoiceHints` | the two four-way choices (where you live, filing status): one compact row of radio buttons writing a hidden saved field, with only the picked choice's hint shown under the row |
+| Folds | each input section's one-line summary shows only while the section is folded. Detail behind a result sits in a closed `<details>` with a `data-open-key`, its open state saved under `results`: the tax rows (`row-*`), "How this is figured" (`w4-how`: the W-4 plan's figures, penalty floor and method notes; the action lines stay shown), "What this helper does not cover" (`w4-limits`), the donation "Details" (`donations`), the HSA "By tax" (`hsa`), "More numbers" (`more-numbers`: the $0 lines, donation and HSA amounts, paycheck taxes per person), "Each return" (`each-return` on Full breakdown, `returns` on Income, filing separately) and "What this does not cover" (`notes`) |
 
 ### Inputs to engine keys
 
@@ -159,7 +160,7 @@ Stored in `localStorage` under `STORAGE_KEY = 'nj-ny-tax-calculator'`, written b
   year: 2026,            // year shown
   tab: "...",            // selected tab
   open: { id: true },    // open input sections
-  results: { id: true }, // open result rows
+  results: { id: true }, // open result folds (data-open-key)
   years: {
     "2025": { "<field id>": "<text as typed>", ..., confirmed: [ { kind, field, text } ] },
     "2026": { ... } } }
