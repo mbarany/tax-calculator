@@ -1,0 +1,1294 @@
+{
+  "about": "gatherInput() with both extra Social Security boxes filled (docs/spec.md sections 17.9 and 17.10), for the household of gather-input-by-home-and-status.json at every home and filing status. Each expected input is that file's input plus spouses[i].socialSecurityWithheld, added last: both people for joint and separate, only you for single and head of household (your spouse's entry is kept in the form and never sent).",
+  "household": {
+    "s0-work": "NY",
+    "s1-work": "NJ",
+    "s0-salary": "148,000",
+    "s1-salary": "71,500",
+    "s0-k401": "12,000",
+    "s1-health": "2,300",
+    "s0-hsa": "3,100",
+    "s0-age55": true,
+    "s1-hsa": "2,100",
+    "s0-yonkers": true,
+    "interest": "1,650",
+    "ord-div": "900",
+    "qual-div": "400",
+    "lt-gains": "5,000",
+    "donations": "3,300",
+    "property-tax": "12,600",
+    "mortgage": "15,100",
+    "dep-u6": "2",
+    "dep-4-5": "1",
+    "dep-6-12": "1",
+    "dep-adult": "1",
+    "childcare": "6,800",
+    "dcfsa-amount": "5,000",
+    "dcfsa-spouse": "1",
+    "wh-fed": "24,600",
+    "wh-ny": "7,900",
+    "wh-nj": "900",
+    "wh-nyc": "1,200",
+    "wh-yonkers": "300",
+    "sp-wh-fed": "9,000",
+    "sp-wh-ny": "1,000",
+    "sp-wh-nj": "1,500",
+    "sp-wh-nyc": "400",
+    "sp-wh-yonkers": "100",
+    "share-invest": "35",
+    "share-property": "60",
+    "share-mortgage": "40",
+    "share-donations": "100",
+    "claim-dep-6-12": "1",
+    "claim-dep-adult": "0",
+    "childcare-return": "auto",
+    "s0-ssw": "11,800.45",
+    "s1-ssw": "12,000"
+  },
+  "expected": {
+    "NJ joint": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": 900,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      }
+    },
+    "NJ separate": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": 900,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": 9000,
+            "ny": null,
+            "nj": 1500,
+            "yonkers": null
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 3,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 9,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 30,
+          "student": false,
+          "claimedBy": 0
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "filingStatus": "separate",
+      "allocation": {
+        "investmentShareA": 0.35,
+        "propertyTaxShareA": 0.6,
+        "mortgageShareA": 0.4,
+        "donationShareA": 1
+      }
+    },
+    "NJ single": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": 900,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "filingStatus": "single"
+    },
+    "NJ hoh": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": 900,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "filingStatus": "hoh"
+    },
+    "NY joint": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": 900,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NY"
+    },
+    "NY separate": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": 9000,
+            "ny": 1000,
+            "nj": 1500,
+            "yonkers": null
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 4,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 9,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 30,
+          "student": false,
+          "claimedBy": 0
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NY",
+      "filingStatus": "separate",
+      "allocation": {
+        "investmentShareA": 0.35,
+        "propertyTaxShareA": 0.6,
+        "mortgageShareA": 0.4,
+        "donationShareA": 1
+      }
+    },
+    "NY single": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NY",
+      "filingStatus": "single"
+    },
+    "NY hoh": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NY",
+      "filingStatus": "hoh"
+    },
+    "NYC joint": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": 900,
+            "nyc": 1200,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "nyc": null,
+            "yonkers": null
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NYC"
+    },
+    "NYC separate": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "nyc": 1200,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": 9000,
+            "ny": 1000,
+            "nj": 1500,
+            "nyc": 400,
+            "yonkers": null
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 4,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 9,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 30,
+          "student": false,
+          "claimedBy": 0
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NYC",
+      "filingStatus": "separate",
+      "allocation": {
+        "investmentShareA": 0.35,
+        "propertyTaxShareA": 0.6,
+        "mortgageShareA": 0.4,
+        "donationShareA": 1
+      }
+    },
+    "NYC single": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "nyc": 1200,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "nyc": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NYC",
+      "filingStatus": "single"
+    },
+    "NYC hoh": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "nyc": 1200,
+            "yonkers": 300
+          },
+          "workInYonkers": true,
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "nyc": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "NYC",
+      "filingStatus": "hoh"
+    },
+    "Yonkers joint": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": 900,
+            "yonkers": 300
+          },
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "Yonkers"
+    },
+    "Yonkers separate": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "yonkers": 300
+          },
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "NJ",
+          "salary": 71500,
+          "k401": 0,
+          "healthPremiums": 2300,
+          "healthFsa": 0,
+          "hsa": 2100,
+          "age55": false,
+          "withheld": {
+            "fed": 9000,
+            "ny": 1000,
+            "nj": 1500,
+            "yonkers": 100
+          },
+          "socialSecurityWithheld": 12000
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 1
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 4,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 9,
+          "student": false,
+          "claimedBy": 1
+        },
+        {
+          "age": 30,
+          "student": false,
+          "claimedBy": 0
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "Yonkers",
+      "filingStatus": "separate",
+      "allocation": {
+        "investmentShareA": 0.35,
+        "propertyTaxShareA": 0.6,
+        "mortgageShareA": 0.4,
+        "donationShareA": 1
+      }
+    },
+    "Yonkers single": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "yonkers": 300
+          },
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "Yonkers",
+      "filingStatus": "single"
+    },
+    "Yonkers hoh": {
+      "year": 2026,
+      "spouses": [
+        {
+          "workState": "NY",
+          "salary": 148000,
+          "k401": 12000,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 3100,
+          "age55": true,
+          "withheld": {
+            "fed": 24600,
+            "ny": 7900,
+            "nj": null,
+            "yonkers": 300
+          },
+          "socialSecurityWithheld": 11800.45
+        },
+        {
+          "workState": "none",
+          "salary": 0,
+          "k401": 0,
+          "healthPremiums": 0,
+          "healthFsa": 0,
+          "hsa": 0,
+          "age55": false,
+          "withheld": {
+            "fed": null,
+            "ny": null,
+            "nj": null,
+            "yonkers": null
+          }
+        }
+      ],
+      "hsaCoverage": "family",
+      "dcfsa": {
+        "amount": 5000,
+        "spouse": 0
+      },
+      "dependents": [
+        {
+          "age": 3,
+          "student": false
+        },
+        {
+          "age": 4,
+          "student": false
+        },
+        {
+          "age": 9,
+          "student": false
+        },
+        {
+          "age": 30,
+          "student": false
+        }
+      ],
+      "childcare": 6800,
+      "interest": 1650,
+      "ordDividends": 900,
+      "qualDividends": 400,
+      "stGains": 0,
+      "ltGains": 5000,
+      "donations": 3300,
+      "propertyTax": 12600,
+      "mortgageInterest": 15100,
+      "options": {
+        "ny2026CharityUsesFederalFloor": false,
+        "niitStateTaxAllocation": "prorate"
+      },
+      "home": "Yonkers",
+      "filingStatus": "hoh"
+    }
+  }
+}

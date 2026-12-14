@@ -68,6 +68,11 @@ const GROUPS = [
 ];
 
 function money(n) { const r = Math.round(n); return (r < 0 ? '-$' : '$') + Math.abs(r).toLocaleString('en-US'); }
+// Page money to the cent ("$861.80"); balanceMoney keeps whole dollars as before and adds cents only when the amount has them
+// (only the extra Social Security credit, docs/spec.md section 17.10, gives a balance cents).
+function centsMoney(n) { const c = Math.round(Math.abs(n) * 100); return (n < 0 ? '-$' : '$') + Math.floor(c / 100).toLocaleString('en-US') + '.' + String(c % 100).padStart(2, '0'); }
+function balanceMoney(n) { return Math.round(n * 100) % 100 === 0 ? money(n) : centsMoney(n); }
+const SS_CREDIT_KEYS = new Set(['fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b']);
 function unmoney(s) { const m = /^(-?)\$([\d,]+)$/.exec(s); assert.ok(m, 'not a dollar amount: ' + s); return (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')); }
 function changeText(n) {
   const r = Math.round(n);
@@ -81,10 +86,12 @@ function expectedText(key, v, all, column) {
   if (key === 'effective_rate') return (v * 100).toFixed(1) + '%';
   if (key === 'ny_income_pct' || key === 'nj_nr_income_pct') return (v * 100).toFixed(2) + '%';
   if (BALANCE_KEYS.has(key)) {
-    if (Math.round(v) > 0) return (column ? 'Owes ' : 'You owe ') + money(v);
-    if (Math.round(v) < 0) return 'Refund of ' + money(-v);
+    const c = Math.round(v * 100);
+    if (c > 0) return (column ? 'Owes ' : 'You owe ') + balanceMoney(c / 100);
+    if (c < 0) return 'Refund of ' + balanceMoney(-c / 100);
     return '$0, nothing owed or refunded';
   }
+  if (SS_CREDIT_KEYS.has(key)) return centsMoney(v);
   if (key === 'donation_savings') return changeText(v);
   if (CREDIT_KEYS.has(key) && v > 0) return '-' + money(v);
   return money(v);
@@ -131,6 +138,7 @@ function makeElement(id) {
     el.classList.add('money-input');
   }
   if (/^sp-wh-(fed|ny|nj|nyc|yonkers)$/.test(id)) el.classList.add('money-input');
+  if (/^s[01]-ssw$/.test(id)) el.classList.add('money-input');
   if (/^s[01]-ps-(pay|td-\w+|pc-\w+)$/.test(id)) el.classList.add('money-input');
   if (/^s[01]-ps-(left|before)$/.test(id)) el.classList.add('whole-input');
   if (/^share-/.test(id) || id === 'w4-share-pct') el.classList.add('pct-input');
@@ -278,7 +286,8 @@ function checkDisplay(page, run) {
   assert.ok(/data-key="take_home"/.test(page.el('band-numbers').innerHTML) && /id="check-pill"/.test(page.el('band-checks').innerHTML), 'band holds numbers and the check pill');
   assert.ok(/id="checks"/.test(page.el('checks-drop').innerHTML) && !/id="checks"/.test(page.el('band-checks').innerHTML), 'check list in the dropdown');
   // Each tab gets its own result card.
-  const anyWithholding = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null));
+  // The balances card also shows when only the extra Social Security credit is there (no withholding entered).
+  const anyWithholding = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null)) || v.fed_excess_ss_credit > 0;
   const slots = { 'res-income': 'card-income', 'res-family': 'card-family', 'res-expenses': 'card-deductions',
     'res-paid': anyWithholding ? 'card-balance' : 'card-balance-empty', 'res-full': 'card-breakdown', 'all-numbers': 'card-all', 'res-notes': 'notes' };
   for (const [slot, card] of Object.entries(slots)) assert.ok(page.el(slot).innerHTML.includes('id="' + card + '"'), `${card} in ${slot}`);
@@ -965,11 +974,18 @@ test('Not covered list: SPEC scope plus age, SSN and HSA items', () => {
   const h = loadPage().recalc().html;
   for (const item of ['Filing separately', 'Part-year residents', 'Self-employment income', 'Capital losses',
     'Either spouse younger than 25 or 65 and older (the calculator assumes both are 25 to 64)',
-    'Deductions for tips, overtime and car loan interest', 'Yonkers tax', 'days worked from home', 'More than one employer per spouse (extra Social Security taken out by a second employer comes back when you file and is not counted here)',
+    'Deductions for tips, overtime and car loan interest', 'Yonkers tax', 'days worked from home',
+    // docs/spec.md section 17.10: the two-employer item became five once extra Social Security is counted under Less common situations.
+    'More than one employer per spouse, apart from extra Social Security (enter the total pay from all jobs as the salary; extra Social Security goes under Less common situations)',
+    'New Jersey unemployment, disability and family leave amounts taken out by two or more employers above the yearly maximum (they come back on your New Jersey return and are not counted here)',
+    'New York disability and paid family leave amounts taken out by two employers (they do not come back on the tax return; ask your employers to share the disability amount)',
+    'Extra Social Security or Medicare taken out by a single employer (ask that employer to pay it back; it does not come back on your tax return)',
+    'Social Security and Medicare owed on tips, on life insurance your employer could not collect it on, or on pay from a job that treated you as a contractor when you were an employee',
     'Donated items and donor-advised fund gifts', 'Donation carryovers', 'Medical expense deductions', '529',
     'Private disability or family leave plans', 'HSA money from your employer, or put in outside your paycheck', 'Children without a Social Security number']) {
     assert.ok(section(h, 'id="not-covered"').includes(item), 'not covered: ' + item);
   }
+  assert.ok(!section(h, 'id="not-covered"').includes('comes back when you file and is not counted here'), 'the old two-employer item is gone');
 });
 test('engine warnings are rewritten in plain words', () => {
   const f = loadPage().ui;
@@ -1866,7 +1882,16 @@ console.log('Plain-language inputs');
 test('no form names, form numbers or boxes in any input label or hint', () => {
   const p = loadPage();
   const formHtml = template.slice(template.indexOf('<form'), template.indexOf('</form>'));
-  const parts = [formHtml, p.el('sections').innerHTML];
+  // Less common situations is the one place where docs/spec.md section 17.10 names W-2 box 4 and Form 843 on purpose (the amount
+  // to enter is read from there). Its texts are checked word for word below; every other label and hint is checked as before.
+  const sections = p.el('sections').innerHTML, ssStart = sections.indexOf('<details class="panel sec" id="sec-ss"'), ssEnd = sections.indexOf('</details>', ssStart);
+  assert.ok(ssStart > 0 && ssEnd > ssStart, 'Less common situations found');
+  const ssText = unescape(sections.slice(ssStart, ssEnd).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
+  const allowed = ['Add up box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843'];
+  let ssRest = ssText;
+  for (const a of allowed) { assert.ok(ssRest.includes(a), 'spec text: ' + a); ssRest = ssRest.split(a).join(' '); }
+  for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ssRest.includes(word), 'Less common situations has "' + word + '" outside the spec texts');
+  const parts = [formHtml, sections.slice(0, ssStart) + sections.slice(ssEnd)];
   const text = unescape(parts.join(' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
   assert.ok(text.includes('Qualified dividends'), 'inputs were collected');
   for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!text.includes(word), 'input text contains "' + word + '"');
@@ -2327,7 +2352,16 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
       (function walk(o, prefix) { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p2); else usedW4.add(p2); } })(y, '');
     }
   }
-  for (const n of allPaths.slice(firstW4)) assert.ok(usedW4.has(n), 'W-4 helper fixtures use ' + n);
+  const firstSs = allPaths.indexOf('you.socialSecurityWithheld');
+  assert.ok(firstSs > firstW4, 'extra Social Security fields come after the W-4 helper fields');
+  for (const n of allPaths.slice(firstW4, firstSs)) assert.ok(usedW4.has(n), 'W-4 helper fixtures use ' + n);
+  // The extra Social Security fixture uses both fields added with Less common situations.
+  const usedSs = new Set();
+  for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-extra-social-security.json'), 'utf8')).years)) {
+    (function walk(o, prefix) { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p2); else usedSs.add(p2); } })(y, '');
+  }
+  assert.deepStrictEqual(allPaths.slice(firstSs), ['you.socialSecurityWithheld', 'spouse.socialSecurityWithheld']);
+  for (const n of allPaths.slice(firstSs)) assert.ok(usedSs.has(n), 'extra Social Security fixture uses ' + n);
   for (const h of ['NY', 'NYC', 'Yonkers']) assert.ok(homes.has(h), 'New York home fixtures cover ' + h);
   assert.ok(usedNew.has('claimedBy.under6') && usedNew.has('claimedBy.college17to21'), 'claimants of several groups');
   const full = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-full.json'), 'utf8'));
@@ -3647,6 +3681,258 @@ test('the page names no person, email address or local path', () => {
   assert.ok(!html.includes('3922'), 'a real figure');
 });
 
+console.log('Less common situations: extra Social Security (fake DOM)');
+// docs/spec.md section 17.10. ssPage types a household, picks the status, then fills the boxes.
+function ssPage(fields, opts = {}) {
+  const p = loadPage(null, { storage: opts.storage || memoryStorage() });
+  p.set(Object.assign({ year: 2026 }, fields));
+  if (opts.status) p.type('filing-status', opts.status);
+  p.ui.flushSplit();
+  const run = p.recalc();
+  return { p, run, html: run.html };
+}
+const SS_MAX = { 2025: '$10,918.20', 2026: '$11,439.00' };
+const SS_NOTES = max => [
+  'If two or more employers together took out more than ' + max + ' from one person, the extra comes back as part of your federal refund, or lowers what you owe. Each of you is counted on your own: one person\'s extra never makes up for the other\'s.',
+  'If one employer took out more than ' + max + ' by itself, the part above ' + max + ' does not come back on your tax return. Ask that employer to pay it back. If it will not, you can claim it from the Internal Revenue Service with Form 843. The calculator does not count it.',
+  'If you had only one employer and it took out too much, ask that employer to pay it back. It does not come back on your tax return, and the calculator does not count it.',
+  'If too little was taken out, you do not owe the difference on your return. It is your employer\'s to correct.',
+  'This changes only your federal refund or amount owed. It does not change your taxes, your take-home pay or any state amount. Extra New Jersey and New York payroll amounts are not counted.'
+];
+const ssBoxHint = max => 'Add up box 4 of every W-2 form, or the year-to-date Social Security line of each employer\'s last pay stub. Count at most ' + max + ' from any one employer. If the year is not over, enter what you expect by the end of the year.';
+const ssCheck = (run, kind) => run.checks.filter(c => c.kind === kind && /^s[01]-ssw$/.test(c.field || ''));
+const centsOf = t => { const m = /^(-?)\$([\d,]+)(?:\.(\d\d))?$/.exec(t); assert.ok(m, 'not page money: ' + t); return (m[1] ? -1 : 1) * (Number(m[2].replace(/,/g, '')) * 100 + Number(m[3] || 0)); };
+const balanceCents = t => t.startsWith('$0, nothing') ? 0 : t.startsWith('Refund of ') ? -centsOf(t.slice(10)) : centsOf(t.replace(/^(You owe|Owes) /, ''));
+
+test('Less common situations: on the Taxes already paid tab between Tax already taken out and the W-4 helper, folded on first visit, exact texts', () => {
+  const p = loadPage(null, { storage: memoryStorage() });
+  const run = p.recalc();
+  assert.deepStrictEqual(plain(p.ui.SECTIONS).slice(p.ui.SECTIONS.indexOf('sec-withheld'), p.ui.SECTIONS.indexOf('sec-withheld') + 3), ['sec-withheld', 'sec-ss', 'sec-w4']);
+  assert.strictEqual(p.el('sec-ss').open, false, 'folded on first visit');
+  const sections = p.el('sections').innerHTML, part = section(sections, 'id="sec-ss"');
+  assert.ok(/<summary[^]*Less common situations/.test(part), 'title');
+  const text = unescape(part.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
+  for (const t of ['Most people leave this blank.', 'Social Security taken out by more than one employer',
+    'Fill this in only if you worked for two or more employers this year, or if you think the wrong amount of Social Security was taken out of your pay. Otherwise leave it blank.',
+    'Social Security taken out of your pay this year, all employers added together', 'Social Security taken out of your spouse\'s pay this year, all employers added together',
+    ssBoxHint(SS_MAX[2026])].concat(SS_NOTES(SS_MAX[2026]))) assert.ok(text.includes(t), 'missing: ' + t);
+  assert.ok(/<label for="s0-ssw">/.test(part) && /<label for="s1-ssw">/.test(part), 'boxes are labelled');
+  assert.ok(/aria-describedby="s0-ssw-hint/.test(part) || /id="s0-ssw-hint"/.test(part), 'hint tied to the box');
+  // Blank: nothing to fix, nothing to check, the section says Optional and Not entered.
+  assert.strictEqual(run.checks.filter(c => SS_IDS_T.includes(c.field)).length, 0);
+  assert.strictEqual(run.sections['sec-ss'].level, 'empty');
+  assert.strictEqual(p.el('sec-ss-sum').textContent, 'Not entered');
+  assert.ok(!('fed_excess_ss_credit' in run.result.values), 'no credit key without an entry');
+  assert.ok(!/Extra Social Security coming back/.test(run.html), 'no credit line without an entry');
+  // The year's maximum follows the year picked.
+  p.set({ year: 2025 }); p.recalc();
+  assert.strictEqual(p.el('s0-ssw-hint').textContent, ssBoxHint(SS_MAX[2025]));
+  assert.ok(unescape(p.el('ss-notes').innerHTML).includes(SS_NOTES(SS_MAX[2025])[1]));
+});
+const SS_IDS_T = ['s0-ssw', 's1-ssw'];
+test('Less common situations: one box per person on the return who works; hidden boxes keep their entry and are never sent', () => {
+  const both = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '200,000', 's1-salary': '200,000', 's0-ssw': '12,000', 's1-ssw': '11,800' };
+  for (const status of ['joint', 'separate', 'single', 'hoh']) {
+    const { p, run } = ssPage(both, { status });
+    const one = status === 'single' || status === 'hoh';
+    assert.strictEqual(p.el('s1-ssw-field').hidden, one, status + ': spouse box only for two people');
+    assert.strictEqual(p.el('s0-ssw-who').hidden, one, status + ': You / Your spouse heads only for two people');
+    assert.strictEqual(run.input.spouses[0].socialSecurityWithheld, 12000, status);
+    assert.strictEqual('socialSecurityWithheld' in run.input.spouses[1], !one, status);
+    assert.strictEqual(p.el('s1-ssw').value, '11,800', status + ': entry kept');
+  }
+  const { p, run } = ssPage(Object.assign({}, both, { 's1-work': 'none' }));
+  assert.ok(p.el('s1-ssw-box').hidden && !p.el('s1-ssw-none').hidden, 'not working: no box, a short line instead');
+  assert.ok(!('socialSecurityWithheld' in run.input.spouses[1]), 'not sent for someone not working');
+  assert.strictEqual(run.checks.filter(c => c.field === 's1-ssw').length, 0, 'a hidden box is never checked');
+});
+test('Less common situations: each box reaches the engine under the right key for every home and status (fixture)', () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'ui-fixtures', 'gather-input-social-security.json'), 'utf8'));
+  const base = JSON.parse(fs.readFileSync(path.join(__dirname, 'ui-fixtures', 'gather-input-by-home-and-status.json'), 'utf8'));
+  assert.strictEqual(Object.keys(fx.expected).length, 16);
+  for (const home of ['NJ', 'NY', 'NYC', 'Yonkers']) for (const status of ['joint', 'separate', 'single', 'hoh']) {
+    const k = home + ' ' + status;
+    // The fixture differs from the older one only by the new keys.
+    const strip = JSON.parse(JSON.stringify(fx.expected[k])); strip.spouses.forEach(s => delete s.socialSecurityWithheld);
+    assert.deepStrictEqual(strip, base.expected[k], k + ': fixture adds only socialSecurityWithheld');
+    const p = loadPage(null, { storage: memoryStorage() });
+    for (const [id, v] of Object.entries(fx.household)) { if (typeof v === 'boolean') p.el(id).checked = v; else p.el(id).value = v; }
+    p.type('home', home); p.type('filing-status', status);
+    p.ui.flushSplit();
+    assert.deepStrictEqual(p.input(), fx.expected[k], k);
+  }
+});
+test('Less common situations: blank, spaces only or unreadable boxes send exactly the input of before', () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'ui-fixtures', 'gather-input-by-home-and-status.json'), 'utf8'));
+  for (const fill of ['', '   ', 'abc']) for (const status of ['joint', 'separate', 'single', 'hoh']) {
+    const p = loadPage(null, { storage: memoryStorage() });
+    for (const [id, v] of Object.entries(fx.household)) { if (typeof v === 'boolean') p.el(id).checked = v; else p.el(id).value = v; }
+    p.el('s0-ssw').value = fill; p.el('s1-ssw').value = fill;
+    p.type('home', 'NJ'); p.type('filing-status', status);
+    p.ui.flushSplit();
+    assert.deepStrictEqual(p.input(), fx.expected['NJ ' + status], JSON.stringify(fill) + ' ' + status);
+  }
+});
+test('Less common situations: the credit line shows the engine number with cents, and the shown parts add up to the federal balance to the cent', () => {
+  // docs/spec.md 17.11 case 1: 2025 single, salary 190,000, 11,780.00 entered: credit 861.80.
+  const { p, run, html } = ssPage({ year: 2025, 's0-work': 'NY', 's0-salary': '190,000', 's0-ssw': '11,780', 'wh-fed': '40,000' }, { status: 'single' });
+  const v = run.result.values;
+  assert.strictEqual(v.fed_excess_ss_credit, 861.8);
+  const shown = displayed(html);
+  assert.strictEqual(shown.fed_excess_ss_credit, '$861.80');
+  assert.strictEqual(shown.fed_balance, expectedText('fed_balance', v.fed_balance, v));
+  assert.ok(unescape(p.el('res-paid').innerHTML.replace(/<[^>]*>/g, '')).includes('Extra Social Security coming back: $861.80'), 'line on the Taxes already paid card');
+  assert.ok(!/id="ss-split"/.test(html), 'no split for one person');
+  // Full breakdown, All the numbers: a row of its own between Taken out during the year and the balance.
+  const all = p.el('all-numbers').innerHTML;
+  assert.ok(/Taken out during the year[^]*Extra Social Security coming back[^]*Refund or amount owed/.test(all), 'row order');
+  assert.ok(new RegExp('data-same-as="fed_excess_ss_credit">\\$861\\.80<').test(all), 'copy in All the numbers');
+  const cell = k => (new RegExp('data-(?:key|same-as)="' + k + '">([^<]*)<').exec(html) || [])[1];
+  const total = centsOf(cell('fed_total_tax')), withheld = centsOf(cell('fed_withheld')), medicare = centsOf(cell('fed_addl_medicare_withheld') || '$0');
+  assert.strictEqual(total - medicare - withheld - centsOf(cell('fed_excess_ss_credit')), balanceCents(cell('fed_balance')), 'shown parts add up');
+  for (const k of ['fed_balance', 'fed_withheld', 'fed_total_tax']) assert.strictEqual(shown[k], expectedText(k, v[k], v), k);
+  // A credit with no withholding entered still shows the balances card.
+  const nw = ssPage({ year: 2025, 's0-work': 'NY', 's0-salary': '190,000', 's0-ssw': '11,780' }, { status: 'single' });
+  assert.ok(nw.html.includes('id="card-balance"') && /Extra Social Security coming back: <span data-key="fed_excess_ss_credit">\$861\.80</.test(nw.html));
+  assert.strictEqual(displayed(nw.html).fed_balance, 'Refund of $861.80');
+  // A couple: every key shown once and formatted (checkDisplay), with cents on the balance.
+  const jc = ssPage({ year: 2025, 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '190,000', 's1-salary': '50,000', 's0-ssw': '11,780', 'wh-fed': '40,000' });
+  assert.strictEqual(jc.run.result.values.fed_excess_ss_credit, 861.8);
+  checkDisplay(jc.p, jc.run);
+});
+test('Less common situations: joint with both people above the maximum shows each part; separate shows each return its own', () => {
+  const j = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '200,000', 's0-ssw': '13,640.55', 's1-ssw': '12,000', 'wh-fed': '60,000' });
+  const v = j.run.result.values;
+  assert.deepStrictEqual([v.fed_excess_ss_credit_a, v.fed_excess_ss_credit_b, v.fed_excess_ss_credit], [2201.55, 561, 2762.55]);
+  const split = unescape(section(j.html, 'id="ss-split"').replace(/<[^>]*>/g, ''));
+  assert.ok(j.html.includes('Extra Social Security coming back: <span data-key="fed_excess_ss_credit">$2,762.55</span>'));
+  assert.ok(/You: <span data-key="fed_excess_ss_credit_a">\$2,201\.55<\/span>\. Your spouse: <span data-key="fed_excess_ss_credit_b">\$561\.00<\/span>\./.test(j.html), split);
+  checkDisplay(j.p, j.run);
+  // Only one person above: no split line.
+  const one = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '60,000', 's0-ssw': '13,640', 's1-ssw': '3,720', 'wh-fed': '45,000' });
+  assert.strictEqual(one.run.result.values.fed_excess_ss_credit, 2201);
+  assert.ok(!one.html.includes('id="ss-split"'));
+  // Separate: the credit is per return; the sum line and each return's own cell.
+  const s = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '200,000', 's1-salary': '200,000', 's1-ssw': '12,439', 'wh-fed': '30,000', 'sp-wh-fed': '30,000' }, { status: 'separate' });
+  const r = s.run.result.returns;
+  assert.deepStrictEqual(plain(r.map(x => x.values.fed_excess_ss_credit)), [0, 1000]);
+  assert.strictEqual(s.run.result.values.fed_excess_ss_credit, 1000);
+  assert.ok(/All on your spouse's return\./.test(unescape(s.html)), 'one return has it');
+  assert.ok(/Federal: extra Social Security coming back/.test(s.html), 'row in the returns table');
+  assert.ok(/data-return="1" data-rkey="fed_excess_ss_credit">\$1,000\.00</.test(s.html), 'your spouse\'s return shows its own');
+  const both = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '200,000', 's1-salary': '200,000', 's0-ssw': '11,939', 's1-ssw': '12,439', 'wh-fed': '30,000', 'sp-wh-fed': '30,000' }, { status: 'separate' });
+  assert.ok(/You: <span data-return="0" data-r(?:key|copy)="fed_excess_ss_credit">\$500\.00<\/span>\. Your spouse: <span data-return="1" data-r(?:key|copy)="fed_excess_ss_credit">\$1,000\.00<\/span>\./.test(both.html), 'both returns');
+  // Each return's balance equals its own tax less what it paid, to the cent.
+  for (const x of both.run.result.returns) {
+    const w = x.values;
+    assert.strictEqual(Math.round(w.fed_total_tax * 100) - Math.round(w.fed_withheld * 100) - Math.round(w.fed_addl_medicare_withheld * 100) - Math.round(w.fed_excess_ss_credit * 100), Math.round(w.fed_balance * 100));
+  }
+});
+test('Less common situations: the four notes in plain words, each linked to its box; bad entries need a fix, check notes can be confirmed', () => {
+  const ui = loadPage().ui;
+  assert.strictEqual(ui.plainWarning('Spouse 1 Social Security withheld is not a number; left blank.'), 'The Social Security amount could not be read as a number, so it is left blank.');
+  assert.strictEqual(ui.plainWarning('Spouse 2 Social Security withheld was negative; set to 0.'), 'Social Security taken out cannot be below zero, so it is counted as 0.');
+  assert.strictEqual(ui.plainWarning('Spouse 2 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.'),
+    'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.');
+  assert.strictEqual(ui.plainWarning('Spouse 1 Social Security withheld ($11780.00) is more than the $6200.00 figured from the salary entered; the salary may leave out a job.'),
+    'The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary. If you had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.');
+  for (const [w, kind, field] of [['Spouse 1 Social Security withheld is not a number; left blank.', 'bad-entry', 's0-ssw'],
+    ['Spouse 2 Social Security withheld was negative; set to 0.', 'bad-entry', 's1-ssw'],
+    ['Spouse 2 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.', 'ss-differs', 's1-ssw'],
+    ['Spouse 1 Social Security withheld ($11780.00) is more than the $6200.00 figured from the salary entered; the salary may leave out a job.', 'ss-more', 's0-ssw']]) {
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(ui.warningMeta(w))), { kind, field }, w);
+  }
+  // Second check note (case 20): a caution on the box, linked, confirmable.
+  const more = ssPage({ year: 2025, 's0-work': 'NY', 's0-salary': '100,000', 's0-ssw': '11,780' }, { status: 'single' });
+  const c4 = ssCheck(more.run, 'ss-more');
+  assert.strictEqual(c4.length, 1);
+  assert.deepStrictEqual([c4[0].level, c4[0].field, typeof c4[0].key], ['caution', 's0-ssw', 'string']);
+  assert.ok(new RegExp('<li class="check lvl-caution" data-kind="ss-more" data-source="engine" data-field="s0-ssw"><button type="button" class="check-link" data-goto="s0-ssw">').test(more.p.el('checks-drop').innerHTML), 'linked in the list');
+  assert.ok(/confirm-box/.test(more.p.el('s0-ssw-msg').innerHTML), 'confirm box under the field');
+  const after = more.p.ui.setConfirmed(c4[0].key, true);
+  assert.strictEqual(ssCheck(after, 'ss-more')[0].confirmed, true);
+  assert.strictEqual(after.sections['sec-ss'].level, 'ok');
+  // First check note: entry below the amount the salary gives.
+  const diff = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '200,000', 's1-ssw': '10,500' });
+  const c3 = ssCheck(diff.run, 'ss-differs');
+  assert.deepStrictEqual(plain(c3.map(c => [c.level, c.field, c.text])), [['caution', 's1-ssw',
+    'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.']]);
+  // Bad entries: the page's own check, a "Needs a fix" item, on the box, no confirm box.
+  for (const [typed, text] of [['abc', 'The Social Security amount could not be read as a number, so it is left blank.'], ['-500', 'Social Security taken out cannot be below zero, so it is counted as 0.']]) {
+    const bad = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '90,000', 's0-ssw': typed });
+    const items = bad.run.checks.filter(c => c.field === 's0-ssw');
+    assert.deepStrictEqual(plain(items.map(c => [c.level, c.kind, c.text, c.key])), [['problem', 'bad-entry', text, null]], typed);
+    assert.strictEqual(bad.run.sections['sec-ss'].level, 'problem');
+    assert.ok(!/confirm-box/.test(bad.p.el('s0-ssw-msg').innerHTML));
+    // Opening the item opens the section and focuses the box.
+    bad.p.el('sec-ss').open = false;
+    bad.p.ui.goTo('s0-ssw');
+    assert.strictEqual(bad.p.el('sec-ss').open, true);
+    assert.strictEqual(bad.p.ui.selectedTab(), 'paid');
+  }
+});
+test('Less common situations: saved per year, restored, auto-opened; Clear, year copy and older saved data', () => {
+  const storage = memoryStorage();
+  const { p, run } = ssPage({ year: 2025, 's0-work': 'NY', 's0-salary': '190,000' }, { storage, status: 'single' });
+  p.type('s0-ssw', '11,780');
+  const saved = JSON.parse(storage.getItem(p.ui.STORAGE_KEY));
+  assert.strictEqual(saved.version, 3, 'no new storage version');
+  assert.strictEqual(saved.years['2025']['s0-ssw'], '11,780');
+  assert.ok(!('sec-ss' in saved.open), 'opened only by the page, not saved as opened');
+  const q = loadPage(null, { storage });
+  assert.strictEqual(q.el('s0-ssw').value, '11,780');
+  assert.strictEqual(q.el('sec-ss').open, true, 'opens itself when it holds an entry');
+  assert.strictEqual(q.recalc().result.values.fed_excess_ss_credit, 861.8);
+  assert.strictEqual(q.el('sec-ss-sum').textContent, '$11,780.00');
+  // Year copy takes the entry along, like the other withholding boxes.
+  q.ui.switchYear(2026);
+  assert.strictEqual(q.el('s0-ssw').value, '');
+  q.ui.copyFromYear();
+  assert.strictEqual(q.el('s0-ssw').value, '11,780');
+  // An entry alone counts as something entered (no blank state).
+  const only = loadPage(null, { storage: memoryStorage() });
+  assert.ok(/check-start/.test(only.el('band-checks').innerHTML), 'blank state before');
+  only.type('s0-ssw', '5');
+  assert.ok(!/check-start/.test(only.el('band-checks').innerHTML), 'an entry ends the blank state');
+  // Clear empties it; a fresh page stays blank.
+  q.ui.clearYear();
+  assert.strictEqual(q.el('s0-ssw').value, '');
+  assert.ok(!('socialSecurityWithheld' in q.input().spouses[0]));
+  // Older saved data (no ssw keys) loads with blank boxes and the section folded.
+  const old = { version: 3, year: 2026, tab: 'paid', open: { 'sec-withheld': true }, results: {}, years: { 2026: { 's0-salary': '99,000', 'wh-fed': '12,000' } } };
+  const r = loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify(old) }) });
+  assert.deepStrictEqual([r.el('s0-ssw').value, r.el('s1-ssw').value, r.el('sec-ss').open], ['', '', false]);
+  assert.ok(r.input().spouses.every(s => !('socialSecurityWithheld' in s)));
+  assert.strictEqual(r.el('sec-ss-sum').textContent, 'Not entered');
+  void run;
+});
+test('Less common situations: export and import round trip keeps both entries and the same results; 0 is written when typed', () => {
+  const { p, run } = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '60,000', 's0-ssw': '13,640.55', 's1-ssw': '0', 'wh-fed': '45,000' });
+  const text = p.ui.exportText(2026, '2026-12-14'), file = JSON.parse(text);
+  assert.strictEqual(file.format, 1, 'format stays 1');
+  assert.strictEqual(file.years['2026'].you.socialSecurityWithheld, 13640.55);
+  assert.strictEqual(file.years['2026'].spouse.socialSecurityWithheld, 0, 'a typed 0 is written');
+  const q = loadPage(null, { storage: memoryStorage() });
+  const plan = q.ui.planImport(text);
+  assert.ok(!plan.error && plan.notes.length === 0, 'clean import');
+  q.ui.applyImport(plan, {});
+  q.ui.switchYear(2026);
+  const back = q.recalc();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(back.input)), JSON.parse(JSON.stringify(run.input)));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(back.result.values)), JSON.parse(JSON.stringify(run.result.values)));
+  assert.strictEqual(q.el('sec-ss').open, true, 'imported entry opens the section');
+  // A blank box writes nothing.
+  const blank = ssPage({ 's0-work': 'NY', 's0-salary': '100,000' });
+  const bf = JSON.parse(blank.p.ui.exportText(2026, '2026-12-14')).years['2026'];
+  assert.ok(!('socialSecurityWithheld' in (bf.you || {})) && !('socialSecurityWithheld' in (bf.spouse || {})));
+});
+test('Less common situations: the W-4 helper\'s first "does not cover" item points to the section', () => {
+  const { html } = ssPage({ 's0-work': 'NY', 's0-salary': '100,000' });
+  const limits = unescape(html.slice(html.indexOf('class="w4-limits"')));
+  assert.ok(/<ul><li>Extra Social Security from two or more employers counts in the plan only if you entered it under Less common situations\.<\/li>/.test(limits), 'new first item');
+  assert.ok(!html.includes('some Social Security tax may come back to you when you file'), 'old item gone');
+});
+
 console.log('Headless Chrome (optional)');
 // A GitHub Actions runner (CI set) or a root user cannot use Chrome's sandbox; locally the sandbox stays on.
 const CHROME_CI_FLAGS = process.env.CI || (process.getuid && process.getuid() === 0) ? ['--no-sandbox'] : [];
@@ -3758,6 +4044,41 @@ async function phoneCheck(scheme) {
       fs.writeFileSync(path.join(process.env.SCREENSHOT_DIR, `phone-${scheme}.png`), Buffer.from(data, 'base64'));
     }
     return { blank, full, collapsed, tabs };
+  } finally { clearTimeout(timer); s.close(); }
+}
+
+// Less common situations open, with a credit for both people (joint) and per return (separate): nothing past the right edge.
+async function ssLayoutCheck(W, scheme) {
+  const s = cdpSession(CHROME);
+  const timer = setTimeout(() => s.close(), 60000);
+  const out = [];
+  try {
+    const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (m, p) => s.send(m, p, sessionId);
+    const evalJs = async expr => (await call('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+    await call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 600 });
+    await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await call('Page.enable');
+    await call('Page.navigate', { url: 'file://' + built.out });
+    for (let i = 0; i < 100 && (await evalJs("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) {
+      await new Promise(r => setTimeout(r, 50));
+    }
+    for (const status of ['joint', 'separate']) {
+      await evalJs(`(() => { const f = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '200,000', 's0-ssw': '13,640.55', 's1-ssw': '12,439',
+        'wh-fed': '60,000', 'sp-wh-fed': '30,000' }; for (const [k, v] of Object.entries(f)) document.getElementById(k).value = v;
+        const r = document.getElementById('fs-${status}'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('inputs').dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('sec-ss').open = true; return 1; })()`);
+      let split = '';
+      for (let i = 0; i < 100 && (split = await evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await new Promise(r => setTimeout(r, 50));
+      for (const t of ['paid', 'full']) {
+        await evalJs(`document.getElementById('tab-${t}').click(), true`);
+        out.push(Object.assign({ status, tab: t, split }, JSON.parse(await evalJs(LAYOUT_PROBE)),
+          JSON.parse(await evalJs(`JSON.stringify({ open: document.getElementById('sec-ss').open, line: !!document.getElementById('ss-back'),
+            boxes: ['s0-ssw', 's1-ssw'].filter(id => document.getElementById(id).getClientRects().length).length })`))));
+      }
+    }
+    return out;
   } finally { clearTimeout(timer); s.close(); }
 }
 
@@ -3993,6 +4314,21 @@ async function asyncTest(name, fn) {
         }
         const expectBg = scheme === 'light' ? 'rgb(247, 247, 245)' : 'rgb(22, 23, 24)';
         assert.strictEqual(r.full.bg, expectBg, `${scheme} color scheme not applied`);
+      });
+      await asyncTest(`Less common situations open with a credit at 1280 and 390 (${scheme} mode): nothing past the right edge, joint and separate`, async () => {
+        for (const W of [1280, 390]) {
+          const rows = await ssLayoutCheck(W, scheme);
+          assert.strictEqual(rows.length, 4);
+          for (const r of rows) {
+            const label = `${r.status}, tab ${r.tab} at ${W}px`;
+            assert.strictEqual(r.W, W, label + ': viewport');
+            assert.strictEqual(r.split, 'done', label + ': split search finished');
+            assert.ok(r.scrollWidth <= W, `${label}: page is ${r.scrollWidth}px wide; overflowing: ${r.bad.join(', ')}`);
+            assert.deepStrictEqual(r.bad, [], `${label}: elements past the right edge`);
+            assert.ok(r.open && r.line, label + ': section open and the credit line shown');
+            if (r.tab === 'paid') assert.strictEqual(r.boxes, 2, label + ': both boxes on screen');
+          }
+        }
       });
       if (scheme === 'light') await asyncTest('filing statuses at 1280 and 390: every tab fits, the second person is hidden for one person, both returns shown when separate', async () => {
         for (const W of [1280, 390]) {

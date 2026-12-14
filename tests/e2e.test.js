@@ -84,6 +84,11 @@ function groupCounts(deps) {
 const COUNT_IDS = GROUPS.map(g => g.id);
 
 function money(n) { const r = Math.round(n); return (r < 0 ? '-$' : '$') + Math.abs(r).toLocaleString('en-US'); }
+// Page money to the cent; a balance keeps whole dollars as before and shows cents only when the amount has them
+// (only the extra Social Security credit, docs/spec.md section 17.10, gives a balance cents).
+function centsMoney(n) { const c = Math.round(Math.abs(n) * 100); return (n < 0 ? '-$' : '$') + Math.floor(c / 100).toLocaleString('en-US') + '.' + String(c % 100).padStart(2, '0'); }
+function balanceMoney(n) { return Math.round(n * 100) % 100 === 0 ? money(n) : centsMoney(n); }
+const SS_CREDIT_KEYS = new Set(['fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b']);
 function changeText(n) { const r = Math.round(n); return r > 0 ? 'lowered by ' + money(r) : r < 0 ? 'raised by ' + money(-r) : 'no change'; }
 // all: every value; with neither the property tax deduction nor a credit the page says "None".
 // column: the cell sits under a "You", "Your spouse" or "Together" heading (filing separately), so a balance reads "Owes".
@@ -94,10 +99,12 @@ function expectedText(key, v, all, column) {
   if (key === 'ny_income_pct' || key === 'nj_nr_income_pct') return (v * 100).toFixed(2) + '%';
   if (key === 'donation_savings') return changeText(v);
   if (BALANCE_KEYS.has(key)) {
-    if (Math.round(v) > 0) return (column ? 'Owes ' : 'You owe ') + money(v);
-    if (Math.round(v) < 0) return 'Refund of ' + money(-v);
+    const c = Math.round(v * 100);
+    if (c > 0) return (column ? 'Owes ' : 'You owe ') + balanceMoney(c / 100);
+    if (c < 0) return 'Refund of ' + balanceMoney(-c / 100);
     return '$0, nothing owed or refunded';
   }
+  if (SS_CREDIT_KEYS.has(key)) return centsMoney(v);
   if (CREDIT_KEYS.has(key) && v > 0) return '-' + money(v);
   return money(v);
 }
@@ -665,7 +672,8 @@ function checkShown(dom, input, eng, ref, label) {
   if (njNoTax) assert.strictEqual(eng.nj_tax_before_credits, 0, `${label}: no New Jersey tax at or below $20,000`);
   assert.strictEqual(dom.njMethod, njNoTax ? NJ_NO_TAX_LINE
     : 'New Jersey taxes all your income, then gives a credit for New York tax on income both states tax.', `${label}: New Jersey sentence`);
-  const anyWithholding = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null));
+  // The balances card also shows when only the extra Social Security credit is there.
+  const anyWithholding = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null)) || eng.fed_excess_ss_credit > 0;
   assert.strictEqual(dom.hasBalance, anyWithholding, `${label}: "At tax time" balances shown only with withholding`);
   assert.deepStrictEqual(dom.outside, [], `${label}: values outside the band and result areas`);
   assert.ok(!/provisional/i.test(dom.text), `${label}: no provisional note`);
@@ -1142,6 +1150,133 @@ function checkHsa(dom, input, eng, label) {
       }
     });
 
+    console.log('Less common situations: extra Social Security');
+    // Typed as a user would: the household, the status, then the boxes in the folded section (reveal opens it).
+    async function ssFill(sc) {
+      await page.load();
+      await page.fill({ year: sc.year, f: sc.f });
+      if (sc.status) await page.click('#fs-' + sc.status);
+      for (const [id, v] of Object.entries(sc.more || {})) await page.type(id, v);
+      await page.blur();
+      let split = '';
+      for (let i = 0; i < 100 && (split = await page.evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await page.settle();
+      assert.strictEqual(split, 'done', 'automatic split finished');
+      await page.openAll();
+    }
+    const ssCents = t => { const m = /^(-?)\$([\d,]+)(?:\.(\d\d))?$/.exec(t); assert.ok(m, 'not page money: ' + t); return (m[1] ? -1 : 1) * (Number(m[2].replace(/,/g, '')) * 100 + Number(m[3] || 0)); };
+    const ssBalance = t => t.startsWith('$0, nothing') ? 0 : t.startsWith('Refund of ') ? -ssCents(t.slice(10)) : ssCents(t.replace(/^(You owe|Owes) /, ''));
+    const ssLines = () => page.evalJs(`JSON.stringify({ back: (document.getElementById('ss-back') || {}).textContent || null, split: (document.getElementById('ss-split') || {}).textContent || null,
+      open: document.getElementById('sec-ss').open, allRow: [...document.querySelectorAll('#all-numbers tr')].filter(r => /^Extra Social Security coming back/.test(r.textContent.trim())).map(r => r.textContent.replace(/\\s+/g, ' ').trim()) })`).then(JSON.parse);
+    // Shown parts of the federal balance add up to it to the cent: tax - extra Medicare taken out - taken out - extra Social Security.
+    function ssAddsUp(dom, label) {
+      const k = dom.keys;
+      const parts = ssCents(k.fed_total_tax) - ssCents(k.fed_addl_medicare_withheld) - ssCents(k.fed_withheld) - ssCents(k.fed_excess_ss_credit);
+      assert.strictEqual(parts, ssBalance(k.fed_balance), `${label}: ${k.fed_total_tax} - ${k.fed_addl_medicare_withheld} - ${k.fed_withheld} - ${k.fed_excess_ss_credit} vs ${k.fed_balance}`);
+    }
+    const SS_SCENARIOS = [
+      { name: 'case 1: 2025 single, two jobs in one salary of $190,000, $11,780 entered: $861.80 back', year: 2025, status: 'single',
+        f: { 's0-work': 'NY', 's0-salary': '190,000', 'wh-fed': '40,000' }, more: { 's0-ssw': '11,780' }, credit: 861.8, sent: [11780, undefined] },
+      { name: 'case 20: 2025 single, salary $100,000 leaves out a job: the second check note on your box', year: 2025, status: 'single',
+        f: { 's0-work': 'NY', 's0-salary': '100,000', 'wh-fed': '12,000' }, more: { 's0-ssw': '11,780' }, credit: 861.8, sent: [11780, undefined],
+        note: ['s0-ssw', 'The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary. If you had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.'] },
+      { name: '2026 joint, both above the maximum, cents on yours: each part shown', year: 2026,
+        f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '200,000', 'wh-fed': '60,000' }, more: { 's0-ssw': '13,640.55', 's1-ssw': '12,000' },
+        credit: 2762.55, sent: [13640.55, 12000], split: 'You: $2,201.55. Your spouse: $561.00.' },
+      { name: '2026 married filing separately, only your spouse entered $12,439: $1,000.00 on your spouse\'s return only', year: 2026, status: 'separate',
+        f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '200,000', 's1-salary': '200,000', 'wh-fed': '30,000' }, more: { 'sp-wh-fed': '30,000', 's1-ssw': '12,439' },
+        credit: 1000, sent: [undefined, 12439], perReturn: [0, 1000], split: 'All on your spouse\'s return.' }
+    ];
+    for (const sc of SS_SCENARIOS) {
+      await test(sc.name, async () => {
+        const before = page.problems.length;
+        await ssFill(sc);
+        const sent = await page.pageInput();
+        assert.deepStrictEqual(sent.spouses.map(s => s.socialSecurityWithheld), sc.sent, 'boxes reached the engine under the right key');
+        const res = Engine.computeTaxes(sent), eng = res.values;
+        assert.strictEqual(eng.fed_excess_ss_credit, sc.credit, 'engine credit');
+        const dom = await page.read();
+        assert.strictEqual(dom.counts.fed_excess_ss_credit, 1, 'credit shown once');
+        assert.ok(!dom.hidden.includes('fed_excess_ss_credit'), 'credit visible');
+        const separate = sc.status === 'separate', one = sc.status === 'single' || sc.status === 'hoh';
+        for (const k of ['fed_excess_ss_credit', 'fed_balance', 'fed_total_tax', 'fed_withheld', 'fed_addl_medicare_withheld']) {
+          assert.strictEqual(dom.keys[k], expectedText(k, eng[k], eng, separate), `${k}: page "${dom.keys[k]}" vs engine ${eng[k]}`);
+        }
+        for (const [k, t] of dom.copies) assert.strictEqual(t, dom.keys[k], `copy of ${k}`);
+        ssAddsUp(dom, sc.name);
+        if (!separate && !one) checkShown(dom, sent, eng, null, sc.name);
+        const lines = await ssLines();
+        assert.strictEqual(lines.back, 'Extra Social Security coming back: ' + centsMoney(sc.credit));
+        assert.strictEqual(lines.split, sc.split || null, 'parts line');
+        // Federal column only; the New York and New Jersey columns show the page's not-applicable mark.
+        assert.deepStrictEqual(lines.allRow, ['Extra Social Security coming back' + centsMoney(sc.credit) + '--'], 'its own row in All the numbers');
+        assert.strictEqual(lines.open, true, 'the section holds an entry, so it is open');
+        if (sc.split && !separate) {
+          assert.strictEqual(dom.keys.fed_excess_ss_credit_a, centsMoney(eng.fed_excess_ss_credit_a));
+          assert.strictEqual(dom.keys.fed_excess_ss_credit_b, centsMoney(eng.fed_excess_ss_credit_b));
+          assert.strictEqual(ssCents(dom.keys.fed_excess_ss_credit_a) + ssCents(dom.keys.fed_excess_ss_credit_b), ssCents(dom.keys.fed_excess_ss_credit), 'parts add up');
+        }
+        if (separate) {
+          const r = JSON.parse(await page.evalJs(READ_RETURNS));
+          for (const i of [0, 1]) {
+            const w = res.returns[i].values;
+            assert.strictEqual(w.fed_excess_ss_credit, sc.perReturn[i]);
+            assert.deepStrictEqual(r.cells[i + ':fed_excess_ss_credit'], [centsMoney(sc.perReturn[i])], `return ${i} credit`);
+            assert.deepStrictEqual(r.cells[i + ':fed_balance'], [expectedText('fed_balance', w.fed_balance, w, true)], `return ${i} balance`);
+            assert.strictEqual(Math.round(w.fed_total_tax * 100) - Math.round(w.fed_withheld * 100) - Math.round(w.fed_addl_medicare_withheld * 100) - Math.round(w.fed_excess_ss_credit * 100),
+              Math.round(w.fed_balance * 100), `return ${i} adds up`);
+          }
+          for (const [k, t] of r.copies) assert.strictEqual(t, r.cells[k][0], 'per-return copy ' + k);
+        }
+        await checkEngineWarnings(page, dom, res.warnings);
+        if (sc.note) {
+          assert.ok(dom.warnings.includes(sc.note[1]), 'note text: ' + JSON.stringify(dom.warnings));
+          await page.click('#sec-ss > summary');
+          assert.strictEqual(await page.evalJs("document.getElementById('sec-ss').open"), false);
+          await page.click('#tab-income');
+          await page.openChecks();
+          await page.click(`#checks li[data-field="${sc.note[0]}"] .check-link`);
+          assert.deepStrictEqual(JSON.parse(await page.evalJs(`JSON.stringify([document.getElementById('sec-ss').open, document.activeElement.id,
+            document.querySelector('[role=tab][aria-selected=true]').id])`)), [true, sc.note[0], 'tab-paid'], 'the note opens the section and focuses the box');
+          assert.ok(await page.evalJs(`!!document.querySelector('#${sc.note[0]}-msg .confirm-box')`), 'a check note can be confirmed');
+        } else assert.deepStrictEqual(res.warnings.filter(w => /Social Security withheld/.test(w)), [], 'no note');
+        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+      });
+    }
+    await test('an amount owed becomes a refund: 2026 single, $13,299 entered ($1,860.00 back)', async () => {
+      const f = { 's0-work': 'NY', 's0-salary': '200,000' };
+      await ssFill({ year: 2026, status: 'single', f });
+      const tax = Engine.computeTaxes(await page.pageInput()).values.fed_total_tax;
+      const wh = Math.round(tax - 1000);
+      await page.type('wh-fed', wh.toLocaleString('en-US')); await page.blur(); await page.openAll();
+      const owed = await page.read(), owedEng = Engine.computeTaxes(await page.pageInput()).values;
+      assert.ok(owedEng.fed_balance > 0 && owed.keys.fed_balance === expectedText('fed_balance', owedEng.fed_balance, owedEng) && /^You owe /.test(owed.keys.fed_balance), owed.keys.fed_balance);
+      await page.type('s0-ssw', '13,299'); await page.blur(); await page.openAll();
+      const sent = await page.pageInput(), eng = Engine.computeTaxes(sent).values, dom = await page.read();
+      assert.strictEqual(sent.spouses[0].socialSecurityWithheld, 13299);
+      assert.strictEqual(eng.fed_excess_ss_credit, 1860);
+      assert.ok(eng.fed_balance < 0, 'now a refund: ' + eng.fed_balance);
+      assert.strictEqual(dom.keys.fed_balance, expectedText('fed_balance', eng.fed_balance, eng));
+      assert.ok(/^Refund of /.test(dom.keys.fed_balance));
+      assert.strictEqual(dom.keys.fed_excess_ss_credit, '$1,860.00');
+      for (const k of ['total_tax', 'take_home', 'fed_total_tax', 'ny_balance', 'nj_balance']) assert.strictEqual(dom.keys[k], owed.keys[k], k + ' unchanged by the credit');
+      ssAddsUp(dom, 'owed to refund');
+    });
+    await test('extra Social Security: reload restores the entry and opens the section; Clear empties it; the older saved data loads blank', async () => {
+      await ssFill(SS_SCENARIOS[0]);
+      const before = await page.read();
+      await page.load({ keep: true }); await page.openAll();
+      assert.strictEqual(await page.evalJs("document.getElementById('s0-ssw').value"), '11,780');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-ss').open"), true);
+      const after = await page.read();
+      assert.deepStrictEqual(after.keys, before.keys, 'same numbers after reload');
+      await page.clearViaMenu(); await page.settle();
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('s0-ssw').value, document.getElementById('sec-ss-sum').textContent])")), ['', 'Not entered']);
+      await page.evalJs(`localStorage.setItem('nj-ny-tax-calculator', ${JSON.stringify(JSON.stringify({ version: 3, year: 2026, tab: 'paid', open: {}, results: {}, years: { 2026: { 's0-salary': '99,000', 'wh-fed': '12,000' } } }))}), true`);
+      await page.load({ keep: true });
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('s0-ssw').value, document.getElementById('s1-ssw').value, document.getElementById('sec-ss').open, 'socialSecurityWithheld' in TaxUI.gatherInput().spouses[0]])")),
+        ['', '', false, false]);
+    });
+
     console.log('Interactions');
     await test('switching the year changes results; switching back restores them', async () => {
       const sc = SCENARIOS.find(x => x.year === 2026 && /high earners/.test(x.name));
@@ -1462,12 +1597,19 @@ function checkHsa(dom, input, eng, label) {
     await test('input labels and hints use everyday words: no form names, numbers or boxes', async () => {
       await page.load();
       await page.evalJs("document.querySelectorAll('#inputs details').forEach(d => { d.open = true; }), true");
+      // Less common situations names W-2 box 4 and Form 843 on purpose (docs/spec.md section 17.10): its texts are checked word for word,
+      // and only those two phrases are let through there.
       const text = await page.evalJs(`[...document.querySelectorAll('#inputs label, #inputs .hint, #inputs legend, #inputs h2, #inputs h3, #inputs summary')]
-        .map(e => e.textContent).join(' | ')`);
+        .filter(e => !e.closest('#sec-ss')).map(e => e.textContent).join(' | ')`);
       for (const t of ['Federal income tax', 'New Jersey income tax', 'Qualified dividends']) {
         assert.ok(text.includes(t), 'missing label: ' + t);
       }
       for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!text.includes(word), `"${word}" in a visible input label or hint`);
+      let ss = await page.evalJs("document.getElementById('sec-ss').textContent.replace(/\\s+/g, ' ')");
+      for (const a of ['Add up box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843']) {
+        assert.ok(ss.includes(a), 'spec text: ' + a); ss = ss.split(a).join(' ');
+      }
+      for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ss.includes(word), `"${word}" in Less common situations outside the spec texts`);
     });
 
     console.log('Sections, checks and saved open state');
@@ -1478,14 +1620,14 @@ function checkHsa(dom, input, eng, label) {
       await page.load();
       const sums = () => page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('.sec-sum')].map(e => [e.id, e.textContent])))`).then(JSON.parse);
       assert.deepStrictEqual(await sums(), { 'sec-about-sum': 'Living in New Jersey · Married filing jointly', 'sec-jobs-sum': 'You $0 in New York · Spouse $0 in New Jersey', 'sec-deps-sum': 'None', 'sec-donations-sum': 'None',
-        'sec-paycheck-sum': 'None', 'sec-childcare-sum': 'None', 'sec-home-sum': 'None', 'sec-invest-sum': 'None', 'sec-withheld-sum': 'Not entered', 'sec-w4-sum': 'Not entered' });
+        'sec-paycheck-sum': 'None', 'sec-childcare-sum': 'None', 'sec-home-sum': 'None', 'sec-invest-sum': 'None', 'sec-withheld-sum': 'Not entered', 'sec-ss-sum': 'Not entered', 'sec-w4-sum': 'Not entered' });
       await page.fill({ year: 2026, f: { 's0-salary': '180,000', 's1-salary': '95,000', 'donations': '5,000', 's0-k401': '23,500', 's1-health': '4,800',
         'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '9,000', 'interest': '8,200',
         'wh-fed': '41,000', 'wh-ny': '9,800', 'wh-nj': '2,100' }, deps: [{ age: '2' }, { age: '8' }] });
       assert.deepStrictEqual(await sums(), { 'sec-about-sum': 'Living in New Jersey · Married filing jointly', 'sec-jobs-sum': 'You $180,000 in New York · Spouse $95,000 in New Jersey',
         'sec-deps-sum': '2 kids: 1 under 6, 1 age 6 to 12', 'sec-donations-sum': '$5,000', 'sec-paycheck-sum': '401(k) $23,500 · Health premiums $4,800',
         'sec-childcare-sum': '$12,000 paid · $5,000 dependent care FSA', 'sec-home-sum': 'Property tax $14,000 · Mortgage interest $9,000',
-        'sec-invest-sum': '$8,200 total', 'sec-withheld-sum': 'Federal $41,000 · New York $9,800 · New Jersey $2,100', 'sec-w4-sum': 'Not entered' });
+        'sec-invest-sum': '$8,200 total', 'sec-withheld-sum': 'Federal $41,000 · New York $9,800 · New Jersey $2,100', 'sec-ss-sum': 'Not entered', 'sec-w4-sum': 'Not entered' });
       // Picking a home and a status changes the About you summary; the Income summary does not repeat them.
       await page.click('#home-NYC'); await page.click('#fs-separate'); await page.settle();
       const after = await sums();
