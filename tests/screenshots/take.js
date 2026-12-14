@@ -112,6 +112,15 @@ const W4_STUBS = { 's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-pay': '7,
         return { x: 0, y: r.top + window.scrollY - 8, width: document.documentElement.clientWidth, height: r.height + 16, scale: 1 }; })()`);
       const { data: w4png } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: box });
       fs.writeFileSync(path.join(OUT, `w4-helper-${W}.png`), Buffer.from(w4png, 'base64')); console.log(`wrote w4-helper-${W}.png`);
+      // Less common situations opened with extra Social Security for both people, down to the federal line with the credit.
+      await fill({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '200,000', 'wh-fed': '60,000', 'wh-ny': '14,000', 'wh-nj': '9,000',
+        's0-ssw': '13,640.55', 's1-ssw': '12,000' });
+      await js(`document.getElementById('tab-paid').click(), document.getElementById('sec-ss').open = true, document.getElementById('sec-w4').open = false, 1`);
+      await new Promise(r => setTimeout(r, 120));
+      const ssBox = await js(`(() => { const a = document.getElementById('sec-ss').getBoundingClientRect(), b = document.getElementById('card-balance').getBoundingClientRect();
+        return { x: 0, y: a.top + window.scrollY - 8, width: document.documentElement.clientWidth, height: b.bottom - a.top + 16, scale: 1 }; })()`);
+      const { data: sspng } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: ssBox });
+      fs.writeFileSync(path.join(OUT, `social-security-${W}.png`), Buffer.from(sspng, 'base64')); console.log(`wrote social-security-${W}.png`);
       await fill(HOUSEHOLD);
       if (W === 1280) {
         await js(`document.getElementById('tab-income').click(), window.scrollTo(0, 0), 1`);
