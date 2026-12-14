@@ -4,7 +4,7 @@ In the order an agent should consult them. Start with `CLAUDE.md` at the repo ro
 
 | Doc | Answers |
 |---|---|
-| `docs/spec.md` | What exactly must the calculation do for tax years 2025 and 2026, for each filing status (joint, single, head of household, separate) and each home (New Jersey, New York State, New York City, Yonkers), including Yonkers jobs, and what does the withholding helper (section 16) say to put on each withholding form? The current rules, one text. |
+| `docs/spec.md` | What exactly must the calculation do for tax years 2025 and 2026, for each filing status (joint, single, head of household, separate) and each home (New Jersey, New York State, New York City, Yonkers), including Yonkers jobs, what does the withholding helper (section 16) say to put on each withholding form, and how does the optional extra Social Security box (section 17) change the federal balance? The current rules, one text. |
 | `docs/architecture.md` | How do engine, build, page and tests fit together? Engine contract, PARAMS layout, page state, test layers, directory map. |
 | `docs/decisions.md` | Why is a rule the way it is, and what is still open? Dated choices, newest first. |
 | `docs/how-to/add-an-input.md` | How do I add an input field end to end? Checklist, health FSA as the example. |

@@ -1,6 +1,6 @@
 # Roadmap: wider coverage
 
-**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4) is done in `docs/spec.md` section 16, the engine and the Python reference; its page is being built. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
+**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4) is done in `docs/spec.md` section 16, the engine and the Python reference; its page is being built. The optional box for extra Social Security taken out by two or more employers (phase 5) is in progress: its rules are in `docs/spec.md` section 17; the engine, the reference and the page are not built yet. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
 
 ## Coverage
 
@@ -26,6 +26,7 @@ Each rests on research with quoted official sources (see `CLAUDE.md` hard rules)
 | New Jersey nonresident return | NJ-1040NR for a New York resident working in New Jersey | done |
 | New York credit for tax paid to New Jersey | IT-112-R, the mirror of the New Jersey credit for tax paid to New York | done |
 | Federal and state loop | One rule for every home and status (`docs/spec.md` section 1, rules L1 to L8) | done |
+| Extra Social Security from two or more employers | One optional box per person; the federal credit for Social Security taken out above the year's maximum, refundable, lowering only the federal balance (`docs/spec.md` section 17). New Jersey's NJ-2450 credit is not computed | in progress |
 | Withholding helper (the W-4 helper) | From optional pay stub entries, per tax and person: what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly and by when, so the year ends owing nothing; plus the least extra that avoids the underpayment penalty (`docs/spec.md` section 16) | done |
 
 ## Code structure
@@ -55,6 +56,7 @@ All research is quoted official text with URLs (`docs/research/INDEX.md`).
 | Withholding helper design options | `docs/research/30-w4-helper-design-options.md` |
 | Review of the withholding research | `docs/research/31-review-of-withholding-research.md` |
 | Hand-worked withholding plans | `docs/research/32-hand-worked-withholding-plans.md` |
+| Extra Social Security and state payroll amounts with two or more employers | `docs/research/33-extra-social-security-and-payroll-tax-with-two-employers.md` |
 
 ## Checking
 
@@ -71,11 +73,13 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | 2 | New York State residents working in New York or New Jersey | done |
 | 3 | New York City and Yonkers, including the Yonkers earnings tax for commuters | done (built with phase 2) |
 | 4 | Withholding helper: what to change on the withholding forms for the rest of the year. No outside tool computes a plan, so the comparison with outside tools is replaced by the review of the research (`research/31`) | done |
+| 5 | Extra Social Security from two or more employers: one box per person and the federal credit (`research/33`) | in progress: rules written |
 
 ## Ideas not built
 
 | Idea | Why it is not built yet |
 |---|---|
+| New Jersey's credit for extra unemployment, disability and family leave amounts from two or more employers (Form NJ-2450) | Researched (`research/33` B1 to B4) but left out by the owner's choice (`docs/decisions.md` SS 2); it needs per-person amounts for three contributions |
 | A "work it out from my W-2" helper | The page asks for salary and pre-tax amounts; a helper would derive them from W-2 boxes |
 | Simulating employer payroll in the withholding helper | The helper spreads what is still owed over the paychecks left (`docs/decisions.md` Helper 1). Simulating each employer's withholding tables (`research/30` Design B) could later serve as a check of the stub figures the person enters |
 | Employer HSA money (and HSA contributions made outside payroll) | New Jersey and New York treatment is not settled by an official source (`docs/decisions.md` Open questions) |
