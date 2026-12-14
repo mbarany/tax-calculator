@@ -23,6 +23,7 @@
     var f = Math.pow(10, d);
     var sign = x < 0 ? -1 : 1;
     var s = Math.abs(x) * f;
+    if (!isFinite(s + s * 1e-14)) return x;   // SS 16: near the largest double x is already whole; never round it to Infinity
     var r = Math.floor(s + 0.5 + 1e-9 + s * 1e-14);
     var out = sign * r / f;
     return out === 0 ? 0 : out; // no -0
@@ -1682,8 +1683,18 @@
     return s.ssEntry === null ? B0 : bmax(B0, s.ssEntry - M);
   }
 
-  // Spec 17.5 "Reporting a cent amount".
-  function reportCents(c) { return c % B100 === B0 ? Number(c / B100) : Number(c) / 100; }
+  // Spec 17.5 "Reporting a cent amount" (SS 14): the double nearest c / 100, via the exact decimal string.
+  // SS 16: beyond the largest finite double it saturates to +/- Number.MAX_VALUE, never an infinity.
+  function reportCents(c) {
+    var neg = c < B0, r;
+    if (c % B100 === B0) r = Number(c / B100);
+    else {
+      var s = String(neg ? -c : c);
+      while (s.length < 3) s = '0' + s;
+      r = Number((neg ? '-' : '') + s.slice(0, -2) + '.' + s.slice(-2));
+    }
+    return isFinite(r) ? r : (neg ? -Number.MAX_VALUE : Number.MAX_VALUE);
+  }
 
   // Whole-dollar (or cent) number to BigInt cents, sign kept.
   function signedCents(x) { return x < 0 ? -toCentsInt(-x) : toCentsInt(x); }
@@ -3260,7 +3271,7 @@
       yonkersSurchargeOf: yonkersSurchargeOf, yonkersEarnings: yonkersEarnings, nycTax: nycTax, nycEicRate: nycEicRate,
       nycElimination: nycElimination, nyCareTableLookup: nyCareTableLookup,
       computeTaxesWithLimit: computeTaxesWithLimit, ITERATION_LIMIT: ITERATION_LIMIT,
-      planWithholding: planWithholding, HELPER_EXTRA_WARN_PERCENT: HELPER_EXTRA_WARN_PERCENT
+      planWithholding: planWithholding, HELPER_EXTRA_WARN_PERCENT: HELPER_EXTRA_WARN_PERCENT, reportCents: reportCents
     }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

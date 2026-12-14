@@ -3882,6 +3882,106 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     const balanceCents = 100 * (x.values.fed_total_tax - p.fed.projected_withheld - x.values.fed_addl_medicare_withheld) - 56155;
     check('SS helper household invariant 9', p.fed.remaining, Math.ceil(balanceCents / 100));
   }
+
+  // ---- Ruling SS 14: a cent amount is reported as the double nearest c / 100, so huge entries stay finite.
+  // Cents rule worked independently here: the shortest decimal string, half up to the cent, in BigInt.
+  const bigCents = x => {
+    const m = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(x));
+    const frac = m[3] || '', exp = (m[4] ? Number(m[4]) : 0) - frac.length + 2;
+    let n = BigInt(m[2] + frac);
+    if (exp >= 0) n *= 10n ** BigInt(exp);
+    else { const d = 10n ** BigInt(-exp); n = (n + d / 2n) / d; }
+    return m[1] ? -n : n;
+  };
+  const decimalOf = c => {
+    const neg = c < 0n; let s = (neg ? -c : c).toString();
+    s = s.padStart(3, '0');
+    return (neg ? '-' : '') + s.slice(0, -2) + '.' + s.slice(-2);
+  };
+  const ruleSS14 = c => Number(decimalOf(c));
+  for (const entry of [1e306, 1e307, 1.7976931348623157e308]) {
+    for (const y of [2025, 2026]) {
+      const M = bigCents(P[y].payroll.ssMaxTax);
+      // Separate: Spouse 2 enters 13,299.00 so the household sum stays within the double range (one huge entry).
+      const A = bigCents(entry) - M, B = bigCents(13299) - M;
+      const cases = [['single', [{ socialSecurityWithheld: entry }], [A, 0n]],
+        ['separate', [{ socialSecurityWithheld: entry }, { socialSecurityWithheld: 13299 }], [A, B]]];
+      for (const [status, people, ab] of cases) {
+        const name = `SS 14 ${status} ${y} entry ${entry}`;
+        const inp = input(y, status, people), x = E.computeTaxes(inp), x0 = E.computeTaxes(strip(inp));
+        const sets = [[x.values, x0.values, ab, 'household']]
+          .concat((x.returns || []).map((r, i) => [r.values, x0.returns[i].values, i === 0 ? [A, 0n] : [0n, B], `returns[${i}]`]));
+        check(`${name} every value finite`, Object.values(x.values).filter(v => typeof v === 'number').every(Number.isFinite), true);
+        (x.returns || []).forEach((r, i) => check(`${name} returns[${i}] every value finite`,
+          Object.values(r.values).filter(v => typeof v === 'number').every(Number.isFinite), true));
+        for (const [v, v0, [a, b], where] of sets) {
+          exact(`${name} ${where} credit`, v.fed_excess_ss_credit, ruleSS14(a + b));
+          exact(`${name} ${where} credit_a`, v.fed_excess_ss_credit_a, ruleSS14(a));
+          exact(`${name} ${where} credit_b`, v.fed_excess_ss_credit_b, ruleSS14(b));
+          exact(`${name} ${where} fed_balance`, v.fed_balance, ruleSS14(bigCents(v0.fed_balance) - (a + b)));
+        }
+      }
+    }
+  }
+  // Below 2^53 the new rule equals the old Number(c) / 100 (2,000 seeded cent amounts, both signs).
+  {
+    let seed = 20261214, bad = 0;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const N = 2000;
+    for (let k = 0; k < N; k++) {
+      const digits = 1 + Math.floor(rnd() * 16);
+      let c = BigInt(Math.floor(rnd() * 10 ** digits)) % (2n ** 53n);
+      if (k % 2) c = -c;
+      const old = Number(c) / 100;
+      if (!Object.is(I.reportCents(c), old) || !Object.is(ruleSS14(c), old)) bad++;
+    }
+    check(`SS 14 sweep: ${N} cent amounts below 2^53 report as Number(c) / 100`, bad, 0);
+  }
+
+  // ---- Ruling SS 16: a sum beyond the largest double reports +/- Number.MAX_VALUE; never infinite, never throws.
+  {
+    const MAX = 1.7976931348623157e308, MAXC = BigInt(MAX) * 100n;
+    const sat = c => { const r = ruleSS14(c); return Number.isFinite(r) ? r : (c < 0n ? -MAX : MAX); };
+    const stub = { frequency: 'biweekly', checksLeft: 10, payPerCheck: 7000, withheldToDate: { fed: 20000, nj: 4000 }, withheldPerCheck: { fed: 1200, nj: 250 } };
+    const allFinite = o => o === null || typeof o !== 'object' ? (typeof o !== 'number' || Number.isFinite(o)) : Object.values(o).every(allFinite);
+    for (const y of [2025, 2026]) {
+      const M = bigCents(P[y].payroll.ssMaxTax), A = bigCents(MAX) - M;
+      const cases = [
+        ['joint both max', input(y, 'joint', [{ socialSecurityWithheld: MAX }, { socialSecurityWithheld: MAX }]), [A, A], true],
+        ['separate both max', input(y, 'separate', [{ socialSecurityWithheld: MAX }, { socialSecurityWithheld: MAX }]), [A, A], true],
+        ['single max with federal withholding max', input(y, 'single', [{ socialSecurityWithheld: MAX, withheld: { fed: MAX } }]), [A, 0n], false]];
+      for (const [label, inp, [a, b], sumOver] of cases) {
+        const name = `SS 16 ${label} ${y}`;
+        let x;
+        try { x = E.computeTaxes(inp); } catch (e) { check(`${name} does not throw`, String(e), 'no error'); continue; }
+        check(`${name} credit sum is beyond the largest double`, a + b > MAXC, sumOver);
+        const sets = [[x.values, [a, b], 'household']]
+          .concat((x.returns || []).map((r, i) => [r.values, i === 0 ? [a, 0n] : [0n, b], `returns[${i}]`]));
+        for (const [v, [ca, cb], where] of sets) {
+          check(`${name} ${where} every value finite`, allFinite(v), true);
+          exact(`${name} ${where} credit`, v.fed_excess_ss_credit, sat(ca + cb));
+          exact(`${name} ${where} credit_a`, v.fed_excess_ss_credit_a, sat(ca));
+          exact(`${name} ${where} credit_b`, v.fed_excess_ss_credit_b, sat(cb));
+          // Balance from exact cents of the three terms, so the expected value never passes through a double sum.
+          const vs = where === 'household' && x.returns ? x.returns.map(r => r.values) : [v];
+          const bal = vs.reduce((s, r) => s + bigCents(r.fed_total_tax) - bigCents(r.fed_withheld) - bigCents(r.fed_addl_medicare_withheld), 0n) - (ca + cb);
+          exact(`${name} ${where} fed_balance`, v.fed_balance, sat(bal));
+        }
+        if (label !== 'single max with federal withholding max') exact(`${name} household credit saturates`, x.values.fed_excess_ss_credit, MAX);
+        exact(`${name} household fed_balance saturates`, x.values.fed_balance, -MAX);
+        // Withholding helper with pay stub entries on the same household.
+        const withStub = JSON.parse(JSON.stringify(inp));
+        withStub.spouses[0].paystub = stub;
+        if (withStub.spouses[1]) withStub.spouses[1].paystub = stub;
+        let wp;
+        try { wp = E.computeTaxes(withStub).withholdingPlan; check(`${name} helper does not throw`, true, true); }
+        catch (e) { check(`${name} helper does not throw`, String(e), 'no error'); continue; }
+        check(`${name} helper plan present`, !!wp, true);
+        check(`${name} helper every value finite`, allFinite(wp), true);
+      }
+    }
+  }
 }
 
 // ============================================================ structural checks (contract)
