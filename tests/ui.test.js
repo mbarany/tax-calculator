@@ -416,7 +416,7 @@ test('render order: band numbers, checks, then one result card per tab, full bre
   assert.ok(!/data-open-key="(all|income)"/.test(h));
   assert.ok(/<details id="not-covered" data-open-key="notes">/.test(h), 'not covered collapsed by default');
   const headline = h.slice(at('id="headline"'), at('id="check-pill"'));
-  for (const t of ['>Take-home<', '>Total tax<', '>Tax rate<']) assert.ok(headline.includes(t), t);
+  for (const t of ['>Take-home<', '>Total tax<', '>Effective tax rate<']) assert.ok(headline.includes(t), t);
   assert.ok(!/class="hint"|<p\b/.test(headline), 'no sentences in the band');
   for (const t of ['Federal income tax', 'Social Security, Medicare and state payroll taxes', 'New York income tax', 'New Jersey income tax']) {
     assert.ok(h.includes('<span class="label">' + t + '</span>'), t);
@@ -965,7 +965,7 @@ test('Not covered list: SPEC scope plus age, SSN and HSA items', () => {
   const h = loadPage().recalc().html;
   for (const item of ['Filing separately', 'Part-year residents', 'Self-employment income', 'Capital losses',
     'Either spouse younger than 25 or 65 and older (the calculator assumes both are 25 to 64)',
-    'Deductions for tips, overtime and car loan interest', 'Yonkers tax', 'days worked from home', 'More than one employer per spouse',
+    'Deductions for tips, overtime and car loan interest', 'Yonkers tax', 'days worked from home', 'More than one employer per spouse (extra Social Security taken out by a second employer comes back when you file and is not counted here)',
     'Donated items and donor-advised fund gifts', 'Donation carryovers', 'Medical expense deductions', '529',
     'Private disability or family leave plans', 'HSA money from your employer, or put in outside your paycheck', 'Children without a Social Security number']) {
     assert.ok(section(h, 'id="not-covered"').includes(item), 'not covered: ' + item);
@@ -2634,6 +2634,19 @@ test('single and head of household: the second person is hidden, kept, restored,
     p.type('filing-status', 'joint');
     assert.deepStrictEqual(p.input(), statusPage(FS_HOUSE).input(), status + ': switching back restores the second person');
   }
+});
+test('tax already taken out: says income tax only and names where the other amounts go', () => {
+  const at = template.indexOf('id="wh-only-hint"');
+  assert.ok(at > 0 && template.indexOf('id="wh-only-hint"', at + 1) < 0, 'one note');
+  // The note is static (never hidden by home or status) and sits between the section hint and the first box.
+  assert.ok(template.indexOf('id="wh-hint"') < at && at < template.indexOf("moneyField('wh-fed'"));
+  const note = template.slice(at, template.indexOf('</p>', at)).replace(/' \+\s*'/g, '');
+  assert.ok(note.includes('>Income tax only. Do not add Social Security, Medicare, or state disability and family leave: ' +
+    'the calculator works those out from your salary and shows them on the Full breakdown tab. ' +
+    'Retirement and health amounts go in Paycheck deductions, on the Expenses and deductions tab.'), note);
+  assert.ok(!/\$\('wh-only-hint'\)/.test(template), 'nothing hides or rewrites it');
+  // The places it points to exist under those names.
+  for (const name of ["title: 'Full breakdown'", "title: 'Expenses and deductions'", "title: 'Paycheck deductions'"]) assert.ok(template.includes(name), name);
 });
 test('filing separately: every split input reaches the engine under its own key; blank is half each', () => {
   const p = statusPage(FS_HOUSE, 'separate');
