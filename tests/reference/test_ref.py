@@ -787,18 +787,21 @@ check("8812 line 21 box 6 rounded to the cent as one amount (Medicare + Addition
       3701)
 
 # ---------------- Supported tax years and rules ported from the dropped 2024 cases ----------------
-# Only 2025 and 2026 are supported; 2024 is rejected exactly like 2023 (same exception, same message).
+# 2025, 2026 and 2027 are supported (spec 18.10.11: 2027 because PARAMS[2027] exists); 2024 and 2028 are rejected
+# exactly like 2023 (same exception, same message).
 _year_errors = {}
-for _y in (2023, 2024, 2027):
+for _y in (2023, 2024, 2028):
     try:
         ref.compute({"year": _y})
         _year_errors[_y] = None
     except ValueError as e:
         _year_errors[_y] = str(e)
 check("year 2023 rejected (ValueError)", _year_errors[2023] is not None, True)
+check("year 2023 message (spec 18.10.11)", _year_errors[2023] == "year must be 2025, 2026 or 2027", True)
 check("year 2024 rejected exactly like 2023 (%s)" % _year_errors[2024], _year_errors[2024] == _year_errors[2023], True)
-check("year 2027 rejected exactly like 2023", _year_errors[2027] == _year_errors[2023], True)
-check("PARAMS holds only 2025 and 2026", sorted(ref.PARAMS) == [2025, 2026], True)
+check("year 2028 rejected exactly like 2023", _year_errors[2028] == _year_errors[2023], True)
+check("year 2027 accepted (spec 18.10.11)", ref.compute({"year": 2027})["filingStatus"] == "joint", True)
+check("PARAMS holds 2025, 2026 and 2027", sorted(ref.PARAMS) == [2025, 2026, 2027], True)
 # Tax table limit is "less than 100,000": 100,000 itself uses the TCW (2025 row 1: x .22 - 10,172 = 11,828)
 check("01-B TCW 2025 100,000 (table limit is 'less than 100,000')", ref.fed_tax(2025, 100000), 11828)
 # AMT exemption phaseout: 2025 137,000 - .25 x (1,300,000 - 1,252,700) = 125,175; 2026 140,200 - .50 x 100,000 = 90,200
@@ -4155,6 +4158,360 @@ check("SSX SS14 sweep size", _ss16_n >= 2000, True)
 if os.environ.get("SS16_SHOW"):
     for _row in SS16_RESULTS:
         print("SS16", _row)
+
+
+# =====================================================================================================================
+# spec 18: tax year 2027 (18.10 figures, 18.10.11 year check, 18.13 invariants, 18.14 worked cases 0 to 9, R1 to R7).
+# Every expected number is copied from spec 18.14 (hand-worked there); none is read back from ref.py.
+# =====================================================================================================================
+check("Y27 18.10.10 provisionalItems exact list", ref.PARAMS[2027]["provisionalItems"] == [
+    "Federal tax table: where it stops ($100,000 of taxable income)",
+    "Federal limit on itemized deductions at the highest incomes: the worksheet rate (5.4%)",
+    "Federal earned income credit table: the $50 steps",
+    "Federal state and local tax deduction for married couples filing separately: how its limit is halved",
+    "New York tax table: where it stops ($65,000 of taxable income) and how its rows are figured",
+    "New York itemized deductions at higher incomes: the income limits and rates",
+    "New York charitable gifts: the option to apply the federal 0.5% floor",
+    "New York credit for tax paid to New Jersey: decimal places of the income share",
+    "New York household credit",
+    "New York City tax table: where it stops ($65,000 of taxable income) and its rows",
+    "New York City school tax credit",
+    "New York City earned income credit",
+    "New York City child care credit table",
+    "New York City income tax elimination credit: income limits, investment income limit and phase-out",
+    "New York City household credit",
+    "New Jersey tax table: where it stops ($100,000 of taxable income) and its $50 rows",
+    "New Jersey decimal places: credit for tax paid to other states, and the nonresident income share",
+    "New Jersey no-tax income limits, property tax deduction and credit amounts, and who can take the child tax credit",
+    "Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New Jersey 80% and $400)",
+    "New York's last 2027 estimated payment date (no date is shown until it is published)",
+    "Form W-4 for 2027 is a draft",
+    "IT-2104 for 2027 not published; line numbers from the 2026 form"], True)
+check("Y27 18.10.10 provisionalItems count 22", len(ref.PARAMS[2027]["provisionalItems"]), 22)
+check("Y27 18.10.10 no provisionalItems on 2025 or 2026",
+      any("provisionalItems" in ref.PARAMS[y] for y in (2025, 2026)), False)
+# 18.10.3: ssMaxTax = ssBase x 6.2% to the cent (192,300 x 0.062 = 11,922.60)
+check("Y27 18.10.3 ssMaxTax", ref.PARAMS[2027]["ss_max_tax"], D("11922.60"))
+check("Y27 18.10.3 ssMaxTax = ssBase x 6.2%", ref.PARAMS[2027]["ss_base"] * D("0.062"), ref.PARAMS[2027]["ss_max_tax"])
+check("Y27 18.10.3 ssMaxTax in cents", ref.ss_max_cents(2027), 1192260)
+# 18.10.7 withholding: Table 3 counts, N <= M, safe-harbour figures (provisional), due dates (New York null)
+_W27 = ref.WITHHOLDING[2027]
+checkeq("Y27 18.10.7 periodsPerYear", _W27["periodsPerYear"], {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12})
+checkeq("Y27 18.10.7 maxChecksLeft", _W27["maxChecksLeft"], {"weekly": 53, "biweekly": 27, "semimonthly": 24, "monthly": 12})
+check("Y27 18.10.7 N <= M every frequency", all(_W27["periodsPerYear"][f] <= _W27["maxChecksLeft"][f] for f in ref.WH_FREQS), True)
+checkeq("Y27 18.10.7 penalty figures and dates",
+        [_W27[k] for k in ("safeHarbourProvisional", "fedSafeHarbourPercent", "fedNoPenaltyBelow", "fedLastDueDate",
+                           "nySafeHarbourPercent", "nyNoPenaltyBelowPerTax", "nyLastDueDate", "njSafeHarbourPercent",
+                           "njNoPenaltyBelow", "njLastDueDate")],
+        [True, 90, 1000, "2028-01-18", 90, 300, None, 80, 400, "2028-01-18"])
+# 18.10.8: the three New York provisional flags
+check("Y27 18.10.8 nyc and yonkers provisional", [ref.NYC[2027]["provisional"], ref.YONKERS[2027]["provisional"]] == [True, True], True)
+
+
+def y27(status, home, spouses, deps=(), **kw):
+    """A 2027 household; spouses: dicts as the input takes them."""
+    inp = {"year": 2027, "filingStatus": status, "home": home, "spouses": spouses,
+           "dependents": [{"age": a} for a in deps]}
+    inp.update(kw)
+    y27.last = inp
+    return ref.compute(inp)
+
+
+def y27stub(freq, n, pay, shown, per_check, before=None):
+    """spec 18.5 stub: checksLeft = N, withheldToDate 0 for every shown tax, the latest-paycheck amounts."""
+    s = {"frequency": freq, "checksLeft": n, "payPerCheck": pay, "withheldToDate": {j: 0 for j in shown},
+         "withheldPerCheck": per_check}
+    if before is not None:
+        s["checksBeforeChange"] = before
+    return s
+
+
+def y27pay(name, vals, side, want_cents):
+    """Payroll whole dollars = the spec's cent amounts rounded half up (section 11). want: ss, medicare, then state keys."""
+    for k, c in want_cents.items():
+        check("%s payroll %s_%s" % (name, k, side), vals["%s_%s" % (k, side)], R0(c))
+
+
+Y27_NJ_FED = ("fed", "nj")
+Y27_NY_AT_NJ = ("fed", "ny", "nj")
+Y27_RUNS = {}         # name -> (input, result) for the 18.13 invariant checks at the end
+
+# ---------------- case 0 (page step): the current-year call X for Y = 2026 is INCOMPLETE with PW8 for Spouse 2
+_x0 = ref.compute({"year": 2026, "filingStatus": "joint", "home": "NJ",
+                   "dependents": [{"age": 9}, {"age": 9}],
+                   "spouses": [{"workState": "NY", "salary": 104000, "withheld": {"fed": 15000}, "socialSecurityWithheld": 7000,
+                                "paystub": {"frequency": "biweekly", "checksLeft": 1, "payPerCheck": 4000,
+                                            "withheldToDate": {"fed": 12500}, "withheldPerCheck": {"fed": 500, "ny": 220}}},
+                               {"workState": "NJ", "salary": 72000}]})
+wp_empty("Y27 case 0 X return", _x0["withholdingPlan"]["returns"][0], "INCOMPLETE", [0, 1])
+wp_warn("Y27 case 0 X", _x0["withholdingPlan"],
+        ["Spouse 2 works but has no pay stub entries; the withholding plan for this return is incomplete."])
+
+# ---------------- case 1: single, NJ home, New Jersey job
+_c27 = y27("single", "NJ", [{"workState": "NJ", "salary": 78000,
+                              "paystub": y27stub("biweekly", 26, 3000, Y27_NJ_FED, {"fed": 250, "nj": 80})}])
+Y27_RUNS["case 1"] = (y27.last, _c27)
+checkeq("Y27 case 1 lines", V(_c27, "fed_agi", "fed_taxable_income", "fed_regular_tax", "fed_amt", "fed_total_tax",
+                              "fed_salt_deduction", "nj_taxable_income", "nj_total_tax"),
+        (78000, 61400, 8055, 0, 8055, 3352, 77000, 2780))
+y27pay("Y27 case 1", _c27["values"], "a", {"ss": "4836.00", "medicare": "1131.00", "nj_ui": "197.20", "nj_tdi": "187.20",
+                                           "nj_fli": "187.20"})
+wp_return("Y27 case 1", _c27["withholdingPlan"]["returns"][0], [0], [26], {
+    "fed": ("INCREASE", "NONE", 8055, 6500, 1555, 1560, 0, None, -5, [("W4_STEP4C", 1555, 26, 60, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 2780, 2080, 700, 702, 0, None, -2, [("NJW4_LINE5", 700, 26, 27, 0, 0)])},
+    (556, 0, 144, True))
+wp_warn("Y27 case 1", _c27["withholdingPlan"], [])
+
+# ---------------- case 2: joint, NJ home, two jobs in two states (case 0's X')
+_c27 = y27("joint", "NJ", [
+    {"workState": "NY", "salary": 104000, "paystub": y27stub("biweekly", 26, 4000, Y27_NY_AT_NJ, {"fed": 500, "ny": 220})},
+    {"workState": "NJ", "salary": 72000, "paystub": y27stub("semimonthly", 24, 3000, Y27_NJ_FED, {"fed": 300, "nj": 90}, 1)}],
+    deps=(9, 9))
+Y27_RUNS["case 2"] = (y27.last, _c27)
+checkeq("Y27 case 2 lines", V(_c27, "fed_agi", "fed_taxable_income", "fed_regular_tax", "fed_amt", "fed_ctc_nonrefundable",
+                              "fed_total_tax", "fed_salt_deduction", "ny_taxable_income", "ny_income_pct", "ny_escc",
+                              "ny_tax", "nj_taxable_income", "nj_tax_before_credits", "nj_coj_credit", "nj_total_tax"),
+        (176000, 142800, 20499, 0, 4600, 15899, 8774, 157950, D("0.5909"), 0, 4946, 171000, 6850, 4048, 2802))
+y27pay("Y27 case 2", _c27["values"], "a", {"ss": "6448.00", "medicare": "1508.00", "ny_sdi": "31.20", "ny_pfl": "451.81"})
+y27pay("Y27 case 2", _c27["values"], "b", {"ss": "4464.00", "medicare": "1044.00", "nj_ui": "197.20", "nj_tdi": "172.80",
+                                           "nj_fli": "172.80"})
+wp_return("Y27 case 2", _c27["withholdingPlan"]["returns"][0], [0, 1], [26, 23], {
+    "fed": ("DECREASE_STEP3", "NONE", 15899, 20200, -4301, 0, 0, None, -1,
+            [("W4_STEP3", 2541, 26, 0, 2541, 0), ("W4_STEP3", 1760, 23, 0, 1836, 0)]),
+    "ny": ("OVER_WITHHELD", "NONE", 4946, 5720, -774, 0, 0, None, -774, [("NONE", 774, 26, 0, 0, 29), ("NONE", 0, 23, 0, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 2802, 2160, 642, 644, 0, None, -2, [("NONE", 0, 26, 0, 0, 0), ("NJW4_LINE5", 642, 23, 28, 0, 0)])},
+    (0, 0, 82, True))
+wp_warn("Y27 case 2", _c27["withholdingPlan"], [])
+
+# ---------------- case 3: married filing separately, New York State home, Spouse 1 NY, Spouse 2 NJ
+_c27 = y27("separate", "NY", [
+    {"workState": "NY", "salary": 72000, "paystub": y27stub("monthly", 12, 6000, ("fed", "ny"), {"fed": 500, "ny": 300})},
+    {"workState": "NJ", "salary": 78000, "paystub": y27stub("weekly", 52, 1500, Y27_NY_AT_NJ, {"fed": 150, "nj": 40}, 2)}])
+Y27_RUNS["case 3"] = (y27.last, _c27)
+checkeq("Y27 case 3 A lines", tuple(rv(_c27, 0)[k] for k in ("ny_taxable_income", "ny_tax", "fed_taxable_income",
+                                                              "fed_total_tax", "nj_total_tax")), (64000, 3229, 55400, 6735, 0))
+y27pay("Y27 case 3 A", rv(_c27, 0), "a", {"ss": "4464.00", "medicare": "1044.00", "ny_sdi": "31.20", "ny_pfl": "325.44"})
+checkeq("Y27 case 3 B lines", tuple(rv(_c27, 1)[k] for k in ("nj_taxable_income", "nj_total_tax", "nj_nr_income_pct",
+                                                              "ny_taxable_income", "ny_resident_credit", "ny_tax",
+                                                              "fed_taxable_income", "fed_total_tax")),
+        (77000, 2780, D("1.0000"), 70000, 2780, 765, 61400, 8055))
+y27pay("Y27 case 3 B", rv(_c27, 1), "b", {"ss": "4836.00", "medicare": "1131.00", "nj_ui": "197.20", "nj_tdi": "187.20",
+                                          "nj_fli": "187.20"})
+checkeq("Y27 case 3 pair choice", _c27["detail"]["pairChoice"], {"federal": "standard", "ny": "standard"})
+wp_return("Y27 case 3 return A", _c27["withholdingPlan"]["returns"][0], [0], [12], {
+    "fed": ("INCREASE", "NONE", 6735, 6000, 735, 744, 0, None, -9, [("W4_STEP4C", 735, 12, 62, 0, 0)]),
+    "ny": ("OVER_WITHHELD", "NONE", 3229, 3600, -371, 0, 0, None, -371, [("NONE", 371, 12, 0, 0, 30)])},
+    (0, 0, 0, True))
+wp_return("Y27 case 3 return B", _c27["withholdingPlan"]["returns"][1], [1], [50], {
+    "fed": ("INCREASE", "NONE", 8055, 7800, 255, 300, 0, None, -45, [("W4_STEP4C", 255, 50, 6, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 2780, 2080, 700, 700, 0, None, 0, [("NJW4_LINE5", 700, 50, 14, 0, 0)]),
+    "ny": ("PAY_DIRECTLY_NO_LINE", "OUT_OF_STATE_EMPLOYER", 765, 0, 765, 0, 765, None, 0, [("NONE", 0, 50, 0, 0, 0)])},
+    (0, 466, 144, True))
+wp_warn("Y27 case 3", _c27["withholdingPlan"], [])
+# extraShareA has no effect on separate returns (16.11 invariant 12)
+_c27s = y27("separate", "NY", [
+    {"workState": "NY", "salary": 72000, "paystub": y27stub("monthly", 12, 6000, ("fed", "ny"), {"fed": 500, "ny": 300})},
+    {"workState": "NJ", "salary": 78000, "paystub": y27stub("weekly", 52, 1500, Y27_NY_AT_NJ, {"fed": 150, "nj": 40}, 2)}],
+    withholdingPlan={"extraShareA": 0.3})
+checkeq("Y27 case 3 extraShareA no effect", _c27s["withholdingPlan"], _c27["withholdingPlan"])
+
+# ---------------- case 4: single, New York City home, New York job
+_c27 = y27("single", "NYC", [{"workState": "NY", "salary": 120000,
+                               "paystub": y27stub("semimonthly", 24, 5000, ("fed", "ny", "nyc"),
+                                                  {"fed": 600, "ny": 260, "nyc": 180})}])
+Y27_RUNS["case 4"] = (y27.last, _c27)
+checkeq("Y27 case 4 lines", V(_c27, "ny_taxable_income", "ny_tax", "nyc_tax_before_credits", "nyc_school_credit", "nyc_tax",
+                              "fed_taxable_income", "fed_regular_tax", "fed_amt", "fed_total_tax", "fed_salt_deduction"),
+        (112000, 6069, 4216, 63 + 249, 3904, 103400, 17290, 0, 17290, 10456))
+y27pay("Y27 case 4", _c27["values"], "a", {"ss": "7440.00", "medicare": "1740.00", "ny_sdi": "31.20", "ny_pfl": "451.81"})
+wp_return("Y27 case 4", _c27["withholdingPlan"]["returns"][0], [0], [24], {
+    "fed": ("INCREASE", "NONE", 17290, 14400, 2890, 2904, 0, None, -14, [("W4_STEP4C", 2890, 24, 121, 0, 0)]),
+    "ny": ("OVER_WITHHELD", "NONE", 6069, 6240, -171, 0, 0, None, -171, [("NONE", 171, 24, 0, 0, 7)]),
+    "nyc": ("OVER_WITHHELD", "NONE", 3904, 4320, -416, 0, 0, None, -416, [("NONE", 416, 24, 0, 0, 17)])},
+    (1161, 0, 0, True))
+wp_warn("Y27 case 4", _c27["withholdingPlan"], [])
+
+# ---------------- case 5: nothing withheld on the latest paycheck; 5b: federal latest-paycheck box blank
+for _nm, _pc in (("case 5", {"fed": 0, "ny": 0}), ("case 5b", {"ny": 0})):
+    _c27 = y27("single", "NJ", [{"workState": "NY", "salary": 48000,
+                                  "paystub": y27stub("monthly", 12, 4000, Y27_NY_AT_NJ, _pc)}], interest=4000)
+    Y27_RUNS[_nm] = (y27.last, _c27)
+    checkeq("Y27 %s lines" % _nm, V(_c27, "fed_agi", "fed_taxable_income", "fed_total_tax", "ny_taxable_income",
+                                    "ny_income_pct", "ny_tax", "nj_taxable_income", "nj_tax_before_credits",
+                                    "nj_coj_credit", "nj_total_tax"),
+            (52000, 35400, 3995, 44000, D("0.9231"), 2002, 51000, 1327, 1225, 102))
+    y27pay("Y27 " + _nm, _c27["values"], "a", {"ss": "2976.00", "medicare": "696.00", "ny_sdi": "31.20", "ny_pfl": "216.96"})
+    _fed5 = ("INCREASE", "NONE", 3995, 0, 3995, 3996, 0, None, -1, [("W4_STEP4C", 3995, 12, 333, 0, 0)])
+    if _nm == "case 5b":
+        _fed5 = ("MISSING_INPUT", "NONE", 3995, None, None, 0, 0, None, None, [("NONE", 0, 12, 0, 0, 0)])
+    wp_return("Y27 " + _nm, _c27["withholdingPlan"]["returns"][0], [0], [12], {
+        "fed": _fed5,
+        "ny": ("INCREASE", "NONE", 2002, 0, 2002, 2004, 0, None, -2, [("IT2104_LINE3", 2002, 12, 167, 0, 0)]),
+        "nj": ("PAY_DIRECTLY_NO_LINE", "OUT_OF_STATE_EMPLOYER", 102, 0, 102, 0, 102, "2028-01-18", 0, [("NONE", 0, 12, 0, 0, 0)])},
+        (None if _nm == "case 5b" else 2996, 1703, 0, True))
+    wp_warn("Y27 " + _nm, _c27["withholdingPlan"],
+            ["Spouse 1 federal withheld so far and withheld per paycheck are both needed."] if _nm == "case 5b" else [])
+
+# ---------------- case 6: already taking out too much; 6b: capped by the share choice
+_c27 = y27("single", "NJ", [{"workState": "NJ", "salary": 91000,
+                              "paystub": y27stub("biweekly", 26, 3500, Y27_NJ_FED, {"fed": 500, "nj": 160})}])
+Y27_RUNS["case 6"] = (y27.last, _c27)
+checkeq("Y27 case 6 lines", V(_c27, "fed_taxable_income", "fed_total_tax", "nj_taxable_income", "nj_total_tax"),
+        (74400, 10915, 90000, 3608))
+y27pay("Y27 case 6", _c27["values"], "a", {"ss": "5642.00", "medicare": "1319.50", "nj_ui": "197.20", "nj_tdi": "218.40",
+                                           "nj_fli": "218.40"})
+wp_return("Y27 case 6", _c27["withholdingPlan"]["returns"][0], [0], [26], {
+    "fed": ("DECREASE_STEP3", "NONE", 10915, 13000, -2085, 0, 0, None, 0, [("W4_STEP3", 2085, 26, 0, 2085, 0)]),
+    "nj": ("OVER_WITHHELD", "NONE", 3608, 4160, -552, 0, 0, None, -552, [("NONE", 552, 26, 0, 0, 21)])},
+    (0, 0, 0, True))
+wp_warn("Y27 case 6", _c27["withholdingPlan"], [])
+_c27 = y27("joint", "NJ", [
+    {"workState": "NJ", "salary": 52000, "paystub": y27stub("biweekly", 26, 2000, Y27_NJ_FED, {"fed": 20, "nj": 40})},
+    {"workState": "NJ", "salary": 104000, "paystub": y27stub("biweekly", 26, 4000, Y27_NJ_FED, {"fed": 800, "nj": 180})}],
+    withholdingPlan={"extraShareA": 1})
+Y27_RUNS["case 6b"] = (y27.last, _c27)
+checkeq("Y27 case 6b lines", V(_c27, "fed_taxable_income", "fed_total_tax", "nj_taxable_income", "nj_total_tax"),
+        (122800, 16099, 154000, 5767))
+y27pay("Y27 case 6b", _c27["values"], "a", {"ss": "3224.00", "medicare": "754.00", "nj_ui": "197.20", "nj_tdi": "124.80",
+                                            "nj_fli": "124.80"})
+y27pay("Y27 case 6b", _c27["values"], "b", {"ss": "6448.00", "medicare": "1508.00", "nj_ui": "197.20", "nj_tdi": "249.60",
+                                            "nj_fli": "249.60"})
+wp_return("Y27 case 6b", _c27["withholdingPlan"]["returns"][0], [0, 1], [26, 26], {
+    "fed": ("DECREASE_STEP3_CAPPED", "NONE", 16099, 21320, -5221, 0, 0, None, -4701,
+            [("W4_STEP3", 5221, 26, 0, 520, 0), ("NONE", 0, 26, 0, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 5767, 5720, 47, 52, 0, None, -5, [("NJW4_LINE5", 47, 26, 2, 0, 0), ("NONE", 0, 26, 0, 0, 0)])},
+    (0, 0, 0, True))
+wp_warn("Y27 case 6b", _c27["withholdingPlan"], [])
+
+# ---------------- case 7: a year with 27 paydays (the plan still counts N = 26)
+_c27 = y27("single", "NJ", [{"workState": "NJ", "salary": 78000,
+                              "paystub": y27stub("biweekly", 26, 3000, Y27_NJ_FED, {"fed": 300, "nj": 70})}])
+Y27_RUNS["case 7"] = (y27.last, _c27)
+wp_return("Y27 case 7", _c27["withholdingPlan"]["returns"][0], [0], [26], {
+    "fed": ("INCREASE", "NONE", 8055, 7800, 255, 260, 0, None, -5, [("W4_STEP4C", 255, 26, 10, 0, 0)]),
+    "nj": ("INCREASE", "NONE", 2780, 1820, 960, 962, 0, None, -2, [("NJW4_LINE5", 960, 26, 37, 0, 0)])},
+    (0, 0, 404, True))
+# what 27 paychecks give (outside both builds, page note P8): a refund of one paycheck's withholding plus balance_after
+check("Y27 case 7 27 paychecks fed refund", 27 * (300 + 10) - 8055, 5 + 310)
+check("Y27 case 7 27 paychecks nj refund", 27 * (70 + 37) - 2780, 2 + 107)
+
+# ---------------- case 8: a person with no job (and the hand-made stub for that person: PW1, same numbers)
+for _nm, _s2 in (("case 8", {"workState": "none"}), ("case 8 PW1", {"workState": "none", "paystub": {"frequency": "weekly"}})):
+    _c27 = y27("joint", "NJ", [{"workState": "NY", "salary": 130000,
+                                 "paystub": y27stub("biweekly", 26, 5000, Y27_NY_AT_NJ, {"fed": 500, "ny": 250})}, _s2])
+    Y27_RUNS[_nm] = (y27.last, _c27)
+    checkeq("Y27 %s lines" % _nm, V(_c27, "ny_taxable_income", "ny_income_pct", "ny_tax", "nj_taxable_income",
+                                    "nj_tax_before_credits", "nj_coj_credit", "nj_total_tax", "fed_taxable_income",
+                                    "fed_total_tax"),
+            (113950, D("1.0000"), 5855, 128000, 4297, 4297, 0, 96800, 11107))
+    y27pay("Y27 " + _nm, _c27["values"], "a", {"ss": "8060.00", "medicare": "1885.00", "ny_sdi": "31.20", "ny_pfl": "451.81"})
+    wp_return("Y27 " + _nm, _c27["withholdingPlan"]["returns"][0], [0, 1], [26, 0], {
+        "fed": ("DECREASE_STEP3", "NONE", 11107, 13000, -1893, 0, 0, None, 0,
+                [("W4_STEP3", 1893, 26, 0, 1893, 0), ("NONE", 0, 0, 0, 0, 0)]),
+        "ny": ("OVER_WITHHELD", "NONE", 5855, 6500, -645, 0, 0, None, -645, [("NONE", 645, 26, 0, 0, 24), ("NONE", 0, 0, 0, 0, 0)]),
+        "nj": ("BALANCED", "NONE", 0, 0, 0, 0, 0, None, 0, [("NONE", 0, 26, 0, 0, 0), ("NONE", 0, 0, 0, 0, 0)])},
+        (0, 0, 0, True))
+    wp_warn("Y27 " + _nm, _c27["withholdingPlan"],
+            ["Spouse 2 has no job; pay stub entries ignored."] if _nm == "case 8 PW1" else [])
+
+# ---------------- case 9: every paycheck of the year before the new form (26), and above it (30: PW5, v = 26)
+for _nm, _b in (("case 9", 26), ("case 9 box 30", 30)):
+    _c27 = y27("single", "NJ", [{"workState": "NJ", "salary": 78000,
+                                  "paystub": y27stub("biweekly", 26, 3000, Y27_NJ_FED, {"fed": 250, "nj": 80}, _b)}])
+    Y27_RUNS[_nm] = (y27.last, _c27)
+    wp_return("Y27 " + _nm, _c27["withholdingPlan"]["returns"][0], [0], [0], {
+        "fed": ("PAY_DIRECTLY_TOO_LATE", "TOO_LATE", 8055, 6500, 1555, 0, 1555, "2028-01-18", 0, [("NONE", 0, 0, 0, 0, 0)]),
+        "nj": ("PAY_DIRECTLY_TOO_LATE", "TOO_LATE", 2780, 2080, 700, 0, 700, "2028-01-18", 0, [("NONE", 0, 0, 0, 0, 0)])},
+        (556, 0, 144, True))
+    wp_warn("Y27 " + _nm, _c27["withholdingPlan"],
+            ["Spouse 1 paychecks before the change must be a whole number from 0 to paychecks left; set to 26."]
+            if _b == 30 else [])
+
+# ---------------- 18.13 invariants N2 to N6 on the worked cases above
+for _nm, (_inp, _r) in Y27_RUNS.items():
+    _W = ref.WITHHOLDING[2027]
+    _st = {_i: _s.get("paystub") for _i, _s in enumerate(_inp["spouses"]) if _s.get("workState") in ("NY", "NJ")}
+    _N = {_i: _W["periodsPerYear"][_p["frequency"]] for _i, _p in _st.items() if _p}
+    _b = {_i: min(_p.get("checksBeforeChange") or 0, _N[_i]) for _i, _p in _st.items() if _p}
+    _plan = _r["withholdingPlan"]
+    check("Y27 N4 %s no PW4" % _nm, any("paychecks left must be" in _w for _w in _plan["warnings"]), False)
+    for _ret in _plan["returns"]:
+        _act = [_i for _i in _ret["people"] if _i in _N]
+        for _j in ref.WH_TAXES:
+            _pl = _ret[_j]
+            if _pl["status"] == "MISSING_INPUT":
+                continue
+            _cents = sum(int(R0(D(str(_st[_i]["withheldPerCheck"].get(_j) or 0)) * 100)) * _N[_i] for _i in _act)
+            check("Y27 N2 %s %s projection" % (_nm, _j), _pl["projected_withheld"], (_cents + 50) // 100)
+            if all(_b[_i] < _N[_i] for _i in _act):
+                check("Y27 N3 %s %s never too late" % (_nm, _j),
+                      _pl["status"] != "PAY_DIRECTLY_TOO_LATE" and _pl["reason"] != "TOO_LATE", True)
+            _whole = all(_b[_i] == 0 for _i in _act)
+            _pos = [_q for _q in _pl["people"] if _q["share"] > 0]
+            if _pl["status"] == "INCREASE" and _whole:
+                check("Y27 N5 %s %s" % (_nm, _j), 0 <= _pl["extra_total"] - _pl["remaining"]
+                      <= sum(_N[_q["spouse"]] - 1 for _q in _pos), True)
+            if _pl["status"] == "DECREASE_STEP3" and _whole:
+                check("Y27 N6 %s step3_add = share" % _nm, all(_q["step3_add"] == _q["share"] for _q in _pos), True)
+                check("Y27 N6 %s balance_after 0" % _nm, _pl["balance_after"], 0)
+
+# ---------------- plain 2027 returns R1 to R7 (no pay stub, no withholding entered)
+_r27 = y27("single", "NJ", [{"workState": "NJ", "salary": 68625}])
+checkeq("Y27 R1 lines", V(_r27, "fed_taxable_income", "fed_regular_tax", "fed_total_tax", "nj_taxable_income", "nj_total_tax"),
+        (52025, 5987, 5987, 67625, 2244))
+y27pay("Y27 R1", _r27["values"], "a", {"ss": "4254.75", "medicare": "995.06", "nj_ui": "197.20", "nj_tdi": "164.70",
+                                       "nj_fli": "164.70"})
+check("Y27 R1 no plan", "withholdingPlan" in _r27, False)
+
+_r27 = y27("joint", "NJ", [{"workState": "NJ", "salary": 100000}, {"workState": "NJ", "salary": 37250}])
+checkeq("Y27 R2 lines", V(_r27, "fed_std_deduction", "fed_taxable_income", "fed_regular_tax", "nj_taxable_income",
+                          "nj_total_tax"), (33200, 104050, 11974, 135250, 4698))
+y27pay("Y27 R2", _r27["values"], "a", {"ss": "6200.00", "medicare": "1450.00", "nj_ui": "197.20", "nj_tdi": "240.00",
+                                       "nj_fli": "240.00"})
+y27pay("Y27 R2", _r27["values"], "b", {"ss": "2309.50", "medicare": "540.13", "nj_ui": "158.31", "nj_tdi": "89.40",
+                                       "nj_fli": "89.40"})
+
+_r27 = y27("hoh", "NY", [{"workState": "NY", "salary": 94575}], deps=(9, 14))
+checkeq("Y27 R3 lines", V(_r27, "fed_std_deduction", "fed_taxable_income", "fed_regular_tax", "fed_ctc_nonrefundable",
+                          "fed_total_tax", "ny_taxable_income", "ny_tax_before_credits", "ny_escc", "ny_tax"),
+        (24925, 69650, 7999, 4600, 3399, 81375, 4064, 686, 3378))
+y27pay("Y27 R3", _r27["values"], "a", {"ss": "5863.65", "medicare": "1371.34", "ny_sdi": "31.20", "ny_pfl": "427.48"})
+
+_r27 = y27("separate", "NJ", [{"workState": "NJ", "salary": 413425}, {"workState": "NJ", "salary": 40000}])
+checkeq("Y27 R4 A lines", tuple(rv(_r27, 0)[k] for k in (
+    "fed_taxable_income", "fed_regular_tax", "fed_salt_deduction", "fed_itemizes", "fed_amt", "fed_addl_medicare",
+    "fed_addl_medicare_withheld", "fed_total_tax", "nj_taxable_income", "nj_total_tax")),
+    (396825, 106645, 5000, False, 0, 2596, 1921, 109241, 412425, 24145))
+y27pay("Y27 R4 A", rv(_r27, 0), "a", {"ss": "11922.60", "medicare": "5994.66", "nj_ui": "197.20", "nj_tdi": "425.04",
+                                      "nj_fli": "425.04"})
+checkeq("Y27 R4 B lines", tuple(rv(_r27, 1)[k] for k in ("fed_taxable_income", "fed_total_tax", "nj_taxable_income",
+                                                          "nj_total_tax")), (23400, 2555, 39000, 683))
+y27pay("Y27 R4 B", rv(_r27, 1), "b", {"ss": "2480.00", "medicare": "580.00", "nj_ui": "170.00", "nj_tdi": "96.00",
+                                      "nj_fli": "96.00"})
+checkeq("Y27 R4 pair choice federal", _r27["detail"]["pairChoice"]["federal"], "standard")
+
+_r27 = y27("single", "NJ", [{"workState": "NJ", "salary": 195000}])
+checkeq("Y27 R5 lines", V(_r27, "fed_taxable_income", "fed_regular_tax", "fed_amt", "fed_salt_deduction", "fed_itemizes",
+                          "nj_taxable_income", "nj_total_tax"), (178400, 35175, 0, 11279, False, 194000, 10232))
+y27pay("Y27 R5", _r27["values"], "a", {"ss": "11922.60", "medicare": "2827.50", "nj_ui": "197.20", "nj_tdi": "425.04",
+                                       "nj_fli": "425.04"})
+
+_r27 = y27("joint", "NJ", [{"workState": "NJ", "salary": 330000}, {"workState": "NJ", "salary": 270000}], mortgageInterest=30000)
+checkeq("Y27 R6 lines", V(_r27, "nj_taxable_income", "nj_total_tax", "fed_salt_deduction", "fed_itemized_total",
+                          "fed_itemizes", "fed_taxable_income", "fed_regular_tax", "fed_amt", "fed_addl_medicare",
+                          "fed_addl_medicare_withheld", "fed_total_tax"),
+        (598000, 36598, 13819, 43819, True, 556181, 130176, 0, 3150, 1800, 133326))
+for _sd, _med in (("a", "4785.00"), ("b", "3915.00")):
+    y27pay("Y27 R6", _r27["values"], _sd, {"ss": "11922.60", "medicare": _med, "nj_ui": "197.20", "nj_tdi": "425.04",
+                                           "nj_fli": "425.04"})
+check("Y27 R6 AMT income 556,181 + 13,819", _r27["detail"]["amti"], 570000)
+
+_r27 = y27("joint", "NYC", [{"workState": "NY", "salary": 60000}, {"workState": "NY", "salary": 40000}])
+checkeq("Y27 R7 lines", V(_r27, "fed_taxable_income", "fed_total_tax", "ny_taxable_income", "ny_tax",
+                          "nyc_tax_before_credits", "nyc_school_credit", "nyc_tax"),
+        (66800, 7507, 83950, 4117, 3033, 125 + 179, 2729))
+y27pay("Y27 R7", _r27["values"], "a", {"ss": "3720.00", "medicare": "870.00", "ny_sdi": "31.20", "ny_pfl": "271.20"})
+y27pay("Y27 R7", _r27["values"], "b", {"ss": "2480.00", "medicare": "580.00", "ny_sdi": "31.20", "ny_pfl": "180.80"})
 
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))

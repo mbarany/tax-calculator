@@ -57,6 +57,7 @@ PARAMS = {
                     (None, D("0.37"), D("75937.50"))],
         "std": D(31500),                         # 01 s2 (RP25-32 sec 3.01)
         "ctc": D(2200),                           # 01 s3
+        "actc_per_child": D(1700), "actc_part2b": D(5100),   # 01 s3
         "ny_pease_threshold": D(408850),          # 03 s5
         "nonitemizer_charity_max": D(0),          # 05 F2: no 170(p) in 2025
         "charity_floor": D(0),                    # 05 F3: no floor in 2025
@@ -108,6 +109,7 @@ PARAMS = {
                     (D(768700), D("0.35"), D("62461.50")), (None, D("0.37"), D("77835.50"))],
         "std": D(32200),                          # 01 s2 (RP25-32 4.14)
         "ctc": D(2200),                           # 01 s3
+        "actc_per_child": D(1700), "actc_part2b": D(5100),   # 01 s3
         "ny_pease_threshold": D(408850),          # 03 s5 (2026 unpublished -> provisional, 05 Amb.6)
         "nonitemizer_charity_max": D(2000),       # 05 F2 (170(p) MFJ)
         "charity_floor": D("0.005"),              # 05 F3 (170(b)(1)(I))
@@ -145,13 +147,89 @@ PARAMS = {
         "nj_ctc": [(D(30000), D(1250)), (D(40000), D(1000)), (D(50000), D(750)), (D(60000), D(500)),
                    (D(80000), D(250))],           # 04 s6 (I-2026 p.44)
     },
+    # spec 18.10 (research 34 section 7, source ids Y1 to Y60). Status per row in the spec; "as 2026" = carried over
+    # or unchanged by law, listed in PARAMS[2027]["provisionalItems"] when carried over (spec 18.10.10).
+    2027: {
+        # 18.10.2 Y1 Table 1: joint rate starts 0, 25,600, 104,050, 218,250, 416,650, 529,100, 793,650
+        "fed_brackets": [(D(25600), D("0.10")), (D(104050), D("0.12")), (D(218250), D("0.22")),
+                         (D(416650), D("0.24")), (D(529100), D("0.32")), (D(793650), D("0.35")),
+                         (None, D("0.37"))],
+        # 18.10.2 tcw joint, worked out from law (sub = rate x bracket start - bracket base)
+        "fed_tcw": [(D(104050), D("0.12"), D("512.00")), (D(218250), D("0.22"), D("10917.00")),
+                    (D(416650), D("0.24"), D("15282.00")), (D(529100), D("0.32"), D("48614.00")),
+                    (D(793650), D("0.35"), D("64487.00")), (None, D("0.37"), D("80360.00"))],
+        "std": D(33200),                          # 18.10.2 Y1 3.15
+        "ctc": D(2300),                           # 18.10.1 Y1 3.05
+        "actc_per_child": D(1800),                # 18.10.1 Y1 3.05
+        "actc_part2b": D(5400),                   # 18.10.1 worked out from law: 3 x 1,800
+        "ny_pease_threshold": D(408850),          # 18.10.4 itemized.peaseThreshold as 2026 (item 6)
+        "nonitemizer_charity_max": D(2000),       # 18.10.2 Y11 sec. 70424
+        "charity_floor": D("0.005"),              # 18.10.1 charityFloorRate, Y11 sec. 70425
+        "sec68": (D(793650), D("0.054")),         # 18.10.2 itemizedLimitation.threshold joint; rate 0.054 (item 2)
+        "amt_removes_itemized_limitation": True,  # 18.10.1 Y47 56(b)(1)(E)
+        "salt_cap": D(40804), "salt_threshold": D(510050),   # 18.10.2 Y11 sec. 70120; Y6 line 6b
+        "qd_zero_max": D(102100), "qd_15_max": D(633600),    # 18.10.2 Y1 3.03
+        "amt_exemption": D(144700), "amt_phase_start": D(1031900), "amt_phase_rate": D("0.50"),   # 18.10.1, 18.10.2 Y1 3.11
+        "amt_break": D(252500), "amt_sub": D(5050),          # 18.10.2 Y1 3.11; 2% x 252,500
+        "eic_max": L(685, 4573, 7552, 8496), "eic_earned_amt": L(8960, 13450, 18880, 18880),   # 18.10.1 Y1 3.06
+        "eic_start": L(18730, 32170, 32170, 32170), "eic_complete": L(27684, 60787, 68029, 72512),   # 18.10.2 Y1 3.06
+        "eic_inv_limit": D(12600),                # 18.10.1 Y1 3.06(2)
+        "care_rate_kind": 2026,                   # 18.10.1 care basePoints 50, s1 15 points, 18.10.8 s2MaxPoints 15: the 50/35/20 rule
+        "dcfsa_limit": D(7500),                   # 18.10.3 limits.dcfsa, Y11 sec. 70404
+        "k401_limit": D(25500),                   # 18.10.3 Y3, Y4
+        "hsa_self": D(4500), "hsa_family": D(9000),          # 18.10.3 Y5 3.01(1)
+        "health_fsa_limit": D(3500),              # 18.10.3 Y1 3.16
+        "ss_base": D(192300),                     # 18.10.3 Y10
+        "ss_max_tax": D("11922.60"),              # 18.10.3 worked out from law: 192,300 x 6.2%
+        "ny_pfl_rate": D("0.00452"), "ny_pfl_max": D("451.81"),   # 18.10.3 Y35, Y36
+        "nj_ui_base": D(46400), "nj_tdi_rate": D("0.0024"), "nj_fli_rate": D("0.0024"),   # 18.10.3 Y37
+        "nj_tdi_fli_base": D(177100),             # 18.10.3 Y37
+        # 18.10.4 schedule joint, Y55 Part B sec. 2, 601(a)(1)(B)(viii); Y20
+        "ny_rates": L("0.038", "0.043", "0.0505", "0.053", "0.058", "0.0685", "0.0965", "0.103", "0.109"),
+        "ny_bases": L(0, 652, 929, 1146, 8229, 17605, 143107, 417616, 2477616),
+        "ny_ws1_rate": D("0.053"),                # 18.10.4 ws1.flatRate joint, Y55 601(d-6)(1)(A)(iv)
+        # 18.10.4 wsHigh joint, Y55 601(d-6)(1)(A)(i)
+        "ny_ws": [(D(161550), D(323200), D(333), D(808)), (D(323200), D(2155350), D(1141), D(3393)),
+                  (D(2155350), D(5000000), D(4534), D(60350)), (D(5000000), D(25000000), D(64884), D(32500))],
+        "ny_ws6_rate": D("0.109"),                # 18.10.4 ws6Rate
+        "ny_care_credit": False,                  # 18.10.4 it216Allowed as 2026 (606(c-2) resident only)
+        "nj_ctc": [(D(30000), D(1250)), (D(40000), D(1000)), (D(50000), D(750)), (D(60000), D(500)),
+                   (D(80000), D(250))],           # 18.10.6 ctcTiers, Y58 C.54A:4-17.1 a.
+        # 18.10.10: shown verbatim by the page; neither build's output reads them
+        "provisionalItems": [
+            "Federal tax table: where it stops ($100,000 of taxable income)",
+            "Federal limit on itemized deductions at the highest incomes: the worksheet rate (5.4%)",
+            "Federal earned income credit table: the $50 steps",
+            "Federal state and local tax deduction for married couples filing separately: how its limit is halved",
+            "New York tax table: where it stops ($65,000 of taxable income) and how its rows are figured",
+            "New York itemized deductions at higher incomes: the income limits and rates",
+            "New York charitable gifts: the option to apply the federal 0.5% floor",
+            "New York credit for tax paid to New Jersey: decimal places of the income share",
+            "New York household credit",
+            "New York City tax table: where it stops ($65,000 of taxable income) and its rows",
+            "New York City school tax credit",
+            "New York City earned income credit",
+            "New York City child care credit table",
+            "New York City income tax elimination credit: income limits, investment income limit and phase-out",
+            "New York City household credit",
+            "New Jersey tax table: where it stops ($100,000 of taxable income) and its $50 rows",
+            "New Jersey decimal places: credit for tax paid to other states, and the nonresident income share",
+            "New Jersey no-tax income limits, property tax deduction and credit amounts, and who can take the child "
+            "tax credit",
+            "Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New "
+            "Jersey 80% and $400)",
+            "New York's last 2027 estimated payment date (no date is shown until it is published)",
+            "Form W-4 for 2027 is a draft",
+            "IT-2104 for 2027 not published; line numbers from the 2026 form",
+        ],
+    },
 }
 
 # Year-independent figures
 COMMON = {
     # 01 s3: CTC / ODC / ACTC
-    "odc": D(500), "ctc_threshold": D(400000), "actc_per_child": D(1700),
-    "actc_floor": D(2500), "actc_rate": D("0.15"), "actc_part2b": D(5100),
+    "odc": D(500), "ctc_threshold": D(400000),
+    "actc_floor": D(2500), "actc_rate": D("0.15"),
     "salt_floor": D(10000), "salt_rate": D("0.30"),   # 01 s4
     "charity_agi_limit": D("0.60"),                   # 05 F1
     "hsa_catchup": D(1000),                           # 12 Table A (IRC 223(b)(3)(B)), per spouse 55+
@@ -382,6 +460,40 @@ NONJOINT = {
                   "hoh": [(269300, 1616450, 787, 2559), (1616450, 5000000, 3346, 45260), (5000000, 25000000, 48606, 32500)]},
                   # 16 S8 pp.4-7, S12 (d-5), section 2.3 (printed RB / IB)
     },
+    2027: {
+        # spec 18.10.2 brackets, Y1 Tables 2 to 4 (rate starts)
+        "starts": {"single": (0, 12800, 52025, 109125, 208325, 264550, 661375),
+                   "hoh": (0, 18250, 69650, 109100, 208300, 264550, 661350),
+                   "separate": (0, 12800, 52025, 109125, 208325, 264550, 396825)},
+        # spec 18.10.2 tcw, worked out from law (Y1)
+        "tcw": {"single": [(109125, "0.22", "5458.50"), (208325, "0.24", "7641.00"), (264550, "0.32", "24307.00"),
+                           (661375, "0.35", "32243.50"), (None, "0.37", "45471.00")],
+                "hoh": [(109100, "0.22", "7330.00"), (208300, "0.24", "9512.00"), (264550, "0.32", "26176.00"),
+                        (661350, "0.35", "34112.50"), (None, "0.37", "47339.50")],
+                "separate": [(109125, "0.22", "5458.50"), (208325, "0.24", "7641.00"), (264550, "0.32", "24307.00"),
+                             (396825, "0.35", "32243.50"), (None, "0.37", "40180.00")]},
+        "std": {"single": 16600, "hoh": 24925, "separate": 16600},           # 18.10.2 Y1 3.15
+        "qd6": {"single": 51050, "hoh": 68350, "separate": 51050},           # 18.10.2 qdcgt zeroMax, Y1 3.03
+        "qd13": {"single": 563200, "hoh": 598400, "separate": 316800},       # 18.10.2 qdcgt fifteenMax, Y1 3.03
+        "salt_cap": 40804,                                                    # 18.10.2 Y11 sec. 70120 (every status)
+        "salt_thr": {"single": 510050, "hoh": 510050, "separate": 255025},   # 18.10.2 Y11 sec. 70120
+        "sec68_start": {"single": 661375, "hoh": 661350, "separate": 396825},  # 18.10.2 Y11 sec. 70111, Y1
+        "nonitem_max": 1000,                                                  # 18.10.2 Y11 sec. 70424
+        "dcfsa_excl": {"single": 7500, "hoh": 7500, "separate": 3750},       # 18.10.2 Y11 sec. 70404
+        "eic_start": (11210, 24660, 24660, 24660),                            # 18.10.2 Y1 3.06
+        "eic_complete": (20164, 53277, 60519, 65002),                         # 18.10.2 Y1 3.06
+        "amt_ex": {"single": 93000, "hoh": 93000, "separate": 72350},        # 18.10.2 Y1 3.11
+        "amt_start": 515950,                                                  # 18.10.2 Y1 3.11 (every non-joint status)
+        "amt_break": {"single": (252500, 5050), "hoh": (252500, 5050), "separate": (126250, 2525)},  # 18.10.2 Y1 3.11
+        "amt_addback": {"separate": (660650, 72350)},                         # 18.10.2 Y1 3.11; cap = status exemption (spec 6)
+        "ny_ws1_rate": "0.058",                                               # 18.10.4 Y55 601(d-6)(2)(A)(iv), (3)(A)(iv)
+        "ny_rates": ("0.038", "0.043", "0.0505", "0.053", "0.058", "0.0685", "0.0965", "0.103", "0.109"),  # 18.10.4 Y55
+        "ny_bases": {"single": (0, 323, 461, 572, 4110, 11926, 70983, 449499, 2509499),
+                     "hoh": (0, 486, 695, 859, 5457, 14833, 107113, 433626, 2493626)},                      # 18.10.4 Y55, Y20
+        "ny_ws": {"single": [(215400, 1077550, 568, 2261), (1077550, 5000000, 2829, 30172), (5000000, 25000000, 33001, 32500)],
+                  "hoh": [(269300, 1616450, 787, 2827), (1616450, 5000000, 3614, 45260), (5000000, 25000000, 48874, 32500)]},
+                  # 18.10.4 wsHigh, Y55 601(d-6)(2)(A)(i), (3)(A)(i)
+    },
 }
 
 
@@ -485,6 +597,23 @@ NY_RES = {
         "care_high_start": D(750000), "care_high_per_thousand": D(20),   # 18 S17 (3) (P)
         "it112r_decimals": 4,             # 18 S13 line 26 (P, no 2026 form)
     },
+    2027: {                               # spec 18.10.4
+        "escc_young": D(1000),            # Y55 Part C sec. 2, 606(c-1)(1-a)(B); Y21; Y34
+        "escc_young_max_age": 3,
+        "escc_older": D(500),
+        "escc_older_max_age": 16,
+        "escc_threshold": {"joint": D(110000), "single": D(75000), "hoh": D(75000), "separate": D(55000)},  # Y55 (C)
+        "escc_rate": D("0.0165"),         # Y55 Part C sec. 2, 606(c-1)(1-a)(C)
+        "eitc_rate": D("0.30"),           # Y21 606(d), unchanged by law
+        "care_standalone": True,          # 606(c-2) as 2026, Y54 Part A sec. 2
+        "care_age": 13,
+        "care_caps": (D(3000), D(6000), D(7500), D(8500), D(9000)),
+        "care_max_pct": D("0.55"), "care_start_agi": D(15000),
+        "care_phase_per_dollar": D("0.0000025"),
+        "care_floor_pct": D("0.04"),
+        "care_high_start": D(750000), "care_high_per_thousand": D(20),
+        "it112r_decimals": 4,             # carried over from 2026 (item 8)
+    },
 }
 
 
@@ -536,12 +665,15 @@ def _nyc(provisional):
     }
 
 
-NYC = {2025: _nyc(False), 2026: _nyc(True)}
+NYC = {2025: _nyc(False), 2026: _nyc(True), 2027: _nyc(True)}   # 2027: spec 18.10.5 as 2026 (items 10 to 15), 18.10.8 flag
 # draft 14.5 elimination credit thresholds by number of dependents 1..8+ (19 S5 line 2, S8 (B)); 2026 derived by
 # CPI-U (19 A2f, S8 (B)(iii)), rounded half up [OPEN 17], provisional
 NYC[2025]["elim"] = {"joint": [36789, 46350, 54545, 61071, 68403, 75204, 91902, 91902],
                      "other": [31503, 36824, 46512, 53711, 59928, 65712, 74565, 88361]}
 NYC[2026]["elim"] = {"joint": [37765, 47580, 55992, 62691, 70218, 77199, 94340, 94340],
+                     "other": [32339, 37801, 47746, 55136, 61518, 67455, 76543, 90705]}
+# spec 18.10.5 elimThresholds 2027: as 2026, carried over (item 14)
+NYC[2027]["elim"] = {"joint": [37765, 47580, 55992, 62691, 70218, 77199, 94340, 94340],
                      "other": [32339, 37801, 47746, 55136, 61518, 67455, 76543, 90705]}
 
 # draft 14.4 Yonkers: 19 S1 line 55 n, S20, S22, S23; 2026 from the 2026 withholding publication S21 (P) [OPEN 19]
@@ -550,8 +682,11 @@ YONKERS = {
            "exclusion": [(D(10000), D(3000)), (D(20000), D(2000)), (D(30000), D(1000))]},
     2026: {"provisional": True, "surcharge": D("0.1675"), "earnings": D("0.005"),
            "exclusion": [(D(10000), D(3000)), (D(20000), D(2000)), (D(30000), D(1000))]},
+    # spec 18.10.5 Y31, Y56, Y57 (final); provisional flag 18.10.8
+    2027: {"provisional": True, "surcharge": D("0.1675"), "earnings": D("0.005"),
+           "exclusion": [(D(10000), D(3000)), (D(20000), D(2000)), (D(30000), D(1000))]},
 }
-NJ_NR_DECIMALS = {2025: 4, 2026: 4}      # draft 14.3: 20 S1, S2 line 41
+NJ_NR_DECIMALS = {2025: 4, 2026: 4, 2027: 4}      # draft 14.3: 20 S1, S2 line 41; 2027 spec 18.10.6 (item 17)
 
 
 def nyc_schedule(year, x, status):
@@ -1920,11 +2055,11 @@ class Return:
             l13 = max(ZERO, l18 - care)
             ctc_nr = min(l12, l13)
             l16a = l12 - ctc_nr
-            l16b = C["actc_per_child"] * n_ctc
+            l16b = p["actc_per_child"] * n_ctc
             if l16a > 0 and l16b > 0:
                 l17 = min(l16a, l16b)
                 l20 = rhu(max(ZERO, l1z - C["actc_floor"]) * C["actc_rate"])
-                if l16b < C["actc_part2b"] or l20 >= l17:
+                if l16b < p["actc_part2b"] or l20 >= l17:
                     actc = min(l17, l20)
                 else:
                     l21 = sch8812_line21(self.pay, self.fed_addl, self.fed_addl_wh)
@@ -2626,7 +2761,7 @@ def compute(inp, _with_savings=True, pass_limit=None):
     warnings = []
     year = int(inp.get("year"))
     if year not in PARAMS:
-        raise ValueError("year must be 2025 or 2026")
+        raise ValueError("year must be 2025, 2026 or 2027")   # spec 18.10.11
     status = _filing_status(inp, warnings)
     home = _home(inp, warnings)
     # spec: Options: a missing ny2026CharityUsesFederalFloor means false (NY gift line without the 0.5% floor)
@@ -2684,7 +2819,7 @@ WH_FREQS = ("weekly", "biweekly", "semimonthly", "monthly")
 HELPER_EXTRA_WARN_PERCENT = 50     # research 30 decision 7 (a page choice, the same every year); draft D2, 7.9
 
 
-def _wh_params(provisional, last_due):
+def _wh_params(provisional, last_due, ny_due, nj_due):
     return {
         # draft section 10: research 29 1c and 6, Pub 15-T Table 3 (W3 p.10, W4 p.9); NYS-50-T-Y Table P (N7 p.25)
         "periodsPerYear": {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12},
@@ -2696,14 +2831,18 @@ def _wh_params(provisional, last_due):
         "fedLastDueDate": last_due,                 # Form 1040-ES 4th payment (P13, P14)
         "nySafeHarbourPercent": 90,                 # IT-2105.9 line 13 (P11); N12, N13
         "nyNoPenaltyBelowPerTax": 300,              # IT-2105.9 line 15, IT-2105.9-I line 15 (P11, P12); R1
-        "nyLastDueDate": last_due,                  # IT-2105-I (P15, P16); also New York City and Yonkers
+        "nyLastDueDate": ny_due,                    # IT-2105-I (P15, P16); also New York City and Yonkers
         "njSafeHarbourPercent": 80,                 # NJ-2210 line 4a (J5, P6, P7)
         "njNoPenaltyBelow": 400,                    # NJ-2210 line 3, NJ-2210NR (P6 to P9)
-        "njLastDueDate": last_due,                  # NJ-2210 "(D) Jan 15" (P6, P7); NJ-1040-ES (P17)
+        "njLastDueDate": nj_due,                    # NJ-2210 "(D) Jan 15" (P6, P7); NJ-1040-ES (P17)
     }
 
 
-WITHHOLDING = {2025: _wh_params(False, "2026-01-15"), 2026: _wh_params(True, "2027-01-15")}
+WITHHOLDING = {2025: _wh_params(False, "2026-01-15", "2026-01-15", "2026-01-15"),
+               2026: _wh_params(True, "2027-01-15", "2027-01-15", "2027-01-15")}
+# spec 18.10.7: federal 2028-01-18 worked out from law (Y50 6654(c)(2), 7503), New Jersey 2028-01-18 final (Y40),
+# New York null (no 2027 date, Next year 21); safe-harbour figures carried over (item 19), so provisional
+WITHHOLDING[2027] = _wh_params(True, "2028-01-18", None, "2028-01-18")
 WH_DUE_KEY = {"fed": "fedLastDueDate", "ny": "nyLastDueDate", "nyc": "nyLastDueDate", "yonkers": "nyLastDueDate",
               "nj": "njLastDueDate"}
 
