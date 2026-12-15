@@ -150,11 +150,18 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 | `you.nextYear.paychecks` / `spouse.nextYear.paychecks` | whole number, 1 to 366 | How many paychecks the person gets in the next year | empty |
 | `you.nextYear.w4.status` / `spouse.nextYear.w4.status` | `"single"`, `"joint"` or `"hoh"` | Form W-4 Step 1(c): "Single or Married filing separately", "Married filing jointly or Qualifying surviving spouse", "Head of household" | empty |
 | `you.nextYear.w4.step2` / `spouse.nextYear.w4.step2` | `true` or `false` | Form W-4 Step 2(c) box checked | empty (not checked) |
-| `you.nextYear.w4.step3`, `.w4.step4a`, `.w4.step4b`, `.w4.step4c` (and the same under `spouse`) | money | Form W-4 Steps 3, 4(a), 4(b), 4(c) as they are now | empty |
+| `you.nextYear.w4.step3` / `spouse.nextYear.w4.step3` | money | Form W-4 Step 3 as it is now | empty |
+| `you.nextYear.w4.step4a` / `spouse.nextYear.w4.step4a` | money | Form W-4 Step 4(a) as it is now | empty |
+| `you.nextYear.w4.step4b` / `spouse.nextYear.w4.step4b` | money | Form W-4 Step 4(b) as it is now | empty |
+| `you.nextYear.w4.step4c` / `spouse.nextYear.w4.step4c` | money | Form W-4 Step 4(c) as it is now | empty |
 | `you.nextYear.it2104.status` / `spouse.nextYear.it2104.status` | `"single"`, `"married"` or `"higherSingle"` | Form IT-2104 status box: "Single or Head of household", "Married", "Married, but withhold at higher single rate" | empty |
-| `you.nextYear.it2104.line1`, `.it2104.line2` (and under `spouse`) | whole number | Form IT-2104 lines 1 and 2 (allowances) | empty |
-| `you.nextYear.it2104.line3`, `.it2104.line4`, `.it2104.line5` (and under `spouse`) | money | Form IT-2104 lines 3, 4, 5 (New York State, New York City and Yonkers amounts) | empty |
-| `you.nextYear.it2104.nyPercent`, `.it2104.yonkersPercent` (and under `spouse`) | number, 0 to 100 | Form IT-2104.1 Part 1 and Part 3 percentages | empty (all) |
+| `you.nextYear.it2104.line1` / `spouse.nextYear.it2104.line1` | whole number | Form IT-2104 line 1 (allowances) | empty |
+| `you.nextYear.it2104.line2` / `spouse.nextYear.it2104.line2` | whole number | Form IT-2104 line 2 (New York City allowances) | empty |
+| `you.nextYear.it2104.line3` / `spouse.nextYear.it2104.line3` | money | Form IT-2104 line 3 (New York State amount) | empty |
+| `you.nextYear.it2104.line4` / `spouse.nextYear.it2104.line4` | money | Form IT-2104 line 4 (New York City amount) | empty |
+| `you.nextYear.it2104.line5` / `spouse.nextYear.it2104.line5` | money | Form IT-2104 line 5 (Yonkers amount) | empty |
+| `you.nextYear.it2104.nyPercent` / `spouse.nextYear.it2104.nyPercent` | number, 0 to 100 | Form IT-2104.1 Part 1: percent of the work in New York State | empty (all) |
+| `you.nextYear.it2104.yonkersPercent` / `spouse.nextYear.it2104.yonkersPercent` | number, 0 to 100 | Form IT-2104.1 Part 3: percent of the work in Yonkers | empty (all) |
 | `you.nextYear.njw4.filingBox` / `spouse.nextYear.njw4.filingBox` | whole number, 1 to 5 | Form NJ-W4 line 2, the box checked | empty |
 | `you.nextYear.njw4.rate` / `spouse.nextYear.njw4.rate` | `"A"`, `"B"`, `"C"`, `"D"` or `"E"` | Form NJ-W4 line 3 letter | empty (none) |
 | `you.nextYear.njw4.line4` / `spouse.nextYear.njw4.line4` | whole number | Form NJ-W4 line 4 (allowances) | empty |

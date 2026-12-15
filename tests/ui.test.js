@@ -2254,9 +2254,8 @@ test('file field names: the first published list is kept in order, with the same
   assert.strictEqual(new Set(now.map(f => f[0])).size, now.length, 'no name twice');
   assert.strictEqual(p.ui.FILE_FORMAT, 1);
   const doc = fs.readFileSync(path.join(ROOT, 'docs', 'export-format.md'), 'utf8');
-  // The doc lists some plan rows short: "`you.nextYear.w4.step3`, `.w4.step4a` (and the same under `spouse`)".
-  const documented = name => [name, name.replace(/^spouse\./, 'you.')].some(n => doc.includes('`' + n + '`') ||
-    (/^you\.nextYear\./.test(n) && doc.includes('`.' + n.split('.').slice(-2).join('.') + '`')));
+  // Every field by its full name, `spouse.` ones too.
+  const documented = name => doc.includes('`' + name + '`');
   for (const [name] of now) assert.ok(documented(name), 'documented: ' + name);
 });
 test('export: shape, two-space JSON, file names; empty fields and defaults left out; a typed 0 and cents kept', () => {
