@@ -22,20 +22,21 @@ Do the steps in order. Each step's output is the input of the next.
 
 ### 2. Rules
 
-- [ ] Update `docs/spec.md`: the year list, section 14 (Year parameters), section 16.10 (withholding helper parameters: pay periods, the penalty percentages and floors from Form 2210, IT-2105.9 and NJ-2210, and the last estimated payment due dates from 1040-ES, IT-2105 and NJ-1040-ES), and any rule that differs. Each rule that exists in one year only must be stated as a parameter or flag, not a year test.
+- [ ] Update `docs/spec.md`: the year list, section 14 (Year parameters), section 16.10 (withholding helper parameters: pay periods, the penalty percentages and floors from Form 2210, IT-2105.9 and NJ-2210, and the last estimated payment due dates from 1040-ES, IT-2105 and NJ-1040-ES), section 19.11 (the employer paycheck tables: Pub 15-T line 1g and Worksheet 1A, NYS-50-T-NYS Tables B and C, Method 2 lines and Method 3 start, NYS-50-T-NYC, NYS-50-T-Y, NJ-WT; say which are unchanged and which are not yet published), section 20.7 (`samePayTakesOutLess`: does the new year's table take out less at the same pay than the year before, or `null` with no research), and any rule that differs. Each rule that exists in one year only must be stated as a parameter or flag, not a year test.
 - [ ] Add a dated entry to `docs/decisions.md`.
 
 ### 3. Two independent implementations
 
 Use two workers. Each reads only `docs/spec.md` and the research, never the other implementation.
 
-- [ ] Engine: add `PARAMS[YYYY]` in `src/engine.js` (every group: `fed`, `payroll`, `ny`, `nj`, `nyc`, `yonkers`, `limits`, `hsa`, `healthFsaLimit`, `withholding`), every value with a comment citing the research file and source id. Point at an earlier year's table only when the research says it is identical (as `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule` does). Update the year message in `prepare()`.
+- [ ] Engine: add `PARAMS[YYYY]` in `src/engine.js` (every group: `fed`, `payroll`, `ny`, `nj`, `nyc`, `yonkers`, `limits`, `hsa`, `healthFsaLimit`, `withholding`, `paycheck`; `paycheck` through `paycheckGroup`, with tables identical to the year before shared, as `PER_PERIOD_TABLES_IDENTICAL_2026_2027` does), every value with a comment citing the research file and source id. Point at an earlier year's table only when the research says it is identical (as `PARAMS[2026].nj.schedule = PARAMS[2025].nj.schedule` does). Update the year message in `prepare()`.
 - [ ] Reference: add the year to `PARAMS` in `tests/reference/ref.py` (and any table JSON it loads, such as `tests/reference/nj_table_YYYY.json`), cited the same way.
 - [ ] New rule differences become `PARAMS` fields read by the shared code path in both.
 
 ### 4. Tests
 
 - [ ] `tests/vectors.test.js` and `tests/reference/test_ref.py`: the research worked cases, plus the exhaustive table loops over the new `tests/oracle-data/*-YYYY.json` files.
+- [ ] Paycheck tables: the research's worked employer examples (Pub 15-T, NYS-50-T, NJ-WT) as vectors in both builds, and the comparison's section 19 function calls for the year.
 - [ ] `tests/diff/gen.js`: add the year to every year list (the default `years` lists, `HSA_YEARS`, `HFSA_YEARS`, the NJ low-income loop). Boundaries come from `PARAMS`, so new thresholds are covered automatically.
 - [ ] `tests/oracles/`: add the year to `run_all.sh` (`YEARS`), `scenarios.py`, `check_tables.js`, `compare.py` (`YEARS`), and the table URLs in `extract_tables.py` and `README.md`. Note which outside tools support the year (OpenTaxSolver through tenforty lags a year).
 - [ ] `tests/ui.test.js` and `tests/e2e.test.js`: add the year to their year loops.
@@ -54,7 +55,7 @@ Use two workers. Each reads only `docs/spec.md` and the research, never the othe
 
 ## What adding 2027 taught
 
-Tax year 2027 was added for the W-4 helper's plan for next year only (`docs/spec.md` section 18, decisions Next year 2, 15, 22 to 24). Three things to do the same way next time:
+Tax year 2027 was added for the plan for next year only (`docs/spec.md` sections 18 to 20, decisions Next year 2, 15, 22 to 24, Paycheck 1 to 7). The plan for a year Y + 1 needs `PARAMS[Y + 1].paycheck`; without it the exact route reports `NO_TABLES` and only the simple route works. Three things to do the same way next time:
 
 - **The year check comes from the `PARAMS` keys.** Both builds accept exactly the years that have a `PARAMS` entry, and the error message is built from the same keys (`SUPPORTED_YEARS_TEXT` in `src/engine.js`, the same list in `tests/reference/ref.py`): "year must be 2025, 2026 or 2027". Adding a year adds it to the message; no hand-written year list to update.
 - **Warning strings name the year computed.** The "forms not yet published" warnings for New York State, New York City and Yonkers carried "2026" written in; a 2027 calculation would have printed the wrong year. They now take the tax year (decision Next year 24). Grep both builds and the page's `WARNING_REWRITES` for a four-digit year in a string before adding a year.

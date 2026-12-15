@@ -1319,10 +1319,104 @@
         'Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New Jersey 80% and $400)',
         'New York\'s last 2027 estimated payment date (no date is shown until it is published)',
         'Form W-4 for 2027 is a draft',
-        'IT-2104 for 2027 not published; line numbers from the 2026 form'
+        'IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used',
+        // Spec 20.7 (K23; research/35 A3): section 19.11 New Jersey tables carried over.
+        'New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used'
       ]
     }
   };
+  // ---------------------------------------------------------------------------
+  // EMPLOYER WITHHOLDING PER PAYCHECK (docs/spec.md section 19): PARAMS[year].paycheck.
+  // All amounts in cents. Rates: federal whole percent, New York ten-thousandths,
+  // New Jersey thousandths (spec 19.2). Rows are [lower edge, base amount, rate] unless noted.
+  // Sources: research/35, source ids K1 to K24 (spec 19.11).
+  // ---------------------------------------------------------------------------
+  (function () {
+    var PER_PERIOD_TABLES_IDENTICAL_2026_2027 = {
+      // R35 K14 (2026), K11 and K12 (2027): Tables B and C, per pay period, identical in both years (spec 19.11.2).
+      nysTableB: { single: { 52: 14230, 26: 28460, 24: 30835, 12: 61670 }, married: { 52: 15290, 26: 30580, 24: 33125, 12: 66250 } },
+      nycTableB: { single: { 52: 9615, 26: 19230, 24: 20835, 12: 41670 }, married: { 52: 10575, 26: 21150, 24: 22915, 12: 45830 } },
+      tableC: { 52: 1925, 26: 3850, 24: 4165, 12: 8330 },
+      // R35 K14 (2026), K12 (2027): city Method 2 lines [column 1, column 4, column 5], single and married alike (spec 19.11.4).
+      nycMethod2: {12: [[0, 205, 0], [66700, 280, 1367], [72500, 325, 1533], [125000, 395, 3233], [208300, 415, 6525], [500000, 425, 18633]],
+        24: [[0, 205, 0], [33300, 280, 683], [36200, 325, 767], [62500, 395, 1617], [104200, 415, 3263], [250000, 425, 9317]],
+        26: [[0, 205, 0], [30800, 280, 631], [33400, 325, 708], [57700, 395, 1492], [96200, 415, 3012], [230800, 425, 8600]],
+        52: [[0, 205, 0], [15400, 280, 315], [16700, 325, 354], [28800, 395, 746], [48100, 415, 1506], [115400, 425, 4300]]},
+      // R35 K14, K11: Method 3 rates [at least, rate], the first from the status threshold (spec 19.11 row method3Rates).
+      nysMethod3Threshold: { single: 107755000, married: 215535000 },
+      nysMethod3Rates: [[0, 1045], [500000000, 1110], [2500000000, 1170]],
+      // R35 K14 (2026), K13 (2027): Yonkers resident surcharge 16.75%; nonresident 0.50% and Method 7
+      // lines [at least, exemption amount], null = "no tax" (spec 19.11.5).
+      yonkers: { residentRate: 1675, nonresidentRate: 5, nonresidentLines: {12: [[0, null], [33300, 25000], [83300, 16700], [166700, 8300], [250000, 0]],
+        24: [[0, null], [16700, 12500], [41700, 8300], [83300, 4200], [125000, 0]],
+        26: [[0, null], [15400, 11500], [38500, 7700], [76900, 3800], [115400, 0]],
+        52: [[0, null], [7700, 5800], [19200, 3800], [38500, 1900], [57700, 0]]} },
+      // R35 K22 page 24, K23 (tables of October 1, 2020; no 2027 edition, carried over): NJ allowance
+      // per pay period and Rate A to E rows [Over, base amount, rate] (spec 19.11.6).
+      nj: { allowance: { 52: 1920, 26: 3840, 24: 4160, 12: 8330 }, rates: {A: {12: [[0, 0, 15], [166700, 2500, 20], [291700, 5000, 39], [333300, 6600, 61], [625000, 24400, 70], [4166700, 272300, 99], [8333300, 684800, 118]],
+        24: [[0, 0, 15], [83300, 1300, 20], [145800, 2500, 39], [166700, 3300, 61], [312500, 12200, 70], [2083300, 136200, 99], [4166700, 342400, 118]],
+        26: [[0, 0, 15], [76900, 1200, 20], [134600, 2300, 39], [153800, 3100, 61], [288500, 11300, 70], [1923100, 125700, 99], [3846200, 316100, 118]],
+        52: [[0, 0, 15], [38500, 577, 20], [67300, 1154, 39], [76900, 1529, 61], [144200, 5635, 70], [961500, 62846, 99], [1923100, 158038, 118]]}, B: {12: [[0, 0, 15], [166700, 2500, 20], [416700, 7500, 27], [583300, 12000, 39], [666700, 15300, 61], [1250000, 50800, 70], [4166700, 255000, 99], [8333300, 667500, 118]],
+        24: [[0, 0, 15], [83300, 1250, 20], [208300, 3750, 27], [291700, 5999, 39], [333300, 7625, 61], [625000, 25419, 70], [2083300, 127500, 99], [4166700, 333800, 118]],
+        26: [[0, 0, 15], [76900, 1200, 20], [192300, 3500, 27], [269200, 5500, 39], [307700, 7000, 61], [576900, 23500, 70], [1923100, 117700, 99], [3846200, 308100, 118]],
+        52: [[0, 0, 15], [38500, 577, 20], [96200, 1731, 27], [134600, 2769, 39], [153800, 3519, 61], [288500, 11731, 70], [961500, 58846, 99], [1923100, 154038, 118]]}, C: {12: [[0, 0, 15], [166700, 2500, 23], [333300, 6333, 28], [416700, 8667, 35], [500000, 11583, 56], [1250000, 53585, 66], [4166700, 246083, 99], [8333300, 658583, 118]],
+        24: [[0, 0, 15], [83300, 1250, 23], [166700, 3167, 28], [208300, 4333, 35], [250000, 5792, 56], [625000, 26792, 66], [2083300, 123042, 99], [4166700, 329292, 118]],
+        26: [[0, 0, 15], [76900, 1154, 23], [153800, 2923, 28], [192300, 4000, 35], [230800, 5346, 56], [576900, 24731, 66], [1923100, 113577, 99], [3846200, 303962, 118]],
+        52: [[0, 0, 15], [38500, 577, 23], [76900, 1462, 28], [96200, 2000, 35], [115400, 2673, 56], [288500, 12365, 66], [961500, 56788, 99], [1923100, 151981, 118]]}, D: {12: [[0, 0, 15], [166700, 2500, 27], [333300, 7000, 34], [416700, 9833, 43], [500000, 13417, 56], [1250000, 55417, 65], [4166700, 245000, 99], [8333300, 657500, 118]],
+        24: [[0, 0, 15], [83300, 1250, 27], [166700, 3500, 34], [208300, 4917, 43], [250000, 6708, 56], [625000, 27708, 65], [2083300, 122500, 99], [4166700, 328750, 118]],
+        26: [[0, 0, 15], [76900, 1154, 27], [153800, 3231, 34], [192300, 4538, 43], [230800, 6192, 56], [576900, 25577, 65], [1923100, 113077, 99], [3846200, 303462, 118]],
+        52: [[0, 0, 15], [38500, 577, 27], [76900, 1615, 34], [96200, 2269, 43], [115400, 3096, 56], [288500, 12788, 65], [961500, 56538, 99], [1923100, 151731, 118]]}, E: {12: [[0, 0, 15], [166700, 2500, 20], [291700, 5000, 58], [833300, 36400, 65], [4166700, 253100, 99], [8333300, 665600, 118]],
+        24: [[0, 0, 15], [83300, 1300, 20], [145800, 2500, 58], [416700, 18200, 65], [2083300, 126500, 99], [4166700, 332800, 118]],
+        26: [[0, 0, 15], [76900, 1200, 20], [134600, 2300, 58], [384600, 16800, 65], [1923100, 116800, 99], [3846200, 307200, 118]],
+        52: [[0, 0, 15], [38500, 577, 20], [67300, 1154, 58], [192300, 8404, 65], [961500, 58404, 99], [1923100, 153596, 118]]}} }
+    };
+    function paycheckGroup(line1g, fedTables, nysMethod2, nysMethod3Start) {
+      var S = PER_PERIOD_TABLES_IDENTICAL_2026_2027;
+      return {
+        fed: { line1g: line1g, tables: fedTables },
+        nys: { tableB: S.nysTableB, tableC: S.tableC, method2: nysMethod2, method3Start: nysMethod3Start,
+               method3Threshold: S.nysMethod3Threshold, method3Rates: S.nysMethod3Rates },
+        nyc: { tableB: S.nycTableB, tableC: S.tableC, method2: S.nycMethod2 },
+        yonkers: S.yonkers,
+        nj: S.nj
+      };
+    }
+    // 2026: R35 K3 page 10 (line 1g) and page 12 (Worksheet 1A tables, rows [at least, tentative amount, rate]);
+    // R35 K14 pages 17, 19 (State Method 2 lines [column 1, column 4, column 5] and the Method 3 start).
+    PARAMS[2026].paycheck = paycheckGroup(
+      { joint: 1290000, single: 860000, hoh: 860000 },
+      {joint: {standard: [[0, 0, 0], [1930000, 0, 10], [4410000, 248000, 12], [12010000, 1160000, 22], [23070000, 3593200, 24], [42285000, 8204800, 32], [53175000, 11689600, 35], [78800000, 20658350, 37]],
+        checkbox: [[0, 0, 0], [1610000, 0, 10], [2850000, 124000, 12], [6650000, 580000, 22], [12180000, 1796600, 24], [21787500, 4102400, 32], [27232500, 5844800, 35], [40045000, 10329175, 37]]}, single: {standard: [[0, 0, 0], [750000, 0, 10], [1990000, 124000, 12], [5790000, 580000, 22], [11320000, 1796600, 24], [20927500, 4102400, 32], [26372500, 5844800, 35], [64810000, 19297925, 37]],
+        checkbox: [[0, 0, 0], [805000, 0, 10], [1425000, 62000, 12], [3325000, 290000, 22], [6090000, 898300, 24], [10893800, 2051200, 32], [13616300, 2922400, 35], [32835000, 9648963, 37]]}, hoh: {standard: [[0, 0, 0], [1555000, 0, 10], [3325000, 177000, 12], [8300000, 774000, 22], [12125000, 1615500, 24], [21730000, 3920700, 32], [27175000, 5663100, 35], [65615000, 19117100, 37]],
+        checkbox: [[0, 0, 0], [1207500, 0, 10], [2092500, 88500, 12], [4580000, 387000, 22], [6492500, 807750, 24], [11295000, 1960350, 32], [14017500, 2831550, 35], [33237500, 9558550, 37]]}},
+      {single: {12: [[0, 390, 0], [70800, 440, 2767], [97500, 515, 3933], [115800, 540, 4883], [672100, 590, 34917], [806700, 703, 42858], [897100, 753, 49217], [1313800, 640, 80608], [1795000, 1144, 111408], [2211700, 735, 159092]],
+        24: [[0, 390, 0], [35400, 440, 1383], [48800, 515, 1967], [57900, 540, 2442], [336000, 590, 17458], [403300, 703, 21429], [448500, 753, 24608], [656900, 640, 40304], [897500, 1144, 55704], [1105800, 735, 79546]],
+        26: [[0, 390, 0], [32700, 440, 1277], [45000, 515, 1815], [53500, 540, 2254], [310200, 590, 16115], [372300, 703, 19781], [414000, 753, 22715], [606300, 640, 37204], [828500, 1144, 51419], [1020800, 735, 73427]],
+        52: [[0, 390, 0], [16300, 440, 638], [22500, 515, 908], [26700, 540, 1127], [155100, 590, 8058], [186200, 703, 9890], [207000, 753, 11358], [303200, 640, 18602], [414200, 1144, 25710], [510400, 735, 36713]]}, married: {12: [[0, 390, 0], [70800, 440, 2767], [97500, 515, 3933], [115800, 540, 4883], [672100, 590, 34917], [806700, 657, 42858], [897100, 707, 48792], [1313800, 801, 78233], [1762900, 640, 114233], [2693300, 1349, 173783], [3110000, 735, 230000], [8979600, 765, 661408]],
+        24: [[0, 390, 0], [35400, 440, 1383], [48800, 515, 1967], [57900, 540, 2442], [336000, 590, 17458], [403300, 657, 21429], [448500, 707, 24396], [656900, 801, 39117], [881500, 640, 57117], [1346700, 1349, 86892], [1555000, 735, 115000], [4489800, 765, 330704]],
+        26: [[0, 390, 0], [32700, 440, 1277], [45000, 515, 1815], [53500, 540, 2254], [310200, 590, 16115], [372300, 657, 19781], [414000, 707, 22519], [606300, 801, 36108], [813700, 640, 52723], [1243100, 1349, 80208], [1435400, 735, 106154], [4144400, 765, 305265]],
+        52: [[0, 390, 0], [16300, 440, 638], [22500, 515, 908], [26700, 540, 1127], [155100, 590, 8058], [186200, 657, 9890], [207000, 707, 11260], [303200, 801, 18054], [406800, 640, 26362], [621500, 1349, 40104], [717700, 735, 53077], [2072200, 765, 152633]]}},
+      {single: {12: 8979600, 24: 4489800, 26: 4144400, 52: 2072200}, married: {12: 17961300, 24: 8980600, 26: 8289800, 52: 4144900}});
+    // 2027: R35 K1 page 10 and page 12 (final path, equal to draft K2); R35 K11 (State Method 2 and Method 3 start).
+    PARAMS[2027].paycheck = paycheckGroup(
+      { joint: 1290000, single: 860000, hoh: 860000 },
+      {joint: {standard: [[0, 0, 0], [2030000, 0, 10], [4590000, 256000, 12], [12435000, 1197400, 22], [23855000, 3709800, 24], [43695000, 8471400, 32], [54940000, 12069800, 35], [81395000, 21329050, 37]],
+        checkbox: [[0, 0, 0], [1660000, 0, 10], [2940000, 128000, 12], [6862500, 598700, 22], [12572500, 1854900, 24], [22492500, 4235700, 32], [28115000, 6034900, 35], [41342500, 10664525, 37]]}, single: {standard: [[0, 0, 0], [800000, 0, 10], [2080000, 128000, 12], [6002500, 598700, 22], [11712500, 1854900, 24], [21632500, 4235700, 32], [27255000, 6034900, 35], [66937500, 19923775, 37]],
+        checkbox: [[0, 0, 0], [830000, 0, 10], [1470000, 64000, 12], [3431300, 299350, 22], [6286300, 927450, 24], [11246300, 2117850, 32], [14057500, 3017450, 35], [33898800, 9961888, 37]]}, hoh: {standard: [[0, 0, 0], [1632500, 0, 10], [3457500, 182500, 12], [8597500, 799300, 22], [12542500, 1667200, 24], [22462500, 4048000, 32], [28087500, 5848000, 35], [67767500, 19736000, 37]],
+        checkbox: [[0, 0, 0], [1246300, 0, 10], [2158800, 91250, 12], [4728800, 399650, 22], [6701300, 833600, 24], [11661300, 2024000, 32], [14473800, 2924000, 35], [34313800, 9868000, 37]]}},
+      {single: {12: [[0, 380, 0], [70800, 430, 2692], [97500, 505, 3842], [115800, 530, 4767], [672100, 580, 34242], [806700, 694, 42050], [897100, 744, 48325], [1313800, 630, 79308], [1795000, 1187, 109625], [2211700, 735, 159092]],
+        24: [[0, 380, 0], [35400, 430, 1346], [48800, 505, 1921], [57900, 530, 2383], [336000, 580, 17121], [403300, 694, 21025], [448500, 744, 24163], [656900, 630, 39654], [897500, 1187, 54813], [1105800, 735, 79546]],
+        26: [[0, 380, 0], [32700, 430, 1242], [45000, 505, 1773], [53500, 530, 2200], [310200, 580, 15804], [372300, 694, 19408], [414000, 744, 22304], [606300, 630, 36604], [828500, 1187, 50596], [1020800, 735, 73427]],
+        52: [[0, 380, 0], [16300, 430, 621], [22500, 505, 887], [26700, 530, 1100], [155100, 580, 7902], [186200, 694, 9704], [207000, 744, 11152], [303200, 630, 18302], [414200, 1187, 25298], [510400, 735, 36713]]}, married: {12: [[0, 380, 0], [70800, 430, 2692], [97500, 505, 3842], [115800, 530, 4767], [672100, 580, 34242], [806700, 647, 42050], [897100, 697, 47900], [1313800, 792, 76925], [1762900, 630, 112475], [2693300, 1414, 171092], [3110000, 735, 229992], [8979600, 765, 661408]],
+        24: [[0, 380, 0], [35400, 430, 1346], [48800, 505, 1921], [57900, 530, 2383], [336000, 580, 17121], [403300, 647, 21025], [448500, 697, 23950], [656900, 792, 38463], [881500, 630, 56238], [1346700, 1414, 85546], [1555000, 735, 114996], [4489800, 765, 330704]],
+        26: [[0, 380, 0], [32700, 430, 1242], [45000, 505, 1773], [53500, 530, 2200], [310200, 580, 15804], [372300, 647, 19408], [414000, 697, 22108], [606300, 792, 35504], [813700, 630, 51912], [1243100, 1414, 78965], [1435400, 735, 106150], [4144400, 765, 305265]],
+        52: [[0, 380, 0], [16300, 430, 621], [22500, 505, 887], [26700, 530, 1100], [155100, 580, 7902], [186200, 647, 9704], [207000, 697, 11054], [303200, 792, 17752], [406800, 630, 25956], [621500, 1414, 39483], [717700, 735, 53075], [2072200, 765, 152633]]}},
+      {single: {12: 8979600, 24: 4489800, 26: 4144400, 52: 2072200}, married: {12: 17961300, 24: 8980600, 26: 8289800, 52: 4144900}});
+    // Spec 20.7 (page only): the direction of the simple route's error at the same pay. 2027: research/35 answers 1
+    // to 5 (B1.4, B2.4); 2026: null, no research compares 2026 with 2025 paychecks.
+    PARAMS[2026].paycheck.samePayTakesOutLess = null;
+    PARAMS[2027].paycheck.samePayTakesOutLess = true;
+  })();
   (function () {
     var Y25 = PARAMS[2025], Y26 = PARAMS[2026];
     // R16 sec 2.2, 2.3: single and separate share one schedule, one tax table column and worksheets 7 to 11.
@@ -3272,7 +3366,8 @@
     out._donations = donations;
     // W-4 helper draft section 4: the helper reads the cleaned work state, salary and Yonkers worker flag.
     out._helperPeople = sp.map(function (s) {
-      return { workState: s.workState, salary: s.salary, yonkersWorker: s.yonkersWorker };
+      return { workState: s.workState, salary: s.salary, yonkersWorker: s.yonkersWorker,
+               k401: s.k401, healthPremiums: s.health, healthFsa: s.healthFsa, hsa: s.hsa, dcfsa: s.dcfsa };
     });
     out._year = h.year;
     return out;
@@ -3591,6 +3686,386 @@
     return { returns: plans, warnings: warnings };
   }
 
+  // ---------------------------------------------------------------------------
+  // PLAN FOR NEXT YEAR, SIMPLE VIEW (docs/spec.md section 20). Runs on the finished result and never changes it.
+  // BigInt cents from cleaning through the projection, whole dollars after (16.2 terms, 19.2 roundHalfUp).
+  // ---------------------------------------------------------------------------
+  var NEXT_TABLE_N = { 12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52 };   // spec 20.2.2
+  var NEXT_FORM_MONEY = { w4: ['step3', 'step4a', 'step4b', 'step4c'], it2104: ['line3', 'line4', 'line5'], njw4: ['line5'] };
+  var NEXT_LINE_KEYS = { fed: ['w4', 'step4c'], ny: ['it2104', 'line3'], nyc: ['it2104', 'line4'], yonkers: ['it2104', 'line5'], nj: ['njw4', 'line5'] };
+
+  // Spec 20.4.1: one person's nextYear entries; null when nextYear is not a JSON object.
+  function cleanNextYear(raw, tag, warn) {
+    if (!isJsonObject(raw)) return null;
+    function grp(k) { return isJsonObject(raw[k]) ? raw[k] : {}; }
+    function prior(v, path) {
+      if (isBlankEntry(v)) return null;
+      if (!isFiniteNumber(v)) { warn(tag + ' next-year ' + path + ' is not a number; left blank.'); return null; }
+      if (v < 0) { warn(tag + ' next-year ' + path + ' was negative; set to 0.'); return B0; }
+      return toCentsInt(v);
+    }
+    var c = { priorSalary: prior(raw.priorSalary, 'priorSalary'), priorWithheld: {}, paychecks: null };
+    var pw = grp('priorWithheld');
+    HELPER_TAXES.forEach(function (j) { c.priorWithheld[j] = prior(pw[j], 'priorWithheld.' + j); });
+    if (!isBlankEntry(raw.paychecks)) {
+      var n = raw.paychecks;
+      if (isFiniteNumber(n) && Number.isInteger(n) && n >= 1 && n <= 366) c.paychecks = n + 0;
+      else warn(tag + ' next-year paychecks must be a whole number from 1 to 366; left blank.');
+    }
+    function invalid(form, path) { form.valid = false; warn(tag + ' next-year ' + path + ' is not valid; that form is not used.'); }
+    function choice(form, g, key, path, allowed) {
+      var v = g[key];
+      if (isBlankEntry(v)) { form[key] = null; form[key + 'Blank'] = true; return; }
+      form[key + 'Blank'] = false;
+      if (allowed(v)) form[key] = v; else { form[key] = null; invalid(form, path); }
+    }
+    function money(form, g, key, path) {
+      var v = g[key];
+      if (isBlankEntry(v)) form[key] = B0;
+      else if (isFiniteNumber(v) && v >= 0) form[key] = toCentsInt(v);
+      else { form[key] = B0; invalid(form, path); }
+    }
+    function count(form, g, key, path) {
+      var v = g[key];
+      if (isBlankEntry(v)) form[key] = 0;
+      else if (isFiniteNumber(v) && Number.isInteger(v) && v >= 0) form[key] = v + 0;
+      else { form[key] = 0; invalid(form, path); }
+    }
+    function percent(form, g, key, path) {
+      var v = g[key];
+      if (isBlankEntry(v)) form[key] = big(10000);
+      else if (isFiniteNumber(v) && v >= 0 && v <= 100) form[key] = toCentsInt(v);
+      else { form[key] = big(10000); invalid(form, path); }
+    }
+    function oneOf(list) { return function (v) { return typeof v === 'string' && list.indexOf(v) >= 0; }; }
+    var g, f;
+    g = grp('w4'); f = c.w4 = { valid: true };
+    choice(f, g, 'status', 'w4.status', oneOf(['single', 'joint', 'hoh']));
+    if (isBlankEntry(g.step2) || g.step2 === false) f.step2 = false;
+    else if (g.step2 === true) f.step2 = true;
+    else { f.step2 = false; invalid(f, 'w4.step2'); }
+    NEXT_FORM_MONEY.w4.forEach(function (k) { money(f, g, k, 'w4.' + k); });
+    g = grp('it2104'); f = c.it2104 = { valid: true };
+    choice(f, g, 'status', 'it2104.status', oneOf(['single', 'married', 'higherSingle']));
+    count(f, g, 'line1', 'it2104.line1');
+    count(f, g, 'line2', 'it2104.line2');
+    NEXT_FORM_MONEY.it2104.forEach(function (k) { money(f, g, k, 'it2104.' + k); });
+    percent(f, g, 'nyPercent', 'it2104.nyPercent');
+    percent(f, g, 'yonkersPercent', 'it2104.yonkersPercent');
+    g = grp('njw4'); f = c.njw4 = { valid: true };
+    choice(f, g, 'filingBox', 'njw4.filingBox', function (v) { return isFiniteNumber(v) && Number.isInteger(v) && v >= 1 && v <= 5; });
+    if (f.filingBox !== null) f.filingBox += 0;
+    choice(f, g, 'rate', 'njw4.rate', oneOf(['A', 'B', 'C', 'D', 'E']));
+    count(f, g, 'line4', 'njw4.line4');
+    money(f, g, 'line5', 'njw4.line5');
+    f = c.other = { valid: true };
+    choice(f, raw, 'otherStateTax', 'otherStateTax', oneOf(['no', 'yes']));
+    return c;
+  }
+
+  // Spec 16.7.4 with explicit weights (20.5.3: next year's salary in cents, or a and 10,000 - a).
+  function nextSplit(D, E, weights) {
+    var d = {};
+    if (E.length === 1) { d[E[0].index] = D; return d; }
+    var w1 = weights[0], w2 = weights[1];
+    if (w1 === B0 && w2 === B0) { w1 = B1; w2 = B1; }
+    var small = w1 <= w2 ? 0 : 1, ws = small === 0 ? w1 : w2, W = w1 + w2;
+    var dSmall = (B2 * D * ws + W) / (B2 * W);
+    d[E[small].index] = dSmall;
+    d[E[1 - small].index] = D - dSmall;
+    return d;
+  }
+
+  // Spec 20.4 to 20.6. args: { year, filingStatus, home, people: [{ workState, salary, yonkersWorker, k401,
+  // healthPremiums, healthFsa, hsa, dcfsa, nextYear }], withholdingPlan, returns: [values per return] }.
+  // Returns the nextYearPlan object, or null when the plan is not requested.
+  function planNextYear(args) {
+    var year = args.year, H = HOME_LAYOUT[args.home], layout = STATUS_LAYOUT[args.filingStatus];
+    var PC = PARAMS[year] && PARAMS[year].paycheck, WP = (PARAMS[year] && PARAMS[year].withholding) || {};
+    var warnings = [];
+    function warn(m) { if (warnings.indexOf(m) < 0) warnings.push(m); }
+    var onReturns = [];
+    layout.returns.forEach(function (ppl) { ppl.forEach(function (i) { onReturns.push(i); }); });
+    var rawPeople = args.people || [];
+    if (!onReturns.some(function (i) { return rawPeople[i] && isJsonObject(rawPeople[i].nextYear); })) return null;
+
+    var people = [];
+    onReturns.forEach(function (i) {
+      var c = rawPeople[i] || {};
+      function cents(x) { return toCentsInt(isFiniteNumber(x) && x > 0 ? x : 0); }
+      var p = people[i] = { index: i, workState: c.workState === 'NY' || c.workState === 'NJ' ? c.workState : 'none',
+                            yonkersWorker: c.yonkersWorker === true, S: cents(c.salary), a_k: cents(c.k401),
+                            a_h: cents(c.healthPremiums), a_f: cents(c.healthFsa), a_s: cents(c.hsa), a_d: cents(c.dcfsa) };
+      p.working = p.workState !== 'none';
+      p.ny = cleanNextYear(c.nextYear, spouseTag(i), warn);
+      p.P = p.ny ? p.ny.paychecks : null;
+      p.N = p.P !== null && NEXT_TABLE_N[p.P] !== undefined ? NEXT_TABLE_N[p.P] : null;
+      p.unchanged = !p.working || (p.ny !== null && p.ny.priorSalary !== null && p.ny.priorSalary === p.S);
+      if (p.P !== null) {
+        var Pb = big(p.P);
+        p.g = pcRound(p.S, Pb);
+        var k = pcRound(p.a_k, Pb), h = pcRound(p.a_h, Pb), f = pcRound(p.a_f, Pb), s = pcRound(p.a_s, Pb), d = pcRound(p.a_d, Pb);
+        p.wFed = bmax(B0, p.g - k - h - f - s - d);
+        p.wNj = bmax(B0, p.g - k);
+        p.cafe = h + f + s + d;
+      }
+    });
+
+    // 20.4.1 household: the share, joint with two working people only.
+    var a = null;
+    if (layout.returns.length === 1 && layout.returns[0].length === 2 &&
+        layout.returns[0].every(function (i) { return people[i].working; })) {
+      var share = isJsonObject(args.withholdingPlan) ? args.withholdingPlan.extraShareA : null;
+      if (!isBlankEntry(share) && isFiniteNumber(share)) {
+        if (share < 0) { share = 0; warn('withholdingPlan.extraShareA must be between 0 and 1; set to 0.'); }
+        else if (share > 1) { share = 1; warn('withholdingPlan.extraShareA must be between 0 and 1; set to 1.'); }
+        a = Math.round(r4(share) * 10000) + 0;
+      }
+    }
+
+    // The form a tax needs from a person (20.4.3 check 4).
+    function formFor(p, j, role) {
+      if (role.kind === 'O') return 'other';
+      if (j === 'fed') return 'w4';
+      if (j === 'nj') return 'njw4';
+      return 'it2104';
+    }
+    function formMissing(p, form) {
+      var c = p.ny;
+      if (form === 'w4') return c.w4.statusBlank;
+      if (form === 'it2104') return c.it2104.statusBlank;
+      if (form === 'njw4') return c.njw4.rateBlank && c.njw4.filingBoxBlank;
+      return c.other.otherStateTaxBlank;
+    }
+    function yonkersLastEdge(N) { var L = PC.yonkers.nonresidentLines[N]; return big(L[L.length - 1][0]); }
+    function yonkersV(p) { return pcRound(p.wFed * p.ny.it2104.yonkersPercent, big(10000)); }
+    function exactBlock(p, j, role) {
+      if (!PC) return 'NO_TABLES';
+      if (p.ny === null || p.P === null) return 'PAYCHECKS_MISSING';
+      // Spec 20.4.3 table order, checks 3 to 7 (case 14: nj FORMS_MISSING at 10 paychecks).
+      var form = formFor(p, j, role);
+      if (formMissing(p, form)) return 'FORMS_MISSING';
+      if (p.N === null) return 'PAYCHECKS_NOT_COVERED';
+      if (!p.ny[form].valid) return 'FORM_ENTRY_INVALID';
+      if (role.kind === 'O' && p.ny.other.otherStateTax === 'yes') return 'OTHER_STATE_TAX_TAKEN_OUT';
+      if (j === 'yonkers' && p.yonkersWorker && yonkersV(p) < yonkersLastEdge(p.N)) return 'YONKERS_LOW_PAY';
+      return null;
+    }
+    // 20.5.1: the readings per paycheck (cents, BigInt) for an R/O person on the exact route;
+    // lineCents, when given, replaces the person's change line for j (x_ij(v)).
+    function readings(p, j, role, lineCents) {
+      if (role.kind === 'O') return [B0];
+      var c = p.ny, N = p.N, w = p.wFed, out = [];
+      if (lineCents !== undefined) {
+        var lk = NEXT_LINE_KEYS[j];
+        c = Object.assign({}, c);
+        c[lk[0]] = Object.assign({}, c[lk[0]]);
+        c[lk[0]][lk[1]] = lineCents;
+      }
+      function b(x) { return big(x); }
+      if (j === 'fed') {
+        var W = c.w4;
+        [false, true].forEach(function (r) {
+          out.push(b(fedPaycheck(year, w, N, W.status, W.step2, W.step3, W.step4a, W.step4b, W.step4c, r)));
+        });
+        return out;
+      }
+      if (j === 'nj') {
+        var J = c.njw4, rt = J.rate !== null ? J.rate : (J.filingBox === 1 || J.filingBox === 3 ? 'A' : 'B');
+        out.push(b(njPaycheck(p.wNj, N, rt, J.line4, J.line5, year).total));
+        if (p.cafe > B0) out.push(b(njPaycheck(bmax(B0, p.wNj - p.cafe), N, rt, J.line4, J.line5, year).total));
+        return out;
+      }
+      var T = c.it2104, st = T.status === 'married' ? 'married' : 'single', higher = T.status === 'higherSingle';
+      if (j === 'ny') {
+        var pct = H.nyResident ? 10000 : T.nyPercent;
+        out.push(b(nysPaycheck(year, w, N, st, T.line1, T.line3, pct).total));
+        if (higher) out.push(nysBaseBig(year, w, N, 'single', T.line1, pct, 'married') + T.line3);
+        return out;
+      }
+      if (j === 'nyc') {
+        out.push(b(nycPaycheck(year, w, N, st, T.line2, T.line4).total));
+        if (higher) {
+          var C = PC.nyc;
+          out.push(nyMethod2(w, N, C.tableB.married, C.tableC, C.method2[N], T.line2).base + T.line4);
+        }
+        return out;
+      }
+      if (H.yonkersResident && p.workState === 'NY') {
+        out.push(b(yonkersResidentPaycheck(year, w, N, st, T.line1, T.line5).total));
+        if (higher) {
+          var sb = nysBaseBig(year, w, N, 'single', T.line1, 10000, 'married');
+          out.push(pcRound(sb * big(PC.yonkers.residentRate), big(10000)) + T.line5);
+        }
+        return out;
+      }
+      out.push(b(yonkersNonresidentPaycheck(w, N, T.yonkersPercent, year)));
+      return out;
+    }
+
+    var x = {};   // x[i][j]: the reading used per paycheck, for 20.5.8
+    var returnsOut = layout.returns.map(function (ppl, r) {
+      var vals = args.returns[r] || {};
+      function v(k) { return big(vals[k] || 0); }
+      var ssRaw = vals.fed_excess_ss_credit, ssF = isFiniteNumber(ssRaw) ? floorDiv(signedCents(ssRaw), B100) : B0;
+      var Tall = { fed: v('fed_total_tax') - v('fed_addl_medicare_withheld') - ssF, ny: v('ny_tax'), nyc: v('nyc_tax'),
+                   yonkers: v('yonkers_tax'), nj: v('nj_total_tax') };
+      var out = { people: ppl.slice() };
+      HELPER_TAXES.forEach(function (j) {
+        var T = Tall[j], fields = {};
+        ppl.forEach(function (i) {
+          var p = people[i];
+          fields[i] = { spouse: i, line: 'NONE', share: 0, paychecks: p.working && p.P !== null ? p.P : 0, add: 0, current: null, write: null };
+        });
+        var t = { status: null, reason: 'NONE', route: 'NONE', exactBlockedBy: null, exactBlockedSpouse: null, simpleBlockedBy: null,
+                  tax: Number(T), projected: null, balance: null, balanceAfter: null, tolerance: 0, readingGap: 0,
+                  directPayment: 0, dueDate: null, people: null };
+        out[j] = t;
+        function finish() { t.people = ppl.map(function (i) { return fields[i]; }); }
+        var work = ppl.map(function (i) { return people[i]; }).filter(function (p) { return p.working; });
+        var roles = {};
+        work.forEach(function (p) { roles[p.index] = helperRole(p, j, H); });
+        var RO = work.filter(function (p) { return roles[p.index].kind !== null; });
+        if (!RO.length && T === B0) {
+          t.status = 'NOT_APPLICABLE';
+          ppl.forEach(function (i) { fields[i].paychecks = 0; });                                   // 20.4.3, Simple plan 14
+          finish(); return;
+        }
+
+        // 20.4.3 routes.
+        for (var q = 0; q < RO.length; q++) {
+          var code = exactBlock(RO[q], j, roles[RO[q].index]);
+          if (code) { t.exactBlockedBy = code; t.exactBlockedSpouse = code === 'NO_TABLES' ? null : RO[q].index; break; }
+        }
+        var first = people[ppl[0]], priorAmt = first.ny ? first.ny.priorWithheld[j] : null;
+        if (!ppl.every(function (i) { return people[i].unchanged; })) t.simpleBlockedBy = 'PAY_CHANGED';
+        else if (priorAmt === null) t.simpleBlockedBy = 'PRIOR_WITHHELD_BLANK';
+        if (t.exactBlockedBy === null) t.route = 'EXACT';
+        else if (t.simpleBlockedBy === null) t.route = 'SIMPLE';
+        else { t.status = 'NO_PLAN'; finish(); return; }
+        var exact = t.route === 'EXACT';
+
+        // 20.5.2 projection.
+        var C = B0, gapSum = B0;
+        if (exact) {
+          RO.forEach(function (p) {
+            var rd = readings(p, j, roles[p.index]);
+            var lo = rd.reduce(bmin), hi = rd.reduce(bmax), Pb = big(p.P);
+            (x[p.index] = x[p.index] || {})[j] = lo;
+            C += lo * Pb;
+            gapSum += (hi - lo) * Pb;
+          });
+          t.readingGap = Number(ceilDiv(gapSum, B100));
+        } else C = priorAmt;
+        var projected = floorDiv(C + B50, B100), balance = T - projected;
+        t.projected = Number(projected);
+        t.balance = Number(balance);
+        var E = work.filter(function (p) { return roles[p.index].line !== null; });
+        function cur(p) { var k = NEXT_LINE_KEYS[j]; return p.ny[k[0]][k[1]]; }
+        t.tolerance = E.reduce(function (sum, p) { return p.P !== null ? sum + p.P - 1 : sum; }, 0);
+        function weights(Es) { return a === null ? Es.map(function (p) { return p.S; }) : [big(a), big(10000 - a)]; }
+
+        if (balance === B0) { t.status = 'BALANCED'; t.balanceAfter = 0; finish(); return; }
+        if (balance > B0) {
+          if (!E.length) {                                                                              // 20.5.3 step 1
+            t.status = 'PAY_DIRECTLY';
+            if (j === 'yonkers' && work.some(function (p) { return p.yonkersWorker; })) t.reason = 'ASK_EMPLOYER_YONKERS';
+            else if (RO.some(function (p) { return roles[p.index].kind === 'O'; })) t.reason = 'OUT_OF_STATE_EMPLOYER';
+            else t.reason = 'NO_JOB_FOR_TAX';
+            t.directPayment = Number(balance);
+            var due = WP[HELPER_DUE_DATE_KEYS[j]];
+            t.dueDate = due === undefined ? null : due;
+            t.balanceAfter = 0;
+            finish(); return;
+          }
+          if (E.some(function (p) { return p.P === null; })) { t.status = 'NEED_PAYCHECKS'; finish(); return; }
+          t.status = 'INCREASE';
+          var s = nextSplit(balance, E, weights(E)), total = B0;
+          E.forEach(function (p) {
+            var fl = fields[p.index], Pb = big(p.P), e = s[p.index] > B0 ? ceilDiv(s[p.index], Pb) : B0;
+            fl.share = Number(s[p.index]);
+            p.eSum = (p.eSum || B0) + e;
+            total += e * Pb;
+            if (e === B0) return;
+            fl.line = roles[p.index].line;
+            if (exact) { var c0 = cur(p); fl.current = Number(c0); fl.write = Number(c0 + B100 * e); }
+            else fl.add = Number(e);
+          });
+          t.balanceAfter = Number(balance - total);
+          finish(); return;
+        }
+        t.status = 'OVER_WITHHELD';                                                                    // 20.5.4
+        t.balanceAfter = Number(balance);
+        if (!exact) { t.reason = 'SIMPLE_VIEW'; finish(); return; }
+        var E2 = E.filter(function (p) { return cur(p) > B0; });
+        if (!E2.length) { t.reason = 'NO_EXTRA_ON_FORM'; finish(); return; }
+        // 20.5.4 steps 1 to 4 (Simple plan 17): the drop is recomputed by calling section 19 again, never subtracted.
+        var xs = nextSplit(-balance, E2, weights(E2)), dropTotal = B0, cuts = {};
+        E2.forEach(function (p) {
+          var Pb = big(p.P), c0 = cur(p), cut = bmin(c0, B100 * floorDiv(xs[p.index], Pb)), D = B0;
+          fields[p.index].share = Number(xs[p.index]);
+          if (cut > B0) {
+            var role = roles[p.index];
+            D = readings(p, j, role).reduce(bmin) - readings(p, j, role, c0 - cut).reduce(bmin);
+            if (D === B0) cut = B0;
+          }
+          cuts[p.index] = cut;
+          dropTotal += D * Pb;
+        });
+        var after = T - floorDiv(C - dropTotal + B50, B100);                                         // C' >= 0
+        if (after === balance) { t.reason = 'UNDER_A_DOLLAR'; finish(); return; }
+        t.status = 'DECREASE';
+        E2.forEach(function (p) {
+          if (cuts[p.index] === B0) return;
+          var fl = fields[p.index], c0 = cur(p);
+          fl.line = roles[p.index].line; fl.current = Number(c0); fl.write = Number(c0 - cuts[p.index]);
+        });
+        t.balanceAfter = Number(after);
+        finish();
+      });
+      return out;
+    });
+
+    // 20.5.8 large-extra warnings, per working person in spouse index order.
+    onReturns.slice().sort().forEach(function (i) {
+      var p = people[i];
+      if (!p.working || !p.eSum || p.eSum <= B0) return;
+      var r = layout.returns.findIndex(function (ppl) { return ppl.indexOf(i) >= 0; });
+      var mine = HELPER_TAXES.filter(function (j) { return helperRole(p, j, H).kind !== null; });
+      var allExact = mine.every(function (j) { return returnsOut[r][j].route === 'EXACT'; });
+      var xSum = mine.reduce(function (sum, j) { return sum + ((x[i] && x[i][j]) || B0); }, B0);
+      if (allExact && p.eSum * B100 + xSum > p.g) warn(spouseTag(i) + ' extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.');
+      else if (p.eSum * B100 * B100 > big(HELPER_EXTRA_WARN_PERCENT) * p.g) warn(spouseTag(i) + ' extra withholding is more than half of each paycheck.');
+    });
+
+    // 20.5.6 headline.
+    var taxes = [];
+    returnsOut.forEach(function (ro) { HELPER_TAXES.forEach(function (j) { if (ro[j].status !== 'NOT_APPLICABLE') taxes.push(ro[j]); }); });
+    var headline = { kind: 'INCOMPLETE', owe: 0, back: 0, after: null, afterBack: 0 };
+    if (!taxes.some(function (t) { return t.status === 'NO_PLAN'; })) {
+      var owe = B0, back = B0, refund = false;
+      taxes.forEach(function (t) {
+        var bal = big(t.balance);
+        if (bal > B0) owe += bal; else back -= bal;
+        if (-bal > big(t.tolerance)) refund = true;
+      });
+      headline.owe = Number(owe); headline.back = Number(back);
+      headline.kind = owe > B0 ? 'OWE' : refund ? 'REFUND' : 'EVEN';
+      if (!taxes.some(function (t) { return t.status === 'NEED_PAYCHECKS'; })) {
+        var afterBack = B0;
+        taxes.forEach(function (t) { var ba = big(t.balanceAfter); if (-ba > big(t.tolerance)) afterBack -= ba; });
+        headline.after = afterBack === B0 ? 'EVEN' : 'REFUND';
+        headline.afterBack = Number(afterBack);
+      }
+    }
+    var persons = [0, 1].map(function (i) {
+      var p = people[i];
+      if (!p) return null;
+      return { payChanged: !p.unchanged, paychecks: p.P, tableN: p.N };
+    });
+    return { returns: returnsOut, persons: persons, headline: headline, warnings: warnings };
+  }
+
   function computeTaxes(input) { return computeTaxesWithLimit(input, ITERATION_LIMIT); }
   // Tests only: the loop limit of rule L7 injected; the public input contract is unchanged.
   function computeTaxesWithLimit(input, iterationLimit) {
@@ -3625,7 +4100,143 @@
       returns: res.returns ? res.returns.map(function (r) { return r.values; }) : [res.values]
     });
     if (plan) res.withholdingPlan = plan;
+    // Spec 20.4: the plan for next year runs once, after section 16, on the final result.
+    var nextPlan = planNextYear({
+      year: year, filingStatus: res.filingStatus, home: res.home,
+      people: helperPeople.map(function (c, i) {
+        var raw = rawSpouses && rawSpouses[i];
+        return { workState: c.workState, salary: c.salary, yonkersWorker: c.yonkersWorker, k401: c.k401,
+                 healthPremiums: c.healthPremiums, healthFsa: c.healthFsa, hsa: c.hsa, dcfsa: c.dcfsa,
+                 nextYear: raw && typeof raw === 'object' ? raw.nextYear : undefined };
+      }),
+      withholdingPlan: input ? input.withholdingPlan : undefined,
+      returns: res.returns ? res.returns.map(function (r) { return r.values; }) : [res.values]
+    });
+    if (nextPlan) res.nextYearPlan = nextPlan;
     return res;
+  }
+
+  // ---------------------------------------------------------------------------
+  // EMPLOYER WITHHOLDING PER PAYCHECK (docs/spec.md section 19). Exact integer cents
+  // (BigInt inside, Number out). Inputs are clean integers (spec 19.2); nothing reads these yet (19.14).
+  // ---------------------------------------------------------------------------
+  function pcBig(x) { return BigInt(x); }
+  function pcNum(x) { return Number(x); }
+  // Spec 19.2 roundHalfUp(n, d) = floor((2n + d) / 2d), n >= 0, d > 0.
+  function pcRound(n, d) { return (BigInt(2) * n + d) / (BigInt(2) * d); }
+  function pcMax0(x) { return x > BigInt(0) ? x : BigInt(0); }
+  // Last row whose lower edge is at most the amount (federal, New York, Yonkers nonresident), spec 19.2.
+  function pcRowAtMost(rows, amount) {
+    var hit = rows[0];
+    for (var i = 1; i < rows.length; i++) if (pcBig(rows[i][0]) <= amount) hit = rows[i];
+    return hit;
+  }
+  // Last row whose "Over" edge is below the amount (New Jersey), spec 19.2.
+  function pcRowBelow(rows, amount) {
+    var hit = rows[0];
+    for (var i = 1; i < rows.length; i++) if (pcBig(rows[i][0]) < amount) hit = rows[i];
+    return hit;
+  }
+  function pcParams(year) {
+    var P = PARAMS[year] && PARAMS[year].paycheck;
+    if (!P) throw new Error('No employer withholding figures for ' + year);
+    return P;
+  }
+  // Yonkers nonresident and New Jersey take no year in spec 19.8, 19.9 ("the same for 2026 and 2027"):
+  // an omitted year means the latest year that has paycheck figures.
+  function pcLatestYear() {
+    var ys = Object.keys(PARAMS).filter(function (y) { return PARAMS[y].paycheck; }).map(Number);
+    return Math.max.apply(null, ys);
+  }
+
+  // Spec 19.3: withholding wages per tax from one paycheck's gross pay and pre-tax deductions.
+  function paycheckWithholdingWages(g, k, h, f, s, d) {
+    var fed = pcMax0(pcBig(g) - pcBig(k) - pcBig(h) - pcBig(f) - pcBig(s) - pcBig(d || 0));
+    var nj = pcMax0(pcBig(g) - pcBig(k));
+    return { fed: pcNum(fed), ny: pcNum(fed), nj: pcNum(nj) };
+  }
+  // Spec 19.3: a yearly amount spread over N paychecks, roundHalfUp(a, N).
+  function paycheckShare(a, N) { return pcNum(pcRound(pcBig(a), pcBig(N))); }
+
+  // Spec 19.4: Pub 15-T Worksheet 1A.
+  function fedPaycheck(year, w, N, status, box, step3, step4a, step4b, step4c, roundToDollar) {
+    var F = pcParams(year).fed, n = pcBig(N), H = BigInt(100);
+    var line1e = pcBig(w) * n + pcBig(step4a || 0);
+    var line1g = box ? BigInt(0) : pcBig(F.line1g[status]);
+    var line1i = pcMax0(line1e - (pcBig(step4b || 0) + line1g));
+    var row = pcRowAtMost(F.tables[status][box ? 'checkbox' : 'standard'], line1i);
+    var G = pcBig(row[1]) * H + (line1i - pcBig(row[0])) * pcBig(row[2]);
+    var X = pcMax0(G - pcBig(step3 || 0) * H) + pcBig(step4c || 0) * H * n;
+    if (roundToDollar) return pcNum(pcRound(X, BigInt(10000) * n) * H);
+    return pcNum(pcRound(X, H * n));
+  }
+
+  // Spec 19.5 steps 2, 3 and 5 (shared with the city, 19.6): Method 2 on net wages.
+  function nyMethod2(v, N, tableB, tableC, lines, allowances) {
+    var net = v - (pcBig(tableB[N]) + pcBig(allowances || 0) * pcBig(tableC[N]));
+    if (net <= BigInt(0)) return { net: net, base: BigInt(0) };
+    var row = pcRowAtMost(lines, net);
+    return { net: net, base: pcBig(row[2]) + pcRound((net - pcBig(row[0])) * pcBig(row[1]), BigInt(10000)) };
+  }
+  // tableBStatus (spec 20.5.1, "higherSingle"): the Table B column of step 2 when it differs from `status`.
+  function nysBaseBig(year, w, N, status, allowances, nyPercent, tableBStatus) {
+    var S = pcParams(year).nys, n = pcBig(N), T10K = BigInt(10000);
+    var pct = nyPercent === undefined || nyPercent === null ? T10K : pcBig(nyPercent);
+    var v = pcRound(pcBig(w) * pct, T10K);
+    var m2 = nyMethod2(v, N, S.tableB[tableBStatus || status], S.tableC, S.method2[status][N], allowances);
+    var net = m2.net;
+    if (net <= BigInt(0)) return BigInt(0);
+    var T = pcBig(S.method3Threshold[status]);
+    if (net >= pcBig(S.method3Start[status][N]) || net * n >= T) {
+      var A = net * n > T ? net * n : T;
+      var r = pcBig(pcRowAtMost(S.method3Rates, A)[1]);
+      return pcRound(A * r, T10K * n);
+    }
+    return m2.base;
+  }
+  // Spec 19.5: New York State, NYS-50-T Methods 2 and 3.
+  function nysPaycheck(year, w, N, status, allowances, line3, nyPercent) {
+    var base = nysBaseBig(year, w, N, status, allowances, nyPercent);
+    return { base: pcNum(base), total: pcNum(base + pcBig(line3 || 0)) };
+  }
+  // Spec 19.6: New York City, Method 2 only, no allocation.
+  function nycPaycheck(year, w, N, status, allowances, line4) {
+    var C = pcParams(year).nyc;
+    var base = nyMethod2(pcBig(w), N, C.tableB[status], C.tableC, C.method2[N], allowances).base;
+    return { base: pcNum(base), total: pcNum(base + pcBig(line4 || 0)) };
+  }
+  // Spec 19.7: Yonkers resident surcharge, 16.75% of the state amount rounded to the cent.
+  function yonkersResidentPaycheck(year, w, N, status, allowances, line5) {
+    var Y = pcParams(year).yonkers;
+    var stateBase = nysBaseBig(year, w, N, status, allowances, 10000);
+    var base = pcRound(stateBase * pcBig(Y.residentRate), BigInt(10000));
+    return { stateBase: pcNum(stateBase), base: pcNum(base), total: pcNum(base + pcBig(line5 || 0)) };
+  }
+  // Spec 19.8: Yonkers nonresident earnings tax, Method 7. `year` is optional (not in the spec signature).
+  function yonkersNonresidentPaycheck(w, N, yonkersPercent, year) {
+    var Y = pcParams(year === undefined ? pcLatestYear() : year).yonkers, T10K = BigInt(10000);
+    var pct = yonkersPercent === undefined || yonkersPercent === null ? T10K : pcBig(yonkersPercent);
+    var v = pcRound(pcBig(w) * pct, T10K);
+    var line = pcRowAtMost(Y.nonresidentLines[N], v);
+    if (line[1] === null) return 0;
+    return pcNum(pcRound((v - pcBig(line[1])) * pcBig(Y.nonresidentRate), BigInt(1000)));
+  }
+  // Spec 19.9: New Jersey percentage method. `year` is optional (not in the spec signature).
+  function njPaycheck(w, N, rate, allowances, line5, year) {
+    var J = pcParams(year === undefined ? pcLatestYear() : year).nj;
+    var x = pcBig(w) - pcBig(allowances || 0) * pcBig(J.allowance[N]);
+    var base = BigInt(0);
+    if (x > BigInt(0)) {
+      var row = pcRowBelow(J.rates[rate][N], x);
+      base = pcBig(row[1]) + pcRound((x - pcBig(row[0])) * pcBig(row[2]), BigInt(1000));
+    }
+    return { base: pcNum(base), total: pcNum(base + pcBig(line5 || 0)) };
+  }
+  // Spec 19.10: New Jersey tax a New York employer takes out for a New Jersey resident.
+  function njAtNewYorkEmployer(njBase, nysBase, nysTotal) {
+    var nj = pcBig(njBase);
+    if (pcBig(nysBase) >= nj) return 0;
+    return pcNum(pcMax0(nj - pcBig(nysTotal)));
   }
 
   var api = {
@@ -3642,7 +4253,12 @@
       yonkersSurchargeOf: yonkersSurchargeOf, yonkersEarnings: yonkersEarnings, nycTax: nycTax, nycEicRate: nycEicRate,
       nycElimination: nycElimination, nyCareTableLookup: nyCareTableLookup,
       computeTaxesWithLimit: computeTaxesWithLimit, ITERATION_LIMIT: ITERATION_LIMIT,
-      planWithholding: planWithholding, HELPER_EXTRA_WARN_PERCENT: HELPER_EXTRA_WARN_PERCENT, reportCents: reportCents
+      planWithholding: planWithholding, HELPER_EXTRA_WARN_PERCENT: HELPER_EXTRA_WARN_PERCENT, reportCents: reportCents,
+      fedPaycheck: fedPaycheck, nysPaycheck: nysPaycheck, nycPaycheck: nycPaycheck,
+      yonkersResidentPaycheck: yonkersResidentPaycheck, yonkersNonresidentPaycheck: yonkersNonresidentPaycheck,
+      njPaycheck: njPaycheck, njAtNewYorkEmployer: njAtNewYorkEmployer,
+      paycheckWithholdingWages: paycheckWithholdingWages, paycheckShare: paycheckShare,
+      planNextYear: planNextYear
     }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

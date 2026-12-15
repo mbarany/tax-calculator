@@ -223,7 +223,9 @@ PARAMS = {
             "Jersey 80% and $400)",
             "New York's last 2027 estimated payment date (no date is shown until it is published)",
             "Form W-4 for 2027 is a draft",
-            "IT-2104 for 2027 not published; line numbers from the 2026 form",
+            # item 22 reworded (decisions Simple plan 13); item 23 added (spec 20.7)
+            "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used",
+            "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used",
         ],
     },
 }
@@ -2812,6 +2814,16 @@ def compute(inp, _with_savings=True, pass_limit=None):
         plan = plan_withholding(year, status, home, people, inp.get("withholdingPlan"), rvals)
         if plan is not None:
             res["withholdingPlan"] = plan
+        # spec 20.4: the plan for next year, after section 16, on the same finished result
+        sps = inp.get("spouses") or []
+        npeople = [{"workState": H["sp"][i]["ws"], "salary": H["sp"][i]["salary"], "yonkersWorker": H["sp"][i]["yk"],
+                    "k401": H["sp"][i]["k401"], "healthPremiums": H["sp"][i]["health"], "healthFsa": H["sp"][i]["hfsa"],
+                    "hsa": H["sp"][i]["hsa"], "dcfsa": H["sp"][i]["dcf"],
+                    "nextYear": sps[i].get("nextYear") if i < len(sps) and isinstance(sps[i], dict) else None}
+                   for i in (0, 1)]
+        nplan = plan_next_year(year, status, home, npeople, inp.get("withholdingPlan"), rvals)
+        if nplan is not None:
+            res["nextYearPlan"] = nplan
     return res
 
 
@@ -3211,6 +3223,725 @@ def _wh_return(year, home, W, ppl, g, a, vals, warn):
                                W["njSafeHarbourPercent"], W["njNoPenaltyBelow"])
     out["penalty_free"] = pf
     return out
+
+
+# ---------------------------------------------------------------------------
+# Spec 19: employer withholding per paycheck. Integer cents, round_half_up only (19.2).
+# Tables are the spec 19.11 text (dollars as printed), parsed to cents. Sources: research 35, K ids.
+# ---------------------------------------------------------------------------
+def round_half_up(n, d):
+    """19.2 roundHalfUp(n, d) = floor((2n + d) / 2d), integers n >= 0, d > 0."""
+    return (2 * n + d) // (2 * d)
+
+
+def _cents(s):
+    return int(D(s.strip().replace(",", "")) * 100)
+
+
+def _units(s, scale):
+    """A rate string ("0.0390", "6.1%", "22%") as an integer in 1/scale units."""
+    s = s.strip()
+    if s.endswith("%"):
+        return int(D(s[:-1]) * scale / 100)
+    return int(D(s) * scale)
+
+
+def _rows(text):
+    return [r.split(":", 1) for r in text.split(";")]
+
+
+def _fed_table(text):
+    """19.11.1 "at least: tentative amount + rate" -> [(A cents, C cents, r percent)]."""
+    out = []
+    for edge, rest in _rows(text):
+        c, r = rest.split("+")
+        out.append((_cents(edge), _cents(c), _units(r, 100)))
+    return out
+
+
+def _ny_table(text):
+    """19.11.3 / 19.11.4 "column 1: column 4, column 5" (+ "Method 3 from S") -> (lines, S or None)."""
+    lines, start = [], None
+    for part in text.split(";"):
+        part = part.strip()
+        if part.startswith("Method 3 from"):
+            start = _cents(part[len("Method 3 from"):])
+            continue
+        edge, rest = part.split(":", 1)
+        r, e = rest.split(",", 1)
+        lines.append((_cents(edge), _units(r, 10000), _cents(e)))
+    return lines, start
+
+
+def _yonkers_nr_table(text):
+    """19.11.5 "at least: exemption amount"; "no tax" -> None."""
+    return [(_cents(edge), None if rest.strip() == "no tax" else _cents(rest)) for edge, rest in _rows(text)]
+
+
+def _nj_table(text):
+    """19.11.6 "Over: base amount + rate" -> [(O cents, E cents, r thousandths)]."""
+    out = []
+    for edge, rest in _rows(text):
+        e, r = rest.split("+")
+        out.append((_cents(edge), _cents(e), _units(r, 1000)))
+    return out
+
+
+PAY_N = {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12}   # 19.1, K1 p.10 Table 3
+
+# 19.11.1 (2026 K3 p.12; 2027 K1 p.12). Keys (status, box).
+_FED_TEXT = {
+    2026: {
+        ("joint", False): "0: 0 + 0%; 19,300: 0 + 10%; 44,100: 2,480 + 12%; 120,100: 11,600 + 22%; 230,700: 35,932 + 24%; 422,850: 82,048 + 32%; 531,750: 116,896 + 35%; 788,000: 206,583.50 + 37%",
+        ("joint", True): "0: 0 + 0%; 16,100: 0 + 10%; 28,500: 1,240 + 12%; 66,500: 5,800 + 22%; 121,800: 17,966 + 24%; 217,875: 41,024 + 32%; 272,325: 58,448 + 35%; 400,450: 103,291.75 + 37%",
+        ("single", False): "0: 0 + 0%; 7,500: 0 + 10%; 19,900: 1,240 + 12%; 57,900: 5,800 + 22%; 113,200: 17,966 + 24%; 209,275: 41,024 + 32%; 263,725: 58,448 + 35%; 648,100: 192,979.25 + 37%",
+        ("single", True): "0: 0 + 0%; 8,050: 0 + 10%; 14,250: 620 + 12%; 33,250: 2,900 + 22%; 60,900: 8,983 + 24%; 108,938: 20,512 + 32%; 136,163: 29,224 + 35%; 328,350: 96,489.63 + 37%",
+        ("hoh", False): "0: 0 + 0%; 15,550: 0 + 10%; 33,250: 1,770 + 12%; 83,000: 7,740 + 22%; 121,250: 16,155 + 24%; 217,300: 39,207 + 32%; 271,750: 56,631 + 35%; 656,150: 191,171 + 37%",
+        ("hoh", True): "0: 0 + 0%; 12,075: 0 + 10%; 20,925: 885 + 12%; 45,800: 3,870 + 22%; 64,925: 8,077.50 + 24%; 112,950: 19,603.50 + 32%; 140,175: 28,315.50 + 35%; 332,375: 95,585.50 + 37%",
+    },
+    2027: {
+        ("joint", False): "0: 0 + 0%; 20,300: 0 + 10%; 45,900: 2,560 + 12%; 124,350: 11,974 + 22%; 238,550: 37,098 + 24%; 436,950: 84,714 + 32%; 549,400: 120,698 + 35%; 813,950: 213,290.50 + 37%",
+        ("joint", True): "0: 0 + 0%; 16,600: 0 + 10%; 29,400: 1,280 + 12%; 68,625: 5,987 + 22%; 125,725: 18,549 + 24%; 224,925: 42,357 + 32%; 281,150: 60,349 + 35%; 413,425: 106,645.25 + 37%",
+        ("single", False): "0: 0 + 0%; 8,000: 0 + 10%; 20,800: 1,280 + 12%; 60,025: 5,987 + 22%; 117,125: 18,549 + 24%; 216,325: 42,357 + 32%; 272,550: 60,349 + 35%; 669,375: 199,237.75 + 37%",
+        ("single", True): "0: 0 + 0%; 8,300: 0 + 10%; 14,700: 640 + 12%; 34,313: 2,993.50 + 22%; 62,863: 9,274.50 + 24%; 112,463: 21,178.50 + 32%; 140,575: 30,174.50 + 35%; 338,988: 99,618.88 + 37%",
+        ("hoh", False): "0: 0 + 0%; 16,325: 0 + 10%; 34,575: 1,825 + 12%; 85,975: 7,993 + 22%; 125,425: 16,672 + 24%; 224,625: 40,480 + 32%; 280,875: 58,480 + 35%; 677,675: 197,360 + 37%",
+        ("hoh", True): "0: 0 + 0%; 12,463: 0 + 10%; 21,588: 912.50 + 12%; 47,288: 3,996.50 + 22%; 67,013: 8,336 + 24%; 116,613: 20,240 + 32%; 144,738: 29,240 + 35%; 343,138: 98,680 + 37%",
+    },
+}
+
+# 19.11.3 New York State Method 2 lines and Method 3 start (2026 K14 pp.17, 19; 2027 K11).
+_NYS_TEXT = {
+    2026: {
+        ("single", 52): "0: 0.0390, 0.00; 163: 0.0440, 6.38; 225: 0.0515, 9.08; 267: 0.0540, 11.27; 1,551: 0.0590, 80.58; 1,862: 0.0703, 98.90; 2,070: 0.0753, 113.58; 3,032: 0.0640, 186.02; 4,142: 0.1144, 257.10; 5,104: 0.0735, 367.13; Method 3 from 20,722",
+        ("single", 26): "0: 0.0390, 0.00; 327: 0.0440, 12.77; 450: 0.0515, 18.15; 535: 0.0540, 22.54; 3,102: 0.0590, 161.15; 3,723: 0.0703, 197.81; 4,140: 0.0753, 227.15; 6,063: 0.0640, 372.04; 8,285: 0.1144, 514.19; 10,208: 0.0735, 734.27; Method 3 from 41,444",
+        ("single", 24): "0: 0.0390, 0.00; 354: 0.0440, 13.83; 488: 0.0515, 19.67; 579: 0.0540, 24.42; 3,360: 0.0590, 174.58; 4,033: 0.0703, 214.29; 4,485: 0.0753, 246.08; 6,569: 0.0640, 403.04; 8,975: 0.1144, 557.04; 11,058: 0.0735, 795.46; Method 3 from 44,898",
+        ("single", 12): "0: 0.0390, 0.00; 708: 0.0440, 27.67; 975: 0.0515, 39.33; 1,158: 0.0540, 48.83; 6,721: 0.0590, 349.17; 8,067: 0.0703, 428.58; 8,971: 0.0753, 492.17; 13,138: 0.0640, 806.08; 17,950: 0.1144, 1,114.08; 22,117: 0.0735, 1,590.92; Method 3 from 89,796",
+        ("married", 52): "0: 0.0390, 0.00; 163: 0.0440, 6.38; 225: 0.0515, 9.08; 267: 0.0540, 11.27; 1,551: 0.0590, 80.58; 1,862: 0.0657, 98.90; 2,070: 0.0707, 112.60; 3,032: 0.0801, 180.54; 4,068: 0.0640, 263.62; 6,215: 0.1349, 401.04; 7,177: 0.0735, 530.77; 20,722: 0.0765, 1,526.33; Method 3 from 41,449",
+        ("married", 26): "0: 0.0390, 0.00; 327: 0.0440, 12.77; 450: 0.0515, 18.15; 535: 0.0540, 22.54; 3,102: 0.0590, 161.15; 3,723: 0.0657, 197.81; 4,140: 0.0707, 225.19; 6,063: 0.0801, 361.08; 8,137: 0.0640, 527.23; 12,431: 0.1349, 802.08; 14,354: 0.0735, 1,061.54; 41,444: 0.0765, 3,052.65; Method 3 from 82,898",
+        ("married", 24): "0: 0.0390, 0.00; 354: 0.0440, 13.83; 488: 0.0515, 19.67; 579: 0.0540, 24.42; 3,360: 0.0590, 174.58; 4,033: 0.0657, 214.29; 4,485: 0.0707, 243.96; 6,569: 0.0801, 391.17; 8,815: 0.0640, 571.17; 13,467: 0.1349, 868.92; 15,550: 0.0735, 1,150.00; 44,898: 0.0765, 3,307.04; Method 3 from 89,806",
+        ("married", 12): "0: 0.0390, 0.00; 708: 0.0440, 27.67; 975: 0.0515, 39.33; 1,158: 0.0540, 48.83; 6,721: 0.0590, 349.17; 8,067: 0.0657, 428.58; 8,971: 0.0707, 487.92; 13,138: 0.0801, 782.33; 17,629: 0.0640, 1,142.33; 26,933: 0.1349, 1,737.83; 31,100: 0.0735, 2,300.00; 89,796: 0.0765, 6,614.08; Method 3 from 179,613",
+    },
+    2027: {
+        ("single", 52): "0: 0.0380, 0.00; 163: 0.0430, 6.21; 225: 0.0505, 8.87; 267: 0.0530, 11.00; 1,551: 0.0580, 79.02; 1,862: 0.0694, 97.04; 2,070: 0.0744, 111.52; 3,032: 0.0630, 183.02; 4,142: 0.1187, 252.98; 5,104: 0.0735, 367.13; Method 3 from 20,722",
+        ("single", 26): "0: 0.0380, 0.00; 327: 0.0430, 12.42; 450: 0.0505, 17.73; 535: 0.0530, 22.00; 3,102: 0.0580, 158.04; 3,723: 0.0694, 194.08; 4,140: 0.0744, 223.04; 6,063: 0.0630, 366.04; 8,285: 0.1187, 505.96; 10,208: 0.0735, 734.27; Method 3 from 41,444",
+        ("single", 24): "0: 0.0380, 0.00; 354: 0.0430, 13.46; 488: 0.0505, 19.21; 579: 0.0530, 23.83; 3,360: 0.0580, 171.21; 4,033: 0.0694, 210.25; 4,485: 0.0744, 241.63; 6,569: 0.0630, 396.54; 8,975: 0.1187, 548.13; 11,058: 0.0735, 795.46; Method 3 from 44,898",
+        ("single", 12): "0: 0.0380, 0.00; 708: 0.0430, 26.92; 975: 0.0505, 38.42; 1,158: 0.0530, 47.67; 6,721: 0.0580, 342.42; 8,067: 0.0694, 420.50; 8,971: 0.0744, 483.25; 13,138: 0.0630, 793.08; 17,950: 0.1187, 1,096.25; 22,117: 0.0735, 1,590.92; Method 3 from 89,796",
+        ("married", 52): "0: 0.0380, 0.00; 163: 0.0430, 6.21; 225: 0.0505, 8.87; 267: 0.0530, 11.00; 1,551: 0.0580, 79.02; 1,862: 0.0647, 97.04; 2,070: 0.0697, 110.54; 3,032: 0.0792, 177.52; 4,068: 0.0630, 259.56; 6,215: 0.1414, 394.83; 7,177: 0.0735, 530.75; 20,722: 0.0765, 1,526.33; Method 3 from 41,449",
+        ("married", 26): "0: 0.0380, 0.00; 327: 0.0430, 12.42; 450: 0.0505, 17.73; 535: 0.0530, 22.00; 3,102: 0.0580, 158.04; 3,723: 0.0647, 194.08; 4,140: 0.0697, 221.08; 6,063: 0.0792, 355.04; 8,137: 0.0630, 519.12; 12,431: 0.1414, 789.65; 14,354: 0.0735, 1,061.50; 41,444: 0.0765, 3,052.65; Method 3 from 82,898",
+        ("married", 24): "0: 0.0380, 0.00; 354: 0.0430, 13.46; 488: 0.0505, 19.21; 579: 0.0530, 23.83; 3,360: 0.0580, 171.21; 4,033: 0.0647, 210.25; 4,485: 0.0697, 239.50; 6,569: 0.0792, 384.63; 8,815: 0.0630, 562.38; 13,467: 0.1414, 855.46; 15,550: 0.0735, 1,149.96; 44,898: 0.0765, 3,307.04; Method 3 from 89,806",
+        ("married", 12): "0: 0.0380, 0.00; 708: 0.0430, 26.92; 975: 0.0505, 38.42; 1,158: 0.0530, 47.67; 6,721: 0.0580, 342.42; 8,067: 0.0647, 420.50; 8,971: 0.0697, 479.00; 13,138: 0.0792, 769.25; 17,629: 0.0630, 1,124.75; 26,933: 0.1414, 1,710.92; 31,100: 0.0735, 2,299.92; 89,796: 0.0765, 6,614.08; Method 3 from 179,613",
+    },
+}
+
+# 19.11.4 New York City Method 2 lines, the same both years and statuses (2026 K14, 2027 K12).
+_NYC_TEXT = {
+    52: "0: 0.0205, 0.00; 154: 0.0280, 3.15; 167: 0.0325, 3.54; 288: 0.0395, 7.46; 481: 0.0415, 15.06; 1,154: 0.0425, 43.00",
+    26: "0: 0.0205, 0.00; 308: 0.0280, 6.31; 334: 0.0325, 7.08; 577: 0.0395, 14.92; 962: 0.0415, 30.12; 2,308: 0.0425, 86.00",
+    24: "0: 0.0205, 0.00; 333: 0.0280, 6.83; 362: 0.0325, 7.67; 625: 0.0395, 16.17; 1,042: 0.0415, 32.63; 2,500: 0.0425, 93.17",
+    12: "0: 0.0205, 0.00; 667: 0.0280, 13.67; 725: 0.0325, 15.33; 1,250: 0.0395, 32.33; 2,083: 0.0415, 65.25; 5,000: 0.0425, 186.33",
+}
+
+# 19.11.5 Yonkers nonresident Method 7, the same both years (2026 K14, 2027 K13).
+_YNR_TEXT = {
+    52: "0: no tax; 77: 58; 192: 38; 385: 19; 577: 0",
+    26: "0: no tax; 154: 115; 385: 77; 769: 38; 1,154: 0",
+    24: "0: no tax; 167: 125; 417: 83; 833: 42; 1,250: 0",
+    12: "0: no tax; 333: 250; 833: 167; 1,667: 83; 2,500: 0",
+}
+
+# 19.11.6 New Jersey (K22 p.24; K23); 2027 carried over from 2026, not published.
+_NJ_ALLOWANCE = {52: "19.20", 26: "38.40", 24: "41.60", 12: "83.30"}
+_NJ_TEXT = {
+    ("A", 52): "0: 0.00 + 1.5%; 385: 5.77 + 2%; 673: 11.54 + 3.9%; 769: 15.29 + 6.1%; 1,442: 56.35 + 7%; 9,615: 628.46 + 9.9%; 19,231: 1,580.38 + 11.8%",
+    ("A", 26): "0: 0.00 + 1.5%; 769: 12.00 + 2%; 1,346: 23.00 + 3.9%; 1,538: 31.00 + 6.1%; 2,885: 113.00 + 7%; 19,231: 1,257.00 + 9.9%; 38,462: 3,161.00 + 11.8%",
+    ("A", 24): "0: 0.00 + 1.5%; 833: 13.00 + 2%; 1,458: 25.00 + 3.9%; 1,667: 33.00 + 6.1%; 3,125: 122.00 + 7%; 20,833: 1,362.00 + 9.9%; 41,667: 3,424.00 + 11.8%",
+    ("A", 12): "0: 0.00 + 1.5%; 1,667: 25.00 + 2%; 2,917: 50.00 + 3.9%; 3,333: 66.00 + 6.1%; 6,250: 244.00 + 7%; 41,667: 2,723.00 + 9.9%; 83,333: 6,848.00 + 11.8%",
+    ("B", 52): "0: 0.00 + 1.5%; 385: 5.77 + 2%; 962: 17.31 + 2.7%; 1,346: 27.69 + 3.9%; 1,538: 35.19 + 6.1%; 2,885: 117.31 + 7%; 9,615: 588.46 + 9.9%; 19,231: 1,540.38 + 11.8%",
+    ("B", 26): "0: 0.00 + 1.5%; 769: 12.00 + 2%; 1,923: 35.00 + 2.7%; 2,692: 55.00 + 3.9%; 3,077: 70.00 + 6.1%; 5,769: 235.00 + 7%; 19,231: 1,177.00 + 9.9%; 38,462: 3,081.00 + 11.8%",
+    ("B", 24): "0: 0.00 + 1.5%; 833: 12.50 + 2%; 2,083: 37.50 + 2.7%; 2,917: 59.99 + 3.9%; 3,333: 76.25 + 6.1%; 6,250: 254.19 + 7%; 20,833: 1,275.00 + 9.9%; 41,667: 3,338.00 + 11.8%",
+    ("B", 12): "0: 0.00 + 1.5%; 1,667: 25.00 + 2%; 4,167: 75.00 + 2.7%; 5,833: 120.00 + 3.9%; 6,667: 153.00 + 6.1%; 12,500: 508.00 + 7%; 41,667: 2,550.00 + 9.9%; 83,333: 6,675.00 + 11.8%",
+    ("C", 52): "0: 0.00 + 1.5%; 385: 5.77 + 2.3%; 769: 14.62 + 2.8%; 962: 20.00 + 3.5%; 1,154: 26.73 + 5.6%; 2,885: 123.65 + 6.6%; 9,615: 567.88 + 9.9%; 19,231: 1,519.81 + 11.8%",
+    ("C", 26): "0: 0.00 + 1.5%; 769: 11.54 + 2.3%; 1,538: 29.23 + 2.8%; 1,923: 40.00 + 3.5%; 2,308: 53.46 + 5.6%; 5,769: 247.31 + 6.6%; 19,231: 1,135.77 + 9.9%; 38,462: 3,039.62 + 11.8%",
+    ("C", 24): "0: 0.00 + 1.5%; 833: 12.50 + 2.3%; 1,667: 31.67 + 2.8%; 2,083: 43.33 + 3.5%; 2,500: 57.92 + 5.6%; 6,250: 267.92 + 6.6%; 20,833: 1,230.42 + 9.9%; 41,667: 3,292.92 + 11.8%",
+    ("C", 12): "0: 0.00 + 1.5%; 1,667: 25.00 + 2.3%; 3,333: 63.33 + 2.8%; 4,167: 86.67 + 3.5%; 5,000: 115.83 + 5.6%; 12,500: 535.85 + 6.6%; 41,667: 2,460.83 + 9.9%; 83,333: 6,585.83 + 11.8%",
+    ("D", 52): "0: 0.00 + 1.5%; 385: 5.77 + 2.7%; 769: 16.15 + 3.4%; 962: 22.69 + 4.3%; 1,154: 30.96 + 5.6%; 2,885: 127.88 + 6.5%; 9,615: 565.38 + 9.9%; 19,231: 1,517.31 + 11.8%",
+    ("D", 26): "0: 0.00 + 1.5%; 769: 11.54 + 2.7%; 1,538: 32.31 + 3.4%; 1,923: 45.38 + 4.3%; 2,308: 61.92 + 5.6%; 5,769: 255.77 + 6.5%; 19,231: 1,130.77 + 9.9%; 38,462: 3,034.62 + 11.8%",
+    ("D", 24): "0: 0.00 + 1.5%; 833: 12.50 + 2.7%; 1,667: 35.00 + 3.4%; 2,083: 49.17 + 4.3%; 2,500: 67.08 + 5.6%; 6,250: 277.08 + 6.5%; 20,833: 1,225.00 + 9.9%; 41,667: 3,287.50 + 11.8%",
+    ("D", 12): "0: 0.00 + 1.5%; 1,667: 25.00 + 2.7%; 3,333: 70.00 + 3.4%; 4,167: 98.33 + 4.3%; 5,000: 134.17 + 5.6%; 12,500: 554.17 + 6.5%; 41,667: 2,450.00 + 9.9%; 83,333: 6,575.00 + 11.8%",
+    ("E", 52): "0: 0.00 + 1.5%; 385: 5.77 + 2%; 673: 11.54 + 5.8%; 1,923: 84.04 + 6.5%; 9,615: 584.04 + 9.9%; 19,231: 1,535.96 + 11.8%",
+    ("E", 26): "0: 0.00 + 1.5%; 769: 12.00 + 2%; 1,346: 23.00 + 5.8%; 3,846: 168.00 + 6.5%; 19,231: 1,168.00 + 9.9%; 38,462: 3,072.00 + 11.8%",
+    ("E", 24): "0: 0.00 + 1.5%; 833: 13.00 + 2%; 1,458: 25.00 + 5.8%; 4,167: 182.00 + 6.5%; 20,833: 1,265.00 + 9.9%; 41,667: 3,328.00 + 11.8%",
+    ("E", 12): "0: 0.00 + 1.5%; 1,667: 25.00 + 2%; 2,917: 50.00 + 5.8%; 8,333: 364.00 + 6.5%; 41,667: 2,531.00 + 9.9%; 83,333: 6,656.00 + 11.8%",
+}
+
+
+def _paycheck_params(year):
+    nys = {k: _ny_table(t) for k, t in _NYS_TEXT[year].items()}
+    return {
+        # 19.11 fed.line1g: K3 p.10 (2026), K1 p.10 (2027), the same
+        "fed": {"line1g": {"joint": 1290000, "single": 860000, "hoh": 860000},
+                "tables": {k: _fed_table(t) for k, t in _FED_TEXT[year].items()}},
+        "nys": {
+            # 19.11.2 Tables B and C, the same 2026 (K14) and 2027 (K11)
+            "tableB": {("single", 52): 14230, ("married", 52): 15290, ("single", 26): 28460, ("married", 26): 30580,
+                       ("single", 24): 30835, ("married", 24): 33125, ("single", 12): 61670, ("married", 12): 66250},
+            "tableC": {52: 1925, 26: 3850, 24: 4165, 12: 8330},
+            "method2": {k: v[0] for k, v in nys.items()},
+            "method3Start": {k: v[1] for k, v in nys.items()},
+            # K14 p.22 (2026), K11 (2027): single 1,077,550, married 2,155,350; rates .1045, .1110, .1170
+            "method3Threshold": {"single": 107755000, "married": 215535000},
+            "method3Rates": {"single": [(107755000, 1045), (500000000, 1110), (2500000000, 1170)],
+                             "married": [(215535000, 1045), (500000000, 1110), (2500000000, 1170)]},
+        },
+        "nyc": {
+            "tableB": {("single", 52): 9615, ("married", 52): 10575, ("single", 26): 19230, ("married", 26): 21150,
+                       ("single", 24): 20835, ("married", 24): 22915, ("single", 12): 41670, ("married", 12): 45830},
+            "tableC": {52: 1925, 26: 3850, 24: 4165, 12: 8330},
+            "method2": {n: _ny_table(t)[0] for n, t in _NYC_TEXT.items()},
+        },
+        "yonkers": {"residentRate": 1675,            # ten-thousandths, K14 / K13
+                    "nonresidentRate": 5,            # thousandths, K14 / K13
+                    "nonresidentLines": {n: _yonkers_nr_table(t) for n, t in _YNR_TEXT.items()}},
+        "nj": {"allowance": {n: _cents(v) for n, v in _NJ_ALLOWANCE.items()},
+               "rates": {k: _nj_table(t) for k, t in _NJ_TEXT.items()}},
+    }
+
+
+for _y in (2026, 2027):
+    PARAMS[_y]["paycheck"] = _paycheck_params(_y)
+
+
+def _last_at_most(rows, x):
+    """The last row whose lower edge (row[0]) is at most x (19.2 row choice, federal and New York)."""
+    pick = rows[0]
+    for row in rows:
+        if row[0] <= x:
+            pick = row
+    return pick
+
+
+def paycheck_wage_base(g, k=0, h=0, f=0, s=0, d=0):
+    """19.3: withholding wages per tax from gross g and pre-tax deductions (cents).
+    Returns {"fed", "ny", "nj"}; New York State, City and Yonkers use "ny" (= federal)."""
+    fed = max(0, g - k - h - f - s - d)
+    return {"fed": fed, "ny": fed, "nj": max(0, g - k)}
+
+
+def per_paycheck(a, n):
+    """19.3: a yearly amount a (cents) spread over N paychecks."""
+    return round_half_up(a, n)
+
+
+def fed_paycheck(year, w, n, status, box=False, step3=0, step4a=0, step4b=0, step4c=0, round_to_dollar=False):
+    """19.4 Pub 15-T Worksheet 1A, cents."""
+    p = PARAMS[year]["paycheck"]["fed"]
+    line1e = w * n + step4a
+    line1g = 0 if box else p["line1g"][status]
+    line1i = max(0, line1e - (step4b + line1g))
+    a, c, r = _last_at_most(p["tables"][(status, bool(box))], line1i)
+    g = c * 100 + (line1i - a) * r
+    x = max(0, g - step3 * 100) + step4c * 100 * n
+    if round_to_dollar:
+        return round_half_up(x, 10000 * n) * 100
+    return round_half_up(x, 100 * n)
+
+
+def _ny_method2(lines, net):
+    edge, r, e = _last_at_most(lines, net)
+    return e + round_half_up((net - edge) * r, 10000)
+
+
+def _nys_base(p, year, w, n, status, allowances, ny_percent, table_b=None):
+    """table_b: the status whose Table B step 2 uses (spec 20.5.1 "higherSingle" reading); default `status`."""
+    v = round_half_up(w * ny_percent, 10000)
+    net = v - (p["tableB"][(table_b or status, n)] + allowances * p["tableC"][n])
+    if net <= 0:
+        return 0
+    t = p["method3Threshold"][status]
+    if net >= p["method3Start"][(status, n)] or net * n >= t:
+        a = max(net * n, t)
+        _, r = _last_at_most(p["method3Rates"][status], a)
+        return round_half_up(a * r, 10000 * n)
+    return _ny_method2(p["method2"][(status, n)], net)
+
+
+def nys_paycheck(year, w, n, status, allowances=0, line3=0, ny_percent=10000, table_b=None):
+    """19.5 NYS-50-T Methods 2 and 3. Returns {"base", "total"} in cents."""
+    base = _nys_base(PARAMS[year]["paycheck"]["nys"], year, w, n, status, allowances, ny_percent, table_b)
+    return {"base": base, "total": base + line3}
+
+
+def nyc_paycheck(year, w, n, status, allowances=0, line4=0, table_b=None):
+    """19.6 New York City Method 2. Returns {"base", "total"}."""
+    p = PARAMS[year]["paycheck"]["nyc"]
+    net = w - (p["tableB"][(table_b or status, n)] + allowances * p["tableC"][n])
+    base = 0 if net <= 0 else _ny_method2(p["method2"][n], net)
+    return {"base": base, "total": base + line4}
+
+
+def yonkers_resident_paycheck(year, w, n, status, allowances=0, line5=0, table_b=None):
+    """19.7: 16.75% of the state amount rounded to the cent. Returns {"stateBase", "base", "total"}."""
+    state_base = nys_paycheck(year, w, n, status, allowances, 0, 10000, table_b)["base"]
+    base = round_half_up(state_base * PARAMS[year]["paycheck"]["yonkers"]["residentRate"], 10000)
+    return {"stateBase": state_base, "base": base, "total": base + line5}
+
+
+def yonkers_nonresident_paycheck(w, n, yonkers_percent=10000, year=2027):
+    """19.8 Method 7. The same in 2026 and 2027; `year` only picks the PARAMS group."""
+    y = PARAMS[year]["paycheck"]["yonkers"]
+    v = round_half_up(w * yonkers_percent, 10000)
+    _, e = _last_at_most(y["nonresidentLines"][n], v)
+    if e is None:
+        return 0
+    return round_half_up((v - e) * y["nonresidentRate"], 1000)
+
+
+def nj_paycheck(w, n, rate, allowances=0, line5=0, year=2027):
+    """19.9 NJ-WT percentage method. Returns {"base", "total"}; `year` only picks the PARAMS group."""
+    p = PARAMS[year]["paycheck"]["nj"]
+    x = w - allowances * p["allowance"][n]
+    base = 0
+    if x > 0:
+        pick = None
+        for row in p["rates"][(rate, n)]:
+            if row[0] < x:                     # "Over": strictly below x
+                pick = row
+        o, e, r = pick
+        base = e + round_half_up((x - o) * r, 1000)
+    return {"base": base, "total": base + line5}
+
+
+def nj_at_new_york_employer(nj_base, nys_base, nys_total):
+    """19.10: New Jersey tax a New York employer takes out for a New Jersey resident working only in New York."""
+    if nys_base >= nj_base:
+        return 0
+    return max(0, nj_base - nys_total)
+
+
+# ---------------------------------------------------------------------------
+# Spec 20: plan for next year, simple view. Integer cents until 20.5.2 `projected`, whole dollars after.
+# Runs once on the finished result (20.4), reads only the cleaned people, the raw nextYear objects,
+# the raw withholdingPlan and the return values of 16.7.1. Never changes any other output (20.10 NY2).
+# ---------------------------------------------------------------------------
+NP_TABLE_N = {12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52}       # 20.2.2
+NP_LINE = {"fed": "W4_STEP4C", "ny": "IT2104_LINE3", "nyc": "IT2104_LINE4", "yonkers": "IT2104_LINE5",
+           "nj": "NJW4_LINE5"}                                     # 20.6 FieldNext.line
+NP_LINE_VALUE = {"fed": ("w4", "step4c"), "ny": ("it2104", "line3"), "nyc": ("it2104", "line4"),
+                 "yonkers": ("it2104", "line5"), "nj": ("njw4", "line5")}   # 20.5.2 c_i
+NP_FORM_MONEY = {"w4": ("step3", "step4a", "step4b", "step4c"), "it2104": ("line3", "line4", "line5"),
+                 "njw4": ("line5",)}
+NP_FORM_COUNT = {"it2104": ("line1", "line2"), "njw4": ("line4",)}
+NP_CHOICES = {("w4", "status"): ("single", "joint", "hoh"), ("it2104", "status"): ("single", "married", "higherSingle"),
+              ("njw4", "rate"): ("A", "B", "C", "D", "E")}
+
+
+def _np_whole(v):
+    return _wh_number(v) and D(str(v)) == D(str(v)).to_integral_value()
+
+
+def _np_cents_of(x):
+    """A cleaned yearly amount (Decimal dollars) in whole cents."""
+    return int(rhu(D(str(x)), 2) * 100)
+
+
+def _np_clean(tag, ny, warn):
+    """20.4.1 for one person whose nextYear is a JSON object (ny); None gives the all-blank person, no warnings."""
+    ny = ny if isinstance(ny, dict) else {}
+    out = {"prior_salary": None, "prior": {j: None for j in WH_TAXES}, "paychecks": None}
+
+    def prior_money(v, path):
+        if _wh_blank(v):
+            return None
+        if not _wh_number(v):
+            warn("%s next-year %s is not a number; left blank." % (tag, path))
+            return None
+        if D(str(v)) < 0:
+            warn("%s next-year %s was negative; set to 0." % (tag, path))
+            return 0
+        return _wh_cents(v)
+
+    out["prior_salary"] = prior_money(ny.get("priorSalary"), "priorSalary")
+    pw = ny.get("priorWithheld")
+    for j in WH_TAXES:
+        out["prior"][j] = prior_money(_wh_sub(pw, j), "priorWithheld." + j)
+    v = ny.get("paychecks")
+    if not _wh_blank(v):
+        if _np_whole(v) and 1 <= D(str(v)) <= 366:
+            out["paychecks"] = int(D(str(v)))
+        else:
+            warn("%s next-year paychecks must be a whole number from 1 to 366; left blank." % tag)
+    forms = {}
+    for grp in ("w4", "it2104", "njw4"):
+        g = ny.get(grp)
+        f = {"invalid": False, "chosen": set()}      # chosen: choice keys that are not blank (Simple plan 15)
+
+        def bad(key, f=f, grp=grp):
+            f["invalid"] = True
+            warn("%s next-year %s.%s is not valid; that form is not used." % (tag, grp, key))
+
+        for key in NP_FORM_MONEY[grp]:
+            v = _wh_sub(g, key)
+            f[key] = 0
+            if _wh_blank(v):
+                continue
+            if _wh_number(v) and D(str(v)) >= 0:
+                f[key] = _wh_cents(v)
+            else:
+                bad(key)
+        for key in NP_FORM_COUNT.get(grp, ()):
+            v = _wh_sub(g, key)
+            f[key] = 0
+            if _wh_blank(v):
+                continue
+            if _np_whole(v) and D(str(v)) >= 0:
+                f[key] = int(D(str(v)))
+            else:
+                bad(key)
+        for (fg, key), allowed in NP_CHOICES.items():
+            if fg != grp:
+                continue
+            v = _wh_sub(g, key)
+            f[key] = None
+            if _wh_blank(v):
+                continue
+            f["chosen"].add(key)
+            if isinstance(v, str) and v in allowed:
+                f[key] = v
+            else:
+                bad(key)
+        if grp == "it2104":
+            for key in ("nyPercent", "yonkersPercent"):
+                v = _wh_sub(g, key)
+                f[key] = 10000
+                if _wh_blank(v):
+                    continue
+                if _wh_number(v) and 0 <= D(str(v)) <= 100:
+                    f[key] = int(rhu(D(str(v)), 2) * 100)
+                else:
+                    bad(key)
+        if grp == "njw4":
+            v = _wh_sub(g, "filingBox")
+            f["filingBox"] = None
+            if not _wh_blank(v):
+                f["chosen"].add("filingBox")
+                if _np_whole(v) and 1 <= D(str(v)) <= 5:
+                    f["filingBox"] = int(D(str(v)))
+                else:
+                    bad("filingBox")
+        if grp == "w4":
+            v = _wh_sub(g, "step2")
+            f["step2"] = False
+            if _wh_blank(v) or v is False:
+                pass
+            elif v is True:
+                f["step2"] = True
+            else:
+                bad("step2")
+        forms[grp] = f
+    v = ny.get("otherStateTax")
+    forms["other"] = {"invalid": False, "value": None, "chosen": not _wh_blank(v)}
+    if not _wh_blank(v):
+        if isinstance(v, str) and v in ("no", "yes"):
+            forms["other"]["value"] = v
+        else:
+            forms["other"]["invalid"] = True
+            warn("%s next-year otherStateTax is not valid; that form is not used." % tag)
+    out["forms"] = forms
+    return out
+
+
+def _np_split(D_, E, a):
+    """16.7.4 with the weights of 20.5.3: salary in cents of X' (next year's pay), or a from extraShareA."""
+    if len(E) == 1:
+        return {E[0]["i"]: D_}
+    if a is None:
+        w = [E[0]["S"], E[1]["S"]]
+        if w[0] == 0 and w[1] == 0:
+            w = [1, 1]
+    else:
+        w = [a, 10000 - a]
+    W_ = w[0] + w[1]
+    small = 0 if w[0] <= w[1] else 1
+    d_small = (2 * D_ * w[small] + W_) // (2 * W_)
+    return {E[small]["i"]: d_small, E[1 - small]["i"]: D_ - d_small}
+
+
+def _np_wages(p):
+    """20.5.1: per-paycheck wage bases over P_i paychecks."""
+    P = p["P"]
+    g = round_half_up(p["S"], P)
+    k, h, f, s, d = (round_half_up(p[x], P) for x in ("k", "h", "f", "s", "d"))
+    return {"fed": max(0, g - k - h - f - s - d), "nj": max(0, g - k), "hfsd": h + f + s + d}
+
+
+def _np_form_for(p, home, j):
+    """20.4.3 check 3: (form key, missing?) for an R/O person and tax j. Only a blank choice is missing;
+    a present but invalid choice is chosen (Simple plan 15) and fails check 5 instead."""
+    req, opt, _ = _wh_roles(p, home, j)
+    F = p["forms"]
+    if opt:
+        return "other", not F["other"]["chosen"]
+    if j == "fed":
+        return "w4", "status" not in F["w4"]["chosen"]
+    if j in ("ny", "nyc", "yonkers"):
+        return "it2104", "status" not in F["it2104"]["chosen"]
+    return "njw4", not ({"rate", "filingBox"} & F["njw4"]["chosen"])
+
+
+def _np_exact_block(year, home, j, ro):
+    """20.4.3 (Simple plan 16): person first, in spouse order; for each, checks 1 to 7 in table order; the first
+    person failing any check gives the spouse and that person's first failing check."""
+    for p in ro:
+        i = p["i"]
+        if "paycheck" not in PARAMS[year]:
+            return "NO_TABLES", None
+        if p["P"] is None:
+            return "PAYCHECKS_MISSING", i
+        form, missing = _np_form_for(p, home, j)
+        if missing:
+            return "FORMS_MISSING", i
+        if p["P"] not in NP_TABLE_N:
+            return "PAYCHECKS_NOT_COVERED", i
+        if p["forms"][form]["invalid"]:
+            return "FORM_ENTRY_INVALID", i
+        req, opt, _ = _wh_roles(p, home, j)
+        if opt and p["forms"]["other"]["value"] == "yes":
+            return "OTHER_STATE_TAX_TAKEN_OUT", i
+        if j == "yonkers" and p["ykw"]:
+            N = NP_TABLE_N[p["P"]]
+            v = round_half_up(_np_wages(p)["fed"] * p["forms"]["it2104"]["yonkersPercent"], 10000)
+            if v < PARAMS[year]["paycheck"]["yonkers"]["nonresidentLines"][N][-1][0]:
+                return "YONKERS_LOW_PAY", i
+    return None, None
+
+
+def _np_readings(year, home, j, p, line=None):
+    """20.5.1: the readings (cents per paycheck) for an R/O person on the exact route. line, when given, replaces
+    the person's change line for j (NP_LINE_VALUE) in cents: x_ij(v) of 20.5.1, by calling section 19 again."""
+    req, opt, _ = _wh_roles(p, home, j)
+    if opt:
+        return [0]
+    N = NP_TABLE_N[p["P"]]
+    wg = _np_wages(p)
+    w = wg["fed"]
+    if line is not None:
+        grp, key = NP_LINE_VALUE[j]
+        p = dict(p, forms=dict(p["forms"], **{grp: dict(p["forms"][grp], **{key: line})}))
+    if j == "fed":
+        f = p["forms"]["w4"]
+        args = (year, w, N, f["status"], f["step2"], f["step3"], f["step4a"], f["step4b"], f["step4c"])
+        return [fed_paycheck(*args, round_to_dollar=False), fed_paycheck(*args, round_to_dollar=True)]
+    if j == "nj":
+        f = p["forms"]["njw4"]
+        rt = f["rate"] or ("A" if f["filingBox"] in (1, 3) else "B")
+        r = [nj_paycheck(wg["nj"], N, rt, f["line4"], f["line5"], year=year)["total"]]
+        if wg["hfsd"] > 0:
+            r.append(nj_paycheck(max(0, wg["nj"] - wg["hfsd"]), N, rt, f["line4"], f["line5"], year=year)["total"])
+        return r
+    f = p["forms"]["it2104"]
+    st = "married" if f["status"] == "married" else "single"
+    tbs = [None, "married"] if f["status"] == "higherSingle" else [None]
+    if j == "ny":
+        pct = f["nyPercent"] if home == "NJ" else 10000
+        return [nys_paycheck(year, w, N, st, f["line1"], f["line3"], pct, tb)["total"] for tb in tbs]
+    if j == "nyc":
+        return [nyc_paycheck(year, w, N, st, f["line2"], f["line4"], tb)["total"] for tb in tbs]
+    if p["ykw"]:
+        return [yonkers_nonresident_paycheck(w, N, f["yonkersPercent"], year=year)]
+    return [yonkers_resident_paycheck(year, w, N, st, f["line1"], f["line5"], tb)["total"] for tb in tbs]
+
+
+def _np_tax(year, home, j, ppl, T, prior, a, xs, es):
+    """One TaxNext (20.4.3 to 20.5.5). xs[(i, j)] = x_ij and es[(i, j)] = e_i are filled for 20.5.8."""
+    W = WITHHOLDING[year]
+    working = [p for p in ppl if p["working"]]
+    field = {p["i"]: {"spouse": p["i"], "line": "NONE", "share": 0,
+                      "paychecks": p["P"] if p["working"] and p["P"] is not None else 0,
+                      "add": 0, "current": None, "write": None} for p in ppl}
+    t = {"status": None, "reason": "NONE", "route": "NONE", "exactBlockedBy": None, "exactBlockedSpouse": None,
+         "simpleBlockedBy": None, "tax": T, "projected": None, "balance": None, "balanceAfter": None, "tolerance": 0,
+         "readingGap": 0, "directPayment": 0, "dueDate": None}
+
+    def done():
+        t["people"] = [field[p["i"]] for p in ppl]
+        return t
+
+    ro = [p for p in working if any(_wh_roles(p, home, j)[:2])]
+    if not ro and T == 0:                                # NOT_APPLICABLE: every number 0
+        for fl in field.values():
+            fl["paychecks"] = 0
+        t["status"] = "NOT_APPLICABLE"
+        return done()
+    code, sp = _np_exact_block(year, home, j, ro)
+    simple = "PAY_CHANGED" if any(p["changed"] for p in ppl) else ("PRIOR_WITHHELD_BLANK" if prior is None else None)
+    t.update(exactBlockedBy=code, exactBlockedSpouse=sp, simpleBlockedBy=simple)
+    if code is None:
+        t["route"] = "EXACT"
+        C, gaps = 0, 0
+        for p in ro:
+            r = _np_readings(year, home, j, p)
+            xs[(p["i"], j)] = min(r)
+            C += min(r) * p["P"]
+            gaps += (max(r) - min(r)) * p["P"]
+        t["readingGap"] = -(-gaps // 100)
+    elif simple is None:
+        t["route"] = "SIMPLE"
+        C = prior
+    else:
+        t["status"] = "NO_PLAN"
+        return done()
+    exact = t["route"] == "EXACT"
+    projected = (C + 50) // 100
+    bal = T - projected
+    t.update(projected=projected, balance=bal)
+    E = [p for p in working if _wh_roles(p, home, j)[2] is not None]
+    t["tolerance"] = sum(p["P"] - 1 for p in E if p["P"] is not None)
+    grp, key = NP_LINE_VALUE[j]
+    c = {p["i"]: p["forms"][grp][key] for p in E}
+    if bal > 0:
+        if not E:
+            if j == "yonkers" and any(p["ykw"] for p in working):
+                reason = "ASK_EMPLOYER_YONKERS"
+            elif any(_wh_roles(p, home, j)[1] for p in working):
+                reason = "OUT_OF_STATE_EMPLOYER"
+            else:
+                reason = "NO_JOB_FOR_TAX"
+            t.update(status="PAY_DIRECTLY", reason=reason, directPayment=bal, dueDate=W[WH_DUE_KEY[j]], balanceAfter=0)
+        elif any(p["P"] is None for p in E):
+            t["status"] = "NEED_PAYCHECKS"
+        else:
+            s = _np_split(bal, E, a)
+            total = 0
+            for p in E:
+                fl = field[p["i"]]
+                fl["share"] = s[p["i"]]
+                e = (s[p["i"]] + p["P"] - 1) // p["P"] if s[p["i"]] > 0 else 0
+                es[(p["i"], j)] = e
+                total += e * p["P"]
+                if e > 0:
+                    fl["line"] = NP_LINE[j]
+                    if exact:
+                        fl.update(current=c[p["i"]], write=c[p["i"]] + 100 * e)
+                    else:
+                        fl["add"] = e
+            t.update(status="INCREASE", balanceAfter=bal - total)
+    elif bal < 0:
+        if not exact:
+            t.update(status="OVER_WITHHELD", reason="SIMPLE_VIEW", balanceAfter=bal)
+        else:
+            E2 = [p for p in E if c[p["i"]] > 0]
+            if not E2:
+                t.update(status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", balanceAfter=bal)
+            else:
+                x = _np_split(-bal, E2, a)                 # 20.5.4 step 1
+                cut, drop = {}, {}
+                for p in E2:
+                    i = p["i"]
+                    field[i]["share"] = x[i]
+                    cut[i] = min(c[i], 100 * (x[i] // p["P"]))
+                    # step 2: the drop per paycheck by calling section 19 again with the new line, never c - cut
+                    drop[i] = min(_np_readings(year, home, j, p)) - min(_np_readings(year, home, j, p, c[i] - cut[i]))
+                    if drop[i] == 0:
+                        cut[i] = 0
+                C2 = C - sum(drop[p["i"]] * p["P"] for p in E2)            # step 3, 0 or more
+                after = T - (C2 + 50) // 100                                # step 4
+                if after == bal:
+                    t.update(status="OVER_WITHHELD", reason="UNDER_A_DOLLAR", balanceAfter=bal)
+                else:
+                    for p in E2:
+                        if cut[p["i"]] > 0:
+                            field[p["i"]].update(line=NP_LINE[j], current=c[p["i"]], write=c[p["i"]] - cut[p["i"]])
+                    t.update(status="DECREASE", balanceAfter=after)
+    else:
+        t.update(status="BALANCED", balanceAfter=0)
+    return done()
+
+
+def plan_next_year(year, status, home, people, withholding_plan, return_values):
+    """Spec 20.11 stage: year, filing status, home, the cleaned people (two entries: workState, salary,
+    yonkersWorker, k401, healthPremiums, healthFsa, hsa, dcfsa as yearly dollars, and the raw nextYear),
+    the raw withholdingPlan and per return the values dict. Returns nextYearPlan, or None when not requested."""
+    groups = [[0], [1]] if status == "separate" else [[0]] if status in ("single", "hoh") else [[0, 1]]
+    on_returns = [i for g in groups for i in g]
+    if not any(isinstance(people[i].get("nextYear"), dict) for i in on_returns):
+        return None
+    warnings = []
+
+    def warn(s):
+        if s not in warnings:
+            warnings.append(s)
+
+    P = {}
+    for i in on_returns:
+        q = people[i]
+        ws = q["workState"]
+        ny = q.get("nextYear")
+        p = {"i": i, "ws": ws, "working": ws in ("NY", "NJ"),
+             "ykw": bool(q.get("yonkersWorker")) and ws == "NY" and home != "Yonkers",
+             "S": _np_cents_of(q.get("salary") or 0), "has": isinstance(ny, dict)}
+        for k, src in (("k", "k401"), ("h", "healthPremiums"), ("f", "healthFsa"), ("s", "hsa"), ("d", "dcfsa")):
+            p[k] = _np_cents_of(q.get(src) or 0)
+        p.update(_np_clean(SPOUSE_TAGS[i], ny if p["has"] else None, warn))
+        p["P"] = p["paychecks"]
+        p["changed"] = not (ws == "none" or (p["has"] and p["prior_salary"] is not None and p["prior_salary"] == p["S"]))
+        P[i] = p
+    a = None
+    if status == "joint" and P[0]["working"] and P[1]["working"]:      # 20.4.1 household, NW5 (as 16.4 V8)
+        v = _wh_sub(withholding_plan, "extraShareA")
+        if not _wh_blank(v) and _wh_number(v):
+            share = D(str(v))
+            if share < 0:
+                warn("withholdingPlan.extraShareA must be between 0 and 1; set to 0.")
+                share = D(0)
+            elif share > 1:
+                warn("withholdingPlan.extraShareA must be between 0 and 1; set to 1.")
+                share = D(1)
+            a = int(rhu(share, 4) * 10000)
+    rets, xs, es = [], {}, {}
+    for r, g in enumerate(groups):
+        ppl = [P[i] for i in g]
+        vals = return_values[r]
+        c_ss = vals.get("fed_excess_ss_credit")
+        F = _ss_cents(c_ss) // 100 if _wh_number(c_ss) else 0
+        T = {"fed": int(vals.get("fed_total_tax", 0)) - int(vals.get("fed_addl_medicare_withheld", 0)) - F,
+             "ny": int(vals.get("ny_tax", 0)), "nyc": int(vals.get("nyc_tax", 0)),
+             "yonkers": int(vals.get("yonkers_tax", 0)), "nj": int(vals.get("nj_total_tax", 0))}
+        holder = P[g[0]]                                 # joint and one-person: spouses[0]; separate: spouses[r]
+        ret = {"people": list(g)}
+        for j in WH_TAXES:
+            ret[j] = _np_tax(year, home, j, ppl, T[j], holder["prior"][j], a, xs, es)
+        rets.append(ret)
+    for r, g in enumerate(groups):                       # 20.5.8 large-extra warnings
+        for i in g:
+            p = P[i]
+            e_sum = sum(es.get((i, j), 0) for j in WH_TAXES)
+            if not p["working"] or e_sum <= 0:
+                continue
+            gp = round_half_up(p["S"], p["P"])
+            mine = [j for j in WH_TAXES if any(_wh_roles(p, home, j)[:2])]
+            if all(rets[r][j]["route"] == "EXACT" for j in mine) and \
+                    e_sum * 100 + sum(xs.get((i, j), 0) for j in mine) > gp:
+                warn("%s extra withholding plus what is already withheld is more than each paycheck; an employer cannot "
+                     "withhold more than the pay, so pay the rest directly." % SPOUSE_TAGS[i])
+            elif e_sum * 100 * 100 > HELPER_EXTRA_WARN_PERCENT * gp:
+                warn("%s extra withholding is more than half of each paycheck." % SPOUSE_TAGS[i])
+    taxes = [ret[j] for ret in rets for j in WH_TAXES if ret[j]["status"] != "NOT_APPLICABLE"]
+    if any(t["status"] == "NO_PLAN" for t in taxes):
+        head = {"kind": "INCOMPLETE", "owe": 0, "back": 0, "after": None, "afterBack": 0}
+    else:
+        owe = sum(max(0, t["balance"]) for t in taxes)
+        back = sum(max(0, -t["balance"]) for t in taxes)
+        kind = "OWE" if owe > 0 else "REFUND" if any(-t["balance"] > t["tolerance"] for t in taxes) else "EVEN"
+        after, after_back = None, 0
+        if not any(t["status"] == "NEED_PAYCHECKS" for t in taxes):
+            after_back = sum(max(0, -t["balanceAfter"]) for t in taxes if -t["balanceAfter"] > t["tolerance"])
+            after = "EVEN" if after_back == 0 else "REFUND"
+        head = {"kind": kind, "owe": owe, "back": back, "after": after, "afterBack": after_back}
+    persons = [None, None]
+    for i in on_returns:
+        persons[i] = {"payChanged": P[i]["changed"], "paychecks": P[i]["P"],
+                      "tableN": NP_TABLE_N.get(P[i]["P"]) if P[i]["P"] is not None else None}
+    return {"returns": rets, "persons": persons, "headline": head, "warnings": warnings}
 
 
 def main():

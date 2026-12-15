@@ -3,7 +3,7 @@
 
 A single-page tax estimate for people who live all year in New Jersey, New York State, New York City or Yonkers,
 and work in New York, in New Jersey, at a job in Yonkers, or do not work. It covers filing jointly, single, as head of
-household or married filing separately, for tax years 2025 and 2026. The withholding plan for next year also uses
+household or married filing separately, for tax years 2025 and 2026. The plan for next year also uses
 tax year 2027, which you cannot pick on the page; the 2027 amounts not yet published are carried over from 2026 and
 listed on the page as provisional.
 
@@ -14,11 +14,12 @@ It estimates federal income tax, payroll taxes, and the state and local taxes th
   New Jersey job, and the credit New York gives for it.
 - A job in Yonkers, for someone who does not live there: the Yonkers tax on that pay.
 
-If you enter how often you are paid and the income tax on your latest paycheck, it also tells you what to put on your
-withholding forms now so next year ends owing nothing: how much extra to have taken out of each paycheck and on which
-line of your federal W-4, New York IT-2104 or New Jersey NJ-W4, or how much to pay directly. A closed "Catch up for the
-rest of the year" section does the same for the rest of the selected year from the totals so far, and shows the
-smallest extra that avoids an underpayment penalty.
+A last step, "Plan for next year", asks two questions per person (expected pay next year and paychecks next year) and
+tells you what to write on your federal W-4, New York IT-2104 or New Jersey NJ-W4 so next year ends owing nothing, or
+how much to pay directly. While pay stays the same it uses the tax taken out this year; when pay changes, you copy
+your current forms into a closed section and it works out each employer's withholding exactly. A closed "Optional:
+fix the rest of the year too" section does the same for the rest of the selected year from your pay stub, and shows
+the smallest extra that avoids an underpayment penalty.
 
 Use it here: https://mbarany.github.io/tax-calculator/
 
@@ -39,11 +40,11 @@ On a phone:
 
 <img src="tests/screenshots/tab-1-about-390.png" alt="About you tab on a phone" width="260"> <img src="tests/screenshots/tab-2-income-390.png" alt="Income tab on a phone" width="260"> <img src="tests/screenshots/tab-6-full-breakdown-390.png" alt="Full breakdown on a phone" width="260">
 
-The W-4 helper on the Taxes already paid tab: the plan for next year, from how often each person is paid and the income tax on their latest paycheck. Pay per paycheck comes from the yearly salary unless typed under the closed "Fine-tune" fold. The catch-up for the rest of the year sits in its own closed section below.
+The plan for next year, its own last step: two questions per person, then one box per form line to change, with what to write in it.
 
-<img src="tests/screenshots/w4-helper-1280.png" alt="W-4 helper with a plan for next year for a couple" width="640">
+<img src="tests/screenshots/w4-helper-1280.png" alt="Plan for next year for a couple" width="640">
 
-Less common situations on the same tab: Social Security taken out by more than one employer, and the extra that comes back on the federal line.
+Less common situations on the Taxes already paid tab: Social Security taken out by more than one employer, and the extra that comes back on the federal line.
 
 <img src="tests/screenshots/social-security-1280.png" alt="Less common situations with extra Social Security for a couple" width="640">
 

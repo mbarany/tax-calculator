@@ -14,12 +14,36 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import ref  # noqa: E402
 
 
+# Section 19 functions, called directly for inputs {"__paycheck__": name, "args": [...]} (tests/diff/paycheck.js).
+# The *Higher names are the 20.5.1 "higherSingle" readings: single lines with the married Table B.
+PAYCHECK = {
+    "fed": lambda a: ref.fed_paycheck(*a),
+    "nys": lambda a: ref.nys_paycheck(*a),
+    "nysHigher": lambda a: ref.nys_paycheck(a[0], a[1], a[2], "single", a[3], a[4], a[5], table_b="married"),
+    "nyc": lambda a: ref.nyc_paycheck(*a),
+    "nycHigher": lambda a: ref.nyc_paycheck(a[0], a[1], a[2], "single", a[3], a[4], table_b="married"),
+    "yonkersResident": lambda a: ref.yonkers_resident_paycheck(*a),
+    "yonkersResidentHigher": lambda a: ref.yonkers_resident_paycheck(a[0], a[1], a[2], "single", a[3], a[4], table_b="married"),
+    "yonkersNonresident": lambda a: ref.yonkers_nonresident_paycheck(*a),
+    "nj": lambda a: ref.nj_paycheck(*a),
+    "njAtNy": lambda a: ref.nj_at_new_york_employer(*a),
+    "wageBase": lambda a: ref.paycheck_wage_base(*a),
+    "share": lambda a: ref.per_paycheck(*a),
+}
+
+
+def run_one(inp):
+    if isinstance(inp, dict) and "__paycheck__" in inp:
+        return {"value": PAYCHECK[inp["__paycheck__"]](inp["args"])}
+    return ref.compute(inp)
+
+
 def main():
     data = json.load(sys.stdin)
     out = []
     for inp in data:
         try:
-            out.append(ref.compute(inp))
+            out.append(run_one(inp))
         except Exception as e:  # report, do not stop the batch
             out.append({"error": "%s: %s" % (type(e).__name__, e),
                         "trace": traceback.format_exc(limit=3)})

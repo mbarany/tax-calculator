@@ -1,6 +1,6 @@
 # Verification
 
-How the numbers are checked, what the checks found, and what no check can reach. Tax years 2025 and 2026, and tax year 2027 for the W-4 helper's plan for next year only (not selectable; 24 of its figures carried over from 2026 and listed on the page as provisional); homes in New Jersey, New York State, New York City and Yonkers.
+How the numbers are checked, what the checks found, and what no check can reach. Tax years 2025 and 2026, and tax year 2027 for the plan for next year only (not selectable; 24 of its figures carried over from 2026 and listed on the page as provisional); homes in New Jersey, New York State, New York City and Yonkers.
 
 ## Methods
 
@@ -152,6 +152,21 @@ Run state on 2026-12-14, after the plan for next year and its wording pass: `nod
 
 No 2027 earned income credit table exists in `tests/oracle-data`, so the EIC oracle checks run for 2025 and 2026 only. The provisional notes (New York State, New York City, Yonkers) are compared as exact strings with the year in them; until 2026-12-14 the harness held a pattern for the city and Yonkers notes with "2026" written in and none for the New York State note.
 
+## Plan for next year, simple view, and employer withholding per paycheck
+
+State in the repo on 2026-12-15. Rules: `docs/spec.md` sections 19 (employer methods per paycheck) and 20 (the plan); choices: `docs/decisions.md` "Paycheck" and "Simple plan" entries; research: `research/35`.
+
+No outside calculator takes a person's current W-4, IT-2104 and NJ-W4 and next year's pay and returns what to write on each, so the evidence is the official employer tables and worksheets quoted in `research/35`, the worked cases of spec 20.11, and the two builds.
+
+| Check | Result | Source |
+|---|---|---|
+| Engine vs reference, whole run | 290,754 of 290,754 generated households agree on every key, 0 crashes; 49,509 of 49,509 with year 2027 | `tests/diff/report.md` header |
+| Sets `nyplan-*` | 31,095 of 31,095 agree on every key, the whole `nextYearPlan` included | same, line "Plan for next year, simple view" |
+| Section 19 functions called directly | 520,000 of 520,000 calls agree exactly in cents (seed 20391215) | same, line "Section 19 functions" |
+| Page | `tests/ui.test.js` (the two questions, the forms, every page text of 20.8, the notes cap, save and export) and `tests/e2e.test.js` (types three households into the real page, compares every shown plan number with the engine, checks the form grid at 360, 390, 768 and 1280 wide) | `tests/ui.test.js`, `tests/e2e.test.js` |
+
+Run state on 2026-12-15, after the page wording pass (Simple plan 18): `node tests/vectors.test.js` 6,451 passed, 0 failed, 3 documented disputes; `node tests/ui.test.js` 226 passed, 0 failed; `node tests/e2e.test.js` 172 passed, 0 failed (one of five runs had one failure that did not repeat, made while another process was running).
+
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
 Since 2026-12-14 `node tests/diff/run.js` fails (exit 1) on any mismatching household, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"). Before, it failed only when the run itself crashed, so a disagreement or a broken invariant passed and showed only in the report (`docs/decisions.md` 2026-12-14).
@@ -162,6 +177,7 @@ Making invariant failures count exposed one wrong check. The New Jersey no-tax t
 
 These rest only on the two independent implementations, the research quotes and the blind returns:
 
+- What an employer takes out of each paycheck (spec section 19) and so the plan for next year's exact route. No tool runs Pub 15-T, NYS-50-T or NJ-WT on a person's forms. Behind it: the official tables in `research/35`, spec 20.11 by hand, and the two builds.
 - The New York nonresident allocation (IT-203 income percentage) and the New York source wages it uses, for every filing status. No tool models a New York nonresident return.
 - The married filing separately split: which income and deductions belong to whom (shares, claimants, childcare return), the both-itemize-or-neither pair rules, and the New York household credit on combined income. Tools check each separate return only on inputs already split.
 - The New Jersey credit for tax paid to New York (Schedule NJ-COJ). OpenTaxSolver checks it for 2025 only; nothing checks it for 2026, for any status.

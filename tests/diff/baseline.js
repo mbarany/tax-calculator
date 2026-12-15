@@ -15,7 +15,7 @@ if (!enginePath || !label) { console.error('usage: node tests/diff/baseline.js <
 const E = require(path.resolve(enginePath));
 const { generate } = require('./gen.js');
 const dropsDetail = set => /^(home-|nj-yonkers-|mfs-unsettled-|plan-)/.test(set);
-const scen = generate({ next: false });
+const scen = generate({ next: false, nyplan: false });
 const bySet = new Map(), runs = [];
 for (const s of scen) {
   let g = bySet.get(s.set);

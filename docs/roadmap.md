@@ -1,6 +1,6 @@
 # Roadmap: wider coverage
 
-**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4, `docs/spec.md` section 16) and the optional box for extra Social Security taken out by two or more employers (phase 5, `docs/spec.md` section 17) are done in the rules, the engine, the Python reference and the page. So is the W-4 helper's plan for next year (phase 6, `docs/spec.md` section 18): the helper's main view plans the year after the selected one from two entries per person, with tax year 2027 added to both builds for it only (24 of its figures carried over from 2026 and listed on the page as provisional) and the catch-up for the rest of the selected year in a closed fold. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
+**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4, `docs/spec.md` section 16) and the optional box for extra Social Security taken out by two or more employers (phase 5, `docs/spec.md` section 17) are done in the rules, the engine, the Python reference and the page. So is the plan for next year (phase 6, `docs/spec.md` sections 18 to 20): its own last step, two questions per person, and what to write on each form, from this year's withholding while pay is unchanged or from the copied forms by each employer's method per paycheck (section 19); tax year 2027 is in both builds for it only (24 of its figures carried over from 2026 and listed on the page as provisional), and the catch-up for the rest of the selected year sits in a closed fold. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
 
 ## Coverage
 
@@ -28,7 +28,9 @@ Each rests on research with quoted official sources (see `CLAUDE.md` hard rules)
 | Federal and state loop | One rule for every home and status (`docs/spec.md` section 1, rules L1 to L8) | done |
 | Extra Social Security from two or more employers | One optional box per person; the federal credit for Social Security taken out above the year's maximum, refundable, lowering only the federal balance (`docs/spec.md` section 17). What it leaves out is under Ideas not built | done |
 | Withholding helper (the W-4 helper) | From optional pay stub entries, per tax and person: what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly and by when, so the year ends owing nothing; plus the least extra that avoids the underpayment penalty (`docs/spec.md` section 16) | done |
-| Plan for next year (W-4 helper main view) | Section 16 run on the whole next year in a second calculation: how often paid and the income tax on the latest paycheck per person, what to add on each form for next year, pay directly, or how much too much is taken out; 2027 figures from `research/34` (`docs/spec.md` section 18; decisions Next year 1 to 26) | done |
+| Plan for next year, first version | Section 16 run on the whole next year from the latest paycheck (`docs/spec.md` section 18; decisions Next year 1 to 26); 2027 figures from `research/34` | replaced on the page by section 20; section 18 stays as the record |
+| Employer withholding per paycheck | Pub 15-T Worksheet 1A, NYS-50-T-NYS Method 2 and 3, NYS-50-T-NYC, NYS-50-T-Y, NJ-WT, in exact cents for 2026 and 2027 (`docs/spec.md` section 19; decisions Paycheck 1 to 7; `research/35`) | done |
+| Plan for next year, simple view | Its own step: expected pay and paychecks per person; the simple route (this year's withholding, pay unchanged) or the exact route (current forms copied, section 19 at next year's pay); one box per form field with what to write (`docs/spec.md` section 20; decisions Simple plan 1 to 18) | done |
 
 ## Code structure
 
@@ -58,6 +60,8 @@ All research is quoted official text with URLs (`docs/research/INDEX.md`).
 | Review of the withholding research | `docs/research/31-review-of-withholding-research.md` |
 | Hand-worked withholding plans | `docs/research/32-hand-worked-withholding-plans.md` |
 | Extra Social Security and state payroll amounts with two or more employers | `docs/research/33-extra-social-security-and-payroll-tax-with-two-employers.md` |
+| Tax year 2027 figures and forms | `docs/research/34-tax-year-2027-figures-and-forms.md` |
+| Employer withholding methods and form fields | `docs/research/35-employer-withholding-methods-and-form-fields.md` |
 
 ## Checking
 
@@ -75,6 +79,7 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | 3 | New York City and Yonkers, including the Yonkers earnings tax for commuters | done (built with phase 2) |
 | 4 | Withholding helper: what to change on the withholding forms for the rest of the year. No outside tool computes a plan, so the comparison with outside tools is replaced by the review of the research (`research/31`) | done |
 | 5 | Extra Social Security from two or more employers: one box per person and the federal credit (`research/33`). No outside calculator was run for it; see `docs/verification.md` | done |
+| 6 | Plan for next year: tax year 2027 figures (`research/34`), employer withholding per paycheck (`research/35`), the simple view as its own step. No outside tool computes it; see `docs/verification.md` | done |
 
 ## Ideas not built
 
@@ -85,16 +90,21 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | Extra Social Security taken out by a single employer | It does not come back on the tax return: the employer pays it back, or the person claims it with Form 843 (`research/33` A2). The page says so and does not count it |
 | Social Security owed at filing on tips, on group-term life insurance, or as a worker treated as a contractor | Uncollected tax (W-2 box 12 codes A, B, M, N), Form 8919 and Form 4137 are outside the page's wage-earner scope (`research/33` A3); the page lists them as not covered |
 | A "work it out from my W-2" helper | The page asks for salary and pre-tax amounts; a helper would derive them from W-2 boxes |
-| Simulating employer payroll in the withholding helper | The helper spreads what is still owed over the paychecks left (`docs/decisions.md` Helper 1). Simulating each employer's withholding tables (`research/30` Design B) could later serve as a check of the stub figures the person enters |
+| Simulating employer payroll in the catch-up for the rest of the year | The plan for next year now runs each employer's method (section 19), but the catch-up still spreads what is owed over the paychecks left from the stub figures (`docs/decisions.md` Helper 1); the same functions could check those figures |
 | Employer HSA money (and HSA contributions made outside payroll) | New Jersey and New York treatment is not settled by an official source (`docs/decisions.md` Open questions) |
 | New York's 85% credit for donations to state funds (Charitable Gifts Trust Fund) | Out of scope today (`docs/spec.md` section 1, not covered) |
 | A separate field for U.S. Treasury interest | New York does not tax it; today all interest is treated as taxed by New York and the page says so (`docs/decisions.md` Homes 2) |
-| Make 2027 a selectable tax year, with a catch-up that re-plans from the first 2027 paycheck | Employers change their tables in January, so the next-year plan is approximate (`docs/decisions.md` Next year 19). Selecting 2027 would let the catch-up start from a real 2027 paycheck. Waits for the carried-over 2027 figures (`docs/spec.md` 18.10, 24 rows) and the 2027 New York forms |
+| Make 2027 a selectable tax year, with a catch-up that re-plans from the first 2027 paycheck | Employers change their tables in January, so the simple route of the plan is approximate (`docs/decisions.md` Next year 19). Selecting 2027 would let the catch-up start from a real 2027 paycheck. Waits for the carried-over 2027 figures (`docs/spec.md` 18.10, 24 rows) and the 2027 New York forms |
 | Last year's tax as a penalty-free route in the next-year plan | Ruled out for now (`docs/decisions.md` Next year 16): the 2027 Form 2210, IT-2105.9 and NJ-2210 are not published, the prior-year line text is not in the repository, and the selected year's tax is an estimate (`docs/spec.md` 18.8) |
 | Children who move to an older age group next year | The page sends one age per age group and cannot tell who crosses an age test (`docs/decisions.md` Next year 17); it would need each child's birth year |
-| A box for a 27th or 53rd paycheck in the next-year plan | Not offered (`docs/decisions.md` Next year 18); counting Table 3's paychecks can only end in a small refund |
 | Federal Step 3 (lowering withholding) in the next-year plan | Not shown for 2027 (`docs/decisions.md` Next year 20). Needs the 2027 Publication 505 (or the final 2027 Form W-4 instructions) saying how a decrease is entered for 2027 |
 | New York's last 2027 estimated payment date | Null until the 2027 IT-2105 is published (`docs/decisions.md` Next year 21) |
+| Exact plan for Yonkers pay below about $30,000 a year | Employers may use Method 7 or Method 8 and they differ there (`docs/spec.md` 19.13 item 5); the plan falls back to the simple route while pay is unchanged. Settles: a New York statement on which method to expect |
+| Exact plan when a New York employer takes out New Jersey tax | No source says how much (19.13 items 6 and 7); "Yes" to the other-state question falls back to the simple route. Settles: a New Jersey Division of Taxation statement for out-of-state employers |
+| One reading where employers differ | The IT-2104 "higher single rate" box and New Jersey pre-tax benefit plans each have two readings (19.13 items 3 and 8); the plan uses the one that takes out less and says how much may come back. Settles: a New York or New Jersey employer statement |
+| Employer cents | Federal line rounding, New York Method 3 cents and the IT-2104.1 product (19.13 items 1, 2, 4): at most about $1 a year per tax, stated on the page. Settles: an IRS or New York worked example with cents |
+| New York's $5,000 dependent care limit | The plan uses the federal $7,500 wage rule; an employer that uses $5,000 takes out more, which comes back (19.13 item 9) |
+| New Jersey 2027 withholding tables | Not published; the tables in use since October 1, 2020 are used and listed as provisional item 23 (19.13 item 10, `docs/spec.md` 20.7) |
 | Replace the 2027 values carried over from 2026 | 24 rows of `docs/spec.md` 18.10 and the New Jersey status amounts of 18.10.8, each listed on the page through `provisionalItems`; each waits for its 2027 form or instructions (`research/34` section 7) |
 
 ## Out of scope

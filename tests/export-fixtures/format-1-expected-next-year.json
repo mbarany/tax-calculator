@@ -18,6 +18,14 @@
                 "fed": 10000,
                 "ny": null,
                 "nj": 2600
+              },
+              "paystub": {
+                "frequency": "biweekly",
+                "payPerCheck": 3269.23,
+                "withheldPerCheck": {
+                  "fed": 420,
+                  "nj": 110
+                }
               }
             },
             {
@@ -75,6 +83,25 @@
           "payroll_total": 7164
         },
         "confirmedNotes": 0,
+        "withholdingPlan": {
+          "returns": [
+            {
+              "status": "INCOMPLETE",
+              "people": [
+                0
+              ],
+              "fed": null,
+              "ny": null,
+              "nyc": null,
+              "yonkers": null,
+              "nj": null,
+              "penalty_free": null
+            }
+          ],
+          "warnings": [
+            "Spouse 1 withholding plan needs pay frequency, paychecks left and pay per paycheck."
+          ]
+        },
         "nextYearInput": {
           "year": 2026,
           "spouses": [
@@ -86,18 +113,11 @@
               "healthFsa": 0,
               "hsa": 0,
               "age55": false,
-              "paystub": {
-                "frequency": "biweekly",
-                "checksLeft": 26,
-                "checksBeforeChange": 1,
-                "payPerCheck": 3269.23,
-                "withheldToDate": {
-                  "fed": 0,
-                  "nj": 0
-                },
-                "withheldPerCheck": {
-                  "fed": 420,
-                  "nj": 110
+              "nextYear": {
+                "priorSalary": 85000,
+                "priorWithheld": {
+                  "fed": 10000,
+                  "nj": 2600
                 }
               }
             },
@@ -135,128 +155,161 @@
         "nextYearPlan": {
           "returns": [
             {
-              "status": "READY",
               "people": [
                 0
               ],
               "fed": {
-                "status": "DECREASE_STEP3",
-                "reason": "NONE",
+                "status": "OVER_WITHHELD",
+                "reason": "SIMPLE_VIEW",
+                "route": "SIMPLE",
+                "exactBlockedBy": "PAYCHECKS_MISSING",
+                "exactBlockedSpouse": 0,
+                "simpleBlockedBy": null,
                 "tax": 9876,
-                "projected_withheld": 10920,
-                "remaining": -1044,
-                "extra_total": 0,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": -1,
+                "projected": 10000,
+                "balance": -124,
+                "balanceAfter": -124,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
-                    "line": "W4_STEP3",
-                    "share": 1044,
-                    "checks": 25,
-                    "extra_per_check": 0,
-                    "step3_add": 1085,
-                    "over_per_check": 0
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "ny": {
                 "status": "NOT_APPLICABLE",
                 "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
                 "tax": 0,
-                "projected_withheld": 0,
-                "remaining": 0,
-                "extra_total": 0,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 25,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "nyc": {
                 "status": "NOT_APPLICABLE",
                 "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
                 "tax": 0,
-                "projected_withheld": 0,
-                "remaining": 0,
-                "extra_total": 0,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 25,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "yonkers": {
                 "status": "NOT_APPLICABLE",
                 "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
                 "tax": 0,
-                "projected_withheld": 0,
-                "remaining": 0,
-                "extra_total": 0,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 25,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "nj": {
-                "status": "INCREASE",
+                "status": "NEED_PAYCHECKS",
                 "reason": "NONE",
+                "route": "SIMPLE",
+                "exactBlockedBy": "PAYCHECKS_MISSING",
+                "exactBlockedSpouse": 0,
+                "simpleBlockedBy": null,
                 "tax": 3226,
-                "projected_withheld": 2860,
-                "remaining": 366,
-                "extra_total": 375,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": -9,
+                "projected": 2600,
+                "balance": 626,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
-                    "line": "NJW4_LINE5",
-                    "share": 366,
-                    "checks": 25,
-                    "extra_per_check": 15,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
-              },
-              "penalty_free": {
-                "fed": 0,
-                "ny": 0,
-                "nj": 0,
-                "provisional": true
               }
             }
           ],
+          "persons": [
+            {
+              "payChanged": false,
+              "paychecks": null,
+              "tableN": null
+            },
+            null
+          ],
+          "headline": {
+            "kind": "OWE",
+            "owe": 626,
+            "back": 124,
+            "after": null,
+            "afterBack": 0
+          },
           "warnings": []
         }
       },
@@ -303,6 +356,14 @@
                 "fed": null,
                 "ny": null,
                 "nj": null
+              },
+              "paystub": {
+                "frequency": "semimonthly",
+                "payPerCheck": 2900,
+                "withheldPerCheck": {
+                  "fed": 260,
+                  "nj": 75
+                }
               }
             }
           ],
@@ -367,7 +428,7 @@
             }
           ],
           "warnings": [
-            "Spouse 2 works but has no pay stub entries; the withholding plan for this return is incomplete."
+            "Spouse 2 withholding plan needs pay frequency, paychecks left and pay per paycheck."
           ]
         },
         "nextYearInput": {
@@ -381,19 +442,12 @@
               "healthFsa": 0,
               "hsa": 0,
               "age55": false,
-              "paystub": {
-                "frequency": "biweekly",
-                "checksLeft": 26,
-                "checksBeforeChange": 1,
-                "payPerCheck": 5000,
-                "withheldToDate": {
-                  "fed": 0,
-                  "ny": 0,
-                  "nj": 0
-                },
-                "withheldPerCheck": {
-                  "fed": 650,
-                  "ny": 260
+              "nextYear": {
+                "priorSalary": 130000,
+                "priorWithheld": {
+                  "fed": 22000,
+                  "ny": 6800,
+                  "nj": 1700
                 }
               }
             },
@@ -405,19 +459,8 @@
               "healthFsa": 0,
               "hsa": 0,
               "age55": false,
-              "paystub": {
-                "frequency": "semimonthly",
-                "checksLeft": 24,
-                "checksBeforeChange": 2,
-                "payPerCheck": 2900,
-                "withheldToDate": {
-                  "fed": 0,
-                  "nj": 0
-                },
-                "withheldPerCheck": {
-                  "fed": 260,
-                  "nj": 75
-                }
+              "nextYear": {
+                "priorSalary": 70000
               }
             }
           ],
@@ -449,174 +492,211 @@
         "nextYearPlan": {
           "returns": [
             {
-              "status": "READY",
               "people": [
                 0,
                 1
               ],
               "fed": {
-                "status": "INCREASE",
+                "status": "NEED_PAYCHECKS",
                 "reason": "NONE",
+                "route": "SIMPLE",
+                "exactBlockedBy": "PAYCHECKS_MISSING",
+                "exactBlockedSpouse": 0,
+                "simpleBlockedBy": null,
                 "tax": 23479,
-                "projected_withheld": 23140,
-                "remaining": 339,
-                "extra_total": 357,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": -18,
+                "projected": 22000,
+                "balance": 1479,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
-                    "line": "W4_STEP4C",
-                    "share": 221,
-                    "checks": 25,
-                    "extra_per_check": 9,
-                    "step3_add": 0,
-                    "over_per_check": 0
-                  },
-                  {
-                    "spouse": 1,
-                    "line": "W4_STEP4C",
-                    "share": 118,
-                    "checks": 22,
-                    "extra_per_check": 6,
-                    "step3_add": 0,
-                    "over_per_check": 0
-                  }
-                ]
-              },
-              "ny": {
-                "status": "INCREASE",
-                "reason": "NONE",
-                "tax": 6776,
-                "projected_withheld": 6760,
-                "remaining": 16,
-                "extra_total": 25,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": -9,
-                "people": [
-                  {
-                    "spouse": 0,
-                    "line": "IT2104_LINE3",
-                    "share": 16,
-                    "checks": 25,
-                    "extra_per_check": 1,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   },
                   {
                     "spouse": 1,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 22,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "ny": {
+                "status": "OVER_WITHHELD",
+                "reason": "SIMPLE_VIEW",
+                "route": "SIMPLE",
+                "exactBlockedBy": "PAYCHECKS_MISSING",
+                "exactBlockedSpouse": 0,
+                "simpleBlockedBy": null,
+                "tax": 6776,
+                "projected": 6800,
+                "balance": -24,
+                "balanceAfter": -24,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "nyc": {
                 "status": "NOT_APPLICABLE",
                 "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
                 "tax": 0,
-                "projected_withheld": 0,
-                "remaining": 0,
-                "extra_total": 0,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 25,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   },
                   {
                     "spouse": 1,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 22,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "yonkers": {
                 "status": "NOT_APPLICABLE",
                 "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
                 "tax": 0,
-                "projected_withheld": 0,
-                "remaining": 0,
-                "extra_total": 0,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 25,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   },
                   {
                     "spouse": 1,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 22,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "nj": {
-                "status": "INCREASE",
+                "status": "NEED_PAYCHECKS",
                 "reason": "NONE",
+                "route": "SIMPLE",
+                "exactBlockedBy": "PAYCHECKS_MISSING",
+                "exactBlockedSpouse": 0,
+                "simpleBlockedBy": null,
                 "tax": 2966,
-                "projected_withheld": 1800,
-                "remaining": 1166,
-                "extra_total": 1166,
-                "direct_payment": 0,
-                "due_date": null,
-                "balance_after": 0,
+                "projected": 1700,
+                "balance": 1266,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
                     "line": "NONE",
                     "share": 0,
-                    "checks": 25,
-                    "extra_per_check": 0,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   },
                   {
                     "spouse": 1,
-                    "line": "NJW4_LINE5",
-                    "share": 1166,
-                    "checks": 22,
-                    "extra_per_check": 53,
-                    "step3_add": 0,
-                    "over_per_check": 0
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
                   }
                 ]
-              },
-              "penalty_free": {
-                "fed": 0,
-                "ny": 0,
-                "nj": 573,
-                "provisional": true
               }
             }
           ],
+          "persons": [
+            {
+              "payChanged": false,
+              "paychecks": null,
+              "tableN": null
+            },
+            {
+              "payChanged": false,
+              "paychecks": null,
+              "tableN": null
+            }
+          ],
+          "headline": {
+            "kind": "OWE",
+            "owe": 2745,
+            "back": 24,
+            "after": null,
+            "afterBack": 0
+          },
           "warnings": []
         }
       }
