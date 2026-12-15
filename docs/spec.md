@@ -33,6 +33,7 @@ How to read the rules:
 17. Extra Social Security from two or more employers (the optional per-person box: input, checks, parameter, credit, outputs, unchanged outputs, helper changes, export, page, worked cases)
 18. Next-year plan (the W-4 helper's main view: a second calculation for the following year with section 16 unchanged; the input it is built from, page, invariants, worked cases, open questions)
 19. Employer withholding per paycheck (pure functions for the federal, New York State, New York City, Yonkers and New Jersey amount an employer takes out of one paycheck, 2026 and 2027: wage base, methods, parameters, worked cases, open points)
+20. Plan for next year, simple view (its own navigation item: two questions per person, the simple route from the tax taken out this year while pay is unchanged, the exact route from the current form entries and section 19; replaces the page rules of 18.11; inputs, routes, outputs, page, open points, invariants, worked cases)
 
 ## 1. Scope and what is not covered
 
@@ -2906,3 +2907,449 @@ Disputed publication examples (each printed figure against the rule; the rule fo
 
 - Nothing reads these functions yet. Sections 16 to 18 are unchanged; every existing output is byte-identical.
 - The functions use no input key directly; 19.3 names how the existing keys of section 2 map to their wage base, for the later step.
+
+## 20. Plan for next year, simple view
+
+The plan for next year becomes its own navigation item with two questions per person, a one-line headline and a list of form fields with what to write in each. It replaces the page behaviour of section 18.11 and the next-year stubs of 18.5 (20.1 lists exactly what is replaced and what stays). Two routes give next year's withholding, chosen per return and per tax: the **simple route** takes the income tax taken out in the selected year Y, which the page already collects ("Tax already taken out"), and is allowed only while pay is unchanged; the **exact route** applies the employer methods of section 19 to the person's current form entries at next year's pay. The owner's words: "Do not make any assumptions. Back everything with concrete data. Accuracy is the most important thing." and the page must be simple, with uncommon things folded away. The layout and wording style are the owner-approved mock (`.claude/output/tax-calc/w4-helper-simple-mock.html` in the owner's workspace; its dollar amounts are samples).
+
+Sources: sections 16, 18, 19; `research/35` (source ids K1 to K24; form field wording in its section C). "Simple plan n" names the entry "2026-12-15: Simple plan n" in `docs/decisions.md`.
+
+### 20.1 What this replaces in section 18, and what stays
+
+| Rule of section 18 | Now |
+|---|---|
+| 18.1 scope, 18.2 terms Y and Y + 1, next-year call | stay. The terms "shared boxes", "next-year box" and "catch-up boxes" of 18.2 are replaced by 20.8: every pay stub box now belongs to the catch-up |
+| 18.3 two calls | stays (the page still makes a second `computeTaxes` call with `year` Y + 1). Its "no new output key" part is replaced: the next-year call gains the input `spouses[i].nextYear` and the output `nextYearPlan` (20.3, 20.6), because the route choice and the field values are new rules that both builds must compute and compare (Simple plan 1) |
+| 18.4 the next-year input, rules I1 to I5 | stay, with I2 changed and two rules added (20.3) |
+| 18.5 the next-year stubs | replaced: the page sends no `paystub` on the next-year call. 18.5 C1 (the current-year call gets a stub only from catch-up boxes) stays, with "catch-up boxes" as 20.8 defines them |
+| 18.6 section 16 on a whole year | no longer used by the page. Section 16 itself is unchanged and the engine still runs it for any input with a `paystub` |
+| 18.7 paychecks in the year (`checksLeft` = N, no box) | replaced by Question 2 (20.2.2) |
+| 18.8 penalty-free figure for next year | not shown: the new plan aims at owing nothing. Section 16.8 is unchanged and the catch-up still shows its figure |
+| 18.9 form lines and wording | stays (W-4 lines by step number only). The Step 3 ruling stays with its reason narrowed (20.5.7) |
+| 18.10 year 2027 figures | stays. `provisionalItems` gains item 23 (20.9) |
+| 18.11 P1, P2, P3, P6, P8, P10, P12, P14 | replaced by 20.8 |
+| 18.11 P4 (provisional mark), P5 (plan cannot be computed), P7 (pay directly wording), P9 (only the plan is read from the next-year result) | stay; P9 now reads `nextYearPlan` |
+| 18.11 P11 (notes) | the notes on employer agreement, `OUT_OF_STATE_EMPLOYER`, `ASK_EMPLOYER_YONKERS`, "never a total" and "never allowances" stay inside "More"; the others are replaced by 20.8.6 |
+| 18.11 P13 (catch-up) | stays as 20.8.5: moved, renamed, January note changed |
+| 18.11 P15 (federal decrease) | stays for a federal refund that the plan cannot lower (20.8.4); a federal decrease by lowering Step 4(c) is new (20.5.4) |
+| 18.11 P16 (share only with a stub) | replaced: the share goes to the next-year call whenever it holds a value (20.3 rule I7) |
+| 18.12 to 18.15 | stay as the record of section 18. 18.13 N1 to N7 still hold for any next-year input with stubs; N8 and N9 are replaced by 20.10 NP1 and NP2 |
+
+### 20.2 The two questions
+
+#### 20.2.1 Question 1: expected pay next year (per working person)
+
+- Asked for each person in `w4People` (on the household's returns, `workState` "NY" or "NJ"). It sets that person's `salary` in the next-year input (20.3 rule I6) and nothing else.
+- Default: this year's `salary` as the current-year call sends it. The person's pay is **unchanged** when next year's `salary` equals this year's in cents (20.4.2).
+- Every other entry, including 401(k), health premiums, health FSA, HSA, the dependent care FSA, investments, donations and dependents, is copied unchanged (18.4 I5). There is no bonus input and no Social Security wage input on the page: Social Security, Medicare and the state payroll amounts are computed from `salary` (section 7), so they follow the new pay with no extra rule. Reason this is the smallest exact rule (Simple plan 3): the calculator has one job per person (`workState`, section 2; a second job for one person is outside section 16.1), so "pay" is one number per person, and the other entries are amounts in dollars, not percentages of pay; scaling them would be a guess. The page says so in "What this plan does not cover" (20.8.6).
+
+#### 20.2.2 Question 2: paychecks next year (per working person)
+
+"How many paychecks will you get in <Y + 1>?", a plain whole-number box, 1 to 366. Blank until typed.
+
+| Paychecks P | Table count N (section 19) | Pay frequency |
+|---|---|---|
+| 12 | 12 | every month |
+| 24 | 24 | twice a month |
+| 26 | 26 | every two weeks |
+| 27 | 26 | every two weeks, a year with one extra payday |
+| 52 | 52 | every week |
+| 53 | 52 | every week, a year with one extra payday |
+| any other whole number 1 to 366 | none | not one of the four frequencies of section 19 |
+
+- 27 and 53 (Simple plan 4): Pub 15-T Table 3 gives only 12, 24, 26 and 52 (`research/35` A1 line 1b), so an employer figures each paycheck with N = 26 or 52 and pays one more paycheck in such a year (18.7: 2027 has 27 every-two-weeks paydays only when one falls on Friday, January 1, and 53 weekly paydays only when paid on Fridays). Two weeks and one week are the only spacings that give 27 and 53 paychecks in a 365 or 366 day year (`research/32` CHECK 6, as section 16.10 `maxChecksLeft`), so 27 means every two weeks and 53 means every week. The number typed is used as the count: a person who types 27 gets 27 paychecks of withholding (exact route) and the change is spread over 27 (both routes). Unlike 18.7, nothing is assumed: the person states the count.
+- Any other number: the simple route only divides by it (20.5.2), so it works; the exact route needs one of the four section 19 frequencies, so it is not covered (`PAYCHECKS_NOT_COVERED`, 20.4.3).
+
+### 20.3 The next-year input
+
+The next-year input X' is built by 18.4 rules I1 to I5, with I2 changed and rules I6 to I8 added, in this order:
+
+| # | Rule |
+|---|---|
+| I2 (changed) | `spouses[0].paystub`, `spouses[1].paystub` and `withholdingPlan` removed. The page builds no next-year stub (18.5 is replaced) |
+| I6 | For each person in `w4People` whose Question 1 box holds an amount: `spouses[i].salary` = that amount. Otherwise `salary` stays as X sends it |
+| I7 | Joint, with two people in `w4People`, when the "who takes the extra" box (20.8.3) holds a value: `withholdingPlan` = { `extraShareA`: that value }, exactly as the current-year call would send it (section 16.14). Otherwise no `withholdingPlan` key. Section 16 still produces no `withholdingPlan` output for it, because X' has no `paystub` (16.4 "Helper requested") |
+| I8 | For each person on the household's returns (joint: both; single and head of household: `spouses[0]`; separate: both), `spouses[i].nextYear` = the object below. Keys whose box is blank are left out |
+
+`spouses[i].nextYear` (Simple plan 1, 2):
+
+| Key | Type | From the page |
+|---|---|---|
+| `priorSalary` | money | this year's `salary` as X sends it |
+| `priorWithheld.fed`, `.ny`, `.nyc`, `.yonkers`, `.nj` | money or blank | exactly `spouses[i].withheld` as X sends it (so for joint the household total sits on `spouses[0]` and every `spouses[1]` entry is blank; for separate each spouse's own; section 2) |
+| `paychecks` | whole number | Question 2 (working people only) |
+| `w4.status` | "single", "joint", "hoh" | Form W-4 Step 1(c): "Single or Married filing separately", "Married filing jointly or Qualifying surviving spouse", "Head of household" (19.4; K4 page 1) |
+| `w4.step2` | boolean | Step 2(c) box checked |
+| `w4.step3`, `w4.step4a`, `w4.step4b`, `w4.step4c` | money | Steps 3, 4(a), 4(b), 4(c) |
+| `it2104.status` | "single", "married", "higherSingle" | IT-2104 boxes "Single or Head of household", "Married", "Married, but withhold at higher single rate" (`research/35` C2) |
+| `it2104.line1`, `it2104.line2` | whole number | IT-2104 lines 1 and 2 (allowances) |
+| `it2104.line3`, `it2104.line4`, `it2104.line5` | money | IT-2104 lines 3, 4, 5 |
+| `it2104.nyPercent`, `it2104.yonkersPercent` | number, 0 to 100 | IT-2104.1 Part 1 and Part 3 percentages (K19) |
+| `njw4.filingBox` | whole number 1 to 5 | NJ-W4 line 2, the box checked (`research/35` C3) |
+| `njw4.rate` | "A", "B", "C", "D", "E" | NJ-W4 line 3 letter |
+| `njw4.line4` | whole number | NJ-W4 line 4 (allowances) |
+| `njw4.line5` | money | NJ-W4 line 5 |
+| `otherStateTax` | "no", "yes" | the other-state question of 20.8.2 |
+
+The current-year call X never carries `nextYear`, and X' never carries `paystub` (18.5 C1 and rule I2).
+
+### 20.4 Engine: cleaning, pay, routes
+
+Runs in `computeTaxes` once, after the result is final (after the `donation_savings` rerun and after section 16), like section 16.7. It reads the cleaned people (`workState`, `salary` after section 3 checks 1 and 5, Yonkers worker flag, and the yearly pre-tax amounts after every section 3 check: `k401`, `healthPremiums`, `healthFsa`, `hsa`, and the dependent care FSA on the `dcfsa.spouse` person, the amounts section 4 subtracts for box 1 wages), the raw `nextYear` objects, the raw `withholdingPlan`, and per return the values of 16.7.1. Terms of section 16.2 apply (JSON object, number, blank, whole number, cents, exact integer arithmetic); roundHalfUp is as 19.2.
+
+**Plan requested**: some person on the household's returns has a `nextYear` that is a JSON object. If not, the result has no `nextYearPlan` key and nothing below runs. A `nextYear` on `spouses[1]` for single and head of household is never read.
+
+#### 20.4.1 Cleaning
+
+Per person on the returns whose `nextYear` is a JSON object; `<tag>` is the spouse tag; `<path>` is the key path inside `nextYear` (for example `w4.step4c`). A group (`priorWithheld`, `w4`, `it2104`, `njw4`) that is not a JSON object has every entry blank.
+
+| Kind | Keys | Rule |
+|---|---|---|
+| prior money | `priorSalary`, each `priorWithheld.*` | blank: blank. Not a number: blank, NW1. Negative: 0, NW2. Then cents |
+| paychecks | `paychecks` | blank: blank. Not a number, not whole, below 1 or above 366: blank, NW3 |
+| form money | `w4.step3`, `w4.step4a`, `w4.step4b`, `w4.step4c`, `it2104.line3`, `.line4`, `.line5`, `njw4.line5` | blank: 0 (an empty form line). A number 0 or more: cents. Anything else: the form is **invalid**, NW4 |
+| form count | `it2104.line1`, `.line2`, `njw4.line4` | blank: 0. A whole number 0 or more: used. Anything else: invalid, NW4 |
+| form percent | `it2104.nyPercent`, `.yonkersPercent` | blank: 10,000 (100%; with no IT-2104.1 the employer withholds on all wages, K19 "from wages (or from the percentage of wages shown above)"). A number 0 to 100: round to 2 decimals half up from its shortest decimal string (as "Cents", 16.2) and store in hundredths of a percent (19.2). Anything else: invalid, NW4 |
+| form choice | `w4.status`, `it2104.status`, `njw4.rate`, `otherStateTax` | blank: not chosen. Exactly one of the listed strings (case-sensitive): used. Anything else: invalid, NW4 |
+| form choice | `njw4.filingBox` | blank: not chosen. A whole number 1 to 5: used. Anything else: invalid, NW4 |
+| form box | `w4.step2` | blank or `false`: not checked. `true`: checked. Anything else: invalid, NW4 |
+
+An invalid entry is never clamped or guessed: a clamp would be a form entry the person did not make (Simple plan 2). The **forms** are four: `w4`, `it2104` (with the two percentages), `njw4`, and `otherStateTax`. An invalid entry makes only its own form invalid.
+
+Household (joint only, people on the return with two working people): `withholdingPlan.extraShareA` is cleaned exactly as 16.4 V8 (a = round4(share) x 10,000, or null), with NW5 in place of PW9.
+
+#### 20.4.2 Pay unchanged
+
+A person on a return has **pay unchanged** when: `workState` is "none"; or `nextYear` is a JSON object, `priorSalary` is not blank after cleaning, and `priorSalary` in cents equals `salary` in cents (after section 3 checks 1 and 5). Every other person has **pay changed** (a working person with no `nextYear` or a blank `priorSalary` counts as changed: unknown is not unchanged).
+
+#### 20.4.3 Who must supply what, per tax
+
+For each return r and tax j (order `fed`, `ny`, `nyc`, `yonkers`, `nj`):
+
+- T_j: the tax to cover, exactly 16.7.1 on the next-year result's values (`fed_excess_ss_credit` is absent because of 18.4 I4, so F = 0).
+- **Applicable**: some working person on r has j as required or optional (section 16.5). Not applicable and T_j = 0: status `NOT_APPLICABLE`, nothing else is computed for j (every number 0, every person line "NONE").
+- The people who must supply something for the exact route: every working person on r for whom j is required or optional ("R/O people"). A working person for whom j is neither contributes 0 and needs nothing for j.
+
+**Exact route available** for j on r when every R/O person passes all checks below. The first failing check, taking the people in spouse index order and the checks in this order, gives `exactBlockedBy` and `exactBlockedSpouse`:
+
+| # | Code | Fails when |
+|---|---|---|
+| 1 | `NO_TABLES` | `PARAMS[year].paycheck` does not exist (section 19 covers 2026 and 2027) |
+| 2 | `PAYCHECKS_MISSING` | the person's `paychecks` is blank (or `nextYear` is absent) |
+| 3 | `PAYCHECKS_NOT_COVERED` | `paychecks` is not 12, 24, 26, 27, 52 or 53 |
+| 4 | `FORMS_MISSING` | the form j needs for this person is not chosen: `fed`: `w4.status`; `ny`, `nyc`, `yonkers` required (a `workState` "NY" person, resident or Yonkers worker): `it2104.status`; `nj` required (`workState` "NJ"): both `njw4.rate` and `njw4.filingBox` not chosen; an optional tax (16.5 "O"): `otherStateTax` |
+| 5 | `FORM_ENTRY_INVALID` | that form is invalid (20.4.1) |
+| 6 | `OTHER_STATE_TAX_TAKEN_OUT` | j is optional for the person and `otherStateTax` is "yes" |
+| 7 | `YONKERS_LOW_PAY` | j is `yonkers`, the person is a Yonkers worker, and v (20.5.1) is below the edge of the last line of 19.11.5 for N (weekly 577.00, every two weeks 1,154.00, twice a month 1,250.00, monthly 2,500.00) |
+
+A tax with no R/O person (applicable only through T_j, for example New Jersey tax on investment income when nobody works) passes vacuously; its exact projection is 0.
+
+**Simple route available** for j on r when every person on r has pay unchanged and the return's prior withheld amount for j is not blank. The return's prior amount: joint, single and head of household `spouses[0].nextYear.priorWithheld.j`; separate `spouses[r].nextYear.priorWithheld.j`. Otherwise `simpleBlockedBy` is, first match: `PAY_CHANGED` (some person on r has pay changed), `PRIOR_WITHHELD_BLANK`.
+
+**Route**: `EXACT` when available; else `SIMPLE` when available; else `NONE` and status `NO_PLAN`. Both blocked-by keys are reported whatever the route (null when that route is available), so the page can say what to fill in. Reason the exact route wins (Simple plan 5): it uses next year's tables and pay; the simple route assumes next year takes out what this year did.
+
+Why a joint couple needs both people on the same route for a tax (Simple plan 6): for joint, "Tax already taken out" is one household total (section 2; `docs/export-format.md` `withheld`), and nothing on the page says how much of it came from each person. Splitting it by pay would be a guess: withholding is not proportional to pay (progressive tables, different forms). So when one spouse's pay changes, the exact route needs both spouses' forms for every tax both have; the page says so (20.8.4). Section 16.7.4's share rule is still used, but only to divide a shortfall or excess between people, which Pub 505 leaves to the person ("divide it between the jobs any way you wish", 16.7.4), never to divide a withheld total.
+
+### 20.5 Engine: next year's withholding and the advice
+
+#### 20.5.1 Exact route: per paycheck, per person
+
+For an R/O person i on the exact route: P_i = `paychecks`, N_i = the table count of 20.2.2. From `salary` S (cents) and the yearly pre-tax amounts a_k (k401), a_h (health premiums), a_f (health FSA), a_s (HSA), a_d (dependent care FSA, this person only): g = roundHalfUp(S, P_i); k = roundHalfUp(a_k, P_i), and h, f, s, d the same way. The yearly amounts are spread over the paychecks actually paid, P_i (19.3 leaves "over which paychecks" to this step; Simple plan 4). Wage bases (19.3): w_fed = max(0, g - k - h - f - s - d); w_nj = max(0, g - k).
+
+Per tax, the amount per paycheck x_ij (cents) is the smallest of the readings listed; `gap_ij` is the largest minus the smallest (0 with one reading). "Two readings, use the smaller" (Simple plan 7): where a publication allows an employer two ways, the plan counts the one that takes out less, so the plan can only leave a refund, never an amount owed, and the page states the most it can be (20.6 `readingGap`).
+
+| Tax, person | Readings |
+|---|---|
+| `fed` (every working person) | `fedPaycheck(year, w_fed, N_i, w4.status, w4.step2, w4.step3, w4.step4a, w4.step4b, w4.step4c, false)` and the same with `roundToDollar` true (K1 page 9: rounding to the dollar is the employer's option) |
+| `ny`, `workState` "NY" | `nysPaycheck(year, w_fed, N_i, st, it2104.line1, it2104.line3, pct).total`, with st "married" for "married", else "single"; pct = `it2104.nyPercent` at a NJ home (a nonresident, K19), 10,000 at a NY home. For "higherSingle" a second reading: 19.5 with the married Table B in step 2 and every other step as "single" (open point 19.13 item 3) |
+| `nyc`, NYC home and `workState` "NY" | `nycPaycheck(year, w_fed, N_i, st, it2104.line2, it2104.line4).total`; for "higherSingle" also the reading with the married city Table B |
+| `yonkers`, Yonkers home and `workState` "NY" | `yonkersResidentPaycheck(year, w_fed, N_i, st, it2104.line1, it2104.line5).total`; for "higherSingle" also the reading whose `stateBase` uses the married Table B |
+| `yonkers`, Yonkers worker | `yonkersNonresidentPaycheck(w_fed, N_i, it2104.yonkersPercent)` (only on the last line, check 7 of 20.4.3, where Methods 7 and 8 agree, open point 19.13 item 5). v = roundHalfUp(w_fed x `yonkersPercent`, 10,000) |
+| `nj`, `workState` "NJ" | `njPaycheck(w_nj, N_i, rt, njw4.line4, njw4.line5).total`, rt = `njw4.rate` when chosen, else "A" for `filingBox` 1 or 3 and "B" for 2, 4 or 5 (K22 page 24). When h + f + s + d > 0, also the reading with wages max(0, w_nj - h - f - s - d) (open point 19.13 item 8: an employer whose cafeteria plan is of the "not subject" kind) |
+| any optional tax (16.5 "O") | 0 (`otherStateTax` "no": the person says the employer takes none out) |
+
+The person's yearly withholding for j is x_ij x P_i cents. A person whose pay per paycheck is spread with roundHalfUp gets P_i x g, which differs from S by less than P_i / 2 cents; T_j is from S.
+
+#### 20.5.2 Projection and balance
+
+- Exact route: C_j = sum over R/O people of x_ij x P_i (cents). Simple route: C_j = the return's prior amount for j (cents).
+- `projected` = floor((C_j + 50) / 100) (whole dollars, half up, as 16.7.2 step 2). `balance` = T_j - `projected`: what is owed (above 0) or comes back (below 0) if nothing changes.
+- E_j, the people who can take a change for j: working people on r who have the form line of j (16.5: `fed` Step 4(c) for every working person; `ny` IT-2104 line 3 for `workState` "NY"; `nyc` line 4 at a NYC home and "NY"; `yonkers` line 5 at a Yonkers home and "NY"; `nj` NJ-W4 line 5 for `workState` "NJ"), in spouse index order. The line value now, c_i (cents): `w4.step4c`, `it2104.line3`, `.line4`, `.line5`, `njw4.line5` (exact route only).
+- `tolerance` = sum over people in E_j with `paychecks` not blank of (P_i - 1); 0 when there are none. It is the largest refund an increase can leave (16.11 invariant 4), used for "about even" (20.5.6).
+- `readingGap` = ceil(sum over R/O people of gap_ij x P_i / 100) whole dollars on the exact route; 0 on the simple route.
+
+#### 20.5.3 Shortfall (`balance` > 0)
+
+1. E_j empty: status `PAY_DIRECTLY`, reason first match `ASK_EMPLOYER_YONKERS` (j is `yonkers` and a Yonkers worker is on r), `OUT_OF_STATE_EMPLOYER` (j is optional for a working person on r), `NO_JOB_FOR_TAX`. `directPayment` = `balance`, `dueDate` = the Y + 1 last due date of 16.10 (`nyc` and `yonkers` use New York's; null stays null, 18.11 P7), `balanceAfter` 0.
+2. Some person in E_j has `paychecks` blank: status `NEED_PAYCHECKS` (only possible on the simple route), `balanceAfter` null.
+3. Otherwise `INCREASE`: split `balance` between the people of E_j by 16.7.4, with weights w_i = `salary` in cents of X' (next year's pay for the whole year), or a from `extraShareA` when not null. e_i = ceil(s_i / P_i) whole dollars (rounded up so rounding never leaves an amount owed; 0 when s_i = 0). `balanceAfter` = `balance` - sum of e_i x P_i (between -`tolerance` and 0). Simple route: the person's `add` = e_i ("what is there now + $e_i"). Exact route: `current` = c_i, `write` = c_i + 100 x e_i ("write $X"). A person with e_i = 0 has line "NONE".
+
+#### 20.5.4 Excess (`balance` < 0), x = -`balance`
+
+- Simple route: status `OVER_WITHHELD`, reason `SIMPLE_VIEW`, `balanceAfter` = `balance`. No field is lowered: the simple route does not know what is on each line now, and "what is there now - $X" could ask for a line below 0 (Simple plan 8).
+- Exact route: E'_j = the people of E_j with c_i > 0. Empty: `OVER_WITHHELD`, reason `NO_EXTRA_ON_FORM`. Otherwise split x between E'_j by 16.7.4 (same weights) into x_i; the cut per paycheck cut_i = min(c_i, 100 x floor(x_i / P_i)) cents (rounded down so it never cuts too much; never below 0 on the line). Sum of cut_i = 0: `OVER_WITHHELD`, reason `UNDER_A_DOLLAR`. Otherwise `DECREASE`: `current` = c_i, `write` = c_i - cut_i, and `balanceAfter` = T_j - floor((C_j - sum of cut_i x P_i + 50) / 100), which is between `balance` and 0.
+- Federal: the line lowered is Step 4(c). Lowering an amount the person entered on Step 4(c) is exact by the employer's method ("Employers will increase withholding by the per pay period tax amount in Step 4(c)", K1 page 4; `research/35` C1.3, "mechanically exact, not an IRS-described route"); the plan never adds a Step 3 amount (20.5.7).
+- New York and New Jersey: only lines 3, 4, 5 and NJ-W4 line 5 are lowered, never allowances raised (Helper 4; `research/35` C2, C3: allowances need entitlement).
+
+#### 20.5.5 `balance` = 0
+
+Status `BALANCED`, `balanceAfter` 0.
+
+#### 20.5.6 Headline (household)
+
+Over every return and every tax that is not `NOT_APPLICABLE`:
+
+- Some tax is `NO_PLAN`: kind `INCOMPLETE`, `owe` 0, `back` 0, `after` null.
+- Otherwise `owe` = sum of max(0, `balance`), `back` = sum of max(0, -`balance`). Kind, first match: `OWE` when `owe` > 0; `REFUND` when some tax has -`balance` > its `tolerance`; else `EVEN`. Reason for the threshold (Simple plan 9): a refund no larger than `tolerance` is what the plan's own whole-dollar rounding leaves after an increase, so calling it "about even" matches what the plan can do; any amount owed, even $1, counts, because the plan can always add $1 a paycheck.
+- `after` (what the changes lead to): null when some tax is `NEED_PAYCHECKS`. Otherwise `afterBack` = sum of max(0, -`balanceAfter`) over the taxes with -`balanceAfter` > `tolerance`; `after` = "EVEN" when `afterBack` = 0, else "REFUND".
+
+#### 20.5.7 Federal Step 3 for next year (18.9 re-read)
+
+The plan shows no Step 3 amount for Y + 1; the ruling of 18.9 and Next year 20 stands with its reason narrowed (Simple plan 10). `research/35` C1.4 answers one of 18.9's two missing claims: Pub 15 (2027 draft) "A Form W-4 for 2026 or earlier years remains in effect for 2027" (K6 page 27) and Pub 15-T (2027) "This method works for Forms W-4 for all prior, current, and future years" (K1 page 10). The other still has no source: the only text that tells a person to put a decrease amount on Step 3 is Pub 505 for withholding "figured based on a 2026 Form W-4", no 2027 Pub 505 exists (K8's draft slot is the 2026 edition; K10 lists no 2027 item), and the 2027 draft Form W-4 frames Step 3 as "Credits" with a Credits Worksheet (K4). Lowering an existing Step 4(c) amount needs neither claim (20.5.4), so it is shown.
+
+#### 20.5.8 Large-extra warnings
+
+Per working person with an `INCREASE` share on some tax: E_sum = sum over the five taxes of e_i (whole dollars); g = roundHalfUp(`salary` cents, P_i). First match, only when E_sum > 0: (1) every tax of the person's return that is applicable to the person is on the exact route, and E_sum x 100 + sum over those taxes of x_ij > g: NW7; (2) E_sum x 100 x 100 > `HELPER_EXTRA_WARN_PERCENT` x g: NW6. Neither changes an amount (Helper 6).
+
+### 20.6 Output: `nextYearPlan`
+
+Present on the next-year result exactly when the plan is requested (20.4). Every key shown is always present.
+
+```
+nextYearPlan: {
+  returns: [ ReturnNext, ... ],            // one per return, index as the existing result
+  persons: [ PersonNext | null, PersonNext | null ],   // by spouse index; null for a person not on the returns
+  headline: { kind: "OWE" | "REFUND" | "EVEN" | "INCOMPLETE", owe: int, back: int,
+              after: "EVEN" | "REFUND" | null, afterBack: int },
+  warnings: [ strings ]                    // a set, as 16.9.1
+}
+PersonNext: { payChanged: bool, paychecks: int | null, tableN: 12 | 24 | 26 | 52 | null }
+ReturnNext: { people: [ spouse indices ], fed: TaxNext, ny: TaxNext, nyc: TaxNext, yonkers: TaxNext, nj: TaxNext }
+```
+
+`afterBack` is 0 when `after` is not "REFUND". `tableN` is null unless `paychecks` is one of the six covered counts.
+
+TaxNext:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `status` | string | `NOT_APPLICABLE`, `NO_PLAN`, `BALANCED`, `INCREASE`, `DECREASE`, `OVER_WITHHELD`, `PAY_DIRECTLY`, `NEED_PAYCHECKS` |
+| `reason` | string | `PAY_DIRECTLY`: `OUT_OF_STATE_EMPLOYER`, `ASK_EMPLOYER_YONKERS`, `NO_JOB_FOR_TAX`. `OVER_WITHHELD`: `SIMPLE_VIEW`, `NO_EXTRA_ON_FORM`, `UNDER_A_DOLLAR`. Every other status: `NONE` |
+| `route` | string | `EXACT`, `SIMPLE`, `NONE` (`NONE` for `NOT_APPLICABLE` and `NO_PLAN`) |
+| `exactBlockedBy` | string or null | 20.4.3 codes; null when the exact route is available or the tax is `NOT_APPLICABLE` |
+| `exactBlockedSpouse` | 0, 1 or null | the person the code is about; null with a null code or `NO_TABLES` |
+| `simpleBlockedBy` | string or null | `PAY_CHANGED`, `PRIOR_WITHHELD_BLANK`; null when available or `NOT_APPLICABLE` |
+| `tax` | int | T_j |
+| `projected`, `balance` | int or null | 20.5.2; null for `NOT_APPLICABLE` and `NO_PLAN` |
+| `balanceAfter` | int or null | 20.5.3 to 20.5.5; `balance` for `OVER_WITHHELD`; 0 for `PAY_DIRECTLY` and `BALANCED`; null for `NOT_APPLICABLE`, `NO_PLAN`, `NEED_PAYCHECKS` |
+| `tolerance`, `readingGap`, `directPayment` | int | 20.5.2, 20.5.3; 0 where not set |
+| `dueDate` | string or null | `PAY_DIRECTLY` only |
+| `people` | array, one per person of `ReturnNext.people`, same order | FieldNext |
+
+FieldNext: `spouse` (0 or 1); `line` (`W4_STEP4C`, `IT2104_LINE3`, `IT2104_LINE4`, `IT2104_LINE5`, `NJW4_LINE5`, or `NONE`: not "NONE" exactly when `add` > 0 or `write` is not null); `share` (s_i or x_i of the split, else 0); `paychecks` (P_i, 0 when blank or not working); `add` (int, simple-route increase, else 0); `current`, `write` (int cents or null: exact-route `INCREASE` or `DECREASE` for a person with e_i > 0 or cut_i > 0, else null). Every other amount is whole dollars.
+
+Warnings (exact strings; the page rewrites each, section 11):
+
+| Code | Fires | String |
+|---|---|---|
+| NW1 | 20.4.1 | `<tag> next-year <path> is not a number; left blank.` |
+| NW2 | 20.4.1 | `<tag> next-year <path> was negative; set to 0.` |
+| NW3 | 20.4.1 | `<tag> next-year paychecks must be a whole number from 1 to 366; left blank.` |
+| NW4 | 20.4.1 | `<tag> next-year <path> is not valid; that form is not used.` |
+| NW5 | 20.4.1 | `withholdingPlan.extraShareA must be between 0 and 1; set to <v>.` (the PW9 string) |
+| NW6 | 20.5.8 | `<tag> extra withholding is more than half of each paycheck.` (the PW11 string) |
+| NW7 | 20.5.8 | `<tag> extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.` (the PW12 string) |
+
+### 20.7 Parameters
+
+- `PARAMS[2027].provisionalItems` gains, after item 22, item 23: "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used" (section 19.11 status of `nj.allowance` and `nj.rates`; K23; `research/35` A3). It is shown whatever the route, like every item (18.11 P4).
+- `PARAMS[year].paycheck.samePayTakesOutLess` (page only; no build output reads it): `true` for 2027, the direction of the simple route's error at the same pay and the same forms. Source: federal, every 2027 table threshold is higher at the same rates, so the 2027 amount is lower at every adjusted annual wage above the first bracket (`research/35` answer 1, B1.4); New York State, 2027 rates fell and brackets did not move (answer 2, B2.4: lower by $0.43 to $24.28 a paycheck in the tested grid); New York City, Yonkers nonresident and New Jersey, the same tables (answers 3 to 5). 2026: `null` (no research compares 2026 with 2025 paychecks). Note on New York: on the two recapture lines (single line 9, married line 10) the 2027 amount is above 2026 by at most a few cents at the top of the line (biweekly single 2027 505.96 + 1,922.99 x .1187 = 734.22 against 2026 514.19 + 1,922.99 x .1144 = 734.18); the page wording says "can take out slightly less", not "always".
+
+### 20.8 Page
+
+#### 20.8.1 Placement and heading
+
+| # | Rule |
+|---|---|
+| S1 | Its own navigation item "Plan for next year", after "Full breakdown" (`CATEGORIES` gains an entry after `full`). Before it, a divider "<Y> ends here". The W-4 helper section leaves "Taxes already paid" |
+| S2 | Heading "Plan for <Y + 1>", with " (provisional)" and the closed "Not yet published for <Y + 1>" list exactly as 18.11 P4 (the list now includes item 23). Under it: "Two questions. Uses everything you already entered." P5 of 18.11 applies (no `PARAMS[Y + 1]` or a thrown next-year call: "A plan for <Y + 1> is not available in this version.", and the catch-up stays usable) |
+| S3 | Order on the page: Question 1, Question 2, "For an exact plan: copy from your current forms" (closed), "Optional: fix the rest of <Y> too" (closed), "Your plan for <Y + 1>" (the result), "More" (closed). Each question and form shows one row per person in `w4People` ("You", "Spouse"; one-person statuses "You" only); nothing for a person with `workState` "none" |
+
+#### 20.8.2 Questions and forms
+
+| # | Rule |
+|---|---|
+| S4 | Question 1: "Do you expect your pay to change in <Y + 1>?" Per person: a slider with a minus and a plus button and a box "<Y + 1> pay" for the exact figure. The slider runs from -40% to +40% of this year's salary in steps of 1%; position k gives pay = salary + sign(k) x 500 x roundHalfUp(abs(k) x salary, 50,000) dollars (the change rounded to $500, as the mock); the buttons move k by one. Typing a figure sets the pay to it exactly and moves the slider to the nearest whole percent, held to -40 to 40. Shown beside it: "No change" when the pay equals this year's salary, else "+$X (+Y%)" or "-$X (-Y%)", X the dollar change and Y = 100 x abs(change) / salary rounded half up to one decimal. With a salary of 0 the slider is not shown, only the box. The box is saved only when it differs from this year's salary; a value equal to it is cleared. Hint under both people: "Slide, tap + and -, or type the exact figure." |
+| S5 | Question 2: "How many paychecks will you get in <Y + 1>?" One whole-number box per person, 1 to 366. Hint: "12 monthly, 24 twice a month, 26 every two weeks, 52 weekly. 27 or 53 if <Y + 1> has one extra payday." |
+| S6 | "For an exact plan: copy from your current forms", closed, one block per person. It opens by itself when that person's pay is moved away from this year's (and stays as the person leaves it after that). Intro: "Needed when your pay changes. With these, the plan gives the exact number to write in each field. Leave a box empty if the form line is empty. Copy the forms as they are now, before any change for the rest of <Y>." Blocks per person, only those that apply: Form W-4 (every working person); Form IT-2104 (`workState` "NY"); Form NJ-W4 (`workState` "NJ"); one other-state question (below) |
+| S7 | Form W-4 boxes: "Step 1(c)" with the three status words of 20.3; "Step 2(c) box checked?" No / Yes; "Step 3", "Step 4(a)", "Step 4(b)", "Step 4(c)" (step numbers only, 18.9). Form IT-2104: the three status boxes in the form's words; "Line 1" (allowances); "Line 3" ("New York State amount"); at a NYC home also "Line 2" and "Line 4" ("New York City amount"); at a Yonkers home also "Line 5" ("Yonkers amount"); at a NJ home "Form IT-2104.1, Part 1: percent of your work in New York State" (blank means all); for a Yonkers worker "Form IT-2104.1, Part 3: percent of your work in Yonkers" (blank means all). Form NJ-W4: "Line 2" with the five filing boxes in the form's words (`research/35` C3); "Line 3 letter" None, A, B, C, D, E; "Line 4" (allowances); "Line 5" ("Additional amount you want deducted from each pay") |
+| S8 | Other-state question, a two-answer choice No / Yes, blank until answered. NJ home and `workState` "NY": "Does your New York employer take New Jersey tax out of your pay?" New York home (NY, NYC, Yonkers) and `workState` "NJ": "Does your New Jersey employer take New York tax out of your pay?" (one answer for every New York tax that is optional for the person, 16.5). Hint: "Look for it on your pay stub." Reason (Simple plan 11): no source says how much a New York-only employer takes out for New Jersey (open point 19.13 item 6), and the household's withheld total cannot show whose employer took it (20.4.3); "No" is a fact the person reads off the stub, and the error if the employer starts taking some out next year can only give a refund |
+
+#### 20.8.3 Result
+
+| # | Rule |
+|---|---|
+| S9 | Title "Your plan for <Y + 1>". Headline by `headline.kind`: `OWE` "If you change nothing, you would owe about $<owe> for <Y + 1>." and, when `back` > 0, "You would also get about $<back> back." `REFUND` "If you change nothing, you would get about $<back> back for <Y + 1>." `EVEN` "If you change nothing, you would come out about even for <Y + 1>." `INCOMPLETE`: no headline; "To see your plan for <Y + 1>, fill in:" and the list of S12. Then by `headline.after`: "EVEN" with some field to change or pay directly: "Make these changes and you come out about even."; "REFUND": "After these changes you would still get about $<afterBack> back." Nothing to change at all: "You can leave your forms alone." |
+| S10 | "Each box below is one field on a real form, with what to write in it. Per paycheck." Then per person in `w4People` ("You", "Spouse"): one entry per FieldNext with line not "NONE", in tax order, each with three parts: the form ("Form W-4 (federal)", "Form IT-2104 (New York)", "Form NJ-W4 (New Jersey)"), the field with its printed label (`W4_STEP4C` 'Step 4(c), "Extra withholding"'; `IT2104_LINE3` 'Line 3, "New York State amount"'; `IT2104_LINE4` 'Line 4, "New York City amount"'; `IT2104_LINE5` 'Line 5, "Yonkers amount"'; `NJW4_LINE5` 'Line 5, "Additional amount you want deducted from each pay"'; `research/35` C1 to C3), and the value: simple route "what is there now + $<add>", exact route "write $<write>" (dollars; cents shown only when `write` is not a whole dollar). A person with no entry: "Nothing to change." |
+| S11 | Per tax, under the people, only where it applies: `PAY_DIRECTLY` the 18.11 P7 text, with the reason's note of 16.14 (out-of-state employer, Yonkers). `OVER_WITHHELD`: "<Tax>: about $<-balance> more than needed would be taken out in <Y + 1>. You get it back when you file." plus, `SIMPLE_VIEW`: "To lower it, copy your current forms below."; `NO_EXTRA_ON_FORM`: "Your forms have no extra amount on that line to lower."; and for `fed`, the Step 3 note of 18.11 P15. `DECREASE` with `balanceAfter` below -`tolerance`: "<Tax>: this lowers the extra to $0; about $<-balanceAfter> more than needed is still taken out." `NEED_PAYCHECKS`: "Enter how many paychecks <person> will get in <Y + 1>." |
+| S12 | `NO_PLAN`, per tax, from the two blocked-by codes (person named by `exactBlockedSpouse`, "you" or "your spouse"): `simpleBlockedBy` `PAY_CHANGED` with `exactBlockedBy` `FORMS_MISSING`: "<Tax>: copy <person's> <form> under For an exact plan." (joint: when that person's pay did not change, add "The tax already taken out is one total for both of you, so each of you needs the form.") `PAYCHECKS_MISSING`: "enter how many paychecks <person> will get". `PAYCHECKS_NOT_COVERED`: "the exact plan works for 12, 24, 26 or 52 paychecks (27 or 53 in a year with an extra payday)". `FORM_ENTRY_INVALID`: "check <person's> <form>; one entry is not valid". `OTHER_STATE_TAX_TAKEN_OUT`: "<Tax> for <person> is not covered when pay changes: no rule says how much a <state> employer takes out for <Tax>." `YONKERS_LOW_PAY`: "Yonkers tax is not covered below about $30,000 a year of Yonkers pay: employers may figure it two ways that differ there." `NO_TABLES`: "the exact plan is not available for <Y + 1>". `simpleBlockedBy` `PRIOR_WITHHELD_BLANK` (pay unchanged): "<Tax>: enter the <Tax> income tax taken out in <Y> under Tax already taken out, or copy your forms under For an exact plan." |
+| S13 | Who takes the extra (joint, two people in `w4People`): one choice under the people, "Split by pay", "All on you", "All on your spouse" or a percentage, the existing `withholdingPlan.extraShareA` box (section 16.14) moved here; shown only when some tax has two people with a share above 0, or the box holds a value. The catch-up reads the same value |
+| S14 | Warnings: NW1 to NW7 rewritten in plain words and pointed at the plan's own boxes (section 11, `WARNING_REWRITES`, `WARNING_KINDS`) |
+
+#### 20.8.4 Lines that state the routes' limits (always under the result, only when they apply)
+
+| # | When | Text |
+|---|---|---|
+| S15 | some tax on the simple route, `samePayTakesOutLess` true | "Uses the tax taken out in <Y>. At the same pay, <Y + 1> paychecks can take out slightly less (new tables), so you could owe a little. For an exact number, copy your current forms below." |
+| S16 | some tax on the simple route, `samePayTakesOutLess` null | "Uses the tax taken out in <Y>. <Y + 1> paychecks can take out more or less at the same pay. For an exact number, copy your current forms below." |
+| S17 | some tax on the simple route | "If you got 27 paychecks every two weeks or 53 weekly in <Y> and get one fewer in <Y + 1>, about one paycheck's tax less is taken out." (the count of <Y> is not asked) |
+| S18 | under "Tax already taken out" (section `sec-withheld`), replacing the hint "Year to date, from your last pay stubs." | "For all of <Y>: the year-to-date amounts on your last <Y> pay stub, or your W-2. The plan for <Y + 1> uses these." (Simple plan 12: the simple route needs full-year amounts; an amount for part of the year makes the plan ask for more than needed, which comes back as a refund) |
+| S19 | some tax on the exact route with `readingGap` > 0 | "Employers may figure <Tax names> two ways (rounding to the dollar, the higher single rate box, or New Jersey cafeteria plans); the plan uses the way that takes out less, so you may get up to about $<sum of readingGap> back." |
+| S20 | some tax on the exact route | "Your employer may round cents differently; this can change the year by about $1 for each tax." (open points 19.13 items 1, 2, 4: at most 1 cent a paycheck, under $1 over 53 paychecks) |
+| S21 | some field to change | "Give the new forms to your employer before your first <Y + 1> paycheck. A form for next year does not change this year's pay (Pub 15 2027 draft, K6 page 27), and an employer must start it by the first pay period ending 30 days after getting it (section 16.14)." |
+
+#### 20.8.5 "Optional: fix the rest of <Y> too"
+
+| # | Rule |
+|---|---|
+| S22 | The catch-up of section 16 as 18.11 P13 describes it, unchanged in its computation, moved into this closed section and renamed. Hint: "Fill this in to also see what to change now so <Y> comes out even." It holds every pay stub box: how often paid, paychecks left, per tax so far and on the latest paycheck, and its Fine-tune (pay per paycheck, paychecks before a new form starts). These are the **catch-up boxes**; 18.5 C1 sends a current-year stub only when one of them holds an entry. Every section 16.14 note, the projected line and the copy button stay |
+| S23 | Its January note becomes: "In January, take this extra back off and make the changes of the plan for <Y + 1> above." (the simple route says "what is there now + $X" about the line before any catch-up change; the exact route's "write $X" is a whole value and needs no undo). With no plan (S2, P5): section 16.14's "In January, give your employer a new form again. These amounts are too high for a whole year." |
+
+#### 20.8.6 "More" (closed)
+
+| # | Rule |
+|---|---|
+| S24 | "How this was figured": per return and tax not `NOT_APPLICABLE`: "<Tax>: tax for <Y + 1> $<tax>; on track to be taken out $<projected> (from your forms / from the tax taken out in <Y>); paychecks <P> (a couple: you <P_1>, your spouse <P_2>)." Then the lines of 20.8.4 S19 and S20 when they apply, and "Each paycheck is your <Y + 1> pay divided by your paychecks; 401(k), health and other amounts taken from pay are spread the same way." |
+| S25 | "Not yet published for <Y + 1>": the list of S2 (also shown under the heading) |
+| S26 | "What this plan does not cover": "A child who moves into an older age group in <Y + 1>." (18.11 P2); "Extra Social Security from two employers in <Y + 1>; the plan may take out a little more than needed." (18.4 I4); "Other amounts you entered (401(k), health, investments and the rest) are taken to stay the same in <Y + 1>."; "Bonuses and other pay outside the regular paycheck."; "A second job for one person."; "Paychecks paid before your new form starts."; "Yonkers tax for Yonkers pay below about $30,000 a year, on the exact plan."; "The New Jersey tax a New York employer takes out, when it takes some."; "New York's limit for dependent care money, if your employer uses it: it can only take out more, which comes back." (open point 19.13 item 9); and the 16.13 notes M2 to M5 and the 16.14 notes on employer agreement, out-of-state employers, Yonkers, "never a total" and never allowances, as 18.11 P11 lists them |
+
+#### 20.8.7 Saved data and export
+
+- New boxes are saved per year with the selected year Y's entries and exported under `you.nextYear` and `spouse.nextYear` (`docs/export-format.md`): `pay`, `paychecks`, `w4.*`, `it2104.*`, `njw4.*`, `otherStateTax`. Format stays 1; fields are only added; `STORAGE_VERSION` stays 3. `priorSalary` and `priorWithheld` are not saved: they are this year's `salary` and `withheld`.
+- Old files and old saved data load unchanged. `nextYear.checksBeforeChange` (18.11 P14) is kept in the file and in saved data and restored, but no longer sent (the plan counts every paycheck; S26). The pay stub fields (`paystub.frequency`, `paystub.payPerCheck`, `paystub.withheldPerCheck.*`, `paystub.checksLeft`, `paystub.checksBeforeChange`, `paystub.withheldToDate.*`) keep their meaning and now feed only the catch-up. `withholdingPlan.extraShareA` keeps its meaning and feeds both.
+
+### 20.9 Section 19 open points: who is affected and what the plan does
+
+| Open point (19.13) | Who | What the plan does |
+|---|---|---|
+| 1 Federal cents | every exact-route federal amount, at most 1 cent a paycheck | stated tolerance (S20) |
+| 2 New York Method 3 cents and Yonkers order | New York net wages of about $1,077,550 a year single, $2,155,350 married or more, at most 1 cent | stated tolerance (S20) |
+| 3 "Married, but withhold at higher single rate" | people who check that IT-2104 box (K17 tells couples with combined wages under $107,650 to check it) | covered: both Table B readings, the smaller used, `readingGap` stated (20.5.1, S19) |
+| 4 IT-2104.1 product cents | nonresidents with a percentage below 100, under 1 cent of tax | stated tolerance (S20) |
+| 5 Yonkers Method 7 against 8 | Yonkers workers paid below the last line (about $30,000 a year) | exact route not covered (`YONKERS_LOW_PAY`); the simple route applies while pay is unchanged (S12) |
+| 6 New Jersey tax at a New York employer | New Jersey residents working in New York | the other-state question (S8): "No" counts 0, exact while the employer keeps taking none, and a later start can only give a refund; "Yes" is not covered on the exact route (`OTHER_STATE_TAX_TAKEN_OUT`) and falls back to the simple route while pay is unchanged. Deriving it from this year's New Jersey amount is exact only when nobody on the return has New Jersey as a required tax; for the default household (joint, New Jersey home, one New York job and one New Jersey job) the total cannot show whose employer took it, so the question is used instead (Simple plan 11) |
+| 7 Which New York amounts reduce New Jersey | New Jersey residents at a Yonkers job whose employer takes out New Jersey tax | inside point 6's "Yes": not covered |
+| 8 New Jersey cafeteria plans | New Jersey workers with health premiums, health FSA, HSA or dependent care FSA through pay | covered: both wage readings, the smaller used, `readingGap` stated |
+| 9 New York dependent care limit | New York workers with a dependent care FSA above $5,000 | federal wage used; an employer that uses the $5,000 limit takes out more, which only gives a refund; S26 says so |
+| 10 New Jersey 2027 tables | every exact-route New Jersey amount for 2027 | provisional item 23 (20.7) |
+
+### 20.10 Invariants
+
+NY1 to NY9 are checked by the comparison harness on generated next-year households (section 2 inputs with `year` Y + 1, no `withheld`, no `socialSecurityWithheld`, `nextYear` on every person on the returns with: `priorSalary` equal or not to `salary`; `priorWithheld` blank, 0 or amounts; `paychecks` blank, each covered count and other values; forms blank, partial, complete and invalid; every status choice; line amounts 0, small and large). NP1 and NP2 are page tests.
+
+1. **NY1. No input, no change.** With no `nextYear` on any person, the result has no `nextYearPlan` key and is byte-identical to the result without the plan.
+2. **NY2. The plan never moves other outputs.** `filingStatus`, `home`, `values`, `warnings`, `returns` and `withholdingPlan` are identical with and without every `nextYear` key.
+3. **NY3. Routes.** `EXACT` only when every R/O person passes 20.4.3 checks 1 to 7; `SIMPLE` only when every person on the return has pay unchanged and the prior amount is not blank; `SIMPLE` never when `EXACT` is available.
+4. **NY4. Increase covers the shortfall.** For `INCREASE`: -`tolerance` <= `balanceAfter` <= 0 and the sum of `share` equals `balance`.
+5. **NY5. Decrease never causes owing.** For `DECREASE`: `balance` < `balanceAfter` <= 0; every `write` is 0 or more and at most `current`.
+6. **NY6. Write it and recompute.** For an exact-route `INCREASE` or `DECREASE`, setting each person's line to `write` and running again gives `balance` equal to this run's `balanceAfter` for that tax, and the same route.
+7. **NY7. Exact projection.** On the exact route, `projected` = floor((sum over R/O people of the smallest reading x P_i + 50) / 100), each reading as section 19 computes it.
+8. **NY8. Joint swap and separate.** Swapping the two people (every per-person key including `nextYear`) and `extraShareA` s with 1 - s swaps every FieldNext's numbers and `exactBlockedSpouse`, and leaves every tax-level and headline value identical, under the conditions of 16.11 invariant 11. For separate, each return depends only on its own spouse.
+9. **NY9. Simple projection.** On the simple route, `projected` = the prior amount in cents rounded half up to whole dollars.
+10. **NP1. The input the page builds.** X' equals X with exactly the changes of 18.4 I1 to I5 (I2 as changed) and I6 to I8; no catch-up box appears in X'.
+11. **NP2. The plan never moves the current year.** Filling, changing or clearing either question, any form box or the other-state answer leaves the current-year input X, and its result, byte-identical.
+
+### 20.11 Worked cases
+
+All for Y = 2026 (plan year 2027), at stage level like 16.12: both builds expose the stage (`_internal.planNextYear` in the engine, `plan_next_year` in the reference), taking the year, filing status, home, the cleaned people (`workState`, `salary`, Yonkers worker flag, the five yearly pre-tax amounts), the raw `nextYear` per person, the raw `withholdingPlan`, and per return the values of 16.7.1. The tax values are the 2027 returns worked in 18.14 (named per case), so every case is also a whole household. Common: no pre-tax deductions; Additional Medicare withheld 0; `fed_excess_ss_credit` absent; New York City and Yonkers `NOT_APPLICABLE`; share blank (split by pay); forms not named are blank (not chosen); `priorSalary` equals `salary` unless a raise or cut is stated. Every per-paycheck amount comes from section 19 with the 2027 tables of 19.11; "fed a / b" is the federal amount without and with dollar rounding.
+
+Every number was computed twice on 2026-12-15 by two separate scripts: one in integer cents as 19.2 and this section write it, one in decimal dollars with each rounding done by quantizing half up to the cent; both agree to the cent on every case.
+
+**Case 1: simple route, increase.** Single, NJ home, New Jersey job, salary 78,000 (18.14 case 1: fed T 8,055, nj T 2,780). Prior withheld fed 6,500, nj 2,080; paychecks 26; no forms.
+
+- fed: exact blocked `FORMS_MISSING` (spouse 0); simple. projected 6,500; balance 1,555; E = you; e = ceil(1,555 / 26) = 60; `add` 60; balanceAfter 1,555 - 1,560 = -5; tolerance 25.
+- nj: simple; projected 2,080; balance 700; e = ceil(700 / 26) = 27; balanceAfter -2.
+- Headline `OWE`, owe 2,255, back 0, after "EVEN". Page: "You: Form W-4 (federal), Step 4(c), "Extra withholding": what is there now + $60"; NJ-W4 line 5: "what is there now + $27". The same figures as 18.14 case 1, worked there by section 16 from the latest paycheck (250 x 26 = 6,500; 80 x 26 = 2,080).
+
+**Case 2: simple route, refund.** Single, NJ home, New Jersey job, salary 91,000 (18.14 case 6: fed 10,915, nj 3,608). Prior fed 13,000, nj 4,160; paychecks 26.
+
+- fed: balance 10,915 - 13,000 = -2,085: `OVER_WITHHELD`, `SIMPLE_VIEW`, balanceAfter -2,085. nj: -552, the same.
+- Headline `REFUND`, back 2,637 (2,085 > 25), after "REFUND", afterBack 2,637. Page: S11 with "To lower it, copy your current forms below." and the P15 Step 3 note for federal.
+
+**Case 3: exact route, increase on Form W-4 and IT-2104; New Jersey not taken out.** Single, NJ home, New York job, salary 48,000, interest 4,000 (18.14 case 5: fed 3,995, ny 2,002, nj 102). Paychecks 12 (N 12); W-4 "single", nothing else; IT-2104 "single", lines blank, `nyPercent` blank (100%); `otherStateTax` "no". Prior fed 3,600, ny 1,900, nj 0 (not used: the exact route wins).
+
+- g = 4,000.00; w_fed = 4,000.00. fed: 1c 48,000; 1i 39,400; row 20,800: 1,280 + 12% x 18,600 = 3,512; / 12 = 292.6667: a = 292.67, b = 293.00; x = 292.67. C = 292.67 x 12 = 3,512.04; projected 3,512; balance 483; e = ceil(483 / 12) = 41; `current` 0, `write` 4,100 cents ("write $41"); balanceAfter 483 - 492 = -9; readingGap ceil(0.33 x 12 = 3.96) = 4.
+- ny: net 4,000.00 - 616.70 = 3,383.30; line 4 (1,158: .0530, 47.67): 2,225.30 x .0530 = 117.9409, 117.94; 165.61. C = 1,987.32; projected 1,987; balance 15; e = ceil(15 / 12) = 2; "write $2" on line 3; balanceAfter -9.
+- nj: optional, "no": 0. projected 0; balance 102; E empty (no NJ-W4 line at a New York job): `PAY_DIRECTLY`, `OUT_OF_STATE_EMPLOYER`, directPayment 102, dueDate "2028-01-18".
+- Headline `OWE`, owe 600, after "EVEN".
+- **3b**: `otherStateTax` "yes", prior nj 60. nj: exact blocked `OTHER_STATE_TAX_TAKEN_OUT` (spouse 0); simple (pay unchanged): projected 60; balance 42; `PAY_DIRECTLY`, `OUT_OF_STATE_EMPLOYER`, directPayment 42. fed and ny as case 3.
+
+**Case 4: exact route, decrease on Form W-4 and NJ-W4.** Single, NJ home, New Jersey job, salary 91,000 (fed 10,915, nj 3,608, 18.14 case 6). Paychecks 26; W-4 "single", Step 4(c) 100; NJ-W4 box 1 (Rate A), line 5 30.
+
+- g = w = 3,500.00. fed: 1i 91,000 - 8,600 = 82,400; row 60,025: 5,987 + 22% x 22,375 = 10,909.50; / 26 = 419.5962; + 100: a = 519.60, b = 520.00. C = 13,509.60; projected 13,510; balance -2,595. E' = you (c 10,000 cents); cut = min(10,000, 100 x floor(2,595 / 26) = 9,900) = 9,900; `write` 100 ("write $1" on Step 4(c)); C after = 1,350,960 - 9,900 x 26 = 1,093,560 cents; balanceAfter 10,915 - 10,936 = -21 (within tolerance 25). `DECREASE`. readingGap ceil(0.40 x 26 = 10.40) = 11.
+- nj: over 2,885: 113.00 + 7% x 615.00 = 156.05; + 30 = 186.05. C = 4,837.30; projected 4,837; balance -1,229; cut = min(3,000, 100 x floor(1,229 / 26) = 4,700) = 3,000; `write` 0; C after 405,730; balanceAfter 3,608 - 4,057 = -449. `DECREASE`.
+- Headline `REFUND`, back 3,824, after "REFUND", afterBack 449 (federal -21 is within 25). Page S11: "New Jersey: this lowers the extra to $0; about $449 more than needed is still taken out."
+
+**Case 5: a raise with no forms.** Case 1's person, `priorSalary` 78,000, Question 1 91,000 (so `salary` 91,000; values of 18.14 case 6). No forms.
+
+- fed and nj: `NO_PLAN`, exactBlockedBy `PAYCHECKS_MISSING` when Question 2 is blank, `FORMS_MISSING` with paychecks 26; simpleBlockedBy `PAY_CHANGED`. Headline `INCOMPLETE`. Page S12: "Federal: copy your Form W-4 under For an exact plan." and the same for NJ-W4.
+
+**Case 6: the raise with forms.** Case 5 with paychecks 26, W-4 "single", NJ-W4 box 1.
+
+- fed: a = 419.60, b = 420.00; C = 10,909.60; projected 10,910; balance 5; e = ceil(5 / 26) = 1; "write $1"; balanceAfter -21; readingGap 11.
+- nj: 156.05 x 26 = 4,057.30; projected 4,057; balance -449; no line 5 amount: `OVER_WITHHELD`, `NO_EXTRA_ON_FORM`.
+- Headline `OWE`, owe 5, back 449: "...owe about $5 for 2027. You would also get about $449 back." after "REFUND", afterBack 449.
+
+**Case 7: a pay cut.** Case 1's person, `priorSalary` 78,000, Question 1 68,625 (18.14 R1: fed 5,987, nj 2,244). Paychecks 26; W-4 "single", Step 4(c) 50; NJ-W4 box 1 and line 3 letter "B" (rate B).
+
+- g = roundHalfUp(6,862,500, 26) = 263,942 cents = 2,639.42. fed: 1c 68,624.92; 1i 60,024.92 (below 60,025: row 20,800); 1,280 + 12% x 39,224.92 = 5,986.9904; / 26 = 230.2689; + 50: a = 280.27, b = 280.00; x = 280.00 (the dollar reading is the smaller here). C = 7,280.00; balance -1,293; cut = min(5,000, 100 x floor(1,293 / 26) = 4,900) = 4,900; "write $1"; balanceAfter 5,987 - 6,006 = -19. readingGap ceil(0.27 x 26 = 7.02) = 8.
+- nj: Rate B over 1,923: 35.00 + 2.7% x 716.42 = 19.34334, 19.34; 54.34. C = 1,412.84; projected 1,413; balance 831; e = 32; "write $32"; balanceAfter -1.
+- Headline `OWE`, owe 831, back 1,293, after "EVEN".
+
+**Case 8: New York City, IT-2104 lines 3 and 4.** Single, NYC home, New York job, salary 120,000 (18.14 case 4: fed 17,290, ny 6,069, nyc 3,904). Paychecks 24; W-4 "single"; IT-2104 "single", line 1 1, line 2 1, line 3 20.
+
+- w = 5,000.00. fed: a = 720.40, b = 720.00; C = 17,280.00; balance 10; e = 1, "write $1"; balanceAfter -14; readingGap 10.
+- ny: 253.91 (19.12 N1) + 20 = 273.91; C = 6,573.84; projected 6,574; balance -505; cut = min(2,000, 100 x floor(505 / 24) = 2,100) = 2,000; "write $0" on line 3; balanceAfter 6,069 - 6,094 = -25 (tolerance 23: after "REFUND").
+- nyc: 188.80 (19.12 C1); C = 4,531.20; projected 4,531; balance -627; line 4 blank: `OVER_WITHHELD`, `NO_EXTRA_ON_FORM`.
+- Headline `OWE`, owe 10, back 1,132, after "REFUND", afterBack 25 + 627 = 652.
+
+**Case 9: joint couple, both simple, split by pay.** Joint, NJ home (18.14 case 2: fed 15,899, ny 4,946, nj 2,802). Spouse 1 New York job, salary 104,000, paychecks 26; Spouse 2 New Jersey job, salary 72,000, paychecks 24. Prior withheld (household, on Spouse 1) fed 14,000, ny 5,720, nj 2,160.
+
+- fed: balance 1,899; E both; weights 10,400,000 and 7,200,000; d_2 = floor((2 x 1,899 x 7,200,000 + 17,600,000) / 35,200,000) = 777; d_1 = 1,122. e_1 = ceil(1,122 / 26) = 44; e_2 = ceil(777 / 24) = 33; balanceAfter 1,899 - 1,144 - 792 = -37; tolerance 25 + 23 = 48.
+- ny: balance -774, `OVER_WITHHELD` `SIMPLE_VIEW`. nj: E = Spouse 2 (Spouse 1 has no NJ-W4 line); e = ceil(642 / 24) = 27; balanceAfter -6.
+- Headline `OWE`, owe 2,541, back 774, after "REFUND", afterBack 774.
+
+**Case 10: joint couple, one raise with forms, the other unchanged without forms.** Case 9's household with Spouse 1's `priorSalary` 100,000 and Question 1 104,000 (so the values are 18.14 case 2's). Spouse 1: paychecks 26, W-4 "joint", Step 3 4,600; IT-2104 "married", line 1 2, `nyPercent` blank; `otherStateTax` "no". Spouse 2: paychecks 24, no forms.
+
+- fed: exact blocked `FORMS_MISSING`, spouse 1 (Spouse 2); simple blocked `PAY_CHANGED`: `NO_PLAN`. Page: "Federal: copy your spouse's Form W-4 under For an exact plan. The tax already taken out is one total for both of you, so each of you needs the form."
+- ny: R/O people Spouse 1 only: exact. net 4,000.00 - (305.80 + 77.00) = 3,617.20; line 5 (3,102: .0580, 158.04): 515.20 x .0580 = 29.8816, 29.88; 187.92. C = 4,885.92; projected 4,886; balance 60; e = 3, "write $3" on line 3; balanceAfter -18.
+- nj: R/O people both (optional for Spouse 1, required for Spouse 2); Spouse 2's NJ-W4 not chosen: `NO_PLAN`, `FORMS_MISSING`, spouse 1.
+- Headline `INCOMPLETE`.
+- **10b**: Spouse 2 adds W-4 "joint" and NJ-W4 box 2 (Rate B), line 4 2. fed: Spouse 1 w 4,000.00: 1c 104,000; 1i 91,100; row 45,900: 2,560 + 12% x 45,200 = 7,984; X = 7,984 - 4,600 = 3,384; / 26 = 130.1538: a = 130.15, b = 130.00. Spouse 2 w 3,000.00: 1c 72,000; 1i 59,100; row 45,900: 2,560 + 12% x 13,200 = 4,144; / 24 = 172.6667: a = 172.67, b = 173.00. C = 130.00 x 26 + 172.67 x 24 = 3,380.00 + 4,144.08 = 7,524.08; projected 7,524; balance 8,375 (both W-4s on "joint" without the Step 2 box, each job figured as the only one). Split: d_2 = floor((2 x 8,375 x 7,200,000 + 17,600,000) / 35,200,000) = 3,426; d_1 = 4,949; e_1 = ceil(4,949 / 26) = 191, e_2 = ceil(3,426 / 24) = 143; "write $191" and "write $143" on Step 4(c); balanceAfter 8,375 - 4,966 - 3,432 = -23; readingGap ceil(0.15 x 26 + 0.33 x 24 = 11.82) = 12. ny as case 10. nj: Spouse 2 x = 3,000.00 - 2 x 41.60 = 2,916.80; Rate B twice a month over 2,083: 37.50 + 2.7% x 833.80 = 22.5126, 22.51; 60.01; Spouse 1 0. C = 1,440.24; projected 1,440; balance 1,362; E = Spouse 2; e = ceil(1,362 / 24) = 57; balanceAfter -6. Headline `OWE`, owe 9,797, after "EVEN". Large extra: Spouse 1 E_sum 194, exact on every tax, 19,400 + 13,000 + 18,792 + 0 = 51,192 <= 400,000 and 1,940,000 <= 50 x 400,000; Spouse 2 E_sum 200, 20,000 + 17,267 + 6,001 <= 300,000 and 2,000,000 <= 15,000,000: no warning.
+
+**Case 11: married filing separately, one simple and one exact.** NY home (18.14 case 3). Return A, Spouse 1: New York job, salary 72,000 (fed 6,735, ny 3,229), paychecks 12, prior (own) fed 6,000, ny 3,600, no forms. Return B, Spouse 2: New Jersey job, salary 78,000 (fed 8,055, ny 765, nj 2,780), paychecks 52, W-4 "single", NJ-W4 box 3 (Rate A), `otherStateTax` "no".
+
+- Return A, simple: fed balance 735, e = ceil(735 / 12) = 62, balanceAfter -9. ny balance -371, `OVER_WITHHELD` `SIMPLE_VIEW`.
+- Return B, exact: w = 1,500.00. fed: 1c 78,000; 1i 69,400; 5,987 + 22% x 9,375 = 8,049.50; / 52 = 154.7981: a = 154.80, b = 155.00; C = 8,049.60; projected 8,050; balance 5; e = 1; balanceAfter -47 (tolerance 51); readingGap ceil(0.20 x 52 = 10.40) = 11. nj: weekly Rate A over 1,442: 56.35 + 7% x 58.00 = 60.41; C = 3,141.32; projected 3,141; balance -361; `OVER_WITHHELD` `NO_EXTRA_ON_FORM`. ny: optional, "no": 0; balance 765; `PAY_DIRECTLY`, `OUT_OF_STATE_EMPLOYER`, directPayment 765, dueDate null (18.10.7: no 2027 New York date; P7 prints none).
+- Headline (both returns): owe 735 + 5 + 765 = 1,505, back 371 + 361 = 732: `OWE`; after "REFUND", afterBack 732.
+
+**Case 12: "Married, but withhold at higher single rate".** Joint, NJ home (18.14 case 8: fed 11,107, ny 5,855, nj 0). Spouse 1 New York job, salary 130,000, paychecks 26, W-4 "joint", IT-2104 "higherSingle", line 1 blank, `otherStateTax` "no"; Spouse 2 `workState` "none".
+
+- w = 5,000.00. fed: 1i 130,000 - 12,900 = 117,100; 2,560 + 12% x 71,200 = 11,104; / 26 = 427.0769: a = 427.08, b = 427.00; C = 11,102.00; balance 5; e = 1; readingGap ceil(0.08 x 26 = 2.08) = 3.
+- ny: reading A (single Table B 284.60): net 4,715.40; line 7 (4,140: .0744, 223.04): 575.40 x .0744 = 42.80976, 42.81; 265.85 (as 19.12 X1). Reading B (married Table B 305.80, single lines): net 4,694.20; 554.20 x .0744 = 41.23248, 41.23; 264.27. x = 264.27; C = 6,871.02; projected 6,871; balance -1,016; line 3 blank: `OVER_WITHHELD`, `NO_EXTRA_ON_FORM`; readingGap ceil(1.58 x 26 = 41.08) = 42.
+- nj: optional for Spouse 1, "no": 0; T 0, applicable: `BALANCED`.
+- Headline `OWE`, owe 5, back 1,016. Page S19 with $45 (3 + 42).
+
+**Case 13: 27 paychecks.** Case 1's person with paychecks 27.
+
+- Simple: fed e = ceil(1,555 / 27) = 58, balanceAfter 1,555 - 1,566 = -11 (tolerance 26). nj e = ceil(700 / 27) = 26, balanceAfter -2.
+- Exact (W-4 "single", NJ-W4 box 1; N 26): g = roundHalfUp(7,800,000, 27) = 288,889 cents = 2,888.89. fed: 1c 75,111.14; 1i 66,511.14; 5,987 + 22% x 6,486.14 = 7,413.9508; / 26 = 285.1520: a = 285.15, b = 285.00; C = 285.00 x 27 = 7,695.00; balance 360; e = ceil(360 / 27) = 14; "write $14"; balanceAfter -18; readingGap ceil(0.15 x 27 = 4.05) = 5. nj: 113.00 + 7% x 3.89 = 113.2723, 113.27; C = 3,058.29; projected 3,058; balance -278; `OVER_WITHHELD` `NO_EXTRA_ON_FORM`.
+
+**Case 14: a count outside the four frequencies.** Case 1's person with paychecks 10 and W-4 "single": fed exact blocked `PAYCHECKS_NOT_COVERED` (spouse 0); simple (pay unchanged): e = ceil(1,555 / 10) = 156, balanceAfter -5. nj: exact blocked `FORMS_MISSING`; simple: e = 70, balanceAfter 0.
+
+**Case 15: statuses only.**
+
+- 15a, Yonkers low pay: single, NJ home, Yonkers worker, salary 20,000, paychecks 26, IT-2104 "single": v = roundHalfUp(2,000,000, 26) = 76,923 cents = 769.23, below 1,154.00: yonkers exact blocked `YONKERS_LOW_PAY`; with pay unchanged and a prior Yonkers amount, `SIMPLE`; with pay changed, `NO_PLAN`.
+- 15b, an invalid entry: case 6 with `w4.step4c` "abc": NW4 `Spouse 1 next-year w4.step4c is not valid; that form is not used.`; fed `NO_PLAN`, exactBlockedBy `FORM_ENTRY_INVALID`; nj as case 6.
+- 15c, prior blank: case 1 with `priorWithheld.nj` blank: nj `NO_PLAN`, exactBlockedBy `FORMS_MISSING`, simpleBlockedBy `PRIOR_WITHHELD_BLANK`; headline `INCOMPLETE`.
+- 15d, no plan input: any 2027 input without `nextYear`: no `nextYearPlan` key (NY1).

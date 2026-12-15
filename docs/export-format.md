@@ -138,6 +138,31 @@ Since the plan for next year (`docs/spec.md` section 18), the same entries feed 
 |---|---|---|---|
 | `you.nextYear.checksBeforeChange` / `spouse.nextYear.checksBeforeChange` | whole number | Paychecks next year paid before the new form starts | empty (0) |
 
+Since the simple plan for next year (`docs/spec.md` section 20), `nextYear.checksBeforeChange` is kept in the file and restored, but no longer sent: the plan counts every paycheck from the first one. The pay stub fields above keep their meaning and now feed only "Optional: fix the rest of <year> too" (the catch-up). `withholdingPlan.extraShareA` keeps its meaning and feeds both the catch-up and the plan.
+
+### Plan for next year: `you.nextYear` and `spouse.nextYear`
+
+Added with the simple plan for next year (format 1, added fields only). Each person's own in every filing status. All are saved with the selected year's entries and describe the following year. A file without them imports exactly as before, with an empty plan. A page from before them skips them as unknown fields and lists them. An empty field means the box is empty; for a form line that means the line is empty on the form.
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.nextYear.pay` / `spouse.nextYear.pay` | money | Expected pay for the next year. Written only when it differs from this year's `salary` | empty (same as this year) |
+| `you.nextYear.paychecks` / `spouse.nextYear.paychecks` | whole number, 1 to 366 | How many paychecks the person gets in the next year | empty |
+| `you.nextYear.w4.status` / `spouse.nextYear.w4.status` | `"single"`, `"joint"` or `"hoh"` | Form W-4 Step 1(c): "Single or Married filing separately", "Married filing jointly or Qualifying surviving spouse", "Head of household" | empty |
+| `you.nextYear.w4.step2` / `spouse.nextYear.w4.step2` | `true` or `false` | Form W-4 Step 2(c) box checked | empty (not checked) |
+| `you.nextYear.w4.step3`, `.w4.step4a`, `.w4.step4b`, `.w4.step4c` (and the same under `spouse`) | money | Form W-4 Steps 3, 4(a), 4(b), 4(c) as they are now | empty |
+| `you.nextYear.it2104.status` / `spouse.nextYear.it2104.status` | `"single"`, `"married"` or `"higherSingle"` | Form IT-2104 status box: "Single or Head of household", "Married", "Married, but withhold at higher single rate" | empty |
+| `you.nextYear.it2104.line1`, `.it2104.line2` (and under `spouse`) | whole number | Form IT-2104 lines 1 and 2 (allowances) | empty |
+| `you.nextYear.it2104.line3`, `.it2104.line4`, `.it2104.line5` (and under `spouse`) | money | Form IT-2104 lines 3, 4, 5 (New York State, New York City and Yonkers amounts) | empty |
+| `you.nextYear.it2104.nyPercent`, `.it2104.yonkersPercent` (and under `spouse`) | number, 0 to 100 | Form IT-2104.1 Part 1 and Part 3 percentages | empty (all) |
+| `you.nextYear.njw4.filingBox` / `spouse.nextYear.njw4.filingBox` | whole number, 1 to 5 | Form NJ-W4 line 2, the box checked | empty |
+| `you.nextYear.njw4.rate` / `spouse.nextYear.njw4.rate` | `"A"`, `"B"`, `"C"`, `"D"` or `"E"` | Form NJ-W4 line 3 letter | empty (none) |
+| `you.nextYear.njw4.line4` / `spouse.nextYear.njw4.line4` | whole number | Form NJ-W4 line 4 (allowances) | empty |
+| `you.nextYear.njw4.line5` / `spouse.nextYear.njw4.line5` | money | Form NJ-W4 line 5 | empty |
+| `you.nextYear.otherStateTax` / `spouse.nextYear.otherStateTax` | `"no"` or `"yes"` | Whether the employer takes the other state's tax out of this person's pay (New Jersey tax at a New York job, or New York tax at a New Jersey job for a New York home) | empty |
+
+The page sends these only for people on the household's returns, and the form fields only for the forms that apply to the person's job and home; entries for other forms stay in the file and are restored when they apply again.
+
 ### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
 
 Added with the "Less common situations" section (format 1, added fields only). Each person's own in every filing status (unlike `withheld`, which is the household total). A file without them imports exactly as before. A page from before them skips them as unknown fields and lists them.
@@ -167,6 +192,7 @@ The names follow the input the page sends to the calculation (`spouses[0]` is `y
 - `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group. At a New York home, `age4to5` of the `under6` children are sent at age 4 and the rest at age 3.
 - `home` becomes the calculation's `home` (left out for `"NJ"`). `workInYonkers` is sent as `true` only when it is used.
 - `withheld` is the household total; the calculation gets it on the first person. With `"separate"` it is your own, and `spouse.withheld` goes on the second person.
+- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names, with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.
 - `allocation.*Share*` are the calculation's own names; the page shows and saves them as percentages.
