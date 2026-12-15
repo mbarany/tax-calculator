@@ -3573,7 +3573,7 @@ def _np_clean(tag, ny, warn):
     forms = {}
     for grp in ("w4", "it2104", "njw4"):
         g = ny.get(grp)
-        f = {"invalid": False}
+        f = {"invalid": False, "chosen": set()}      # chosen: choice keys that are not blank (Simple plan 15)
 
         def bad(key, f=f, grp=grp):
             f["invalid"] = True
@@ -3604,6 +3604,7 @@ def _np_clean(tag, ny, warn):
             f[key] = None
             if _wh_blank(v):
                 continue
+            f["chosen"].add(key)
             if isinstance(v, str) and v in allowed:
                 f[key] = v
             else:
@@ -3622,6 +3623,7 @@ def _np_clean(tag, ny, warn):
             v = _wh_sub(g, "filingBox")
             f["filingBox"] = None
             if not _wh_blank(v):
+                f["chosen"].add("filingBox")
                 if _np_whole(v) and 1 <= D(str(v)) <= 5:
                     f["filingBox"] = int(D(str(v)))
                 else:
@@ -3637,7 +3639,7 @@ def _np_clean(tag, ny, warn):
                 bad("step2")
         forms[grp] = f
     v = ny.get("otherStateTax")
-    forms["other"] = {"invalid": False, "value": None}
+    forms["other"] = {"invalid": False, "value": None, "chosen": not _wh_blank(v)}
     if not _wh_blank(v):
         if isinstance(v, str) and v in ("no", "yes"):
             forms["other"]["value"] = v
@@ -3673,21 +3675,22 @@ def _np_wages(p):
 
 
 def _np_form_for(p, home, j):
-    """20.4.3 check 4: (form key, missing?) for an R/O person and tax j."""
+    """20.4.3 check 3: (form key, missing?) for an R/O person and tax j. Only a blank choice is missing;
+    a present but invalid choice is chosen (Simple plan 15) and fails check 5 instead."""
     req, opt, _ = _wh_roles(p, home, j)
     F = p["forms"]
     if opt:
-        return "other", F["other"]["value"] is None
+        return "other", not F["other"]["chosen"]
     if j == "fed":
-        return "w4", F["w4"]["status"] is None
+        return "w4", "status" not in F["w4"]["chosen"]
     if j in ("ny", "nyc", "yonkers"):
-        return "it2104", F["it2104"]["status"] is None
-    return "njw4", F["njw4"]["rate"] is None and F["njw4"]["filingBox"] is None
+        return "it2104", "status" not in F["it2104"]["chosen"]
+    return "njw4", not ({"rate", "filingBox"} & F["njw4"]["chosen"])
 
 
 def _np_exact_block(year, home, j, ro):
-    """20.4.3: first failing check over the R/O people in spouse order. Checks 3 and 4 run as 4 then 3
-    (worked case 20.11 case 14: paychecks 10 and no NJ-W4 gives FORMS_MISSING for nj)."""
+    """20.4.3 (Simple plan 16): person first, in spouse order; for each, checks 1 to 7 in table order; the first
+    person failing any check gives the spouse and that person's first failing check."""
     for p in ro:
         i = p["i"]
         if "paycheck" not in PARAMS[year]:
@@ -3712,14 +3715,18 @@ def _np_exact_block(year, home, j, ro):
     return None, None
 
 
-def _np_readings(year, home, j, p):
-    """20.5.1: the readings (cents per paycheck) for an R/O person on the exact route."""
+def _np_readings(year, home, j, p, line=None):
+    """20.5.1: the readings (cents per paycheck) for an R/O person on the exact route. line, when given, replaces
+    the person's change line for j (NP_LINE_VALUE) in cents: x_ij(v) of 20.5.1, by calling section 19 again."""
     req, opt, _ = _wh_roles(p, home, j)
     if opt:
         return [0]
     N = NP_TABLE_N[p["P"]]
     wg = _np_wages(p)
     w = wg["fed"]
+    if line is not None:
+        grp, key = NP_LINE_VALUE[j]
+        p = dict(p, forms=dict(p["forms"], **{grp: dict(p["forms"][grp], **{key: line})}))
     if j == "fed":
         f = p["forms"]["w4"]
         args = (year, w, N, f["status"], f["step2"], f["step3"], f["step4a"], f["step4b"], f["step4c"])
@@ -3826,19 +3833,25 @@ def _np_tax(year, home, j, ppl, T, prior, a, xs, es):
             if not E2:
                 t.update(status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", balanceAfter=bal)
             else:
-                x = _np_split(-bal, E2, a)
-                cut = {}
+                x = _np_split(-bal, E2, a)                 # 20.5.4 step 1
+                cut, drop = {}, {}
                 for p in E2:
-                    field[p["i"]]["share"] = x[p["i"]]
-                    cut[p["i"]] = min(c[p["i"]], 100 * (x[p["i"]] // p["P"]))
-                if sum(cut.values()) == 0:
+                    i = p["i"]
+                    field[i]["share"] = x[i]
+                    cut[i] = min(c[i], 100 * (x[i] // p["P"]))
+                    # step 2: the drop per paycheck by calling section 19 again with the new line, never c - cut
+                    drop[i] = min(_np_readings(year, home, j, p)) - min(_np_readings(year, home, j, p, c[i] - cut[i]))
+                    if drop[i] == 0:
+                        cut[i] = 0
+                C2 = C - sum(drop[p["i"]] * p["P"] for p in E2)            # step 3, 0 or more
+                after = T - (C2 + 50) // 100                                # step 4
+                if after == bal:
                     t.update(status="OVER_WITHHELD", reason="UNDER_A_DOLLAR", balanceAfter=bal)
                 else:
                     for p in E2:
                         if cut[p["i"]] > 0:
                             field[p["i"]].update(line=NP_LINE[j], current=c[p["i"]], write=c[p["i"]] - cut[p["i"]])
-                    after = C - sum(cut[p["i"]] * p["P"] for p in E2)
-                    t.update(status="DECREASE", balanceAfter=T - (after + 50) // 100)
+                    t.update(status="DECREASE", balanceAfter=after)
     else:
         t.update(status="BALANCED", balanceAfter=0)
     return done()
