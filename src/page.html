@@ -365,6 +365,10 @@
     .w4-tax { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
     .w4-tax .w4-tax-name { grid-column: auto; align-self: center; margin: 0; }
   }
+  .w4-fine { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .w4-fine > summary { font-weight: 600; cursor: pointer; }
+  .w4-fine-person { margin-top: 10px; }
+  .w4-fine-who { margin: 0 0 4px; font-weight: 600; }
   .w4-share-field { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .w4-share-field select { max-width: 320px; }
   .w4-share-field #w4-share-pct-field { margin-top: 8px; max-width: 200px; }
@@ -586,6 +590,8 @@
     W4_MONEY_IDS.push(p + 'pay');
     W4_TAXES.forEach(function (k) { W4_MONEY_IDS.push(p + 'td-' + k, p + 'pc-' + k); });
   });
+  // The boxes kept in the closed "Fine-tune" fold: blank pay comes from the salary, blank "before" is 0, a blank share splits by pay.
+  var W4_FINE_IDS = ['s0-ps-pay', 's0-ps-before', 's1-ps-pay', 's1-ps-before', 'w4-share'];
   var W4_TEXT_IDS = W4_WHOLE_IDS.concat(['w4-share']);
   var W4_IDS = W4_FREQ_IDS.concat(W4_WHOLE_IDS, W4_MONEY_IDS, ['w4-share']);
   MONEY_IDS = MONEY_IDS.concat(W4_MONEY_IDS);
@@ -946,9 +952,7 @@
     return '<fieldset class="w4-person" id="w4-p' + i + '"><legend>' + PEOPLE[i] + '</legend>' +
       '<p class="hint" id="' + p + 'none" hidden></p><div id="' + p + 'boxes"><div class="w4-basics">' +
       selectField(p + 'freq', sr + 'How often paid', [['', 'Pick one']].concat(W4_FREQUENCIES)) +
-      moneyField(p + 'pay', sr + 'Pay per paycheck', 'Before deductions') +
-      wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub') +
-      wholeField(p + 'before', sr + 'Paychecks before a new form starts', 'Blank means 0.') + '</div>' +
+      wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub') + '</div>' +
       W4_TAXES.map(function (k) {
         var name = W4_TAX_NAMES[k] + ' income tax';
         return '<div class="w4-tax" id="' + p + k + '-row"><p class="w4-tax-name">' + name +
@@ -957,17 +961,25 @@
           moneyField(p + 'pc-' + k, sr + '<span class="sr">' + name + ', </span>Latest paycheck') + '</div>';
       }).join('') + '</div></fieldset>';
   }
+  // The fold's boxes for one person: pay per paycheck (blank: from the yearly salary) and paychecks before a new form starts.
+  function w4FinePersonHtml(i) {
+    var p = 's' + i + '-ps-', sr = '<span class="sr">' + PEOPLE[i] + ', </span>';
+    return '<div class="w4-fine-person" id="w4-fine-p' + i + '"><p class="w4-fine-who" id="w4-fine-who' + i + '">' + PEOPLE[i] + '</p><div class="w4-basics">' +
+      moneyField(p + 'pay', sr + 'Pay per paycheck', 'Before deductions') +
+      wholeField(p + 'before', sr + 'Paychecks before a new form starts', 'Blank means 0.') + '</div></div>';
+  }
   function w4Html() {
-    return '<p class="hint" id="w4-intro">Enter your latest regular pay stubs to plan your withholding forms.</p>' +
-      '<p class="hint" id="w4-raise">Raise or bonus? <button type="button" class="link-btn" data-goto="s0-salary">Update your yearly salary</button>.</p>' +
+    return '<p class="hint" id="w4-intro">From your latest pay stub. Raise or bonus? <button type="button" class="link-btn" data-goto="s0-salary">Update your yearly salary</button>.</p>' +
       w4PersonHtml(0) + w4PersonHtml(1) +
+      '<details class="w4-fine" id="w4-fine" data-open-key="w4-fine"><summary id="w4-fine-sum">Fine-tune</summary>' +
+      w4FinePersonHtml(0) + w4FinePersonHtml(1) +
       '<div class="field w4-share-field" id="w4-share-field" hidden><label for="w4-share-mode">Who takes the extra</label>' +
       '<span class="hint" id="w4-share-hint">When you both need to add to one tax.</span>' +
       '<select id="w4-share-mode" aria-describedby="w4-share-hint w4-share-msg"><option value="">Split by pay</option><option value="you">All on you</option>' +
       '<option value="spouse">All on your spouse</option><option value="custom">A share you choose</option></select>' +
       '<div id="w4-share-pct-field" hidden><label for="w4-share-pct">Your share of the extra</label><span class="pct">' +
       '<input type="text" inputmode="decimal" class="pct-input" id="w4-share-pct" placeholder="50" aria-describedby="w4-share-msg"><span aria-hidden="true">%</span></span></div>' +
-      '<input type="hidden" id="w4-share" value="">' + fieldMsg('w4-share') + '</div>' +
+      '<input type="hidden" id="w4-share" value="">' + fieldMsg('w4-share') + '</div></details>' +
       '<div class="w4-plan" id="w4-plan" aria-live="polite"></div>';
   }
 
@@ -1300,7 +1312,17 @@
   }
   function w4Whole(raw) { var s = String(raw == null ? '' : raw).trim(); return /^\d{1,6}$/.test(s) ? Number(s) : null; }
   function w4Money(raw) { return String(raw == null ? '' : raw).trim() === '' || !isMoneyText(raw) ? null : parseMoney(raw); }
+  // Pay per paycheck from the yearly salary: salary / paychecks per year (PARAMS withholding.periodsPerYear), worked in whole
+  // cents and rounded half up, so it is the amount the hint shows and what typing that hint would send. null: no salary or no schedule.
+  function w4SalaryPay(input, i) {
+    var freq = val('s' + i + '-ps-freq'), E = root.TaxEngine, P = E && E.PARAMS && E.PARAMS[input.year];
+    var n = P && P.withholding && P.withholding.periodsPerYear && P.withholding.periodsPerYear[freq];
+    var cents = Math.round(num(input.spouses[i].salary) * 100);
+    if (SELECT_OPTIONS['s' + i + '-ps-freq'].indexOf(freq) <= 0 || !(n > 0) || !(cents > 0)) return null;
+    return Math.floor((2 * cents + n) / (2 * n)) / 100;
+  }
   // One person's paystub as the engine reads it (draft section 3); null when every shown box is blank.
+  // A blank pay per paycheck is filled from the salary here only, never in the box, the saved data or the export file.
   function w4Paystub(input, i) {
     var p = 's' + i + '-ps-', ps = {}, roles = w4Roles(input, i), td = {}, pc = {};
     var freq = val(p + 'freq');
@@ -1308,6 +1330,7 @@
     var left = w4Whole(val(p + 'left')), before = w4Whole(val(p + 'before')), pay = w4Money(val(p + 'pay'));
     if (left !== null) ps.checksLeft = left;
     if (before !== null) ps.checksBeforeChange = before;
+    if (pay === null && String(val(p + 'pay')).trim() === '') pay = w4SalaryPay(input, i);
     if (pay !== null) ps.payPerCheck = pay;
     W4_TAXES.forEach(function (k) {
       if (!roles[k]) return;
@@ -1371,9 +1394,36 @@
         if (row) row.hidden = !roles[k];
         if (opt) opt.hidden = roles[k] !== 'O';
       });
+      var finePerson = $('w4-fine-p' + i), who = $('w4-fine-who' + i);
+      if (finePerson) finePerson.hidden = !working;
+      if (who) {
+        who.hidden = people.length < 2;
+        who.textContent = i === 0 ? 'You' : 'Your spouse';
+      }
+      var fromSalary = working ? w4SalaryPay(input, i) : null, payBox = $(p + 'pay'), payHint = $(p + 'pay-hint');
+      if (payBox && payBox.setAttribute) payBox.setAttribute('placeholder', fromSalary === null ? '' : formatMoneyInput(fromSalary));
+      if (payHint) payHint.textContent = fromSalary === null ? 'Before deductions' : 'Before deductions. From ' + (i === 0 ? 'your' : 'your spouse\'s') + ' yearly salary: ' + fmtMoneyAllCents(fromSalary);
     });
     var share = $('w4-share-field');
     if (share) share.hidden = !w4ShareApplies(input);
+    var fine = $('w4-fine'), fineSum = $('w4-fine-sum'), changed = w4FineChanged(input);
+    if (fine) fine.hidden = !people.length;
+    if (fineSum) fineSum.textContent = changed ? 'Fine-tune: ' + changed + ' changed' : 'Fine-tune';
+  }
+  // How many boxes in the "Fine-tune" fold hold an entry that is used now (shown and not blank).
+  function w4FineChanged(input) {
+    return W4_FINE_IDS.filter(function (id) { return w4FieldShown(input, id) && String(val(id)).trim() !== ''; }).length;
+  }
+  // A check on a box in the closed fold opens it, once per new set of such checks, so a problem is never folded away.
+  // The two large-extra warnings point at pay per paycheck but are already shown under the plan.
+  var w4FineIssuesNow = '';
+  function openW4FineForChecks(checks) {
+    var key = checks.filter(function (c) {
+      return W4_FINE_IDS.indexOf(c.field) >= 0 && !c.confirmed && c.level !== 'info' && c.kind !== 'w4-large' && c.kind !== 'w4-over-pay';
+    }).map(function (c) { return c.field + ':' + c.kind; }).join('|');
+    var fine = $('w4-fine');
+    if (key && key !== w4FineIssuesNow && fine && !fine.open) fine.open = true;
+    w4FineIssuesNow = key;
   }
   // Helper boxes are per tax year: a copy from another year leaves them out.
   function withoutW4(f) {
@@ -1807,6 +1857,8 @@
       // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
       Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
     }
+    var fine = $('w4-fine');
+    if (fine) fine.open = openDetails['w4-fine'] === true;
   }
   function restoreState() {
     var data = readSaved();
@@ -4092,6 +4144,8 @@
     var el = id === 'home' ? $('home-' + homeNow()) : id === 'filing-status' ? $('fs-' + filingStatusNow()) : id === 'w4-share' ? $('w4-share-mode') : $(id);
     if (cat && cat !== selectedTab) selectTab(cat, { quiet: true });
     if (sec && !sec.open) sec.open = true;
+    var fine = W4_FINE_IDS.indexOf(id) >= 0 && $('w4-fine');
+    if (fine && !fine.open) fine.open = true;
     setChecksOpen(false);
     saveState();
     if (el && el.focus) el.focus();
@@ -4550,6 +4604,7 @@
     var checks = allChecks(input, (res && res.values) || {}, res && res.warnings, w4Warnings(res));
     if (res) pruneConfirmed(checks);
     lastChecks = checks;
+    openW4FineForChecks(checks);
     var sections = updateSections(input, checks);
     updateCopyOffer();
     return { input: input, result: res, noDonation: noDonation, noHsa: noHsa, joint: joint, split: splitInfoNow, html: html, checks: checks, sections: sections, donation: donation };
@@ -4791,7 +4846,7 @@
     DEP_GROUPS: DEP_GROUPS.map(function (g) { return { id: g.id, label: g.label, age: g.age, student: g.student }; }),
     FILING_STATUSES: FILING_STATUSES.slice(), PCT_IDS: PCT_IDS.slice(), SHARE_KEYS: SHARE_KEYS, AUTO_SPLIT_MAX_DEPENDENTS: AUTO_SPLIT_MAX_DEPENDENTS,
     flushSplit: flushSplit, splitPending: function () { return !!splitPending; }, jointVersion: jointVersion, parseShare: parseShare,
-    W4_IDS: W4_IDS.slice(), W4_STATUS_TEXT: W4_STATUS_TEXT, W4_RETURN_STATUS_TEXT: W4_RETURN_STATUS_TEXT,
+    W4_IDS: W4_IDS.slice(), W4_FINE_IDS: W4_FINE_IDS.slice(), W4_STATUS_TEXT: W4_STATUS_TEXT, W4_RETURN_STATUS_TEXT: W4_RETURN_STATUS_TEXT,
     w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; }, W4_LINE_TEXT: W4_LINE_TEXT,
     w4WarningInfo: w4WarningInfo, copyW4Totals: copyW4Totals, w4Roles: w4Roles,
     SS_IDS: SS_IDS.slice(), SS_TEXT: SS_TEXT, fmtMoneyCents: fmtMoneyCents, NOT_COVERED: NOT_COVERED.slice()

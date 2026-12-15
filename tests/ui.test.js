@@ -3612,6 +3612,139 @@ test('W-4 helper: export and import round trip keeps every entry and the same pl
   }
 });
 
+// The same household with every pay per paycheck box left blank (the page fills it from the yearly salary).
+function w4NoPay(c) { return Object.assign({}, c, { stubs: c.stubs.map(s => { const t = Object.assign({}, s); delete t.payPerCheck; return t; }) }); }
+const W4_PERIODS = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };
+test('W-4 helper: a blank pay per paycheck sends the yearly salary divided by the paychecks per year, rounded to the cent', () => {
+  // docs/spec.md section 16.10: periodsPerYear 52 / 26 / 24 / 12, the same both years.
+  for (const y of [2025, 2026]) assert.deepStrictEqual(plain(loadPage().engine.PARAMS[y].withholding.periodsPerYear), W4_PERIODS, 'periods ' + y);
+  const { p, run, plan } = w4Page(w4NoPay(W4_CASES[1]));
+  assert.strictEqual(run.input.spouses[0].paystub.payPerCheck, 5769.23, '150,000 / 26');
+  assert.strictEqual(run.input.spouses[1].paystub.payPerCheck, 3750, '90,000 / 24');
+  assert.strictEqual(p.el('s0-ps-pay').value, '', 'the box stays blank');
+  assert.strictEqual(p.el('s0-ps-pay').getAttribute('placeholder'), '5,769.23');
+  assert.strictEqual(p.el('s0-ps-pay-hint').textContent, 'Before deductions. From your yearly salary: $5,769.23');
+  assert.strictEqual(p.el('s1-ps-pay-hint').textContent, 'Before deductions. From your spouse\'s yearly salary: $3,750.00');
+  assert.strictEqual(plan.returns[0].status, 'READY', 'the stub counts as complete');
+  assert.ok(!run.checks.some(c => /^w4-(needs|incomplete)$/.test(c.kind)), 'nothing asks for pay per paycheck');
+  assert.strictEqual(p.el('sec-w4-sum').textContent, 'Changes for federal');
+  // Whole cents, half up: 130,013 cents / 52 = 2,500.25 cents, 130,026 cents / 52 = 2,500.5 cents.
+  p.type('s0-salary', '1,300.13'); p.type('s0-ps-freq', 'weekly');
+  assert.strictEqual(p.input().spouses[0].paystub.payPerCheck, 25, '25.0025 rounds to 25.00');
+  p.type('s0-salary', '1,300.26');
+  assert.strictEqual(p.input().spouses[0].paystub.payPerCheck, 25.01, '25.005 rounds half up to 25.01');
+  // A changed schedule changes the figure; no schedule, no figure.
+  p.type('s0-salary', '150,000'); p.type('s0-ps-freq', 'monthly');
+  assert.strictEqual(p.input().spouses[0].paystub.payPerCheck, 12500);
+  p.type('s0-ps-freq', '');
+  assert.ok(!('payPerCheck' in p.input().spouses[0].paystub), 'no schedule: not sent');
+  assert.strictEqual(p.el('s0-ps-pay-hint').textContent, 'Before deductions');
+  // Not a number in the box: left as the page check says, never replaced by the salary figure.
+  p.type('s0-ps-freq', 'biweekly'); p.type('s0-ps-pay', 'abc');
+  assert.ok(!('payPerCheck' in p.input().spouses[0].paystub), 'an unreadable entry is not replaced');
+});
+test('W-4 helper: a typed pay per paycheck always wins over the salary figure', () => {
+  const { p } = w4Page(w4NoPay(W4_CASES[1]));
+  p.type('s0-ps-pay', '6,000');
+  assert.strictEqual(p.input().spouses[0].paystub.payPerCheck, 6000);
+  p.type('s0-ps-pay', '0');
+  assert.strictEqual(p.input().spouses[0].paystub.payPerCheck, 0, 'a typed 0 is kept');
+  p.type('s0-ps-pay', '  ');
+  assert.strictEqual(p.input().spouses[0].paystub.payPerCheck, 5769.23, 'emptied again: from the salary');
+});
+test('W-4 helper: the salary figure is never saved or exported; an older file with a typed pay keeps it', () => {
+  const storage = memoryStorage();
+  const { p, run, plan } = w4Page(w4NoPay(W4_CASES[1]), { storage });
+  p.ui.saveState();
+  const saved = JSON.parse(storage.getItem(p.ui.STORAGE_KEY));
+  assert.strictEqual(saved.version, 3, 'no new storage version');
+  for (const id of ['s0-ps-pay', 's1-ps-pay']) assert.ok(!saved.years['2025'][id], id + ' saved blank');
+  const file = JSON.parse(p.ui.exportText(2025, '2026-12-14'));
+  assert.strictEqual(file.format, p.ui.FILE_FORMAT, 'same file format');
+  for (const who of ['you', 'spouse']) {
+    assert.ok(file.years['2025'][who].paystub, who + ' paystub written');
+    assert.ok(!('payPerCheck' in file.years['2025'][who].paystub), who + ': no pay per paycheck in the file');
+  }
+  // Reloaded and imported: still blank, still filled from the salary when sent.
+  const q = loadPage(null, { storage });
+  assert.strictEqual(q.el('s0-ps-pay').value, '');
+  assert.deepStrictEqual(q.input(), plain(run.input), 'same input after reload');
+  const r = loadPage(null, { storage: memoryStorage() });
+  r.ui.applyImport(r.ui.planImport(JSON.stringify(file)), {}); r.ui.switchYear(2025);
+  assert.strictEqual(r.el('s0-ps-pay').value, '');
+  assert.deepStrictEqual(plain(r.recalc().result.withholdingPlan), plain(plan), 'same plan after import');
+  // A file with a typed amount (any older export) keeps that amount.
+  file.years['2025'].you.paystub.payPerCheck = 6000;
+  const t = loadPage(null, { storage: memoryStorage() });
+  t.ui.applyImport(t.ui.planImport(JSON.stringify(file)), {}); t.ui.switchYear(2025);
+  assert.strictEqual(t.el('s0-ps-pay').value, '6,000');
+  assert.strictEqual(t.input().spouses[0].paystub.payPerCheck, 6000);
+});
+test('W-4 helper: pay typed as salary / paychecks per year and left blank give the same numbers everywhere', () => {
+  let compared = 0;
+  for (const [name, c] of Object.entries(W4_CASES)) {
+    const salary = i => Number(String(c.f['s' + i + '-salary'] || '0').replace(/,/g, ''));
+    // Only stubs whose typed pay is the salary divided by the periods, to the cent (independent of the page's rounding).
+    const equal = c.stubs.every((s, i) => s.payPerCheck === undefined || c.f['s' + i + '-work'] === 'none' ||
+      Math.abs(s.payPerCheck - salary(i) / W4_PERIODS[s.frequency]) < 0.005);
+    if (!equal) continue;
+    const typed = w4Page(c), blank = w4Page(w4NoPay(c));
+    assert.deepStrictEqual(plain(blank.run.input), plain(typed.run.input), `case ${name}: same input`);
+    assert.deepStrictEqual(plain(blank.run.result), plain(typed.run.result), `case ${name}: same result, plan included`);
+    assert.strictEqual(blank.html, typed.html, `case ${name}: same plan text`);
+    assert.strictEqual(blank.run.html, typed.run.html, `case ${name}: same results`);
+    assert.deepStrictEqual(plain(blank.run.checks), plain(typed.run.checks), `case ${name}: same checks`);
+    compared++;
+  }
+  assert.strictEqual(compared, Object.keys(W4_CASES).length, 'every research 32 household types salary / periods');
+});
+test('W-4 helper: with no yearly salary a blank pay per paycheck behaves as before', () => {
+  const c = w4NoPay(W4_CASES[5]);
+  const zero = Object.assign({}, c, { f: Object.assign({}, c.f, { 's0-salary': '' }) });
+  const { p, run, html, plan } = w4Page(zero);
+  assert.ok(!('payPerCheck' in run.input.spouses[0].paystub), 'nothing sent');
+  assert.strictEqual(plan.returns[0].status, 'INCOMPLETE');
+  assert.ok(html.includes('data-goto="s0-ps-pay"'), 'asks for pay per paycheck');
+  assert.ok(run.checks.some(x => x.kind === 'w4-needs' && x.field === 's0-ps-pay'), 'listed in Check your entries');
+  assert.strictEqual(p.el('s0-ps-pay-hint').textContent, 'Before deductions');
+  assert.strictEqual(p.el('s0-ps-pay').getAttribute('placeholder'), '');
+  // Its link opens the fold.
+  assert.strictEqual(p.el('w4-fine').open, true, 'a check on a folded box opens the fold');
+  p.el('w4-fine').open = false;
+  p.ui.goTo('s0-ps-pay');
+  assert.strictEqual(p.el('w4-fine').open, true, 'go to opens the fold');
+});
+test('W-4 helper: the Fine-tune fold, closed, counts the boxes changed and opens for a problem inside it', () => {
+  const { p } = w4Page(w4NoPay(Object.assign({}, W4_CASES[1], { stubs: W4_CASES[1].stubs.map(s => Object.assign({}, s, { checksBeforeChange: undefined })) })));
+  assert.strictEqual(p.el('w4-fine').open, false, 'closed by default');
+  assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune');
+  assert.deepStrictEqual(plain(p.ui.W4_FINE_IDS), ['s0-ps-pay', 's0-ps-before', 's1-ps-pay', 's1-ps-before', 'w4-share']);
+  p.type('s1-ps-before', '2');
+  assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 1 changed');
+  p.type('w4-share-mode', 'you');
+  assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 2 changed');
+  p.type('s0-ps-pay', '6,000');
+  assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 3 changed');
+  assert.strictEqual(p.el('w4-fine').open, false, 'still closed: nothing wrong');
+  // A box that is not used now does not count (one-person status: the spouse's boxes and the share are hidden).
+  p.type('filing-status', 'single');
+  assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 1 changed');
+  assert.strictEqual(p.el('w4-fine-who0').hidden, true, 'no name heading for one person');
+  p.type('filing-status', 'joint');
+  assert.strictEqual(p.el('w4-fine-who0').hidden, false);
+  // A problem in a folded box opens it, once; closed again it stays closed until a new problem.
+  p.type('s0-ps-before', 'x');
+  assert.strictEqual(p.el('w4-fine').open, true);
+  p.el('w4-fine').open = false;
+  p.type('s0-ps-td-fed', '15,401');
+  assert.strictEqual(p.el('w4-fine').open, false, 'the same problem does not reopen it');
+  p.type('s1-ps-pay', '-5');
+  assert.strictEqual(p.el('w4-fine').open, true, 'a new problem does');
+  // Nobody working: no fold.
+  p.type('s0-work', 'none'); p.type('s1-work', 'none');
+  assert.strictEqual(p.el('w4-fine').hidden, true);
+});
+
 console.log('Public page');
 test('footer on every tab: estimate wording, source link, years covered from the supported list', () => {
   const p = loadPage();

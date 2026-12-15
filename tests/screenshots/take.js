@@ -40,10 +40,14 @@ function cdp() {
 const HOUSEHOLD = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '185,000', 's1-salary': '96,000', 's0-k401': '23,500', 's1-health': '4,800',
   'dep-u6': '1', 'dep-6-12': '1', 'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '16,000',
   'donations': '6,000', 'interest': '2,400', 'wh-fed': '38,000', 'wh-ny': '9,800', 'wh-nj': '2,100', 's0-hsa': '4,300', 's1-hsa': '4,250' };
-// The pay stubs for the W-4 helper screenshot: both short on federal, New York and New Jersey.
-const W4_STUBS = { 's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-pay': '7,115.38', 's0-ps-td-fed': '15,500', 's0-ps-pc-fed': '780',
-  's0-ps-td-ny': '6,000', 's0-ps-pc-ny': '280', 's1-ps-freq': 'semimonthly', 's1-ps-left': '6', 's1-ps-before': '1', 's1-ps-pay': '4,000',
+// The pay stubs for the W-4 helper screenshot: both short on federal, New York and New Jersey. Pay per paycheck is left
+// blank (it comes from the yearly salary); one box in the Fine-tune fold is typed.
+const W4_STUBS = { 's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-td-fed': '15,500', 's0-ps-pc-fed': '780',
+  's0-ps-td-ny': '6,000', 's0-ps-pc-ny': '280', 's1-ps-freq': 'semimonthly', 's1-ps-left': '6', 's1-ps-before': '1',
   's1-ps-td-fed': '4,800', 's1-ps-pc-fed': '240', 's1-ps-td-nj': '2,500', 's1-ps-pc-nj': '120' };
+// One person filing single, for the single-person helper screenshot.
+const W4_SINGLE = { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '120,000', 'wh-fed': '14,000', 'wh-nj': '600',
+  's0-ps-freq': 'biweekly', 's0-ps-left': '8', 's0-ps-td-fed': '13,100', 's0-ps-pc-fed': '700', 's0-ps-td-ny': '4,300', 's0-ps-pc-ny': '240' };
 
 (async () => {
   const s = cdp();
@@ -108,10 +112,25 @@ const W4_STUBS = { 's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-pay': '7,
       await fill(Object.assign({}, HOUSEHOLD, W4_STUBS));
       await js(`document.getElementById('tab-paid').click(), document.getElementById('sec-w4').open = true, 1`);
       await new Promise(r => setTimeout(r, 120));
-      const box = await js(`(() => { const r = document.getElementById('sec-w4').getBoundingClientRect();
-        return { x: 0, y: r.top + window.scrollY - 8, width: document.documentElement.clientWidth, height: r.height + 16, scale: 1 }; })()`);
-      const { data: w4png } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: box });
-      fs.writeFileSync(path.join(OUT, `w4-helper-${W}.png`), Buffer.from(w4png, 'base64')); console.log(`wrote w4-helper-${W}.png`);
+      const w4Shot = async name => {
+        await new Promise(r => setTimeout(r, 120));
+        const box = await js(`(() => { const r = document.getElementById('sec-w4').getBoundingClientRect();
+          return { x: 0, y: r.top + window.scrollY - 8, width: document.documentElement.clientWidth, height: r.height + 16, scale: 1 }; })()`);
+        const { data: w4png } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: box });
+        fs.writeFileSync(path.join(OUT, name), Buffer.from(w4png, 'base64')); console.log('wrote ' + name);
+      };
+      await w4Shot(`w4-helper-${W}.png`);
+      await js(`document.getElementById('w4-fine').open = true, 1`);
+      await w4Shot(`w4-helper-fine-tune-${W}.png`);
+      await js(`document.getElementById('w4-fine').open = false, 1`);
+      // A single person, the fold closed, then open.
+      await fill(W4_SINGLE);
+      await js(`(() => { const r = document.getElementById('fs-single'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+      await js(`document.getElementById('tab-paid').click(), document.getElementById('sec-w4').open = true, 1`);
+      await w4Shot(`w4-helper-single-${W}.png`);
+      await js(`document.getElementById('w4-fine').open = true, 1`);
+      await w4Shot(`w4-helper-single-fine-tune-${W}.png`);
+      await js(`(() => { document.getElementById('w4-fine').open = false; const r = document.getElementById('fs-joint'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
       // Less common situations opened with extra Social Security for both people, down to the federal line with the credit.
       await fill({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '200,000', 'wh-fed': '60,000', 'wh-ny': '14,000', 'wh-nj': '9,000',
         's0-ssw': '13,640.55', 's1-ssw': '12,000' });

@@ -1041,6 +1041,7 @@ function checkHsa(dom, input, eng, label) {
     });
 
     console.log(`W-4 helper (${W4_SCENARIOS.length} research 32 households)`);
+    const w4TypedPlans = {};
     for (const sc of W4_SCENARIOS) {
       await test(sc.name, async () => {
         const before = page.problems.length;
@@ -1092,6 +1093,7 @@ function checkHsa(dom, input, eng, label) {
         }
         for (const [k, v] of Object.entries(sc.expect)) assert.strictEqual((shown[k] || {}).text, v, `research 32: ${k}`);
         assert.strictEqual(await page.evalJs("document.getElementById('sec-w4-sum').textContent"), sc.summary, 'section summary');
+        w4TypedPlans[sc.name] = await page.evalJs("document.getElementById('w4-plan').innerHTML");
         // Every layout: nothing wider than the screen.
         try {
           for (const W of [360, 390, 768, 1280]) {
@@ -1103,6 +1105,56 @@ function checkHsa(dom, input, eng, label) {
         } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         // Saved: the plan comes back after a reload.
         await page.load({ keep: true });
+        assert.deepStrictEqual(await page.pageInput(), sent, 'restored after reload');
+        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+      });
+    }
+    // The same households with the Fine-tune fold never opened: pay per paycheck comes from the yearly salary, and every
+    // research 32 stub typed exactly salary / paychecks per year, so the input and the whole plan are the same as typed.
+    for (const sc of W4_SCENARIOS) {
+      await test(sc.name + ', pay per paycheck left blank', async () => {
+        const before = page.problems.length;
+        await page.load();
+        await page.chooseYear(sc.year);
+        await page.click('#home-' + sc.home);
+        if (sc.status !== 'joint') await page.click('#fs-' + sc.status);
+        for (const [id, v] of Object.entries(sc.f)) {
+          if (/-work$/.test(id)) await page.choose(id, v); else if (v === true) await page.tick(id); else await page.type(id, v);
+        }
+        const fineOpen = () => page.evalJs("document.getElementById('w4-fine').open");
+        for (const [i, s] of sc.stubs.entries()) {
+          const p = 's' + i + '-ps-';
+          await page.choose(p + 'freq', s.frequency);
+          if (s.checksLeft !== undefined) await page.type(p + 'left', String(s.checksLeft));
+          for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) {
+            if (s.withheldToDate[k] !== undefined) await page.type(p + 'td-' + k, String(s.withheldToDate[k]));
+            if (s.withheldPerCheck[k] !== undefined) await page.type(p + 'pc-' + k, String(s.withheldPerCheck[k]));
+          }
+        }
+        await page.blur(); await page.settle();
+        assert.strictEqual(await fineOpen(), false, 'fold closed');
+        // Typed only in the fold: paychecks before a new form starts and the share.
+        for (const [i, s] of sc.stubs.entries()) if (s.checksBeforeChange !== undefined) await page.type('s' + i + '-ps-before', String(s.checksBeforeChange));
+        if (sc.share) await page.choose('w4-share-mode', sc.share);
+        await page.blur(); await page.settle();
+        const sent = await page.pageInput();
+        assert.deepStrictEqual(sent.spouses.map(s => s.paystub || null), sc.stubs.map(s => s).concat(sc.stubs.length < sent.spouses.length ? [null] : []), 'pay stubs sent');
+        assert.strictEqual(await page.evalJs("document.getElementById('w4-plan').innerHTML"), w4TypedPlans[sc.name], 'same plan as with pay typed');
+        assert.strictEqual(await page.evalJs("document.getElementById('sec-w4-sum').textContent"), sc.summary, 'section summary');
+        const changed = sc.stubs.filter(s => s.checksBeforeChange !== undefined).length + (sc.share ? 1 : 0);
+        assert.strictEqual(await page.evalJs("document.getElementById('w4-fine-sum').textContent"), changed ? 'Fine-tune: ' + changed + ' changed' : 'Fine-tune');
+        assert.strictEqual(await page.evalJs("document.getElementById('s0-ps-pay').value"), '', 'the box stays blank');
+        assert.strictEqual(await page.evalJs("document.getElementById('s0-ps-pay').placeholder"), sc.stubs[0].payPerCheck.toLocaleString('en-US', { maximumFractionDigits: 2 }));
+        // The fold's open state is saved like the other folds.
+        // (Typing in a folded box opened it as a user would; a fold with nothing typed in it is still closed here.)
+        const toggle = async () => { await page.evalJs("document.querySelector('#w4-fine > summary').click(), true"); await page.settle(); };
+        if (!(await fineOpen())) await toggle();
+        await page.load({ keep: true });
+        assert.strictEqual(await fineOpen(), true, 'open after reload');
+        await toggle();
+        await page.load({ keep: true });
+        assert.strictEqual(await fineOpen(), false, 'closed after reload');
+        assert.strictEqual(await page.evalJs("document.getElementById('s0-ps-pay').value"), '', 'still blank after reload');
         assert.deepStrictEqual(await page.pageInput(), sent, 'restored after reload');
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
       });
