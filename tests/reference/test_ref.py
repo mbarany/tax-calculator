@@ -4539,6 +4539,104 @@ y27pay("Y27 R7", _r27["values"], "a", {"ss": "3720.00", "medicare": "870.00", "n
 y27pay("Y27 R7", _r27["values"], "b", {"ss": "2480.00", "medicare": "580.00", "ny_sdi": "31.20", "ny_pfl": "180.80"})
 
 
+# ---------------------------------------------------------------------------
+# Spec 19.12: employer withholding per paycheck, every worked case, to the cent (all amounts in cents).
+# ---------------------------------------------------------------------------
+_wb = ref.paycheck_wage_base(400000, k=30000, h=10000, f=5000, s=7500)
+check("19.3 example federal and New York w", (_wb["fed"], _wb["ny"]), (347500, 347500))
+check("19.3 example New Jersey w", _wb["nj"], 370000)
+check("19.3 example 401(k) per paycheck", ref.per_paycheck(780000, 26), 30000)
+check("19.3 example HSA per paycheck", ref.per_paycheck(100000, 26), 4346,
+      xfail="spec 19.3 writes floor(226,000 / 52); 2 x 100,000 + 26 = 200,026, floor(200,026 / 52) = 3,846 (1,000.00 / 26 = 38.46)")
+check("19.3 HSA per paycheck by the rule", ref.per_paycheck(100000, 26), 3846)
+
+_fp = ref.fed_paycheck
+check("19 F1", _fp(2027, 230769, 26, "single"), 19046)
+check("19 F2", _fp(2027, 500000, 24, "joint", step3=460000, step4c=5000), 27100)
+check("19 F3", _fp(2027, 1500000, 12, "joint", box=True, step4b=1000000), 243125)
+check("19 F4", _fp(2026, 30000, 52, "hoh"), 0)
+check("19 F5", _fp(2026, 100000, 52, "hoh", box=True, step4a=200000), 10912)
+check("19 F6", _fp(2027, 4000000, 26, "single", box=True), 1380744)
+check("19 F6 round to dollar", _fp(2027, 4000000, 26, "single", box=True, round_to_dollar=True), 1380700)
+check("19 F7", _fp(2027, 100000, 26, "single", step3=440000, step4c=2000), 2000)
+check("19 F8", _fp(2026, 230769, 26, "single"), 19308)
+
+_ny = ref.nys_paycheck
+check("19 N1", _ny(2027, 500000, 24, "single", 1)["base"], 25391)
+check("19 N1b", _ny(2026, 500000, 24, "single", 1)["base"], 25850)
+check("19 N2", (_ny(2027, 300000, 26, "married", 2, 1500)["base"], _ny(2027, 300000, 26, "married", 2, 1500)["total"]),
+      (13236, 14736))
+check("19 N3", _ny(2027, 14000, 52, "single", 0)["total"], 0)
+check("19 N4", _ny(2027, 400000, 26, "single", 1, 0, 4000)["base"], 6132)
+check("19 N5", _ny(2027, 4500000, 26, "single", 0)["base"], 467276)
+check("19 N6", _ny(2026, 1250000, 12, "single", 3)["base"], 69265)
+check("19 N7", _ny(2027, 4524795, 24, "single", 1)["base"], 469184)
+check("19 N8", _ny(2027, 4175000, 26, "single", 1)["base"], 302886)
+check("19 N9", _ny(2027, 4176720, 26, "single", 1)["base"], 433092)
+check("19 N10", (_ny(2026, 300000, 26, "married", 2, 1500)["base"], _ny(2026, 300000, 26, "married", 2, 1500)["total"]),
+      (13498, 14998))
+
+_nc = ref.nyc_paycheck
+check("19 C1", _nc(2027, 500000, 24, "single", 1)["base"], 18880)
+check("19 C2", _nc(2027, 5000000, 12, "married", 3)["base"], 206873)
+check("19 C3", _nc(2027, 15000, 26, "single", 0)["total"], 0)
+check("19 C4", (_nc(2027, 120000, 52, "married", 2, 1000)["base"], _nc(2027, 120000, 52, "married", 2, 1000)["total"]),
+      (3891, 4891))
+check("19 C5 2026", _nc(2026, 300000, 26, "single", 0)["base"], 10724)
+check("19 C5 2027", _nc(2027, 300000, 26, "single", 0)["base"], 10724)
+check("19 C6", _nc(2027, 10000000, 12, "single", 0)["base"], 420612)
+
+_yr = ref.yonkers_resident_paycheck
+check("19 Y1", (_yr(2027, 500000, 24, "single", 1)["stateBase"], _yr(2027, 500000, 24, "single", 1)["base"]),
+      (25391, 4253))
+check("19 Y2", (_yr(2027, 5000000, 12, "married", 3)["stateBase"], _yr(2027, 5000000, 12, "married", 3)["base"]),
+      (362201, 60669))
+check("19 Y3", (_yr(2027, 14000, 52, "single", 0, 500)["base"], _yr(2027, 14000, 52, "single", 0, 500)["total"]),
+      (0, 500))
+check("19 Y4", (_yr(2026, 300000, 26, "single", 0)["stateBase"], _yr(2026, 300000, 26, "single", 0)["base"]),
+      (14028, 2350))
+check("19 Y4b", (_yr(2027, 300000, 26, "single", 0)["stateBase"], _yr(2027, 300000, 26, "single", 0)["base"]),
+      (13756, 2304))
+check("19 Y5", (_yr(2027, 4500000, 26, "single", 0)["stateBase"], _yr(2027, 4500000, 26, "single", 0)["base"]),
+      (467276, 78269))
+check("19 Y6", (_yr(2027, 250000, 26, "married", 1, 750)["stateBase"], _yr(2027, 250000, 26, "married", 1, 750)["total"]),
+      (10790, 2557))
+check("19 Y6 state line 3 does not enter", _ny(2027, 250000, 26, "married", 1, 1000)["base"], 10790)
+
+_yn = ref.yonkers_nonresident_paycheck
+for _yy in (2026, 2027):
+    for _nm, _w, _n, _pct, _want in (("R1", 7500, 52, 10000, 0), ("R2", 20000, 52, 10000, 81), ("R3", 40000, 24, 10000, 138),
+                                     ("R4", 100000, 26, 10000, 481), ("R5", 1000000, 12, 10000, 5000),
+                                     ("R6", 300000, 26, 5000, 750), ("R7", 15399, 26, 10000, 0), ("R8", 15400, 26, 10000, 20)):
+        check("19 %s %d" % (_nm, _yy), _yn(_w, _n, _pct, year=_yy), _want)
+check("19.13 open point 5 Method 7 at 385.00", _yn(38500, 26), 154)
+check("19.13 open point 5 Method 7 at 384.99", _yn(38499, 26), 135)
+
+_nj = ref.nj_paycheck
+check("19 J1", _nj(230769, 26, "A")["base"], 7795)
+check("19 J2", _nj(461538, 26, "B", 2)["base"], 15916)
+check("19 J3", (_nj(60000, 26, "A", 16, 1000)["base"], _nj(60000, 26, "A", 16, 1000)["total"]), (0, 1000))
+check("19 J4", _nj(500000, 24, "C", 1)["base"], 19559)
+check("19 J5", _nj(800000, 12, "D", 3)["base"], 28818)
+check("19 J6", (_nj(150000, 52, "E", 0, 2500)["base"], _nj(150000, 52, "E", 0, 2500)["total"]), (5951, 8451))
+check("19 J7", _nj(4000000, 26, "B", 2)["base"], 325342)
+check("19 J8", _nj(76900, 26, "A")["base"], 1154)
+check("19 J9", _nj(76901, 26, "A")["base"], 1200)
+for _yy in (2026, 2027):
+    check("19 J1 %d" % _yy, _nj(230769, 26, "A", year=_yy)["base"], 7795)
+
+
+def _x19(w, line3=0):
+    nys = ref.nys_paycheck(2027, w, 26, "single", 0, line3)
+    njb = ref.nj_paycheck(w, 26, "A")["base"]
+    return nys["base"], njb, ref.nj_at_new_york_employer(njb, nys["base"], nys["total"])
+
+
+check("19 X1", _x19(500000), (26585, 26105, 0))
+check("19 X2", _x19(826923), (48710, 48990, 280))
+check("19 X3", _x19(826923, 2000), (48710, 48990, 0))
+
+
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
     print("FAIL  " + f)
