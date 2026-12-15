@@ -3112,11 +3112,13 @@
     var careGuess = null;
     // Written where the first NY return is computed, as before filing statuses (warning order).
     // Ruling 8: not for IT-201 (NY home); the page carries that note.
-    if (N.provisional && !H.nyResident && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
+    // Ruling "Next year 23": the three notes name the tax year being computed.
+    var yr = String(h.year);
+    if (N.provisional && !H.nyResident && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY ' + yr + ' forms not yet published; NY ' + yr + ' computed from enacted law.');
     // NY residents draft section 14: the city and Yonkers provisional notes, once each, when that part is computed.
-    if (P.nyc.provisional && H.nycResident) warn('New York City 2026 tax is provisional: 2026 forms not yet published.');
+    if (P.nyc.provisional && H.nycResident) warn('New York City ' + yr + ' tax is provisional: ' + yr + ' forms not yet published.');
     if (Y.provisional && (H.yonkersResident || returns.some(function (R) { return R.yonkersWorkers.length > 0; }))) {
-      warn('Yonkers 2026 tax is provisional: 2026 forms not yet published.');
+      warn('Yonkers ' + yr + ' tax is provisional: ' + yr + ' forms not yet published.');
     }
     // Step 2 at a NY home: the NJ-1040NR reads no other return, so it is the same in every pass.
     var nonres = returns.map(function (R) {

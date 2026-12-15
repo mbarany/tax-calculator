@@ -4341,6 +4341,21 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       nyc_tax_before_credits: 3033, nyc_school_credit: 304, nyc_tax: 2729, ss_a: 3720, medicare_a: 870, ny_sdi_a: 31.20, ny_pfl_a: 271.20,
       ss_b: 2480, medicare_b: 580, ny_sdi_b: 31.20, ny_pfl_b: 180.80 });
   }
+
+  // ---- Ruling "Next year 23": the provisional notes name the tax year being computed
+  {
+    const has = (r, s) => r.warnings.includes(s);
+    const nyc = E.computeTaxes({ year: 2027, filingStatus: 'single', home: 'NYC', spouses: [{ workState: 'NY', salary: 20000 }] });
+    check('2027 provisional NYC names 2027', has(nyc, 'New York City 2027 tax is provisional: 2027 forms not yet published.'), true);
+    check('2027 NYC no 2026 note', has(nyc, 'New York City 2026 tax is provisional: 2026 forms not yet published.'), false);
+    check('2027 no NY State provisional on IT-201', nyc.warnings.some(w => w.startsWith('Provisional: NY ')), false);
+    const yk = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'Yonkers', spouses: [{ workState: 'NY', salary: 150000 }] });
+    check('2027 provisional Yonkers names 2027', has(yk, 'Yonkers 2027 tax is provisional: 2027 forms not yet published.'), true);
+    check('2027 Yonkers no 2026 note', has(yk, 'Yonkers 2026 tax is provisional: 2026 forms not yet published.'), false);
+    const nj = E.computeTaxes({ year: 2027, filingStatus: 'single', home: 'NJ', spouses: [{ workState: 'NY', salary: 20000 }] });
+    check('2027 NY State provisional on IT-203 names 2027', has(nj, 'Provisional: NY 2027 forms not yet published; NY 2027 computed from enacted law.'), true);
+    check('2027 IT-203 no 2026 note', has(nj, 'Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.'), false);
+  }
 }
 
 // ============================================================ structural checks (contract)
