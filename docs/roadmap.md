@@ -1,6 +1,6 @@
 # Roadmap: wider coverage
 
-**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4, `docs/spec.md` section 16) and the optional box for extra Social Security taken out by two or more employers (phase 5, `docs/spec.md` section 17) are done in the rules, the engine, the Python reference and the page. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
+**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4, `docs/spec.md` section 16) and the optional box for extra Social Security taken out by two or more employers (phase 5, `docs/spec.md` section 17) are done in the rules, the engine, the Python reference and the page. So is the W-4 helper's plan for next year (phase 6, `docs/spec.md` section 18): the helper's main view plans the year after the selected one from two entries per person, with tax year 2027 added to both builds for it only (24 of its figures carried over from 2026 and listed on the page as provisional) and the catch-up for the rest of the selected year in a closed fold. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
 
 ## Coverage
 
@@ -9,7 +9,7 @@
 | Where the household lives | New Jersey, New York State (outside the two cities), New York City, Yonkers |
 | Where each person works | New York (optionally at a Yonkers job), New Jersey, not working |
 | Filing status | Married filing jointly, single, head of household, married filing separately |
-| Tax years | 2025, 2026 |
+| Tax years | 2025, 2026 (2027 only for the next-year plan, `docs/spec.md` 18.10; not selectable) |
 
 ## Rules added
 
@@ -28,6 +28,7 @@ Each rests on research with quoted official sources (see `CLAUDE.md` hard rules)
 | Federal and state loop | One rule for every home and status (`docs/spec.md` section 1, rules L1 to L8) | done |
 | Extra Social Security from two or more employers | One optional box per person; the federal credit for Social Security taken out above the year's maximum, refundable, lowering only the federal balance (`docs/spec.md` section 17). What it leaves out is under Ideas not built | done |
 | Withholding helper (the W-4 helper) | From optional pay stub entries, per tax and person: what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly and by when, so the year ends owing nothing; plus the least extra that avoids the underpayment penalty (`docs/spec.md` section 16) | done |
+| Plan for next year (W-4 helper main view) | Section 16 run on the whole next year in a second calculation: how often paid and the income tax on the latest paycheck per person, what to add on each form for next year, pay directly, or how much too much is taken out; 2027 figures from `research/34` (`docs/spec.md` section 18; decisions Next year 1 to 26) | done |
 
 ## Code structure
 
@@ -88,6 +89,13 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | Employer HSA money (and HSA contributions made outside payroll) | New Jersey and New York treatment is not settled by an official source (`docs/decisions.md` Open questions) |
 | New York's 85% credit for donations to state funds (Charitable Gifts Trust Fund) | Out of scope today (`docs/spec.md` section 1, not covered) |
 | A separate field for U.S. Treasury interest | New York does not tax it; today all interest is treated as taxed by New York and the page says so (`docs/decisions.md` Homes 2) |
+| Make 2027 a selectable tax year, with a catch-up that re-plans from the first 2027 paycheck | Employers change their tables in January, so the next-year plan is approximate (`docs/decisions.md` Next year 19). Selecting 2027 would let the catch-up start from a real 2027 paycheck. Waits for the carried-over 2027 figures (`docs/spec.md` 18.10, 24 rows) and the 2027 New York forms |
+| Last year's tax as a penalty-free route in the next-year plan | Ruled out for now (`docs/decisions.md` Next year 16): the 2027 Form 2210, IT-2105.9 and NJ-2210 are not published, the prior-year line text is not in the repository, and the selected year's tax is an estimate (`docs/spec.md` 18.8) |
+| Children who move to an older age group next year | The page sends one age per age group and cannot tell who crosses an age test (`docs/decisions.md` Next year 17); it would need each child's birth year |
+| A box for a 27th or 53rd paycheck in the next-year plan | Not offered (`docs/decisions.md` Next year 18); counting Table 3's paychecks can only end in a small refund |
+| Federal Step 3 (lowering withholding) in the next-year plan | Not shown for 2027 (`docs/decisions.md` Next year 20). Needs the 2027 Publication 505 (or the final 2027 Form W-4 instructions) saying how a decrease is entered for 2027 |
+| New York's last 2027 estimated payment date | Null until the 2027 IT-2105 is published (`docs/decisions.md` Next year 21) |
+| Replace the 2027 values carried over from 2026 | 24 rows of `docs/spec.md` 18.10 and the New Jersey status amounts of 18.10.8, each listed on the page through `provisionalItems`; each waits for its 2027 form or instructions (`research/34` section 7) |
 
 ## Out of scope
 

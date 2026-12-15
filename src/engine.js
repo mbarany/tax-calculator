@@ -1,6 +1,6 @@
 /*
  * Tax calculation engine: married filing jointly, full-year New Jersey residents,
- * working in New York and/or New Jersey. Tax years 2025 and 2026.
+ * working in New York and/or New Jersey. Tax years 2025 and 2026; 2027 for the next-year plan (spec 18).
  *
  * Contract: docs/spec.md (the current rules); reasons for each choice are in docs/decisions.md.
  * Every figure lives in PARAMS with a citation to the research file and section
@@ -973,6 +973,354 @@
         njNoPenaltyBelow: 400,                             // R32 P7, P9: NJ-2210 and NJ-2210NR (2026) line 3 "If less than $400"
         njLastDueDate: '2027-01-15'                        // R32 CHECK 3, P7, P17: NJ-2210 (2026) "(D) Jan 15, 2027"; NJ-1040-ES (2026) "JANUARY 15, 2027"
       }
+    },
+
+    // 2027: used only by the next-year plan (spec 18.10, from R34 section 7 round 2; ids Y1 to Y60 are R34's).
+    // "carried over" values are the 2026 ones and are listed in provisionalItems (spec 18.10.10).
+    2027: {
+      fed: {
+        tableLimit: 100000,          // carried over (item 1)
+        ctcPerChild: 2300, actcMaxPerChild: 1800,                           // R34 Y1 3.05
+        ctcAgeLimit: 17, odcPerDependent: 500,                              // R34 Y44 24(c)(1), 24(h)(4)(A)
+        ctcPhaseoutStep: 1000, ctcPhaseoutRate: 0.05,                       // R34 Y44 24(b)(1)
+        actcEarnedFloor: 2500, actcEarnedRate: 0.15,                        // R34 Y44 24(d)(1)(B)(i), 24(h)(6)
+        actcPartIIBThreshold: 5400,                                         // R34 9.2: 3 x 1,800
+        saltPhaseRate: 0.30,                                                // R34 Y11 sec. 70120
+        charityPctLimit: 0.60, charityFloorRate: 0.005,                     // R34 Y11 sec. 70425
+        itemizedLimitation: { rate: 0.054 },                                // carried over (item 2)
+        // R34 Y11 sec. 70405, Y45 21(b)(1)(A), 21(c)
+        care: { expenseCap1: 3000, expenseCap2: 6000, childAgeLimit: 13,
+                basePoints: 50, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15 },
+        dcfsaLimit: 7500,                                                   // R34 Y11 sec. 70404
+        // R34 Y48 32(b)(1) (percentages); Y1 3.06 (amounts, investment limit); band carried over (item 3)
+        eic: { creditPct: [0.0765, 0.34, 0.40, 0.45], phaseoutPct: [0.0765, 0.1598, 0.2106, 0.2106],
+               maxCredit: [685, 4573, 7552, 8496], earnedAmount: [8960, 13450, 18880, 18880],
+               investmentLimit: 12600, band: 50 },
+        amt: { phaseoutRate: 0.50 },                                        // R34 Y11 sec. 70107(c)
+        amtRemovesItemizedLimitation: true,                                 // R34 Y47 56(b)(1)(E)
+        niitRate: 0.038,                                                    // R34 Y12, Y13
+        addlMedicareRate: 0.009, addlMedicareWithholdThreshold: 200000,     // R34 Y14, Y49 3102(f)(1)
+        // byStatus: R34 Y1 Tables 1 to 4, 3.03, 3.06, 3.11, 3.15; tcw and sub28 worked out from law (spec 18.10.2);
+        // s2MaxPoints spec 18.10.8; saltHalveAfterWorksheet carried over (item 4)
+        byStatus: {
+          joint: {
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 25600, base: 2560, rate: 0.12 },
+              { over: 104050, base: 11974, rate: 0.22 },
+              { over: 218250, base: 37098, rate: 0.24 },
+              { over: 416650, base: 84714, rate: 0.32 },
+              { over: 529100, base: 120698, rate: 0.35 },
+              { over: 793650, base: 213290.50, rate: 0.37 }
+            ],
+            tcw: [
+              { upTo: 104050, rate: 0.12, sub: 512.00 },
+              { upTo: 218250, rate: 0.22, sub: 10917.00 },
+              { upTo: 416650, rate: 0.24, sub: 15282.00 },
+              { upTo: 529100, rate: 0.32, sub: 48614.00 },
+              { upTo: 793650, rate: 0.35, sub: 64487.00 },
+              { upTo: Infinity, rate: 0.37, sub: 80360.00 }
+            ],
+            stdDeduction: 33200,
+            ctcPhaseoutThreshold: 400000,
+            saltCap: 40804, saltThreshold: 510050, saltFloor: 10000, saltHalveAfterWorksheet: false,
+            nonItemizerCharityMax: 2000,
+            itemizedLimitation: { threshold: 793650 },
+            care: { s2Start: 150000, s2Width: 4000, s2MaxPoints: 15 },
+            careCreditAllowed: true, form2441Line5: 'spouse', form2441Line19: 'spouse',
+            dcfsaExclusion: 7500,
+            eicAllowed: true,
+            eic: { phaseoutStart: [18730, 32170, 32170, 32170], phaseoutEnd: [27684, 60787, 68029, 72512] },
+            amt: { exemption: 144700, phaseoutStart: 1031900, breakpoint: 252500, sub28: 5050, addBackZeroPoint: null },
+            qdcgt: { zeroMax: 102100, fifteenMax: 633600 },
+            niitThreshold: 250000,
+            addlMedicareThreshold: 250000
+          },
+          single: {
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 12800, base: 1280, rate: 0.12 },
+              { over: 52025, base: 5987, rate: 0.22 },
+              { over: 109125, base: 18549, rate: 0.24 },
+              { over: 208325, base: 42357, rate: 0.32 },
+              { over: 264550, base: 60349, rate: 0.35 },
+              { over: 661375, base: 199237.75, rate: 0.37 }
+            ],
+            tcw: [
+              { upTo: 109125, rate: 0.22, sub: 5458.50 },
+              { upTo: 208325, rate: 0.24, sub: 7641.00 },
+              { upTo: 264550, rate: 0.32, sub: 24307.00 },
+              { upTo: 661375, rate: 0.35, sub: 32243.50 },
+              { upTo: Infinity, rate: 0.37, sub: 45471.00 }
+            ],
+            stdDeduction: 16600,
+            ctcPhaseoutThreshold: 200000,
+            saltCap: 40804, saltThreshold: 510050, saltFloor: 10000, saltHalveAfterWorksheet: false,
+            nonItemizerCharityMax: 1000,
+            itemizedLimitation: { threshold: 661375 },
+            care: { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 },
+            careCreditAllowed: true, form2441Line5: 'own', form2441Line19: 'own',
+            dcfsaExclusion: 7500,
+            eicAllowed: true,
+            eic: { phaseoutStart: [11210, 24660, 24660, 24660], phaseoutEnd: [20164, 53277, 60519, 65002] },
+            amt: { exemption: 93000, phaseoutStart: 515950, breakpoint: 252500, sub28: 5050, addBackZeroPoint: null },
+            qdcgt: { zeroMax: 51050, fifteenMax: 563200 },
+            niitThreshold: 200000,
+            addlMedicareThreshold: 200000
+          },
+          hoh: {
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 18250, base: 1825, rate: 0.12 },
+              { over: 69650, base: 7993, rate: 0.22 },
+              { over: 109100, base: 16672, rate: 0.24 },
+              { over: 208300, base: 40480, rate: 0.32 },
+              { over: 264550, base: 58480, rate: 0.35 },
+              { over: 661350, base: 197360, rate: 0.37 }
+            ],
+            tcw: [
+              { upTo: 109100, rate: 0.22, sub: 7330.00 },
+              { upTo: 208300, rate: 0.24, sub: 9512.00 },
+              { upTo: 264550, rate: 0.32, sub: 26176.00 },
+              { upTo: 661350, rate: 0.35, sub: 34112.50 },
+              { upTo: Infinity, rate: 0.37, sub: 47339.50 }
+            ],
+            stdDeduction: 24925,
+            ctcPhaseoutThreshold: 200000,
+            saltCap: 40804, saltThreshold: 510050, saltFloor: 10000, saltHalveAfterWorksheet: false,
+            nonItemizerCharityMax: 1000,
+            itemizedLimitation: { threshold: 661350 },
+            care: { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 },
+            careCreditAllowed: true, form2441Line5: 'own', form2441Line19: 'own',
+            dcfsaExclusion: 7500,
+            eicAllowed: true,
+            eic: { phaseoutStart: [11210, 24660, 24660, 24660], phaseoutEnd: [20164, 53277, 60519, 65002] },
+            amt: { exemption: 93000, phaseoutStart: 515950, breakpoint: 252500, sub28: 5050, addBackZeroPoint: null },
+            qdcgt: { zeroMax: 68350, fifteenMax: 598400 },
+            niitThreshold: 200000,
+            addlMedicareThreshold: 200000
+          },
+          separate: {
+            brackets: [
+              { over: 0, base: 0, rate: 0.10 },
+              { over: 12800, base: 1280, rate: 0.12 },
+              { over: 52025, base: 5987, rate: 0.22 },
+              { over: 109125, base: 18549, rate: 0.24 },
+              { over: 208325, base: 42357, rate: 0.32 },
+              { over: 264550, base: 60349, rate: 0.35 },
+              { over: 396825, base: 106645.25, rate: 0.37 }
+            ],
+            tcw: [
+              { upTo: 109125, rate: 0.22, sub: 5458.50 },
+              { upTo: 208325, rate: 0.24, sub: 7641.00 },
+              { upTo: 264550, rate: 0.32, sub: 24307.00 },
+              { upTo: 396825, rate: 0.35, sub: 32243.50 },
+              { upTo: Infinity, rate: 0.37, sub: 40180.00 }
+            ],
+            stdDeduction: 16600,
+            ctcPhaseoutThreshold: 200000,
+            saltCap: 40804, saltThreshold: 255025, saltFloor: 10000, saltHalveAfterWorksheet: true,
+            nonItemizerCharityMax: 1000,
+            itemizedLimitation: { threshold: 396825 },
+            care: { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 },   // unused (careCreditAllowed false)
+            careCreditAllowed: false, form2441Line5: 'own', form2441Line19: 'otherSpouse',
+            dcfsaExclusion: 3750,
+            eicAllowed: false,
+            eic: { phaseoutStart: [11210, 24660, 24660, 24660], phaseoutEnd: [20164, 53277, 60519, 65002] }, // unused
+            amt: { exemption: 72350, phaseoutStart: 515950, breakpoint: 126250, sub28: 2525, addBackZeroPoint: 660650 },
+            qdcgt: { zeroMax: 51050, fifteenMax: 316800 },
+            niitThreshold: 125000,
+            addlMedicareThreshold: 125000
+          }
+        }
+      },
+      payroll: {
+        ssRate: 0.062, ssBase: 192300, medicareRate: 0.0145,            // R34 Y49 3101(a), (b)(1); Y10
+        ssMaxTax: 11922.60,                                             // R34 Y10 x Y9: 192,300 x 6.2%
+        nyDblRate: 0.005, nyDblAnnualMax: 31.20,                        // R34 Y25, Y26
+        nyPflRate: 0.00452, nyPflMax: 451.81,                           // R34 Y35, Y36
+        njUiRate: 0.003825, njWfRate: 0.000425, njUiBase: 46400,        // R34 Y37
+        njTdiRate: 0.0024, njFliRate: 0.0024, njTdiFliBase: 177100      // R34 Y37
+      },
+      ny: {
+        tableTiLimit: 65000,                                            // carried over (item 5)
+        worksheetAgi: 107650, phaseInWidth: 50000, ws6Agi: 25000000, ws6Rate: 0.109,   // R34 Y55 Part B sec. 8, 601(d-6); Y20
+        dependentExemption: 1000,                                       // R34 Y23
+        eicRate: 0.30,                                                  // R34 Y21 606(d)
+        care: null,                                                     // R34 Y54 Part A sec. 2: as 2026 (set below PARAMS)
+        itemized: { peaseRate: 0.03, peaseMaxShare: 0.80 },             // carried over (item 6)
+        giftsFollowFederalFloorOption: true,                            // carried over (item 7)
+        provisional: true,                                              // spec 18.10.8
+        // R34 Y55 Part C sec. 2, 606(c-1)(1-a)(B), (C); Y21; Y34
+        escc: { youngChild: 1000, youngMaxAge: 3, olderChild: 500, olderMaxAge: 16, rate: 0.0165, agiStep: 1000 },
+        it112rDecimals: 4,                                              // carried over (item 8)
+        // schedules: R34 Y55 Part B secs. 2, 4, 6 (601(a), (b), (c)(1)(B)(viii)); worksheets: Y55 601(d-6);
+        // tableUsesPublishedBases and wsFirstNumber carried over (item 5); householdCredit (item 9) and
+        // itemized thresholds (item 6) carried over (set below PARAMS); standard deduction Y22; IT-216 Y54
+        byStatus: {
+          joint: {
+            schedule: [
+              { over: 0, base: 0, rate: 0.038 },
+              { over: 17150, base: 652, rate: 0.043 },
+              { over: 23600, base: 929, rate: 0.0505 },
+              { over: 27900, base: 1146, rate: 0.053 },
+              { over: 161550, base: 8229, rate: 0.058 },
+              { over: 323200, base: 17605, rate: 0.0685 },
+              { over: 2155350, base: 143107, rate: 0.0965 },
+              { over: 5000000, base: 417616, rate: 0.103 },
+              { over: 25000000, base: 2477616, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: false,
+            wsFirstNumber: 1,
+            ws1: { flatRate: 0.053, start: 107650, stop: 157650, tiMax: 161550 },
+            wsHigh: [
+              { tiOver: 161550, agiOver: 161550, rb: 333, ib: 808 },
+              { tiOver: 323200, agiOver: 323200, rb: 1141, ib: 3393 },
+              { tiOver: 2155350, agiOver: 2155350, rb: 4534, ib: 60350 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 64884, ib: 32500 }
+            ],
+            stdDeduction: 16050,
+            householdCredit: null,
+            householdSizePlus: 2, householdCreditUsesBothSpouses: false,
+            itemized: null,
+            it216Allowed: true, it216Line7: 'spouse',
+            escc: { threshold: 110000 }
+          },
+          single: {
+            schedule: [
+              { over: 0, base: 0, rate: 0.038 },
+              { over: 8500, base: 323, rate: 0.043 },
+              { over: 11700, base: 461, rate: 0.0505 },
+              { over: 13900, base: 572, rate: 0.053 },
+              { over: 80650, base: 4110, rate: 0.058 },
+              { over: 215400, base: 11926, rate: 0.0685 },
+              { over: 1077550, base: 70983, rate: 0.0965 },
+              { over: 5000000, base: 449499, rate: 0.103 },
+              { over: 25000000, base: 2509499, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: true,
+            wsFirstNumber: 7,
+            ws1: { flatRate: 0.058, start: 107650, stop: 157650, tiMax: 215400 },
+            wsHigh: [
+              { tiOver: 215400, agiOver: 215400, rb: 568, ib: 2261 },
+              { tiOver: 1077550, agiOver: 1077550, rb: 2829, ib: 30172 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 33001, ib: 32500 }
+            ],
+            stdDeduction: 8000,
+            householdCredit: null,
+            householdSizePlus: 1, householdCreditUsesBothSpouses: false,
+            itemized: null,
+            it216Allowed: true, it216Line7: 'own',
+            escc: { threshold: 75000 }
+          },
+          hoh: {
+            schedule: [
+              { over: 0, base: 0, rate: 0.038 },
+              { over: 12800, base: 486, rate: 0.043 },
+              { over: 17650, base: 695, rate: 0.0505 },
+              { over: 20900, base: 859, rate: 0.053 },
+              { over: 107650, base: 5457, rate: 0.058 },
+              { over: 269300, base: 14833, rate: 0.0685 },
+              { over: 1616450, base: 107113, rate: 0.0965 },
+              { over: 5000000, base: 433626, rate: 0.103 },
+              { over: 25000000, base: 2493626, rate: 0.109 }
+            ],
+            tableUsesPublishedBases: true,
+            wsFirstNumber: 12,
+            ws1: { flatRate: 0.058, start: 107650, stop: 157650, tiMax: 269300 },
+            wsHigh: [
+              { tiOver: 269300, agiOver: 269300, rb: 787, ib: 2827 },
+              { tiOver: 1616450, agiOver: 1616450, rb: 3614, ib: 45260 },
+              { tiOver: 5000000, agiOver: 5000000, rb: 48874, ib: 32500 }
+            ],
+            stdDeduction: 11200,
+            householdCredit: null,
+            householdSizePlus: 1, householdCreditUsesBothSpouses: false,
+            itemized: null,
+            it216Allowed: true, it216Line7: 'own',
+            escc: { threshold: 75000 }
+          },
+          separate: {
+            schedule: null, tableUsesPublishedBases: true, wsFirstNumber: 7, ws1: null, wsHigh: null,   // single (set below PARAMS)
+            stdDeduction: 8000,
+            householdCredit: null,
+            householdSizePlus: 2, householdCreditUsesBothSpouses: true,
+            itemized: null,
+            it216Allowed: false, it216Line7: 'own',
+            escc: { threshold: 55000 }
+          }
+        }
+      },
+      nj: {
+        tableLimit: 100000, tableBand: 50,                              // carried over (item 16)
+        // R34 Y58 N.J.S.54A:3-1, 54A:3-1.1
+        personalExemption: 1000, dependentExemption: 1500, collegeExemption: 1000, collegeAgeLimit: 22,
+        // schedules R34 Y58 54A:2-1 (as 2026); spouseExemption Y58 54A:3-1 (b) 1.; the other status amounts
+        // carried over (item 18). Set below PARAMS.
+        byStatus: null,
+        ctcMaxAge: 5,                                                   // R34 Y58 C.54A:4-17.1 a.
+        ctcTiers: [ { upTo: 30000, amt: 1250 }, { upTo: 40000, amt: 1000 }, { upTo: 50000, amt: 750 },
+                    { upTo: 60000, amt: 500 }, { upTo: 80000, amt: 250 } ],
+        eitcRate: 0.40,                                                 // R34 Y58 C.54A:4-7 a.(2)(l)
+        careTiers: null,                                                // R34 Y58 C.54A:4-17 a.: as 2026 (set below)
+        cojDecimals: 7, nrIncomePctDecimals: 4                          // carried over (item 17)
+      },
+      // R34 Y24 1304(a)(1)(A): rates as 2026; every other New York City value carried over (items 10 to 15).
+      nyc: {
+        tableLimit: 65000, tableFirstBands: [0, 18, 25, 50, 100], tableBand: 50,
+        schoolFixedAgiMax: 250000, schoolRateLow: 0.00171, schoolRateHigh: 0.00228, schoolRateMaxTi: 500000,
+        schoolRateAgiMax: 500000,
+        eicRampRate: 0.00002, eicRates: null,              // set below PARAMS
+        careChildAgeLimit: 4, careTable: null,             // R34 Y54 Part A sec. 4 (age); table set below PARAMS
+        elimInvestmentLimit: 10000, elimWidth: 5000,
+        provisional: true,                                 // spec 18.10.8
+        byStatus: { joint: {}, single: {}, hoh: {}, separate: {} }   // the 2026 values (set below PARAMS)
+      },
+      // R34 Y31 (rates, exclusion); Y56 Tax Law 1321(a); Y57. provisional: spec 18.10.8
+      yonkers: {
+        surchargeRate: 0.1675, earningsRate: 0.005,
+        exclusion: [ { upTo: 10000, amt: 3000 }, { upTo: 20000, amt: 2000 }, { upTo: 30000, amt: 1000 } ],
+        provisional: true
+      },
+      limits: { k401: 25500, dcfsa: 7500 },              // R34 Y3, Y4; Y11 sec. 70404
+      hsa: { selfOnly: 4500, family: 9000, catchUp: 1000 },   // R34 Y5 3.01(1); Y46 223(b)(3)(B)
+      healthFsaLimit: 3500,                              // R34 Y1 3.16
+      withholding: {
+        periodsPerYear: { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 },   // R34 Y8 Table 3
+        maxChecksLeft: { weekly: 53, biweekly: 27, semimonthly: 24, monthly: 12 },    // R32 CHECK 6 (calendar rule)
+        safeHarbourProvisional: true,                      // carried over (item 19)
+        fedSafeHarbourPercent: 90, fedNoPenaltyBelow: 1000,   // R34 Y50 6654(d)(1)(B)(i), 6654(e)(1)
+        fedLastDueDate: '2028-01-18',                      // R34 9.2: Y50 6654(c)(2), Y51, Y52, IRC 7503
+        nySafeHarbourPercent: 90, nyNoPenaltyBelowPerTax: 300,   // carried over (item 19)
+        nyLastDueDate: null,                               // not published (item 20; spec 18.10.7)
+        njSafeHarbourPercent: 80, njNoPenaltyBelow: 400,   // carried over (item 19)
+        njLastDueDate: '2028-01-18'                        // R34 Y40 voucher 4 "JANUARY 18, 2028"
+      },
+      // Spec 18.10.10: shown verbatim by the page; no calculation reads them.
+      provisionalItems: [
+        'Federal tax table: where it stops ($100,000 of taxable income)',
+        'Federal limit on itemized deductions at the highest incomes: the worksheet rate (5.4%)',
+        'Federal earned income credit table: the $50 steps',
+        'Federal state and local tax deduction for married couples filing separately: how its limit is halved',
+        'New York tax table: where it stops ($65,000 of taxable income) and how its rows are figured',
+        'New York itemized deductions at higher incomes: the income limits and rates',
+        'New York charitable gifts: the option to apply the federal 0.5% floor',
+        'New York credit for tax paid to New Jersey: decimal places of the income share',
+        'New York household credit',
+        'New York City tax table: where it stops ($65,000 of taxable income) and its rows',
+        'New York City school tax credit',
+        'New York City earned income credit',
+        'New York City child care credit table',
+        'New York City income tax elimination credit: income limits, investment income limit and phase-out',
+        'New York City household credit',
+        'New Jersey tax table: where it stops ($100,000 of taxable income) and its $50 rows',
+        'New Jersey decimal places: credit for tax paid to other states, and the nonresident income share',
+        'New Jersey no-tax income limits, property tax deduction and credit amounts, and who can take the child tax credit',
+        'Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New Jersey 80% and $400)',
+        'New York\'s last 2027 estimated payment date (no date is shown until it is published)',
+        'Form W-4 for 2027 is a draft',
+        'IT-2104 for 2027 not published; line numbers from the 2026 form'
+      ]
     }
   };
   (function () {
@@ -1010,6 +1358,22 @@
     });
     Y26.nyc.eicRates = Y25.nyc.eicRates;
     Y26.nyc.careTable = Y25.nyc.careTable;
+    // Spec 18.10: the 2027 rows marked "as 2026" (unchanged by law or carried over).
+    var Y27 = PARAMS[2027], n27 = Y27.nyc.byStatus;
+    var m27 = Y27.ny.byStatus.separate, s27 = Y27.ny.byStatus.single;
+    m27.schedule = s27.schedule; m27.ws1 = s27.ws1; m27.wsHigh = s27.wsHigh;
+    Y27.ny.care = Y26.ny.care;
+    ['joint', 'single', 'hoh', 'separate'].forEach(function (st) {
+      Y27.ny.byStatus[st].householdCredit = Y26.ny.byStatus[st].householdCredit;
+      Y27.ny.byStatus[st].itemized = Y26.ny.byStatus[st].itemized;
+      ['schedule', 'householdCredit', 'schoolFixed', 'schoolRateT1', 'schoolRateBase', 'elimThresholds'].forEach(function (k) {
+        n27[st][k] = n26[st][k];
+      });
+    });
+    Y27.nj.byStatus = Y26.nj.byStatus;
+    Y27.nj.careTiers = Y26.nj.careTiers;
+    Y27.nyc.eicRates = Y26.nyc.eicRates;
+    Y27.nyc.careTable = Y26.nyc.careTable;
   })();
 
   // ---------------------------------------------------------------------------
@@ -1066,12 +1430,17 @@
   }
   // Joint aliases at group level (PARAMS[y].fed.brackets, PARAMS[y].nj.noTaxGrossThreshold, ...) for callers
   // written before filing statuses (the page's njNoTaxLine, table checks, tests); the engine reads statusParams.
-  [2025, 2026].forEach(function (y) {
+  Object.keys(PARAMS).forEach(function (y) {
     STATUS_GROUPS.forEach(function (g) {
       var joint = overlayStatus(PARAMS[y][g], 'joint');
       for (var k in joint) PARAMS[y][g][k] = joint[k];
     });
   });
+
+  // Spec 18.10.11: the years with a PARAMS entry, for the unknown-year message ("2025, 2026 or 2027").
+  var SUPPORTED_YEARS_TEXT = (function (ys) {
+    return ys.length > 1 ? ys.slice(0, -1).join(', ') + ' or ' + ys[ys.length - 1] : ys.join('');
+  })(Object.keys(PARAMS));
 
   // R09 sec 1c (IRC 152(c)(3)(A)): EIC qualifying child is under 19, or a student under 24.
   var EIC_CHILD_AGE_LIMIT = 19, EIC_STUDENT_AGE_LIMIT = 24;
@@ -1702,7 +2071,7 @@
   function prepare(input, warn) {
     input = input || {};
     var year = Number(input.year);
-    if (!Object.prototype.hasOwnProperty.call(PARAMS, year)) throw new Error('year must be 2025 or 2026');
+    if (!Object.prototype.hasOwnProperty.call(PARAMS, year)) throw new Error('year must be ' + SUPPORTED_YEARS_TEXT);
     // Draft spec section 3 check 0: filing status first; a one-person status drops spouses[1] before any other check.
     var status = 'joint', fsIn = input.filingStatus;
     if (fsIn !== undefined && fsIn !== null) {
@@ -2743,11 +3112,13 @@
     var careGuess = null;
     // Written where the first NY return is computed, as before filing statuses (warning order).
     // Ruling 8: not for IT-201 (NY home); the page carries that note.
-    if (N.provisional && !H.nyResident && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.');
+    // Ruling "Next year 23": the three notes name the tax year being computed.
+    var yr = String(h.year);
+    if (N.provisional && !H.nyResident && returns.some(function (R) { return R.hasNyReturn; })) warn('Provisional: NY ' + yr + ' forms not yet published; NY ' + yr + ' computed from enacted law.');
     // NY residents draft section 14: the city and Yonkers provisional notes, once each, when that part is computed.
-    if (P.nyc.provisional && H.nycResident) warn('New York City 2026 tax is provisional: 2026 forms not yet published.');
+    if (P.nyc.provisional && H.nycResident) warn('New York City ' + yr + ' tax is provisional: ' + yr + ' forms not yet published.');
     if (Y.provisional && (H.yonkersResident || returns.some(function (R) { return R.yonkersWorkers.length > 0; }))) {
-      warn('Yonkers 2026 tax is provisional: 2026 forms not yet published.');
+      warn('Yonkers ' + yr + ' tax is provisional: ' + yr + ' forms not yet published.');
     }
     // Step 2 at a NY home: the NJ-1040NR reads no other return, so it is the same in every pass.
     var nonres = returns.map(function (R) {

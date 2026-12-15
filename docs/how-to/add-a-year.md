@@ -52,6 +52,16 @@ Use two workers. Each reads only `docs/spec.md` and the research, never the othe
 - [ ] `npm test` (fast and slow), then `tests/oracles/run_all.sh`. Zero failures; zero differential mismatches; any new dispute documented with its arithmetic.
 - [ ] Update `docs/verification.md` (results and confidence for the new year), `docs/architecture.md` (year list), `CLAUDE.md` and `README.md` (covered years), `docs/export-format.md` if it lists years.
 
+## What adding 2027 taught
+
+Tax year 2027 was added for the W-4 helper's plan for next year only (`docs/spec.md` section 18, decisions Next year 2, 15, 22 to 24). Three things to do the same way next time:
+
+- **The year check comes from the `PARAMS` keys.** Both builds accept exactly the years that have a `PARAMS` entry, and the error message is built from the same keys (`SUPPORTED_YEARS_TEXT` in `src/engine.js`, the same list in `tests/reference/ref.py`): "year must be 2025, 2026 or 2027". Adding a year adds it to the message; no hand-written year list to update.
+- **Warning strings name the year computed.** The "forms not yet published" warnings for New York State, New York City and Yonkers carried "2026" written in; a 2027 calculation would have printed the wrong year. They now take the tax year (decision Next year 24). Grep both builds and the page's `WARNING_REWRITES` for a four-digit year in a string before adding a year.
+- **Unpublished values are carried over and listed.** A value the research finds unpublished and not derivable is carried over from the previous year and marked "carried over" in the spec's year table, and every such value is named in `PARAMS[YYYY].provisionalItems`, which the page shows verbatim under "Not yet published for <year>" (`docs/spec.md` 18.10.10, 18.11 P4). For 2027 that was 24 figures in 22 items, plus the draft or unpublished forms. When a form is published, replace the value, remove its item, and the mark goes away on its own when the list is empty.
+- **Keep the earlier years byte-identical.** Before adding the year, record the earlier years' comparison inputs and engine outputs (`tests/diff/baseline.js`, `tests/diff/baseline-2025-2026.json`); every later run checks each earlier set against them.
+- **A year can exist without being selectable.** 2027 is in `PARAMS` but not in `SUPPORTED_YEARS`; only the plan for next year calls it. Making it selectable is step 5 above and a roadmap item.
+
 ## Remove a year
 
 - [ ] `docs/spec.md` and a dated `docs/decisions.md` entry first.

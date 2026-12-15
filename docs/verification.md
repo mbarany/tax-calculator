@@ -1,6 +1,6 @@
 # Verification
 
-How the numbers are checked, what the checks found, and what no check can reach. Tax years 2025 and 2026; homes in New Jersey, New York State, New York City and Yonkers.
+How the numbers are checked, what the checks found, and what no check can reach. Tax years 2025 and 2026, and tax year 2027 for the W-4 helper's plan for next year only (not selectable; 24 of its figures carried over from 2026 and listed on the page as provisional); homes in New Jersey, New York State, New York City and Yonkers.
 
 ## Methods
 
@@ -137,6 +137,21 @@ Not fetched: the Social Security Administration's contribution and benefit base 
 
 Run state on 2026-12-14: `node tests/vectors.test.js` 5,001 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 6,633 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 202 passed, 0 failed; `node tests/e2e.test.js` 165 passed, 0 failed (two runs in a row on a quiet machine; earlier runs made while another process was rebuilding `tax-calculator.html` each failed one or two different checks on the footer, the build line or the export download, and are not counted).
 
+## Tax year 2027 and the next-year plan
+
+State in the repo on 2026-12-14. Rules: `docs/spec.md` section 18.
+
+| Check | Result | Source |
+|---|---|---|
+| Generated sets | `nextyear-*`, seed 20371214, appended after every earlier set (the first 236,112 scenarios are unchanged). `nextyear-2027-*`: the spec 18.14 R cases, the first boundary set run on 2027, bracket edges per status and home, the state and local tax threshold, the Social Security wage limit, the New Jersey wage bases and the New York disability and family leave maximums at -1 / at / +1, a status x home x job x income grid from 0 to 30,000,000, children in each page age group, itemizers, Social Security box entries, withholding, and fuzz. `nextyear-plan-*`: next-year inputs built exactly as spec 18.4 and 18.5 say (every withheld-so-far 0, paychecks left = the standard count, latest-paycheck amounts 0, blank, near the tax, over-withheld; next-year box blank, 0, 1, 2, N - 1, N, above N), plan years 2027 and 2026, spec 18.14 cases 0 to 9; `nextyear-plan-bad`: malformed stubs | `tests/diff/gen.js`, `tests/diff/report.md` |
+| Engine vs reference, sets `nextyear-*` | 23,547 of 23,547 agree on every key (22,325 with year 2027), 0 crashes; whole run 259,659 of 259,659 | `tests/diff/report.md` section "Tax year 2027 and the next-year plan" |
+| Invariants N2 to N7 (spec 18.13), both builds | N2 (whole-year projection) 43,919; N3 (never too late below N) 8,462; N4 (no clamp warning at N) 11,605; N5 (whole-year increase) 5,775; N6 (whole-year federal decrease) 1,731; N7 joint swap 2,362, separate share ignored 2,552, separate spouse alone 1,568. All hold. N1 is section 16.11 on every next-year household with a stub plus full agreement; N8 and N9 are page tests | `tests/diff/report.md` section "Next-year invariants" |
+| N10, 2025 and 2026 unchanged | The first 236,112 scenarios: inputs byte-identical to `origin/main` 505859a's generator, and the current engine's full results (detail included) byte-identical to `origin/main` 505859a's engine (one-off check). Every run then checks each earlier set's input and engine hashes against `tests/diff/baseline-2025-2026.json` (written by `tests/diff/baseline.js` from that engine): 127 of 127 sets match. Engine only: the reference's 2026 output changed on purpose (it now gives the New York State provisional note) | `tests/diff/baseline.js`, `tests/diff/report.md` |
+
+Run state on 2026-12-14, after the plan for next year and its wording pass: `node tests/vectors.test.js` 5,508 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 7,091 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 221 passed, 0 failed; `node tests/e2e.test.js` 169 passed, 0 failed (on a quiet machine; a run made while `tests/screenshots/take.js` was rebuilding `tax-calculator.html` failed the footer and build line checks and is not counted). The comparison was not rerun for the wording pass, which changes only the page; its last full run is the 259,659 of 259,659 above.
+
+No 2027 earned income credit table exists in `tests/oracle-data`, so the EIC oracle checks run for 2025 and 2026 only. The provisional notes (New York State, New York City, Yonkers) are compared as exact strings with the year in them; until 2026-12-14 the harness held a pattern for the city and Yonkers notes with "2026" written in and none for the New York State note.
+
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
 Since 2026-12-14 `node tests/diff/run.js` fails (exit 1) on any mismatching household, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"). Before, it failed only when the run itself crashed, so a disagreement or a broken invariant passed and showed only in the report (`docs/decisions.md` 2026-12-14).
@@ -193,6 +208,7 @@ This is a judgement, not a measurement: the chance that a household inside the c
 | 2026 | New York | 80% | New York's 2026 forms, tables or credit worksheets differing from the 2025 layout the engine assumes; the donation floor decision going the other way |
 | 2025 and 2026 | New York homes: NJ-1040NR, IT-112-R, Yonkers earnings tax for New Jersey residents, NJ-COJ with Yonkers | lower than the rest of the year's figure | No outside tool checks them; they rest on hand-worked returns and the two builds. 2026 city and Yonkers values are provisional (`docs/spec.md` section 14.10) |
 | 2025 and 2026 | Extra Social Security credit | as the federal balance it adjusts, when the entry is the true W-2 box 4 total | The amount comes from the person, not from the salary; the two check notes flag only a gap of more than $1.00 from the calculator's own figure. 2026 line text from a draft |
+| 2027 | Plan for next year | lower than 2026; no number given | 24 of the 2027 figures are carried over from 2026 (`docs/spec.md` 18.10, listed on the page as provisional); no outside tool or official table checks 2027; the plan assumes next year looks like this year and that each paycheck takes out what the latest one did, while employers change their tables in January |
 | 2025 and 2026 | Withholding helper | as the year's tax it starts from, for the arithmetic of the plan; the plan is only as good as the pay stub entries | It assumes each remaining paycheck withholds what the latest one did and does not simulate employer payroll; no outside tool checks it; 2026 penalty-free figures are provisional |
 
 What would raise 2026 New York: the 2026 IT-203-I, IT-201-I, tax tables, IT-196-I, IT-216-I, IT-270 and Y-203-I. When they are published, rerun the source audit for New York and the outside-tool comparison, and set `PARAMS[2026].ny.provisional` to false if everything matches.

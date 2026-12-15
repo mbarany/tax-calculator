@@ -31,6 +31,7 @@ How to read the rules:
 15. Files and verification
 16. Withholding helper (the W-4 helper: inputs, validation, form lines by home and job, computation, penalty-free amount, outputs, warnings, year parameters, invariants, fixed cases, what it does not cover)
 17. Extra Social Security from two or more employers (the optional per-person box: input, checks, parameter, credit, outputs, unchanged outputs, helper changes, export, page, worked cases)
+18. Next-year plan (the W-4 helper's main view: a second calculation for the following year with section 16 unchanged; the input it is built from, page, invariants, worked cases, open questions)
 
 ## 1. Scope and what is not covered
 
@@ -136,7 +137,7 @@ Input is one JSON object. Spouses are A (index 0) and B (index 1); the page call
 
 | Key | Type | Default when missing | Meaning |
 |---|---|---|---|
-| `year` | 2025 or 2026 | required | Tax year |
+| `year` | 2025, 2026 or 2027 (2027 only from the next-year call, section 18.10.11) | required | Tax year |
 | `filingStatus` | "joint", "single", "hoh", "separate" | "joint" | Filing status. Any other value: "joint", with warning `Unknown filing status "<value>"; married filing jointly used.` |
 | `home` | "NJ", "NY", "NYC", "Yonkers" | "NJ" | Where the household lives all year. "NY" means New York State outside New York City and Yonkers. Matched exactly, case-sensitive ("nyc" is unknown). Any other value: "NJ", with warning (section 3 check 0b) |
 | `spouses[i].workState` | "NY", "NJ", "none" | "none" | Where the person works |
@@ -348,8 +349,8 @@ Forms: 1040, Schedules A, 8812, 2441, 8959, 8960, 6251, and the EIC worksheets. 
 | SALT (Schedule A line 5) | State and local income tax paid + employee state payroll contributions (NY disability, NY family leave, NJ unemployment, workforce, disability, family leave) + property tax, subject to the cap and phase-down |
 | State and local income tax paid (the income-tax part of Schedule A line 5a and of IT-196 line 5; both lines add the people's employee state payroll contributions and round the total once, section 5) | Per return: NY withheld + NYC withheld + Yonkers withheld + NJ withheld of the people on the return, added in raw cents. A jurisdiction whose entries are all null on that return uses its computed tax on that return floored at 0: New York `ny_tax`, New York City `nyc_tax`, Yonkers `yonkers_tax`, New Jersey `nj_total_tax` (NJ-1040 or NJ-1040NR) (Homes 23). New York City and Yonkers taxes are local income taxes and belong on line 5a (`research/19` S27, A3 consequence; `research/18` S4 line 5). At a NJ home, New York City or Yonkers withholding entered counts here too, though it is refunded (section 10; Homes 23) |
 | Federal and state loop | Section 1, rules L1 to L8 |
-| AMT (Form 6251) | Line 2a = Schedule A line 7 before the 2026 limitation; the non-itemizer charity amount is not added back |
-| AMT and the itemized limitation | Flag `PARAMS[year].fed.amtRemovesItemizedLimitation` (true in 2026; false in 2025, where no limitation exists). When true and the return itemizes: R = the itemized limitation reduction on this return (itemized deductions before the limitation minus Schedule A line 18, raw cents, 0 or more); Form 6251 line 3 = -R, so AMT income = line 1 + line 2a - R (then the separate line 4 add-back). Line 2a stays the full Schedule A line 7, so taxes are added back once and R is removed once. Non-itemizers: no adjustment. Basis: IRC 56(b)(1)(E) "Section 68 shall not apply"; the IRS draft 2026 Form 6251 has no line for it and, followed literally, keeps R in AMT income, so the flag is provisional until the final form (`research/25`). Warning, once per return, when the flag is true, the return itemizes, R > 0 and the tentative minimum tax computed WITHOUT the adjustment (line 3 = 0) exceeds the regular tax it is compared with: `AMT left out the itemized deduction limitation of $<R rounded>, as the law says; the IRS draft 2026 Form 6251 has no line for this and would give a higher tax.` Applies to every filing status, joint included. |
+| AMT (Form 6251) | Line 2a = Schedule A line 7 before the 2026 limitation when the return itemizes; otherwise the standard deduction (Form 1040 line 12e, `research/09` section 5); the non-itemizer charity amount is not added back |
+| AMT and the itemized limitation | Flag `PARAMS[year].fed.amtRemovesItemizedLimitation` (true in 2026; false in 2025, where no limitation exists). When true and the return itemizes: R = the itemized limitation reduction on this return (itemized deductions before the limitation minus Schedule A line 18, raw cents, 0 or more); Form 6251 line 3 = -R, so AMT income = line 1 + line 2a - R (then the separate line 4 add-back). Line 2a stays the full Schedule A line 7, so taxes are added back once and R is removed once. Non-itemizers: no adjustment. Basis: IRC 56(b)(1)(E) "Section 68 shall not apply"; the IRS draft 2026 Form 6251 has no line for it and, followed literally, keeps R in AMT income, so the flag is provisional until the final form (`research/25`). Warning, once per return, when the flag is true, the return itemizes, R > 0 and the tentative minimum tax computed WITHOUT the adjustment (line 3 = 0) exceeds the regular tax it is compared with: `AMT left out the itemized deduction limitation of $<R rounded>, as the law says; the IRS draft 2026 Form 6251 has no line for this and would give a higher tax.` The text is the same for every year, 2027 included: the 2026 draft is the latest edition of Form 6251 that exists (Next year 24). Applies to every filing status, joint included. |
 | NIIT (Form 8960) | Line 9b, option "prorate": the post-cap deducted state income tax x (net investment income / AGI) (2026 per the worksheet in `research/09`); "state income tax" here is the line 5a income-tax part above, local taxes included. Option "none": 0 |
 | Additional Medicare (Form 8959) | True joint liability; credited against the amount withheld, 0.9% of each spouse's Medicare wages over $200,000 |
 | Child tax credit (Schedule 8812) | Child tax credit + other-dependent credit, refundable part (ACTC). Earned income = Form 1040 line 1z |
@@ -433,7 +434,7 @@ Forms: IT-203, IT-196, IT-215, IT-216. Each New York return (section 1 table) ru
 | NY source income | Wages per section 5; investment income is not NY source but raises the base tax and lowers the income percentage |
 | `ny_tax` | Base tax after credits x income percentage |
 | Line 53 | The return's Yonkers earnings tax (section 8E.2) for Yonkers workers on the return (`research/16` S1 line 53, S7, section 7; `research/19` S24). Reported as `yonkers_earnings_tax`, not inside `ny_tax` |
-| 2026 | Provisional; the engine warns `Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.` and the page shows "provisional: NY 2026 forms not yet published" |
+| Provisional year | When `PARAMS[year].ny.provisional` is true (2026, 2027), the engine warns `Provisional: NY Y forms not yet published; NY Y computed from enacted law.`, where Y is the four-digit tax year being computed (for 2026 the text is unchanged), and the page shows "provisional: NY Y forms not yet published" (Next year 24) |
 
 By status (the table above is the joint rule):
 
@@ -641,7 +642,7 @@ Forms: NJ-1040, Schedule NJ-COJ, Worksheets H and I. Each return runs the full f
 | Tax Table $70,000 to $80,000 | Cells follow the cumulative brackets: 1,295 + 3.5% of the excess over 70,000, that is 3.5% x row midpoint - 1,155 (example: row 70,100 to 70,150 = 1,299), not the printed subtraction of 1,154.50. Other bands unchanged. The whole MFJ column must match the official table (2025: `nj.gov/treasury/taxation/pdf/other_forms/tgi-ee/2025/1040i.pdf`; 2026: `nj.gov/treasury/taxation/pdf/current/1040i.pdf`) |
 | No-tax threshold | NJ gross income (line 29) of $20,000 or less: line 43 tax = 0 even with positive taxable income (N.J.S.A. 54A:2-4; 20,000 pays 0, 20,001 pays the full table amount). `nj_taxable_income` is still reported as computed (line 42) |
 | Credit for tax paid to NY (NJ-COJ) | Line 1 per section 5 (income NY actually taxed, capped at the NJ amount); ratio to 7 decimals; credit = lesser of the limit and NY tax; never more than line 43 (so 0 under the no-tax threshold). With Yonkers earnings tax, the schedules below |
-| Property tax | Worksheet I picks the property tax deduction or the $50 credit (Worksheets H and I per `research/09` item 9). Both require line 29 more than $20,000; otherwise deduction 0, credit 0, `nj_uses_property_deduction` false |
+| Property tax | Worksheet I picks the property tax deduction or the $50 credit (Worksheets H and I per `research/09` item 9). Both require `propertyTax` above 0 and line 29 more than $20,000; otherwise deduction 0, credit 0, `nj_uses_property_deduction` false (with `propertyTax` 0 or blank the return gets neither the deduction nor the $50 credit) |
 | NJ EITC (line 58) | 40% of the federal EIC, rounded half-up, always |
 | NJ child tax credit | Children 5 or under |
 | NJ childcare credit | Per research; refundable |
@@ -927,7 +928,7 @@ Every year-specific number lives in `PARAMS[year]` in `src/engine.js` (the refer
 
 Every status-dependent amount is a parameter keyed by year and status: `PARAMS[year].fed.byStatus`, `PARAMS[year].ny.byStatus`, `PARAMS[year].nj.byStatus`, `PARAMS[year].nyc.byStatus`, each with keys `joint`, `single`, `hoh`, `separate`. The `joint` entries hold the joint values listed in the group table above. Rule flags (for example `eicAllowed`, `careCreditAllowed`, `njCtcAllowed`, `spouseExemption`, `saltHalveAfterWorksheet`, `form2441Line19`) live in the same objects. Code never compares the year, compares the status only to choose the number of returns and the pair rule, and compares the home only to choose which returns to build. The tables below give the three other statuses; "as joint" means the same value as the joint parameter.
 
-"P" in a table below marks a 2026 value that rests on statute, a withholding publication, or a derived figure, and so carries a provisional flag (`PARAMS[2026].ny.provisional`, `PARAMS[2026].nyc.provisional`, `PARAMS[2026].yonkers.provisional`, all true; 2025 false). The calculation warns once, when the flag is true and the part is computed: `New York City 2026 tax is provisional: 2026 forms not yet published.` and `Yonkers 2026 tax is provisional: 2026 forms not yet published.` For New York State the calculation warns only on an IT-203 (section 8A); no New York State provisional warning is emitted for IT-201, where the page carries the note (Homes 28).
+"P" in a table below marks a 2026 value that rests on statute, a withholding publication, or a derived figure, and so carries a provisional flag (`PARAMS[2026].ny.provisional`, `PARAMS[2026].nyc.provisional`, `PARAMS[2026].yonkers.provisional`, all true; 2025 false). The calculation warns once, when the flag is true and the part is computed: `New York City Y tax is provisional: Y forms not yet published.` and `Yonkers Y tax is provisional: Y forms not yet published.`, where Y is the four-digit tax year being computed (so for 2026 the text is `New York City 2026 tax is provisional: 2026 forms not yet published.` and `Yonkers 2026 tax is provisional: 2026 forms not yet published.`, unchanged; for 2027 it names 2027). The same holds for the New York State IT-203 warning (section 8A). Next year 24. For New York State the calculation warns only on an IT-203 (section 8A); no New York State provisional warning is emitted for IT-201, where the page carries the note (Homes 28).
 
 ### 14.1 Federal
 
@@ -1236,7 +1237,8 @@ Sources: `research/29` (forms and methods; source ids W1 to W14, N1 to N13, J1 t
 ### 16.1 Scope
 
 - Covered: tax years 2025 and 2026; every filing status and home of this spec; pay every week, every two weeks, twice a month or every month.
-- Not covered: 2027 (Helper 7); bonuses and other pay outside the regular paycheck (a person can count a bonus's expected withholding only by folding it into "withheld so far"); a second job for one person (`research/30` "Income that changes during the year"); quarterly, semiannual and daily pay; IT-2104 and NJ-W4 allowance changes (Helper 4); any change to the existing inputs or outputs (section 16.6); the six topics of section 16.13.
+- 2027 is used only as the year of the next-year plan, which runs these same rules on a whole year (section 18; Helper 7 superseded). It is not offered as a tax year on the page.
+- Not covered: bonuses and other pay outside the regular paycheck (a person can count a bonus's expected withholding only by folding it into "withheld so far"); a second job for one person (`research/30` "Income that changes during the year"); quarterly, semiannual and daily pay; IT-2104 and NJ-W4 allowance changes (Helper 4); any change to the existing inputs or outputs (section 16.6); the six topics of section 16.13.
 
 ### 16.2 Terms
 
@@ -1703,7 +1705,7 @@ From `research/31` section 3 (Helper 21). None changes a computation; each is a 
 
 ### 16.14 Page notes (not rules)
 
-What the page shows around the helper. These are not part of either build's contract.
+What the page shows around the helper. These are not part of either build's contract. Since section 18 the helper's main view is the plan for next year; the notes below describe the catch-up for the rest of the selected year, which sits in a closed section under it. Section 18.11 says which of them also apply to the next-year plan and which change.
 
 - Per working person, in plain words: how often you are paid; how many paychecks are left this year; for each tax shown on the stub, the amount taken out so far this year and on the latest paycheck. Show only the taxes of section 16.5 for that person (required and optional). In one closed fold, "Fine-tune" (it shows how many of its boxes hold an entry, and opens when one of them has a problem): gross pay per paycheck, how many of the paychecks come before a new form could start, and, joint, who takes the extra. A blank pay per paycheck is sent as the yearly salary divided by `periodsPerYear` (section 16.10), in whole cents rounded half up; the box, the saved data and the export file stay blank (decisions 2026-12-14, "W-4 helper form simplified"). Whole numbers only for the two counts, up to the bound of section 16.10.
 - Under "What this helper does not cover": "In years with 27 every-two-weeks or 53 weekly paydays, enter the paychecks you will actually get." (Helper 10.)
@@ -2036,3 +2038,532 @@ Helper cases (2026, section 16.12 inputs plus the credit). They run the helper s
 - Differential generator, a new seed so existing sets keep identical inputs: sets `ssx-none` (key missing, `null`, `""` on every person: byte-identical, invariant 1), `ssx-grid` (every status and home; entries at M - 1 cent, M, M + 1 cent, 2M, 3M, and the case 1 to 10 amounts), `ssx-check` (note S2: entries at S, S +/- 100 and +/- 101 cents, 0, M - 1 cent; note S3: entries at M + 1 cent and 2M with salaries giving M - S of 0, 100, 101 and more, salaries at, just below and above the wage base; `workState` "none" with entries below, at and above M), `ssx-clean` (negatives, strings, booleans, objects, `NaN` written as a string, cents with a third decimal at a half), `ssx-large` (1e9, 1e13, 1e15, 1e300), `ssx-helper` (the helper sets of section 15 with entries added). Every invariant of section 17.7 is checked as a property on every generated household.
 - Page: `tests/ui.test.js` and `tests/e2e.test.js` type cases 1, 5, 8, 11 and 20 into the page and compare the credit line, the federal balance with cents, and the text of both check notes (cases 8 and 20).
 - No outside tool is required to agree: the credit is one subtraction per person. PolicyEngine-US and OpenTaxSolver may be used for a manual spot check only.
+
+## 18. Next-year plan
+
+The W-4 helper's main view becomes a plan for the year after the selected tax year: what to put on Form W-4, IT-2104 or NJ-W4 now so that next year ends owing nothing, from two entries per person taken off the latest pay stub. The catch-up for the rest of the selected year (section 16 as the page uses it today) stays, in a closed section under the plan. The owner's words: "I feel like I want the w4 helper for next year, not this tax year so that I can update my witholdings" and "the w4 helper is very complicated. can we simplify it a lot?".
+
+The plan needs no new helper rule: it is section 16 run unchanged on a whole year, in a second `computeTaxes` call that the page makes with the next year (section 18.3). Everything new here is what the page sends to that call (18.4, 18.5), the year's figures (18.10) and the page (18.11).
+
+Sources: `research/29` to `research/32` (as section 16), `research/34` (2027 figures and forms; source ids Y1 to Y60). "Next year n" names the entry "2026-12-14: Next year n" in `docs/decisions.md`.
+
+### 18.1 Scope
+
+- Covered: the year Y + 1, where Y is the tax year selected on the page, whenever `PARAMS[Y + 1]` exists; every filing status and home of this spec; the four pay frequencies of section 16.1. With the years of this spec that is a plan for 2026 when 2025 is selected and a plan for 2027 when 2026 is selected. The page never compares years (hard rule 4): it adds 1 and looks the result up in `PARAMS`.
+- 2027 is not a selectable tax year (Next year 5): `SUPPORTED_YEARS` stays 2025 and 2026, and 2027 is used only by this plan. It becomes selectable through the roadmap item, not here.
+- Not covered, beyond section 16.13: a change of income, family or deductions between the two years (the plan assumes none, 18.11 rule P2); a child moving to an older age group next year (Next year 17; the page says so, 18.11 P2); extra Social Security from two employers next year (18.4 rule I4); last year's tax as a penalty-free route (18.8, Next year 16; listed in `docs/roadmap.md`); changes to the employers' withholding tables in January (Next year 19; the page says to check again after the first paycheck of Y + 1, 18.11 P2).
+
+### 18.2 Terms
+
+- **Y**: the selected tax year. **Y + 1**: the plan year.
+- **Current-year call**: the `computeTaxes` call the page makes today for year Y. **Next-year call**: the second call, for year Y + 1 (18.3).
+- **N**: `PARAMS[Y + 1].withholding.periodsPerYear` for the person's frequency (Pub 15-T Table 3 count, section 16.10). **M**: `PARAMS[Y + 1].withholding.maxChecksLeft` for the frequency.
+- **Shared boxes** (one set per person, used by both the plan and the catch-up): how often paid; per tax, income tax taken out of the latest regular paycheck; in Fine-tune, gross pay per paycheck and, joint, who takes the extra.
+- **Next-year box** (one per person, in Fine-tune): paychecks next year paid before the new form starts.
+- **Catch-up boxes** (one set per person, inside the closed catch-up section): paychecks left this year; per tax, taken out so far this year; in that section's own Fine-tune, paychecks this year before a new form starts.
+- "Shown taxes" of a person: the taxes the page shows for that person, which are the required and optional taxes of section 16.5 (the page's `w4Roles`).
+
+### 18.3 Two calls, no new output key (Next year 6)
+
+1. The current-year call is unchanged, with one change to when it gets a pay stub (rule 18.5 C1). Its result, the export file and every existing key keep their meaning.
+2. The page builds the next-year input (18.4) and calls `computeTaxes` on it. It reads only `withholdingPlan` from that result (and nothing else from it, rule P9).
+3. Neither build gains a function, a key or a branch for the plan. Both builds gain `PARAMS[Y + 1]` (18.10), which they need anyway to accept `year` Y + 1.
+4. Reason this is the simpler and safer of the two ways: putting the plan inside the engine's result would add a key (`nextYearPlan` or similar) to `result`, make the engine compute two years in one call, and make the current-year result depend on the next year's `PARAMS`; section 16.11 invariant 1 ("No helper input, no change") would need a new exception. The second call adds no key, keeps every current-year output byte-identical, and is compared between the two builds by the existing harness like any other year (section 15). What it does not get from the two-build comparison is the page's own step of building the input; 18.4 fixes that step exactly, and the page tests check it (18.13 N8, N9).
+
+### 18.4 The next-year input
+
+Built from the input the current-year call sends for the same page state (call it X, with `year` Y), before any helper key is added. The next-year input X' is X with these changes, in this order, and nothing else:
+
+| # | Rule | Reason |
+|---|---|---|
+| I1 | `year` = Y + 1 | the plan year |
+| I2 | `spouses[0].paystub`, `spouses[1].paystub` and `withholdingPlan` removed | X' gets the next-year stubs of 18.5 instead |
+| I3 | Every `spouses[i].withheld` removed (all five taxes blank) | Those are year Y totals. Blank makes section 10 assume the year's tax was withheld, which is what the plan aims for, and is the case section 16.6 already describes: "With `withheld.*` blank the loop already assumes the state tax paid equals the year's tax" |
+| I4 | Every `spouses[i].socialSecurityWithheld` removed | It is year Y's amount, set against year Y's maximum (section 17.4). Leaving it out can only raise the federal tax to cover (section 17.8: the credit lowers T), so the plan can only take out more, never less. The page says so (18.11 P11) |
+| I5 | Every other key copied as it is, including every `dependents[i].age` and `student`, `spouses[i].age55`, `options`, and for married filing separately every `claimedBy` and `allocation` value exactly as X sends them | Next year 4: next year's income and household equal what is entered now. For separate filers X already carries an explicit `claimedBy` per dependent (section 2; the page's split search fills it); X' keeps that split and the page does not search again. A different split next year can only be chosen when filing, and choosing the cheaper one then can only lower the tax |
+
+Then 18.5 adds the stubs and the share. Ages are not raised by one: the page sends one representative age per age group (`src/page.html` `DEP_GROUPS`: under 6 as 3, 6 to 12 as 9, 13 to 16 as 14, and so on), so it cannot tell which children cross an age test next year. Such children are not modelled; the page says so in the assumption line (18.11 P2, Next year 17).
+
+### 18.5 The next-year stubs
+
+For each person on the household's returns whose `workState` is "NY" or "NJ" (the page's `w4People`): the person **has a next-year entry** when how often paid is chosen, or any of the person's shown per-paycheck boxes, the pay per paycheck box or the next-year box holds an entry. Only then does X' get `spouses[i].paystub`, built as follows (keys left out are blank):
+
+| Key | Value |
+|---|---|
+| `frequency` | the chosen frequency; left out when none is chosen |
+| `checksLeft` | N for that frequency (18.7); left out when no frequency is chosen |
+| `checksBeforeChange` | the next-year box as a whole number when it holds one; else left out (0) |
+| `payPerCheck` | the pay per paycheck box when it holds an amount; when it is blank, the salary divided by N in whole cents rounded half up, exactly as section 16.14 and the decision "W-4 helper form simplified" do it, with N from `PARAMS[Y + 1]`; left out when there is no salary or no frequency |
+| `withheldToDate.j` | 0 for every shown tax j |
+| `withheldPerCheck.j` | the latest-paycheck box for every shown tax j that holds an amount; left out when blank |
+
+- Every `withheldToDate` entry is 0, not blank, so section 16.4 "Partial entries" makes a required tax `MISSING_INPUT` exactly when its latest-paycheck box is blank (n = N > 0), and never because of "so far".
+- `withholdingPlan.extraShareA`: the same share the current-year call would send (section 16.14, the shared "who takes the extra"), only for joint with two people in `w4People` (when it is sent: 18.11 P16).
+- A person with no next-year entry has no stub in X'. Section 16.4 then decides as for any absent stub: `NO_INPUT` when nobody has one, or `INCOMPLETE` with PW8 when a working person with salary above 0 has none.
+
+**C1. Current-year stub (change to the catch-up).** The current-year call gets `spouses[i].paystub` only when at least one of that person's catch-up boxes holds an entry. It is then built as today from the catch-up boxes and the shared boxes. So filling in the plan alone never adds a `withholdingPlan` key to the current-year result (section 16.11 invariant 1 holds for it unchanged).
+
+### 18.6 Section 16 on a whole year: step by step (answer to "can the plan reuse section 16 exactly")
+
+The next-year call runs section 16 on year Y + 1 with, per active person, n = N, b = the next-year box (0 when blank), m = N - b, every `withheldToDate` 0, `withheldPerCheck` the typed amounts. Each step behaves correctly for a whole year with no change:
+
+| Step | Whole-year behavior | Paragraph relied on |
+|---|---|---|
+| Helper requested | requested when some person has a next-year entry; otherwise no `withholdingPlan` key and the page shows the empty form | 16.4 "Helper requested" |
+| V1 | the page never sends a stub for `workState` "none" (only `w4People`); PW1 can come only from a hand-made input | 16.4 V1 |
+| V2 | as typed; blank leaves the person not active (PW2) | 16.4 V2, V7 |
+| V3 and the cap M | n = N and N <= M for every frequency, so V3 never clamps and PW4 never fires for a page-built stub | 16.4 V3; 16.10 `maxChecksLeft`; 18.10 must keep N <= M |
+| V4 | 0, or the next-year box; above N it is clamped to N with PW5, as today | 16.4 V4 |
+| V5 | typed, or salary / N in whole cents | 16.4 V5; 16.14 |
+| V6 | to-date entries are 0 (given); per-check entries as typed | 16.4 V6 |
+| V7, return status, PW8 | unchanged | 16.4 |
+| V8 share | unchanged | 16.4 V8 |
+| Partial entries | a blank latest-paycheck box for a required tax gives `MISSING_INPUT` and PW10; the page words PW10 for the plan (18.11 P10) | 16.4 "Partial entries" |
+| Required and optional taxes, form lines | the same table: it depends on home, work state and Yonkers job only, not on the year | 16.5 |
+| Tax to cover T | from the next-year result's `values` (year Y + 1 figures), with `fed_addl_medicare_withheld` from Y + 1 rules and no Social Security credit (F = 0, rule I4) | 16.7.1; 17.8 |
+| Projection | P = sum of (0 + W_pc x N): Worksheet 1-5 line 3a "multiply the amount ... now being withheld each payday by the number of paydays remaining", with every payday of the year remaining | 16.7.2 step 1 (`research/29` 2a, W7 page 18) |
+| Rounding | unchanged: cents to whole dollars half up once, then whole dollars | 16.2, 16.7.2 step 2 |
+| Split between a couple | weights p x n = pay for the whole year, as Helper 3 intends ("pay for the rest of the year") | 16.7.4 |
+| Increase | e = ceil(s / m) over the N - b paychecks after the new form starts | 16.7.5 |
+| Too late | only when b = N (m = 0): every paycheck of the year comes before the form starts. Never otherwise | 16.7.5 |
+| Pay directly, no line | unchanged; `due_date` is the year Y + 1 date from 18.10, null while unpublished, and the page words it (18.11 P7) | 16.7.5; 16.10 last paragraph |
+| Federal decrease (Step 3) | with b = 0, `step3_add` = floor(x x N / N) = x and applied = x, so a decrease that is not capped ends at exactly 0 (18.13 N6). With b > 0 the existing formula already spreads the cut over m paychecks. Pub 505's multiplier "the total number of paydays" is read as Table 3's N, as Helper 10 rules | 16.7.6; Helper 10 |
+| New York and New Jersey excess | unchanged: `over_per_check` = floor(x / m), no form entry | 16.7.7; Helper 4 |
+| Large-extra warnings | unchanged | 16.7.9 |
+| Penalty-free figure | unchanged formula, with year Y + 1 figures, this year only (Helper 2); `penalty_free.provisional` from `PARAMS[Y + 1]` | 16.8; 18.8 |
+| "Give a new form again in January" note | not shown in the plan: the amounts are already spread over the whole year, so the reason quoted in 16.14 (amounts "too high for a whole year") does not hold. The catch-up's own note changes (18.11 P13) | 16.14; `research/29` 2a, W7 page 18 |
+| "Projected for the year" | `projected_withheld` is what the latest paycheck's amounts add up to over the whole next year; shown only under "How this is figured", never with the copy button (18.11 P12) | 16.7.2; 16.14 |
+| Outputs, codes, warnings | unchanged keys and strings; the page rewrites PW2, PW5 and PW10 its own way in the plan (18.11 P10) | 16.9 |
+| Invariants 1 to 14 | hold on the next-year call as on any call (18.13 N1) | 16.11 |
+
+Result: no new helper logic. The builds need only `PARAMS[Y + 1]`.
+
+### 18.7 Paychecks in the year (Next year 8)
+
+Regular paydays in 2027, by the calendar (2027 has 365 days and starts on a Friday; checked with Python `datetime` on 2026-12-14):
+
+| Frequency | Paydays in 2027 | When the larger count happens |
+|---|---|---|
+| Every week | 52 or 53 | 53 only when paid on Fridays (Friday is the one weekday that occurs 53 times) |
+| Every two weeks | 26 or 27 | 27 only when a payday falls on Friday, January 1, 2027 (then the 27th is Friday, December 31, 2027); a first payday on any of January 2 to 14 gives 26 |
+| Twice a month | 24 | fixed |
+| Every month | 12 | fixed |
+
+Whether a payday on January 1 is paid that day or moved is the employer's practice; the page cannot see it.
+
+What the rules already say: the person enters the paychecks actually left, up to M = 53, 27, 24, 12 (section 16.10 `maxChecksLeft`, Helper 10, `research/32` CHECK 6: "a year has 365 or 366 days, so at most 53 paydays seven days apart and 27 fourteen days apart"), and the Step 3 decrease multiplies by Table 3's N, not by the count in the year (16.7.6; 16.13 M6; Pub 15-T Worksheet 1A divides Step 3 by N, `research/29` 1c, W3 page 10).
+
+Rule for the plan: `checksLeft` = N (52, 26, 24, 12 as Table 3 gives them for Y + 1), with no box for it. Reason: under the two stated assumptions (18.11 P2), a 53rd or 27th paycheck withholds once more what every paycheck withholds after the change, which is 0 or more (for an increase W_pc + e; for a decrease the employer's per-paycheck cut never takes withholding below 0, Pub 15-T Worksheet 1A lines 3b and 3c, `research/29` 1c, W3 page 10, as section 16.7.6 says). So planning N when N + 1 come ends with a refund of about one paycheck's withholding, never an amount owed. Planning N + 1 when only N come would leave one paycheck's withholding owed. The page says so in one line (18.11 P8). There is no box for a 27th or 53rd paycheck; the standard counts are used (Next year 18).
+
+### 18.8 Penalty-free figure for next year
+
+Rule: section 16.8 unchanged, run on the next-year call. Every value comes from year Y + 1: T_p and "paid" from the next-year result and plan, `fedSafeHarbourPercent`, `fedNoPenaltyBelow`, `nySafeHarbourPercent`, `nyNoPenaltyBelowPerTax`, `njSafeHarbourPercent`, `njNoPenaltyBelow` and `safeHarbourProvisional` from `PARAMS[Y + 1].withholding` (18.10). Nothing comes from the year Y calculation. A figure is null while a Y + 1 parameter it uses is null (16.8).
+
+This is Helper 2 as decided: the figure uses this year's tax only, which "can only make the figure larger, never wrongly safe", because each test is "the smaller of" a this-year amount and a last-year amount (`research/32` P1, Form 2210 line 9 "Enter the smaller of line 5 or line 8").
+
+The plan is the first place where last year's route becomes possible without new inputs: next year's "last year" is the selected year Y, which the page has just computed. What that route would take, from the texts in the repository (all for 2025 or 2026; none for 2027):
+
+| Test | From the year Y calculation | From year Y + 1 | Text in the repository |
+|---|---|---|---|
+| Federal | the tax shown on the year Y return; year Y AGI (`fed_agi`) against $150,000, $75,000 if the Y + 1 status is separate, choosing 100% or 110% | this year's 90% amount, withholding, the $1,000 floor | W9 page 1 "100% of your 2024 tax", "If your adjusted gross income (AGI) for 2024 was more than $150,000 ($75,000 if your 2025 filing status is married filing separately), substitute 110%"; W7 page 24 the same for 2026 with 2025 (`research/29` 3a) |
+| New York (state, city, Yonkers together) | the New York tax shown on the year Y return; New York AGI against $150,000 ($75,000 separate) | this year's 90% amount, withholding, the $300 x k floor | N12 "100% of the tax shown on the 2024 return (110% of that amount if ... the New York adjusted gross income ... shown on that return is more than $150,000 [$75,000 if married filing separately for 2025])"; N13 the same for 2026 (`research/29` 3b) |
+| New Jersey | the year Y "tax liability", with no 110% step | this year's 80% amount, withholding and the four credits, the $400 floor | J5 page 3 "80% of your 2025 tax liability (line 50, Form NJ-1040) or 100% of your 2024 tax liability, provided your 2024 New Jersey Income Tax return covered a full 12-month period" (`research/29` 3c) |
+
+Ruled (Next year 16): the figure uses year Y + 1 values only, as Helper 2; there is no "last year's tax" route in this step, and the route stays listed in `docs/roadmap.md`. What a later step would need, since the repository does not settle it: the 2027 Form 2210 and its instructions, the 2027 IT-2105 and IT-2105.9 and the 2027 NJ-2210 are not published (`research/34` section 7.7, Y15 to Y17, Y33); the text of Form 2210 line 8 (the prior-year amount) is not quoted anywhere in the repository; which engine key is "the tax shown on the year Y return" for New York and New Jersey, and which is "New York adjusted gross income" at a New Jersey home (IT-203), is not established; and the year Y figure is the calculator's estimate from the entries, not the filed return the forms name.
+
+### 18.9 Form lines and their wording
+
+- The line codes do not change (`W4_STEP4C`, `W4_STEP3`, `IT2104_LINE3`, `IT2104_LINE4`, `IT2104_LINE5`, `NJW4_LINE5`; 16.9.2).
+- Form W-4: the 2027 form is an early release draft that renames Step 3 from "Claim Dependent and Other Credits" (2026, final) to "Credits", adds a Credits Worksheet that feeds Step 3, and words Step 2, Step 4(c) and Step 5 as in 2026 (`research/34` section 2.5, Y6 against Y7). So the page names W-4 lines by step number only, "Step 4(c)" and "Step 3", never by the step's heading; that text is right on both the 2026 final and the 2027 draft. While the Y + 1 Form W-4 is a draft, "Form W-4 for <Y + 1> is a draft" is an item of the provisional list (18.10 `provisionalItems`).
+- IT-2104: the 2027 edition is not published; the posted form is the 2026 edition, with lines 3, 4, 5 "additional withholding per pay period under special agreement with your employer" (`research/34` section 4.1, Y27, Y28). The page prints the line numbers of the posted form and lists "IT-2104 for <Y + 1> not published; line numbers from the <Y> form" in the provisional list.
+- NJ-W4: still the "(1-21)" edition, line 5 (`research/34` section 5, Y41). No provisional item.
+- Federal Step 3 (Next year 20): the plan shows no Step 3 entry for Y + 1. Section 16.14's rule for older forms ("If your W-4 is from before <year>, fill in a new <year> W-4 the same way and add the amount on Step 3", Helper 15) rests on Pub 505 (2026), which gives the decrease method for withholding "figured based on a 2026 Form W-4" (`research/31` 2.4; W7 page 18), and on Pub 15-T (2026) Worksheet 1A, which reads Step 3 of a "Form W-4 for 2020 or later" (`research/29` 1c, W3 page 10). Applied to a plan for 2027 it would need one of two claims that no file in the repository supports: that a 2026 Form W-4 handed in now still sets 2027 withholding and that Pub 505's decrease method carries into 2027 (no 2027 Pub 505 is published, `research/34` Y18; `research/34` quotes Pub 15-T (2027) only for line 1g and Table 3, not for which editions Worksheet 1A reads), or that filling the 2027 draft form "the same way" gives the same Step 3 (it does not: Step 3(a) is $2,300 per child on the 2027 draft against $2,200 on the 2026 form, and a new Credits Worksheet feeds Step 3, `research/34` 2.5). So the smallest safe rule is 18.11 P15: Step 4(c) increases are shown as in section 16.14 (Step 4(c) is worded the same on the 2026 final form and the 2027 draft, `research/34` 2.5), and a federal decrease is shown as an amount too much taken out, with the Step 3 route marked as not shown for Y + 1. The engine's outputs do not change: `W4_STEP3`, `step3_add` and the decrease statuses are computed as section 16 says; only the page leaves the Step 3 entry out. "Form W-4 for 2027 is a draft" is item 21 of `provisionalItems`.
+
+### 18.10 Year 2027 figures
+
+`PARAMS[2027]`, written from `research/34` section 7 (round 2, 2026-12-14). One row per figure, in the order and with the key names of `PARAMS[2026]`, as `research/34` section 7 lists them. Every value is copied from `research/34`; nothing here comes from another source. Source ids Y1 to Y60 are `research/34`'s.
+
+Status, one per row:
+
+- **final**: a 2027 publication or a 2027 amount in law (`research/34` "final", including "final (confirmed raw)").
+- **unchanged by law**: the statute read for 2027 has no change and no indexing (`research/34` "unchanged by law").
+- **worked out from law**: `research/34` "not published (derivable)": the 2027 document that prints it does not exist yet, and the value follows from final figures by the one-line derivation given.
+- **carried over from 2026**: `research/34` "not published" with no derivation, or "not verified". The 2026 value is used. The last column names the item of `provisionalItems` (below) that lists it on the page.
+
+Where a row says "as 2026" the value is exactly the `PARAMS[2026]` value named in `research/34`'s "2026 in PARAMS" column.
+
+#### 18.10.1 `fed`, every status
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `tableLimit` | 100,000 | carried over from 2026 | none | item 1 |
+| `ctcPerChild` | 2,300 | final | Y1 3.05 | |
+| `actcMaxPerChild` | 1,800 | final | Y1 3.05 | |
+| `ctcAgeLimit` | 17 | unchanged by law | Y44 24(c)(1); Y6 Step 3(a) | |
+| `odcPerDependent` | 500 | unchanged by law | Y44 24(h)(4)(A); Y6 Step 3(b) | |
+| `ctcPhaseoutStep`, `ctcPhaseoutRate` | 1,000, 0.05 | unchanged by law | Y44 24(b)(1) | |
+| `actcEarnedFloor`, `actcEarnedRate` | 2,500, 0.15 | unchanged by law | Y44 24(d)(1)(B)(i), 24(h)(6) | |
+| `actcPartIIBThreshold` | 5,400 | worked out from law | Y44 24(d)(1)(B)(ii); Y1 3.05 | 3 x 1,800 = 5,400 (three or more children times the refundable maximum, as 5,100 = 3 x 1,700 in 2025, `research/34` 9.2) |
+| `saltPhaseRate` | 0.30 | unchanged by law | Y11 sec. 70120 | |
+| `charityPctLimit` | 0.60 | unchanged by law | Y11 sec. 70425(b) | |
+| `charityFloorRate` | 0.005 | unchanged by law | Y11 sec. 70425 | |
+| `itemizedLimitation.rate` | 0.054 | carried over from 2026 | Y11 sec. 70111 | item 2 |
+| `care` `basePoints`, `s1Start`, `s1Width`, `s1MaxPoints` | 50, 15,000, 2,000, 15 | unchanged by law | Y11 sec. 70405 | |
+| `care` `expenseCap1`, `expenseCap2` | 3,000, 6,000 | unchanged by law | Y45 21(c); Y6 line 12b | |
+| `care.childAgeLimit` | 13 | unchanged by law | Y45 21(b)(1)(A) | |
+| `dcfsaLimit` | 7,500 | unchanged by law | Y11 sec. 70404 | |
+| `eic.creditPct` | 0.0765, 0.34, 0.40, 0.45 | unchanged by law | Y48 32(b)(1); Y6 line 3d | |
+| `eic.phaseoutPct` | 0.0765, 0.1598, 0.2106, 0.2106 | unchanged by law | Y48 32(b)(1); Y6 line 3k | |
+| `eic.maxCredit` (0, 1, 2, 3+ children) | 685, 4,573, 7,552, 8,496 | final | Y1 3.06 | |
+| `eic.earnedAmount` | 8,960, 13,450, 18,880, 18,880 | final | Y1 3.06 | |
+| `eic.investmentLimit` | 12,600 | final | Y1 3.06(2) | |
+| `eic.band` | 50 | carried over from 2026 | none | item 3 |
+| `amt.phaseoutRate` | 0.50 | unchanged by law | Y11 sec. 70107(c) | |
+| `amtRemovesItemizedLimitation` | true | unchanged by law | Y47 56(b)(1)(E) | |
+| `niitRate` | 0.038 | unchanged by law | Y12, Y13 | |
+| `addlMedicareRate` | 0.009 | unchanged by law | Y14 | |
+| `addlMedicareWithholdThreshold` | 200,000 | unchanged by law | Y49 3102(f)(1); Y9 p. 29 | |
+
+#### 18.10.2 `fed.byStatus`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `brackets`, joint (over / base) | 0 / 0; 25,600 / 2,560; 104,050 / 11,974; 218,250 / 37,098; 416,650 / 84,714; 529,100 / 120,698; 793,650 / 213,290.50 | final | Y1 Table 1 | |
+| `brackets`, single | 0 / 0; 12,800 / 1,280; 52,025 / 5,987; 109,125 / 18,549; 208,325 / 42,357; 264,550 / 60,349; 661,375 / 199,237.75 | final | Y1 Table 3 | |
+| `brackets`, head of household | 0 / 0; 18,250 / 1,825; 69,650 / 7,993; 109,100 / 16,672; 208,300 / 40,480; 264,550 / 58,480; 661,350 / 197,360 | final | Y1 Table 2 | |
+| `brackets`, separate | as single to 264,550 / 60,349; then 396,825 / 106,645.25 | final | Y1 Table 4 | |
+| `tcw`, joint (upTo / rate / sub) | 104,050 / 0.12 / 512; 218,250 / 0.22 / 10,917; 416,650 / 0.24 / 15,282; 529,100 / 0.32 / 48,614; 793,650 / 0.35 / 64,487; above / 0.37 / 80,360 | worked out from law | Y1 | sub = rate x bracket start - bracket base (for example 0.22 x 104,050 - 11,974 = 10,917) |
+| `tcw`, single | 109,125 / 0.22 / 5,458.50; 208,325 / 0.24 / 7,641; 264,550 / 0.32 / 24,307; 661,375 / 0.35 / 32,243.50; above / 0.37 / 45,471 | worked out from law | Y1 | as joint (0.22 x 52,025 - 5,987 = 5,458.50) |
+| `tcw`, head of household | 109,100 / 0.22 / 7,330; 208,300 / 0.24 / 9,512; 264,550 / 0.32 / 26,176; 661,350 / 0.35 / 34,112.50; above / 0.37 / 47,339.50 | worked out from law | Y1 | as joint (0.22 x 69,650 - 7,993 = 7,330) |
+| `tcw`, separate | as single to 264,550; 396,825 / 0.35 / 32,243.50; above / 0.37 / 40,180 | worked out from law | Y1 | as joint (0.37 x 396,825 - 106,645.25 = 40,180) |
+| `stdDeduction` | joint 33,200; single and separate 16,600; head of household 24,925 | final | Y1 3.15 | |
+| `ctcPhaseoutThreshold` | joint 400,000; others 200,000 | unchanged by law | Y44 24(h)(3); Y6 Step 3; Y11 sec. 70104(a) | |
+| `saltCap` | 40,804, every status | final | Y11 sec. 70120; Y6 line 6b | |
+| `saltThreshold` | joint, single, head of household 510,050; separate 255,025 | final | Y11 sec. 70120; Y6 line 6b | |
+| `saltFloor` | 10,000 | unchanged by law | Y11 164(b)(7)(B)(iii) | |
+| `saltHalveAfterWorksheet` | separate true, others false | carried over from 2026 | none | item 4 |
+| `nonItemizerCharityMax` | joint 2,000; others 1,000 | unchanged by law | Y11 sec. 70424; Y6 line 12 | |
+| `itemizedLimitation.threshold` | joint 793,650; single 661,375; head of household 661,350; separate 396,825 | final | Y11 sec. 70111 with Y1 Tables 1 to 4; Y6 line 9 | |
+| `care` `s2Start` / `s2Width` | joint 150,000 / 4,000; others 75,000 / 2,000 | unchanged by law | Y11 sec. 70405 | |
+| `careCreditAllowed`, `form2441Line5`, `form2441Line19` | as 2026 (separate: not allowed, line 19 the other spouse's) | unchanged by law | Y45 21(e)(2), 21(e)(4), 21(d)(1)(B) | |
+| `dcfsaExclusion` | joint, single, head of household 7,500; separate 3,750 | unchanged by law | Y11 sec. 70404 | |
+| `eicAllowed` | separate false, others true | unchanged by law | Y48 32(d)(1), 32(d)(2)(B) | |
+| `eic.phaseoutStart`, joint | 18,730, 32,170, 32,170, 32,170 | final | Y1 3.06 | |
+| `eic.phaseoutEnd`, joint | 27,684, 60,787, 68,029, 72,512 | final | Y1 3.06 | |
+| `eic.phaseoutStart`, others | 11,210, 24,660, 24,660, 24,660 | final | Y1 3.06 | |
+| `eic.phaseoutEnd`, others | 20,164, 53,277, 60,519, 65,002 | final | Y1 3.06 | |
+| `amt.exemption` | joint 144,700; single and head of household 93,000; separate 72,350 | final | Y1 3.11 | |
+| `amt.phaseoutStart` | joint 1,031,900; others 515,950 | final | Y1 3.11 | |
+| `amt.breakpoint` | separate 126,250; others 252,500 | final | Y1 3.11 | |
+| `amt.sub28` | separate 2,525; others 5,050 | worked out from law | Y1 3.11 | 2% x 252,500 = 5,050; 2% x 126,250 = 2,525 |
+| `amt.addBackZeroPoint`, separate | 660,650 | final | Y1 3.11 | |
+| `qdcgt` (zeroMax / fifteenMax) | joint 102,100 / 633,600; single 51,050 / 563,200; head of household 68,350 / 598,400; separate 51,050 / 316,800 | final | Y1 3.03 | |
+| `niitThreshold` | joint 250,000; single and head of household 200,000; separate 125,000 | unchanged by law | Y12, Y13 | |
+| `addlMedicareThreshold` | the same split as `niitThreshold` | unchanged by law | Y14 | |
+
+#### 18.10.3 `payroll`, `limits`, `hsa`, `healthFsaLimit`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `payroll.ssRate` | 0.062 | unchanged by law | Y49 3101(a); Y9 p. 29 | |
+| `payroll.ssBase` | 192,300 | final | Y10 | |
+| `payroll.ssMaxTax` | 11,922.60 | worked out from law | Y10 x Y9 | 192,300 x 6.2% = 11,922.60 |
+| `payroll.medicareRate` | 0.0145 | unchanged by law | Y49 3101(b)(1); Y9 pp. 3, 29 | |
+| `payroll.nyDblRate`, `nyDblAnnualMax` | 0.005, 31.20 (60 cents a week, as 2026) | unchanged by law | Y25, Y26 | |
+| `payroll.nyPflRate` | 0.00452 | final | Y35, Y36 | |
+| `payroll.nyPflMax` | 451.81 | final | Y35, Y36 | |
+| `payroll.njUiRate` | 0.003825 | final | Y37 | |
+| `payroll.njWfRate` | 0.000425 | final | Y37 | |
+| `payroll.njUiBase` | 46,400 | final | Y37 (proposed in Y38) | |
+| `payroll.njTdiRate` | 0.0024 | final | Y37 | |
+| `payroll.njFliRate` | 0.0024 | final | Y37 | |
+| `payroll.njTdiFliBase` | 177,100 | final | Y37 (proposed in Y38) | |
+| `limits.k401` | 25,500 | final | Y3, Y4 | |
+| `limits.dcfsa` | 7,500 | unchanged by law | Y11 sec. 70404 | |
+| `hsa.selfOnly` | 4,500 | final | Y5 3.01(1) | |
+| `hsa.family` | 9,000 | final | Y5 3.01(1) | |
+| `hsa.catchUp` | 1,000 | unchanged by law | Y46 223(b)(3)(B) | |
+| `healthFsaLimit` | 3,500 | final | Y1 3.16 | |
+
+#### 18.10.4 `ny`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `tableTiLimit` | 65,000 | carried over from 2026 | none | item 5 |
+| `worksheetAgi`, `phaseInWidth`, `ws6Agi`, `ws6Rate` | 107,650, 50,000, 25,000,000, 0.109 | final | Y55 Part B sec. 8, 601(d-6); Y20 | |
+| `dependentExemption` | 1,000 | unchanged by law | Y23 | |
+| `eicRate` | 0.30 | unchanged by law | Y21 606(d) | |
+| `care` (606(c-2): `standalone` true, `caps` 3,000 / 6,000 / 7,500 / 8,500 / 9,000, `childAgeLimit` 13, `maxPct` 0.55, `startAgi` 15,000, `phasePerDollar` 0.0000025, `floorPct` 0.04, `highStart` 750,000, `highPerThousand` 20, `highStep` 1,000) | as 2026 | unchanged by law | Y54 Part A sec. 2 (quoted in `research/34` 9.3) | |
+| `itemized.peaseRate`, `itemized.peaseMaxShare` | 0.03, 0.80 | carried over from 2026 | none | item 6 |
+| `giftsFollowFederalFloorOption` | true | carried over from 2026 | none | item 7 |
+| `escc` `youngChild` (`youngMaxAge` 3), `olderChild` (`olderMaxAge` 16) | 1,000, 500 | final | Y55 Part C sec. 2, 606(c-1)(1-a)(B); Y21; Y34 | |
+| `escc.rate`, `escc.agiStep` | 0.0165, 1,000 | final | Y55 Part C sec. 2, 606(c-1)(1-a)(C) | |
+| `escc.threshold` (byStatus) | joint 110,000; single and head of household 75,000; separate 55,000 | final | Y55 Part C sec. 2, 606(c-1)(1-a)(C) | |
+| `it112rDecimals` | 4 | carried over from 2026 | none | item 8 |
+| `schedule`, joint (over / base / rate) | 0 / 0 / 3.80%; 17,150 / 652 / 4.30%; 23,600 / 929 / 5.05%; 27,900 / 1,146 / 5.30%; 161,550 / 8,229 / 5.80%; 323,200 / 17,605 / 6.85%; 2,155,350 / 143,107 / 9.65%; 5,000,000 / 417,616 / 10.30%; 25,000,000 / 2,477,616 / 10.90% | final | Y55 Part B sec. 2, 601(a)(1)(B)(viii); Y20 | |
+| `schedule`, single and separate | 0 / 0 / 3.80%; 8,500 / 323 / 4.30%; 11,700 / 461 / 5.05%; 13,900 / 572 / 5.30%; 80,650 / 4,110 / 5.80%; 215,400 / 11,926 / 6.85%; 1,077,550 / 70,983 / 9.65%; 5,000,000 / 449,499 / 10.30%; 25,000,000 / 2,509,499 / 10.90% | final | Y55 Part B sec. 6, 601(c)(1)(B)(viii); Y20 | |
+| `schedule`, head of household | 0 / 0 / 3.80%; 12,800 / 486 / 4.30%; 17,650 / 695 / 5.05%; 20,900 / 859 / 5.30%; 107,650 / 5,457 / 5.80%; 269,300 / 14,833 / 6.85%; 1,616,450 / 107,113 / 9.65%; 5,000,000 / 433,626 / 10.30%; 25,000,000 / 2,493,626 / 10.90% | final | Y55 Part B sec. 4, 601(b)(1)(B)(viii); Y20 | |
+| `tableUsesPublishedBases`, `wsFirstNumber` | as 2026 (joint false / 1; single and separate true / 7; head of household true / 12) | carried over from 2026 | none | item 5 |
+| `ws1.flatRate` | joint 0.053; single, separate, head of household 0.058 | final | Y55 601(d-6)(1)(A)(iv), (2)(A)(iv), (3)(A)(iv) | |
+| `ws1` `start`, `stop`, `tiMax` | 107,650, 157,650; `tiMax` joint 161,550, single and separate 215,400, head of household 269,300 | final | Y55 601(d-6) | |
+| `wsHigh`, joint (tiOver = agiOver: rb / ib) | 161,550: 333 / 808; 323,200: 1,141 / 3,393; 2,155,350: 4,534 / 60,350; 5,000,000: 64,884 / 32,500 | final | Y55 601(d-6)(1)(A)(i) | |
+| `wsHigh`, single and separate | 215,400: 568 / 2,261; 1,077,550: 2,829 / 30,172; 5,000,000: 33,001 / 32,500 | final | Y55 601(d-6)(3)(A)(i) | |
+| `wsHigh`, head of household | 269,300: 787 / 2,827; 1,616,450: 3,614 / 45,260; 5,000,000: 48,874 / 32,500 | final | Y55 601(d-6)(2)(A)(i) | |
+| `stdDeduction` | joint 16,050; single and separate 8,000; head of household 11,200 | unchanged by law | Y22 | |
+| `householdCredit` (every status, with `householdSizePlus` and `householdCreditUsesBothSpouses`) | the 2025 tables, as 2026 | carried over from 2026 | Y54, Y60 | item 9 |
+| `itemized.peaseThreshold`, `itemized.ws3Threshold` (every status) | as 2026 | carried over from 2026 | none | item 6 |
+| `it216Allowed`, `it216Line7` | as 2026 (separate false) | unchanged by law | Y54 Part A sec. 2, 606(c-2)(2)(A) | |
+
+#### 18.10.5 `nyc`, `yonkers`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `nyc` `schedule` (every status) | as 2026: 2.7% / 3.3% / 3.35% / 3.4% plus the 14% additional tax (section 14.9 table) | unchanged by law | Y24 1304(a)(1)(A) | |
+| `nyc` `tableLimit`, `tableFirstBands`, `tableBand` | 65,000, [0, 18, 25, 50, 100], 50 | carried over from 2026 | none | item 10 |
+| `nyc` school credit (`schoolFixed`, `schoolFixedAgiMax`, `schoolRateLow`, `schoolRateHigh`, `schoolRateT1`, `schoolRateBase`, `schoolRateMaxTi`, `schoolRateAgiMax`) | as 2026 (section 14.9) | carried over from 2026 | Y54 | item 11 |
+| `nyc` `eicRampRate`, `eicRates` | as 2026 | carried over from 2026 | Y54 | item 12 |
+| `nyc` `careChildAgeLimit`, `careTable` | 4; the 2025 table | carried over from 2026 (age 4 confirmed by Y54 Part A sec. 4; the table not seen) | Y54 Part A sec. 4 | item 13 |
+| `nyc` `elimInvestmentLimit`, `elimWidth` | 10,000, 5,000 | carried over from 2026 | none | item 14 |
+| `nyc` `elimThresholds` (joint; single, head of household, separate) | as 2026 (section 14.9; indexed each year, so known to be stale) | carried over from 2026 | none | item 14 |
+| `nyc` `householdCredit` | the 2025 tables, as 2026 | carried over from 2026 | none | item 15 |
+| `yonkers.surchargeRate` | 0.1675 | final | Y31; Y56 Tax Law 1321(a); Y57 | |
+| `yonkers.earningsRate` | 0.005 | final | Y31 | |
+| `yonkers.exclusion` | 10,000: 3,000; 20,000: 2,000; 30,000: 1,000 | final | Y31 | |
+
+#### 18.10.6 `nj`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `schedule` (Table A and Table B, every status) | as 2026 (section 14.3) | unchanged by law | Y58 N.J.S.54A:2-1 a.(7), b.(7) | |
+| `tableLimit`, `tableBand` | 100,000, 50 | carried over from 2026 | none | item 16 |
+| `personalExemption`, `dependentExemption`, `collegeExemption`, `collegeAgeLimit` | 1,000, 1,500, 1,000, 22 | unchanged by law | Y58 N.J.S.54A:3-1, 54A:3-1.1 | |
+| `ctcMaxAge`, `ctcTiers` | 5; 30,000: 1,250; 40,000: 1,000; 50,000: 750; 60,000: 500; 80,000: 250 | final | Y58 C.54A:4-17.1 a. | |
+| `eitcRate` | 0.40 | unchanged by law | Y58 C.54A:4-7 a.(2)(l) | |
+| `careTiers` | the 2025 tiers, as 2026 | unchanged by law | Y58 C.54A:4-17 a. | |
+| `cojDecimals`, `nrIncomePctDecimals` | 7, 4 | carried over from 2026 | none | item 17 |
+
+#### 18.10.7 `withholding`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `periodsPerYear` | weekly 52, biweekly 26, semimonthly 24, monthly 12 | final | Y8 Table 3 | |
+| `maxChecksLeft` | weekly 53, biweekly 27, semimonthly 24, monthly 12 | unchanged by law (a calendar rule, `research/32` CHECK 6) | `cal 2027` | N <= M for every frequency (52 <= 53, 26 <= 27, 24 <= 24, 12 <= 12), as 18.6 requires |
+| `safeHarbourProvisional` | true | carried over from 2026 | none | item 19 |
+| `fedSafeHarbourPercent`, `fedNoPenaltyBelow` | 90, 1,000 | unchanged by law | Y50 6654(d)(1)(B)(i), 6654(e)(1) | |
+| `fedLastDueDate` | 2028-01-18 | worked out from law | Y50 6654(c)(2); Y51; Y52; `cal 1 2028` | January 15, 2028 is a Saturday, the 16th a Sunday and the 17th the third Monday of January (a District of Columbia holiday), so IRC 7503 moves it to Tuesday, January 18, 2028 (`research/34` 9.2) |
+| `nySafeHarbourPercent`, `nyNoPenaltyBelowPerTax` | 90, 300 | carried over from 2026 | Y33 | item 19 |
+| `nyLastDueDate` | null | carried over from 2026 in status only: no 2027 value, and the 2026 date (2027-01-15) is not carried (Next year 21) | Y33 | item 20 |
+| `njSafeHarbourPercent`, `njNoPenaltyBelow` | 80, 400 | carried over from 2026 | none | item 19 |
+| `njLastDueDate` | 2028-01-18 | final | Y40 voucher 4 "JANUARY 18, 2028" | |
+
+#### 18.10.8 Keys with no `research/34` row
+
+`research/34` section 7 has no row for the keys below. Each is filled as stated, with its basis; none is a new figure.
+
+| Key | 2027 | Basis |
+|---|---|---|
+| `fed.byStatus.*.care.s2MaxPoints` | 15 (every status) | worked out from law: Y11 sec. 70405 as quoted in `research/34` 2.3: "reduced (but not below 35 percent)" then "further reduced (but not below 20 percent)", so the second step removes at most 35 - 20 = 15 points |
+| `fed.byStatus.*.amt.addBackZeroPoint`, joint, single, head of household | null | not a figure: the add-back exists only on a separate return (section 6 by-status table); null as in 2026 |
+| `ny.provisional`, `nyc.provisional`, `yonkers.provisional` | true | section 14's "P" rule: the 2027 New York values rest on statute and withholding publications, and the 2027 IT-201 and IT-203 instructions, IT-196, Y-203 instructions and New York City credit forms are not published (`research/34` 4.4, 7.4, 7.5). These flags only drive the existing provisional warnings, which name the year computed: `New York City 2027 tax is provisional: 2027 forms not yet published.`, `Yonkers 2027 tax is provisional: 2027 forms not yet published.` and `Provisional: NY 2027 forms not yet published; NY 2027 computed from enacted law.` (section 14 "P" rule, 8A; Next year 24). The minimum tax warning of section 6 keeps "the IRS draft 2026 Form 6251" in 2027. They get no list item |
+| `nj.byStatus.*.spouseExemption` | joint true, others false | unchanged by law: Y58 N.J.S.54A:3-1 (b) 1. "For the taxpayer's spouse ... who does not file separately - $1,000.00" (`research/34` 9.4) |
+| `nj.byStatus.*` `noTaxGrossThreshold`, `filingThreshold`, `propertyTaxFraction`, `propertyTaxMax`, `propertyTaxCredit`, `propertyBenefitMin`, `ctcAllowed` | as 2026 (section 14.3) | carried over from 2026: no 2027 New Jersey instructions (`research/34` section 5 "not yet published: the 2027 NJ-1040 instructions"), and `research/34` did not read N.J.S.54A:2-4 or 54A:3A-17 for 2027. Item 18 |
+
+#### 18.10.9 Counts
+
+Rows of 18.10.1 to 18.10.7 (the rows of `research/34` section 7, 138 in all, some printed together above): final 62, unchanged by law 44, worked out from law 8, carried over from 2026 24 (the 18 not published and not derivable, and the 6 not verified; one of the 24, `nyLastDueDate`, is null, not the 2026 date). Plus the five rows of 18.10.8.
+
+#### 18.10.10 `provisionalItems`
+
+`PARAMS[2027].provisionalItems` is exactly this array of strings, in this order (the page shows them verbatim, 18.11 P4; neither build's output reads them):
+
+1. "Federal tax table: where it stops ($100,000 of taxable income)"
+2. "Federal limit on itemized deductions at the highest incomes: the worksheet rate (5.4%)"
+3. "Federal earned income credit table: the $50 steps"
+4. "Federal state and local tax deduction for married couples filing separately: how its limit is halved"
+5. "New York tax table: where it stops ($65,000 of taxable income) and how its rows are figured"
+6. "New York itemized deductions at higher incomes: the income limits and rates"
+7. "New York charitable gifts: the option to apply the federal 0.5% floor"
+8. "New York credit for tax paid to New Jersey: decimal places of the income share"
+9. "New York household credit"
+10. "New York City tax table: where it stops ($65,000 of taxable income) and its rows"
+11. "New York City school tax credit"
+12. "New York City earned income credit"
+13. "New York City child care credit table"
+14. "New York City income tax elimination credit: income limits, investment income limit and phase-out"
+15. "New York City household credit"
+16. "New Jersey tax table: where it stops ($100,000 of taxable income) and its $50 rows"
+17. "New Jersey decimal places: credit for tax paid to other states, and the nonresident income share"
+18. "New Jersey no-tax income limits, property tax deduction and credit amounts, and who can take the child tax credit"
+19. "Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New Jersey 80% and $400)"
+20. "New York's last 2027 estimated payment date (no date is shown until it is published)"
+21. "Form W-4 for 2027 is a draft"
+22. "IT-2104 for 2027 not published; line numbers from the 2026 form"
+
+Items 1 to 20 cover every "carried over from 2026" row (last column of the tables, and 18.10.8). Items 21 and 22 are the forms of 18.9. When a 2027 publication replaces a carried-over value, its row changes status and its item is removed in the same change; when every row of an item is replaced, the item goes.
+
+#### 18.10.11 The year check and the existing years
+
+- Section 2: `year` is 2025, 2026 or 2027. Both builds accept exactly the years that have a `PARAMS` entry; any other year throws, as for an unknown year today, with the message `year must be 2025, 2026 or 2027`. Neither build compares the year (hard rule 4): 2027 is accepted because `PARAMS[2027]` exists.
+- The page does not offer 2027: `SUPPORTED_YEARS` stays 2025 and 2026 (Next year 5, 18.1). The only call with `year` 2027 is the next-year call of 18.3.
+- 2025 and 2026 stay byte-identical: adding `PARAMS[2027]` changes no 2025 or 2026 value and no code path, so every 2025 and 2026 result (`values`, `warnings`, `returns`, `withholdingPlan`, `detail.pairChoice`), every export file and every saved page state is byte for byte what it is today. Checked by the existing vectors and comparison sets, which must pass unchanged; only new 2027 vectors and sets are added (18.13). The thrown message for an unknown year is the one output that changes, and only for years that are rejected.
+- Section 14 gains a 2027 column only through this subsection: section 14's tables keep 2025 and 2026, and 18.10 is the 2027 table.
+
+### 18.11 Page
+
+The helper, in this order:
+
+| # | Rule |
+|---|---|
+| P1 | Heading "Plan for <Y + 1>". Per working person (`w4People`): a box labelled "How often paid", then one line "Income tax on your latest paycheck" ("on your spouse's latest paycheck" for the spouse) and, per shown tax, a box labelled with the tax name alone: "Federal", "New York State", "New York City", "Yonkers", "New Jersey". Each box's accessible name (`aria-label`) carries the full meaning per person: "How often are you paid?" / "How often is your spouse paid?" and "<tax> income tax on your latest paycheck" / "on your spouse's latest paycheck". Nothing else is visible. One closed Fine-tune fold, as section 16.14 describes it (count of boxes with an entry; opens when one of its boxes has a problem), holding: pay per paycheck (hint: salary / N), "Paychecks in <Y + 1> paid before your new form starts" (blank means 0; whole number up to N) and, joint, who takes the extra |
+| P2 | Two lines, always shown under the form: "Assumes <Y + 1> looks like what you entered for <Y>." and "Assumes each paycheck takes out what your latest one did. Check again after your first <Y + 1> paycheck." Years computed, never written in. Two sentences sit in folds: "A child who moves into an older age group in <Y + 1> is not counted that way." is an item of "What this plan does not cover" (P11), and "Employers change their tables in January." is an item of "How this is figured" (Next year 4, 17, 19, 25) |
+| P3 | The plan per person and tax, worded as section 16.14 (add $X to line Y, pay directly, too much taken out), with the changes below; federal decreases as P15. An increase line names no paycheck count, since it covers the whole year: "<person>: <form line>: add $X per paycheck to what is there now.", for example "You: Form W-4, Step 4(c): add $22 per paycheck to what is there now." ("to what is there now" stays: it keeps an existing amount from being overwritten). The count per person (`checks`) is shown under "How this is figured" with that tax's figures: "Paychecks with the extra: <n>" (a couple: "you <n>, your spouse <n>"). The tax headings carry no status tag; each block's line says what to do. The catch-up keeps the section 16.14 wording, counts and tags included (Next year 25) |
+| P4 | Provisional mark: when `PARAMS[Y + 1].provisionalItems` is not empty, the heading reads "Plan for <Y + 1> (provisional)" and one closed fold under it, "Not yet published for <Y + 1>", lists every item verbatim and ends "These use the <Y> amounts until the <Y + 1> ones are published." The penalty-free note's provisional sentence of 16.14 uses Y + 1 when `penalty_free.provisional` is true |
+| P5 | Cannot be computed: when `PARAMS[Y + 1]` does not exist, or the next-year call throws, the plan area shows only "A plan for <Y + 1> is not available in this version." and the form stays usable for the catch-up. When the result has no `withholdingPlan` (no next-year entry), the form shows with no plan |
+| P6 | A return that is `INCOMPLETE` lists what is missing, as the page does today, but only the plan's boxes (how often paid, the latest-paycheck boxes, pay per paycheck when there is no salary). It never asks for paychecks left or so far |
+| P7 | Pay directly (`PAY_DIRECTLY_NO_LINE`, or `PAY_DIRECTLY_TOO_LATE` when the next-year box equals N): "Pay $X directly with estimated payments (<form>) during <Y + 1>." When `due_date` is not null, add "The last payment is due <date>." When it is null, no date is printed (the page must not fall back to "January 15"). Always add: "A payment counts from the day it is made, so paying it all at the end may still bring a penalty for earlier in the year." (`research/29` 3a, W9 page 1: "The penalty is figured separately for each installment due date"; the same file's summary of the three penalty forms: "an estimated payment counts on the day it is made"; section 16.8 last paragraph) |
+| P8 | Under "How this is figured": "Counts <N> paychecks in <Y + 1>. If you get one more (27 every two weeks or 53 weekly), you get a little back." (18.7). When the two people of a couple have different counts, the sentence names each: "Counts <N_1> paychecks in <Y + 1> for you and <N_2> for your spouse." (Next year 26, reading 2) |
+| P9 | From the next-year result the page shows only `withholdingPlan`. Its `values`, `warnings` and balances are never shown; the current-year result keeps every other part of the page |
+| P10 | Plan warnings: PW2 "<person>: choose how often you are paid" (and "enter pay per paycheck" when that is what is missing); PW5 "<person>: paychecks before your new form starts can be at most <N>; <v> was used." (for the spouse: "Your spouse: paychecks before the new form starts can be at most <N>; <v> was used.", Next year 26, reading 5); PW10 "<person>: enter the <tax> income tax on your latest paycheck (0 if none)." Every other PW string is rewritten as section 16.9.4 and 16.14 say. Each points at the plan's box, never at a catch-up box |
+| P11 | Notes from 16.13 and 16.14 that apply unchanged: M2 to M5; the employer agreement for New York and New Jersey lines; `OUT_OF_STATE_EMPLOYER` and `ASK_EMPLOYER_YONKERS` texts; the Yonkers line 5 note; "never a total"; never allowances. M1 changes to: "Extra Social Security from two employers next year is not counted, so the plan may take out a little more than needed." (rule I4). "What this plan does not cover" also lists the age-group sentence of P2 as its first item. M6's note is replaced by P8. The two federal Step 3 notes of 16.14 (the "Add $X to what is there now" and "If your W-4 is from before <year>" lines, and the capped line) are replaced by P15. Not shown in the plan: the January note (18.6), "Assumes each remaining paycheck withholds what the latest one did" (replaced by P2), and the copy button |
+| P12 | "Projected for the year" for the plan is shown only folded, worded "On track to be taken out in <Y + 1>", never with a copy button |
+| P13 | Catch-up section: closed by default, labelled "Catch up for the rest of <Y>", placed under the plan. It holds the catch-up boxes and its own Fine-tune (paychecks this year before a new form starts) and uses the shared boxes from the plan's form. Its result keeps every section 16.14 note, the projected line and the button "Copy these into Tax already taken out" (the button belongs to the catch-up only: its amounts are year Y totals). The January note changes to: "In January, give your employer a new form again with the amounts of the plan for <Y + 1> above." When no plan for Y + 1 can be worked out (P5), it keeps the section 16.14 wording: "In January, give your employer a new form again. These amounts are too high for a whole year." (Next year 26, reading 4). Reason: both plans state an amount to add to what is on the line now, and the plan for Y + 1 starts from the latest paycheck before any catch-up change |
+| P14 | Saved data and export: the next-year box is new, saved per year with the selected year Y's entries like every other box, and exported as `you.nextYear.checksBeforeChange` / `spouse.nextYear.checksBeforeChange` (whole number; empty means 0); format stays 1, field added only (`docs/export-format.md` gets the row when the page is built). No other field is added: the shared boxes keep their existing fields (`paystub.frequency`, `paystub.payPerCheck`, `paystub.withheldPerCheck.*`, `withholdingPlan.extraShareA`) and the catch-up keeps `paystub.checksLeft`, `paystub.checksBeforeChange`, `paystub.withheldToDate.*`. `STORAGE_VERSION` stays 3 (older saved data simply has no value for the new box) |
+| P15 | Federal decrease (Next year 20). For a federal plan with status `DECREASE_STEP3` or `DECREASE_STEP3_CAPPED`, the page shows no Step 3 amount. It shows, per person with `share` above 0: "<person>: about $<x_i> more than needed will be taken out in <Y + 1>." (person "You" or "Your spouse"), then once in the block: "You get it back when you file." Once under the plan: "How to lower federal withholding with Step 3 of Form W-4 is not shown for <Y + 1>: the <Y + 1> form is a draft and the IRS has not published its <Y + 1> instructions for it." The part after "not shown for <Y + 1>" is given only while `PARAMS[Y + 1].provisionalItems` is not empty; otherwise the note ends "is not shown for <Y + 1>." (Next year 26, reading 1). x_i is the person's `share`. `step3_add` is never shown in the plan. Increases (`W4_STEP4C`) are shown as P3 says. The catch-up keeps every section 16.14 note unchanged, including the Step 3 notes with `<year>` = Y |
+| P16 | "Who takes the extra" goes into the next-year input (`withholdingPlan.extraShareA`, 18.5) only when at least one person has a next-year stub in X'. With no next-year entry X' carries no `withholdingPlan` key, so the share box alone never starts a plan (Next year 26, reading 3) |
+
+### 18.12 Relation to sections 16 and 17
+
+- Section 16 is unchanged; 18.5 C1 changes only when the page sends a current-year stub.
+- Section 17 is unchanged; the next-year call never carries `socialSecurityWithheld` (rule I4), so its plan has F = 0.
+
+### 18.13 Invariants
+
+N1 to N7 are checked by the comparison harness on generated next-year households: inputs of section 2 with `year` Y + 1, no `withheld`, no `socialSecurityWithheld`, and stubs of the 18.5 shape (`checksLeft` = N, every shown `withheldToDate` 0, `checksBeforeChange` blank or 0 to N with values 0, 1, 2, N - 1, N, `withheldPerCheck` from 0 to above pay, some required boxes blank). N8 and N9 are page tests.
+
+1. **N1. Section 16 holds.** Every invariant of section 16.11 holds on every next-year household, in both builds, and the two builds agree on every key.
+2. **N2. Projection is a whole year.** For every tax that is not `MISSING_INPUT`: `projected_withheld` = floor((sum over active people of `withheldPerCheck` in cents x N + 50) / 100).
+3. **N3. Never too late before the last paycheck.** When every active person has `checksBeforeChange` < N, no plan has status `PAY_DIRECTLY_TOO_LATE` and no plan has reason `TOO_LATE`.
+4. **N4. No clamp warning on the count.** PW4 never fires for a stub with `checksLeft` = N.
+5. **N5. Increase over the year.** For `INCREASE` with every person in E at `checks` = N: `extra_total` = sum of `extra_per_check` x N, and 0 <= `extra_total` - `remaining` <= sum over people with `share` > 0 of (N - 1).
+6. **N6. A whole-year decrease is exact.** For `DECREASE_STEP3` with every person in E at `checks` = N: each person's `step3_add` = `share`, and `balance_after` = 0.
+7. **N7. Joint swap and separate.** 16.11 invariants 11 and 12 on next-year households (included in N1; listed because the generator must include joint pairs with different frequencies).
+8. **N8. The input the page builds** (page test). For every page state in the test set: X' equals X with exactly the changes of 18.4 and 18.5, key by key; the next-year box never appears in X; no catch-up box appears in X'.
+9. **N9. The plan never moves the current year** (page test). Filling, changing or clearing any shared box or the next-year box, with every catch-up box blank, leaves the current-year input X, and so its result, byte-identical; with every catch-up box blank X has no `paystub` and no `withholdingPlan`.
+10. **N10. Existing years unchanged.** Every 2025 and 2026 vector and comparison set passes unchanged with `PARAMS[2027]` added (18.10.11); 2027 adds vectors (the cases of 18.14) and sets, and removes none.
+
+### 18.14 Worked cases
+
+Two kinds, all for tax year 2027 with the values of 18.10. Case 0 is the page's input step. Cases 1 to 9 are next-year households worked end to end: the 2027 return from the entries, the payroll amounts, then the plan of section 16 with N = `periodsPerYear` of 18.10.7 (52, 26, 24, 12). Cases R1 to R7 are plain 2027 returns with no pay stub, for the figures of 18.10. Every number was worked twice, by two separate scripts written from this section and sections 4 to 16 (2026-12-14), and both agree to the cent.
+
+Common to every case unless stated: no pre-tax deductions, no donations, no property tax, no mortgage interest, no investment income, no dependents; `checksLeft` = N and every shown `withheldToDate` 0 (18.5); `checksBeforeChange` blank (0); share blank (split by pay); reasons `NONE`; New York City and Yonkers plans `NOT_APPLICABLE` with zeros; the four New Jersey refundable credits 0. Itemized deductions are below the standard deduction (federal and New York) unless stated: federal SALT line 5a is the state income tax of the return plus the state payroll contributions of section 7 (New Jersey UI, WF, TDI and FLI; New York disability and family leave), rounded. Due dates (18.10.7): federal and New Jersey 2028-01-18; New York null (no date printed, P7). Every penalty-free figure is provisional (`safeHarbourProvisional`, 18.10.10 item 19). Penalty-free figures are section 16.8: federal required = ceil(T x 90 / 100), by_small = T - paid - 1,000 + 1; New York required = ceil(T x 90 / 100), by_small = T - paid - 300 x k + 1; New Jersey required = ceil(T x 80 / 100), by_small = T - paid - 400 + 1; figure = min(max(0, required - paid), max(0, by_small)); paid = `projected_withheld`.
+
+Payroll (section 7, 2027 rates of 18.10.3) for a salary S below the bases: Social Security 6.2% x S; Medicare 1.45% x S; at a New Jersey job UI and WF 0.425% of min(S, 46,400) (197.20 at 46,400 or more), TDI and FLI 0.24% each of min(S, 177,100) (425.04 at 177,100 or more); at a New York job disability 31.20 (S of 6,240 or more) and family leave min(0.452% x S, 451.81).
+
+**Case 0: building the next-year input (page).** Y = 2026, joint, NJ home. Spouse 1: NY, salary 104,000, `withheld.fed` 15,000, `socialSecurityWithheld` 7,000; shared boxes: every two weeks, federal latest 500.00, New York latest 220.00, New Jersey latest blank; catch-up boxes: paychecks left 1, federal so far 12,500. Spouse 2: NJ, salary 72,000; every twice a month, federal 300.00, New Jersey 90.00; next-year box 1. Two dependents in "6 to 12". Share blank.
+
+- X (current year) is as today, with Spouse 1's stub (a catch-up box has an entry) and no stub for Spouse 2 (no catch-up box). Its `withholdingPlan` return is `INCOMPLETE` with PW8 for Spouse 2.
+- X' = X with `year` 2027; both `withheld` and Spouse 1's `socialSecurityWithheld` removed; dependents unchanged (two at age 9); `spouses[0].paystub` = { frequency "biweekly", checksLeft 26, payPerCheck 4,000 (104,000 / 26), withheldToDate { fed 0, ny 0, nj 0 }, withheldPerCheck { fed 500, ny 220 } }; `spouses[1].paystub` = { frequency "semimonthly", checksLeft 24, checksBeforeChange 1, payPerCheck 3,000 (72,000 / 24), withheldToDate { fed 0, nj 0 }, withheldPerCheck { fed 300, nj 90 } }; no `withholdingPlan` key (share blank). Spouse 1's New Jersey (optional at a NJ home) is 0 to date and blank per paycheck, which counts as 0. Case 2 is the 2027 result of X'.
+
+**Case 1: single, NJ home, New Jersey job.** Salary 78,000, every two weeks (N 26, pay 3,000); latest fed 250.00, nj 80.00.
+
+- Federal: AGI 78,000; taxable income 78,000 - 16,600 = 61,400. Tax Table row 61,400 to 61,450, midpoint 61,425: 5,987 + 22% x (61,425 - 52,025) = 8,055.00. AMT income (Form 6251 line 2a adds back the standard deduction, section 6) 61,400 + 16,600 = 78,000, below the exemption 93,000: no AMT. `fed_total_tax` 8,055. SALT 5a 3,352 (2,780 + 571.60) < 16,600.
+- New Jersey: line 29 78,000; exemption 1,000; taxable 77,000. Table row 77,000 to 77,050, midpoint 77,025: 6.37% x 77,025 - 2,126.25 = 2,780.2425, so 2,780. `nj_total_tax` 2,780.
+- Payroll: Social Security 4,836.00, Medicare 1,131.00, UI and WF 197.20, TDI 187.20, FLI 187.20.
+- Plan fed: P = 25,000 x 26 = 650,000; projected 6,500; remaining 1,555; e = ceil(1,555 / 26) = 60, W4_STEP4C; `extra_total` 1,560; `balance_after` -5.
+- Plan nj: P = 8,000 x 26 = 208,000; projected 2,080; remaining 700; e = ceil(700 / 26) = 27, NJW4_LINE5; `extra_total` 702; `balance_after` -2. ny `NOT_APPLICABLE`.
+- Large extra: E_sum 87; no warning. Penalty-free fed: required 7,250, required - paid 750, by_small 8,055 - 6,500 - 999 = 556: 556. nj: required 2,224, 144, by_small 301: 144. ny 0.
+
+**Case 2: joint, NJ home, two jobs in two states (case 0's X').** Spouse 1 NY, salary 104,000, every two weeks (N 26, pay 4,000); fed 500.00, ny 220.00, nj blank. Spouse 2 NJ, salary 72,000, twice a month (N 24, pay 3,000); fed 300.00, nj 90.00; next-year box 1 (m = 23). Two children, age 9.
+
+- Federal: AGI 176,000; taxable 176,000 - 33,200 = 142,800. Tax Computation Worksheet: 22% x 142,800 - 10,917 = 20,499. AMT income 142,800 + 33,200 = 176,000; 176,000 - 144,700 = 31,300 x 26% = 8,138 < 20,499: no AMT. Child tax credit 2 x 2,300 = 4,600 (AGI below 400,000). `fed_total_tax` 15,899. SALT 5a 8,774 < 33,200.
+- New York (IT-203): New York AGI 176,000; taxable 176,000 - 16,050 - 2 x 1,000 = 157,950. First worksheet: New York AGI above 157,650 and taxable income at most 161,550: round(5.30% x 157,950 = 8,371.35) = 8,371. Income percentage round4(104,000 / 176,000) = 0.5909. Empire State child credit: 2 x 500 = 1,000 less 1.65% x (176,000 - 110,000) = 1,089: 0. `ny_tax` round(8,371 x 0.5909 = 4,946.42) = 4,946.
+- New Jersey: line 29 176,000; exemptions 1,000 + 1,000 + 2 x 1,500 = 5,000; taxable 171,000; Table B: 6.37% x 171,000 - 4,042.50 = 6,850.20, so 6,850. NJ-COJ: line 1 104,000, line 2 176,000, ratio 0.5909091; limit round(6,850 x 0.5909091) = 4,048; New York tax 4,946; credit 4,048. `nj_total_tax` 2,802.
+- Payroll: Spouse 1 Social Security 6,448.00, Medicare 1,508.00, disability 31.20, family leave 451.81 (0.452% x 104,000 = 470.08, capped). Spouse 2 Social Security 4,464.00, Medicare 1,044.00, UI and WF 197.20, TDI 172.80, FLI 172.80.
+- Plan fed: P = 50,000 x 26 + 30,000 x 24 = 2,020,000; projected 20,200; remaining -4,301; x = 4,301. Weights w_1 = 400,000 x 26 = 10,400,000, w_2 = 300,000 x 24 = 7,200,000, W = 17,600,000; smaller Spouse 2: d_2 = floor((2 x 4,301 x 7,200,000 + 17,600,000) / 35,200,000) = floor(61,952,000,000 / 35,200,000) = 1,760; d_1 = 2,541. Spouse 1 (m 26): 254,100 <= 50,000 x 26, not capped; `step3_add` = floor(2,541 x 26 / 26) = 2,541, applied 2,541. Spouse 2 (m 23): 176,000 <= 30,000 x 23, not capped; `step3_add` = floor(1,760 x 24 / 23) = 1,836, applied floor(1,836 x 23 / 24) = 1,759. `DECREASE_STEP3`, W4_STEP3; `balance_after` -4,301 + 4,300 = -1. The page shows P15 (no Step 3 amount): "about $2,541" for Spouse 1 and "about $1,760" for Spouse 2.
+- Plan ny: P = 22,000 x 26 = 572,000; projected 5,720; remaining -774; `OVER_WITHHELD`, `over_per_check` floor(774 / 26) = 29, `balance_after` -774.
+- Plan nj: optional for Spouse 1 (blank = 0, no line), required for Spouse 2; P = 9,000 x 24 = 216,000; projected 2,160; remaining 642; E = Spouse 2: e = ceil(642 / 23) = 28, NJW4_LINE5; `extra_total` 644; `balance_after` -2.
+- Penalty-free: fed 0, ny 0 (remaining below 0). nj: required ceil(2,241.6) = 2,242, 82; by_small 2,802 - 2,160 - 399 = 243: 82.
+
+**Case 3: married filing separately, New York State home, Spouse 1 works NY, Spouse 2 works NJ.** No dependents; `extraShareA` has no effect (16.11 invariant 12).
+
+- Return A, Spouse 1: salary 72,000, every month (N 12, pay 6,000); fed 500.00, ny 300.00. New York (IT-201): taxable 72,000 - 8,000 = 64,000; table band 64,000 to 64,050, midpoint 64,025: 572 + 5.30% x 50,125 = 3,228.625, so 3,229 = `ny_tax`. Federal: taxable 72,000 - 16,600 = 55,400; Tax Table midpoint 55,425: 5,987 + 22% x 3,400 = 6,735 = `fed_total_tax`. `nj_total_tax` 0. Payroll: Social Security 4,464.00, Medicare 1,044.00, disability 31.20, family leave 325.44.
+  - Plan fed: P 600,000; projected 6,000; remaining 735; e = ceil(735 / 12) = 62; `extra_total` 744; `balance_after` -9. ny: P 360,000; projected 3,600; remaining -371; `OVER_WITHHELD`, `over_per_check` 30. nj `NOT_APPLICABLE`. Penalty-free fed: required 6,062, 62; by_small 6,735 - 6,000 - 999 < 0: 0. ny 0.
+- Return B, Spouse 2: salary 78,000, every week (N 52, pay 1,500), next-year box 2 (m = 50); fed 150.00, nj 40.00, ny blank. New Jersey (NJ-1040NR): line 29 column A and B 78,000; taxable 77,000; tax 2,780 (as case 1); line 41 round4(78,000 / 78,000) = 1.0000; `nj_total_tax` 2,780. New York (IT-201): taxable 78,000 - 8,000 = 70,000; schedule 572 + 5.30% x 56,100 = 3,545.30, so 3,545. IT-112-R: line 24 2,780, line 26 1.0000, line 27 3,545, credit 2,780. `ny_tax` 765. Federal: taxable 61,400, 8,055 (as case 1). Payroll as case 1.
+  - Plan fed: P = 15,000 x 52 = 780,000; projected 7,800; remaining 255; e = ceil(255 / 50) = 6; `extra_total` 300; `balance_after` -45. nj: P = 208,000; projected 2,080; remaining 700; e = ceil(700 / 50) = 14; `extra_total` 700; `balance_after` 0. ny: optional, no line: projected 0, remaining 765, `PAY_DIRECTLY_NO_LINE`, `OUT_OF_STATE_EMPLOYER`, `direct_payment` 765, `due_date` null.
+  - Penalty-free: fed 0 (by_small 255 - 999 < 0). ny: required 689, by_small 765 - 0 - 300 + 1 = 466: 466. nj 144 (as case 1).
+- Pair choice (section 1, separate): federal, both itemizing gives 9,595 + 10,794 = 20,389 against 6,735 + 8,055 = 14,790 with the standard deduction: standard on both. New York: the itemized amounts (payroll contributions only, 357 and 572) are below 8,000: standard on both.
+
+**Case 4: single, New York City home, New York job.** Salary 120,000, twice a month (N 24, pay 5,000); fed 600.00, ny 260.00, nyc 180.00.
+
+- New York: taxable 120,000 - 8,000 = 112,000. First worksheet (New York AGI 120,000 between 107,650 and 157,650): line 3 = 5.80% x 112,000 = 6,496; line 4 (schedule) 4,110 + 5.80% x 31,350 = 5,928.30; line 5 567.70; line 7 round4((120,000 - 107,650) / 50,000) = 0.2470; tax 5,928.30 + 567.70 x 0.2470 = 6,068.5219, so 6,069 = `ny_tax`.
+- New York City: schedule 1,813 + 3.876% x 62,000 = 4,216.12, so 4,216; school credit fixed 63; rate reduction round(21 + 0.00228 x (112,000 - 12,000)) = 249. `nyc_tax` 3,904.
+- Federal: taxable 120,000 - 16,600 = 103,400; worksheet 22% x 103,400 - 5,458.50 = 17,289.50, so 17,290. AMT: 103,400 + 16,600 = 120,000 - 93,000 = 27,000 x 26% = 7,020 < 17,290. `fed_total_tax` 17,290. SALT 5a 10,456 < 16,600.
+- Payroll: Social Security 7,440.00, Medicare 1,740.00, disability 31.20, family leave 451.81.
+- Plan fed: P = 60,000 x 24 = 1,440,000; projected 14,400; remaining 2,890; e = ceil(2,890 / 24) = 121; `extra_total` 2,904; `balance_after` -14. ny: P 624,000; projected 6,240; remaining -171; `OVER_WITHHELD`, `over_per_check` 7. nyc: P 432,000; projected 4,320; remaining -416; `OVER_WITHHELD`, `over_per_check` 17.
+- Penalty-free fed: required 15,561, 1,161; by_small 17,290 - 14,400 - 999 = 1,891: 1,161. ny (one figure, Helper 12): T_p 9,973, paid 10,560: 0. nj 0.
+
+**Case 5: nothing withheld on the latest paycheck.** Single, NJ home, New York job, salary 48,000, `interest` 4,000, every month (N 12, pay 4,000); fed 0.00, ny 0.00, nj blank.
+
+- Federal: AGI 52,000; taxable 35,400; Tax Table midpoint 35,425: 1,280 + 12% x 22,625 = 3,995 = `fed_total_tax`.
+- New York (IT-203): taxable 52,000 - 8,000 = 44,000; table band midpoint 44,025: 572 + 5.30% x 30,125 = 2,168.625, so 2,169; income percentage round4(48,000 / 52,000) = 0.9231; `ny_tax` round(2,002.20) = 2,002.
+- New Jersey: line 29 52,000; taxable 51,000; Table row midpoint 51,025: 5.525% x 51,025 - 1,492.50 = 1,326.63, so 1,327. NJ-COJ: ratio 48,000 / 52,000 = 0.9230769; limit round(1,224.92) = 1,225; credit 1,225. `nj_total_tax` 102.
+- Payroll: Social Security 2,976.00, Medicare 696.00, disability 31.20, family leave 216.96.
+- Plan fed: projected 0; remaining 3,995; e = ceil(3,995 / 12) = 333; `extra_total` 3,996; `balance_after` -1. ny: e = ceil(2,002 / 12) = 167 (IT2104_LINE3); `extra_total` 2,004; `balance_after` -2. nj: optional, no line: `PAY_DIRECTLY_NO_LINE`, `OUT_OF_STATE_EMPLOYER`, `direct_payment` 102, `due_date` 2028-01-18.
+- Large extra: E_sum 500; 5,000,000 <= 50 x 400,000: no warning. Penalty-free fed: required 3,596, by_small 3,995 - 999 = 2,996: 2,996. ny: required 1,802, by_small 2,002 - 299 = 1,703: 1,703. nj: by_small 102 - 399 < 0: 0.
+- **5b**: the same with the federal latest-paycheck box blank: fed is `MISSING_INPUT` (required, `withheldPerCheck` blank and n = 12 > 0), PW10 `Spouse 1 federal withheld so far and withheld per paycheck are both needed.`, which the page shows as P10 says; `penalty_free.fed` null. ny and nj as above.
+
+**Case 6: already taking out too much.** Single, NJ home, New Jersey job, salary 91,000, every two weeks (N 26, pay 3,500); fed 500.00, nj 160.00.
+
+- Federal: taxable 74,400; Tax Table midpoint 74,425: 5,987 + 22% x 22,400 = 10,915 = `fed_total_tax`. New Jersey: taxable 90,000; Table row midpoint 90,025: 6.37% x 90,025 - 2,126.25 = 3,608.3425, so 3,608 = `nj_total_tax`. Payroll: Social Security 5,642.00, Medicare 1,319.50, UI and WF 197.20, TDI 218.40, FLI 218.40.
+- Plan fed: P 1,300,000; projected 13,000; remaining -2,085. x = 2,085, m = 26: 208,500 <= 50,000 x 26, not capped; `step3_add` = floor(2,085 x 26 / 26) = 2,085; applied 2,085; `DECREASE_STEP3`, W4_STEP3, `balance_after` 0 (N6). Page: P15, "about $2,085".
+- Plan nj: P 416,000; projected 4,160; remaining -552; `OVER_WITHHELD`, `over_per_check` 21. Penalty-free all 0.
+- **6b (capped, by the share choice)**: joint, NJ home, both NJ, both every two weeks (N 26). Spouse 1 salary 52,000 (pay 2,000), fed 20.00, nj 40.00; Spouse 2 salary 104,000 (pay 4,000), fed 800.00, nj 180.00; `extraShareA` 1 (a = 10,000).
+  - Federal: taxable 156,000 - 33,200 = 122,800; 22% x 122,800 - 10,917 = 16,099 = `fed_total_tax`. New Jersey: taxable 154,000; Table B 6.37% x 154,000 - 4,042.50 = 5,767.30, so 5,767 = `nj_total_tax`. Payroll: Spouse 1 Social Security 3,224.00, Medicare 754.00, UI and WF 197.20, TDI 124.80, FLI 124.80; Spouse 2 6,448.00, 1,508.00, 197.20, 249.60, 249.60.
+  - Plan fed: P = (2,000 + 80,000) x 26 = 2,132,000; projected 21,320; remaining -5,221. w_1 = 10,000, w_2 = 0; d_2 = floor((0 + 10,000) / 20,000) = 0; d_1 = 5,221. Spouse 1: 522,100 > 2,000 x 26 = 52,000, capped: `step3_add` = floor(2,000 x 26 / 100) = 520; applied floor(520 x 26 / 26) = 520. `DECREASE_STEP3_CAPPED`, `balance_after` -4,701; Spouse 2 line NONE, share 0.
+  - Plan nj: P = (4,000 + 18,000) x 26 = 572,000; projected 5,720; remaining 47; d_1 = 47, d_2 = 0; e_1 = ceil(47 / 26) = 2; `extra_total` 52; `balance_after` -5. Penalty-free nj: required 4,614 < 5,720: 0.
+
+**Case 7: a year with 27 paydays.** Case 1's person with fed 300.00 and nj 70.00, paid on Fridays every two weeks from January 1, 2027, so 27 paychecks come (18.7) while the plan counts N = 26.
+
+- Plan fed: P 780,000; projected 7,800; remaining 255; e = ceil(255 / 26) = 10; `extra_total` 260; `balance_after` -5. nj: P 182,000; projected 1,820; remaining 960; e = ceil(960 / 26) = 37; `extra_total` 962; `balance_after` -2.
+- Penalty-free fed 0 (by_small 255 - 999 < 0; required 7,250 < 7,800). nj: required 2,224 - 1,820 = 404, by_small 2,780 - 1,820 - 399 = 561: 404.
+- What 27 paychecks give under the two assumptions (outside both builds, for the page note P8): federal 27 x (300 + 10) = 8,370 against 8,055, a refund of 315 = 5 + 310 (one paycheck's withholding); New Jersey 27 x (70 + 37) = 2,889 against 2,780, a refund of 109 = 2 + 107.
+
+**Case 8: a person with no job.** Joint, NJ home. Spouse 1 NY, salary 130,000, every two weeks (N 26, pay 5,000); fed 500.00, ny 250.00. Spouse 2 `workState` "none": the page shows no boxes and sends no stub.
+
+- New York (IT-203): taxable 130,000 - 16,050 = 113,950. First worksheet: line 3 = 5.30% x 113,950 = 6,039.35; line 4 = 1,146 + 5.30% x 86,050 = 5,706.65; line 5 332.70; line 7 round4(22,350 / 50,000) = 0.4470; 5,706.65 + 332.70 x 0.4470 = 5,855.3669, so 5,855. Income percentage 1.0000. `ny_tax` 5,855.
+- New Jersey: taxable 130,000 - 2,000 = 128,000; Table B 5.525% x 128,000 - 2,775 = 4,297. NJ-COJ ratio 1.0000000, limit 4,297, credit 4,297. `nj_total_tax` 0.
+- Federal: taxable 96,800; Tax Table midpoint 96,825: 2,560 + 12% x 71,225 = 11,107 = `fed_total_tax`. Payroll: Social Security 8,060.00, Medicare 1,885.00, disability 31.20, family leave 451.81.
+- Return `READY` (Spouse 2 has no job, so no PW8). Plan fed: P 1,300,000; projected 13,000; remaining -1,893; E = Spouse 1; 189,300 <= 50,000 x 26, not capped; `step3_add` 1,893; `DECREASE_STEP3`, `balance_after` 0. Spouse 2: checks 0, line NONE.
+- Plan ny: P 650,000; projected 6,500; remaining -645; `OVER_WITHHELD`, `over_per_check` 24. nj: optional for Spouse 1, T 0, P 0, applicable: `BALANCED`. Penalty-free all 0.
+- Hand-made input with `spouses[1].paystub` {"frequency": "weekly"}: PW1 `Spouse 2 has no job; pay stub entries ignored.`; every number the same.
+
+**Case 9: every paycheck of the year before the new form.** Case 1 with the next-year box 26: m = 0. fed: remaining 1,555, `PAY_DIRECTLY_TOO_LATE`, `TOO_LATE`, `direct_payment` 1,555, `due_date` 2028-01-18. nj: `PAY_DIRECTLY_TOO_LATE`, `direct_payment` 700, `due_date` 2028-01-18. Penalty-free as case 1 (556, 144). The box above 26 (for example 30) gives the same plan and PW5 with v = 26.
+
+**Plain 2027 returns.** No pay stub, no withholding entered. Each row tests one figure of 18.10.
+
+- **R1. Single, NJ home, NJ job, salary 68,625 (federal bracket edge).** Federal taxable 68,625 - 16,600 = 52,025, the first dollar of the 22% bracket; Tax Table row 52,000 to 52,050, midpoint 52,025 = 5,987 exactly; `fed_total_tax` 5,987. New Jersey taxable 67,625; row 67,600 to 67,650, midpoint 67,625: 5.525% x 67,625 - 1,492.50 = 2,243.78125, so 2,244. Payroll: Social Security 4,254.75, Medicare 995.06, UI and WF 197.20, TDI 164.70, FLI 164.70.
+- **R2. Joint, NJ home, both NJ, salaries 100,000 and 37,250 (joint standard deduction and bracket edge).** Federal taxable 137,250 - 33,200 = 104,050, the joint 22% edge; worksheet 12% x 104,050 - 512 = 11,974 (the bracket base). New Jersey taxable 135,250; Table B 5.525% x 135,250 - 2,775 = 4,697.5625, so 4,698. Payroll: Spouse 1 Social Security 6,200.00, Medicare 1,450.00, UI and WF 197.20, TDI 240.00, FLI 240.00; Spouse 2 2,309.50, 540.13, 158.31, 89.40, 89.40.
+- **R3. Head of household, New York State home, NY job, salary 94,575, children 9 and 14 (child tax credit, head of household edge, Empire State child credit).** Federal taxable 94,575 - 24,925 = 69,650, the head of household 22% edge; Tax Table row 69,650 to 69,700, midpoint 69,675: 7,993 + 22% x 25 = 7,998.50, so 7,999; child tax credit 2 x 2,300 = 4,600; `fed_total_tax` 3,399. New York taxable 94,575 - 11,200 - 2,000 = 81,375; schedule 859 + 5.30% x 60,475 = 4,064.175, so 4,064 (New York AGI below 107,650: no worksheet). Empire State child credit: 2 x 500 = 1,000; AGI 94,000 (rounded down to 1,000) - 75,000 = 19,000 x 1.65% = 313.50, rounded 314; credit 686. `ny_tax` 3,378. Payroll: Social Security 5,863.65, Medicare 1,371.34, disability 31.20, family leave 427.48.
+- **R4. Married filing separately, NJ home, Spouse 1 NJ 413,425, Spouse 2 NJ 40,000 (separate edge, SALT threshold, Additional Medicare).**
+  - Return A: federal taxable 413,425 - 16,600 = 396,825, the separate 37% edge; worksheet 35% x 396,825 - 32,243.50 = 106,645.25, so 106,645 (37% x 396,825 - 40,180 gives the same). SALT: 5a = 24,145 + 1,047.28 = 25,192; line 6 = 413,425 - 255,025 = 158,400; line 7 47,520; line 8 = 40,804 - 47,520 < 0; line 9 10,000; halved 5,000; itemized 5,000 < 16,600. AMT: 396,825 + 16,600 = 413,425, below the phase-out start 515,950 and the add-back zero point 660,650; 413,425 - 72,350 = 341,075; 28% x 341,075 - 2,525 = 92,976 < 106,645. Additional Medicare: 0.9% x (413,425 - 125,000) = 2,595.825, so 2,596; withheld 0.9% x (413,425 - 200,000) = 1,920.825, so 1,921. `fed_total_tax` 109,241. New Jersey taxable 412,425; Table A 6.37% x 412,425 - 2,126.25 = 24,145.2225, so 24,145. Payroll: Social Security 11,922.60 (wage limit 192,300), Medicare 5,994.66, UI and WF 197.20, TDI 425.04, FLI 425.04.
+  - Return B: federal taxable 23,400; Tax Table midpoint 23,425: 1,280 + 12% x 10,625 = 2,555. New Jersey taxable 39,000; row midpoint 39,025: 3.5% x 39,025 - 682.50 = 683.375, so 683. Payroll: Social Security 2,480.00, Medicare 580.00, UI and WF 170.00, TDI 96.00, FLI 96.00.
+  - Pair choice: both itemizing gives 110,937 + 2,596 + 4,421 = 117,954 against 109,241 + 2,555 = 111,796: standard on both.
+- **R5. Single, NJ home, NJ job, salary 195,000 (Social Security wage limit).** Social Security 6.2% x 192,300 = 11,922.60; Medicare 2,827.50; UI and WF 197.20; TDI 425.04; FLI 425.04. Federal taxable 178,400; worksheet 24% x 178,400 - 7,641 = 35,175. AMT: 178,400 + 16,600 = 195,000 - 93,000 = 102,000 x 26% = 26,520 < 35,175. SALT 5a 11,279 < 16,600. New Jersey taxable 194,000; Table A 6.37% x 194,000 - 2,126.25 = 10,231.55, so 10,232.
+- **R6. Joint, NJ home, both NJ, salaries 330,000 and 270,000, `mortgageInterest` 30,000 (SALT cap and threshold, joint).** New Jersey taxable 598,000; Table B 8.97% x 598,000 - 17,042.50 = 36,598.10, so 36,598. SALT: 5a = round(36,598 + 2,094.56) = 38,693; line 6 = 600,000 - 510,050 = 89,950; line 7 26,985; line 8 = 40,804 - 26,985 = 13,819; line 9 = max(13,819, 10,000) = 13,819; 5e 13,819. Itemized 43,819 > 33,200. Taxable 556,181; worksheet 35% x 556,181 - 64,487 = 130,176.35, so 130,176. AGI 600,000 at most 793,650: no itemized limitation. AMT: 556,181 + 13,819 = 570,000 - 144,700 = 425,300; 28% x 425,300 - 5,050 = 114,034 < 130,176. Additional Medicare 0.9% x (600,000 - 250,000) = 3,150; withheld 1,170 + 630 = 1,800. `fed_total_tax` 133,326. Payroll each: Social Security 11,922.60, UI and WF 197.20, TDI 425.04, FLI 425.04; Medicare 4,785.00 and 3,915.00.
+- **R7. Joint, New York City home, both NY, salaries 60,000 and 40,000.** Federal taxable 66,800; Tax Table midpoint 66,825: 2,560 + 12% x 41,225 = 7,507. New York taxable 100,000 - 16,050 = 83,950; schedule 1,146 + 5.30% x 56,050 = 4,116.65, so 4,117 (New York AGI below 107,650). New York City schedule 1,545 + 3.819% x 38,950 = 3,032.5005, so 3,033; school credit fixed 125; rate reduction round(37 + 0.00228 x (83,950 - 21,600)) = 179; `nyc_tax` 2,729. Payroll: Spouse 1 Social Security 3,720.00, Medicare 870.00, disability 31.20, family leave 271.20; Spouse 2 2,480.00, 580.00, 31.20, 180.80.
+
+**Invariants on these cases (18.13).** N2: every projection above is the whole-year sum at N. N3: no case with every `checksBeforeChange` below N is too late (cases 1 to 8); case 9 has it equal to N. N4: `checksLeft` = N everywhere, no PW4. N5: cases 1, 3A, 4 and 5 have 0 <= `extra_total` - `remaining` <= people x (N - 1) (5 and 2 of 25; 9 of 11; 14 of 23; 1 and 2 of 11). N6: cases 6 and 8 have `step3_add` = share and `balance_after` 0; case 2 is not covered by N6 (Spouse 2 has m = 23). 16.11 invariant 10: every figure is 0 where `remaining` <= 0 (cases 2 fed and ny, 4 ny, 6, 8).
+
+### 18.15 Rulings on the open questions (2026-12-14)
+
+Every question this section held is ruled; none blocks a build. What stays open is in `docs/roadmap.md`.
+
+| # | Question | Ruling | Where |
+|---|---|---|---|
+| 1 | Last year's tax in the penalty-free figure | Year Y + 1 values only, as Helper 2. No "last year's tax" route in this step; it stays on the roadmap | 18.8; Next year 16 |
+| 2 | Children who change age group next year | Not modelled. The assumption line on the page says so | 18.4, 18.11 P2; Next year 17 |
+| 3 | A box for paychecks in the year | No box for a 27th or 53rd paycheck; the Table 3 counts are used | 18.7; Next year 18 |
+| 4 | Next year's pay tables | "Each paycheck takes out what the latest one did" is approximate, because employers' tables change in January. The page says to check again after the first January paycheck. Making 2027 a selectable tax year (so the catch-up can re-plan from a 2027 paycheck) is a roadmap item | 18.11 P2; Next year 19 |
+| 5 | Federal Step 3 for next year | Step numbers only. Section 16.14's rule for older forms cannot be applied to a 2027 plan without a claim no file supports, so the smallest safe rule applies: Step 4(c) increases are shown, a federal decrease is shown as an amount too much taken out, and the Step 3 route is marked as not shown for Y + 1. The 2027 draft Form W-4 is in the provisional list | 18.9, 18.11 P15, 18.10.10 item 21; Next year 20 |
+| 6 | Unpublished due dates | Where `research/34` works a date out from law it is used with status "worked out from law" (`fedLastDueDate` 2028-01-18). New Jersey's 2028-01-18 is final. Where nothing fixes a date it is null and no date is printed (`nyLastDueDate`) | 18.10.7, 18.11 P7; Next year 21 |
+| 7 | 2027 in the page's tax-year selector | Not in this step | 18.1, 18.10.11; Next year 22 |

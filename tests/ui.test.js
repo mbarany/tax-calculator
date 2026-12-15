@@ -140,7 +140,7 @@ function makeElement(id) {
   if (/^sp-wh-(fed|ny|nj|nyc|yonkers)$/.test(id)) el.classList.add('money-input');
   if (/^s[01]-ssw$/.test(id)) el.classList.add('money-input');
   if (/^s[01]-ps-(pay|td-\w+|pc-\w+)$/.test(id)) el.classList.add('money-input');
-  if (/^s[01]-ps-(left|before)$/.test(id)) el.classList.add('whole-input');
+  if (/^s[01]-ps-(left|before|next)$/.test(id)) el.classList.add('whole-input');
   if (/^share-/.test(id) || id === 'w4-share-pct') el.classList.add('pct-input');
   if (/^dep-/.test(id)) el.classList.add('count-input');
   return el;
@@ -239,6 +239,8 @@ function checkDonationBox(page, run) {
 }
 
 // Every contract key shown exactly once with the right formatting, and the breakdown adds up.
+// The rendered page without the plan for next year (spec 18.11), whose 2027 heading and list name drafts and forms on purpose.
+function withoutNextPlan(h) { const at = h.indexOf('<!--part:w4-next-head-->'); return at < 0 ? h : h.slice(0, at); }
 function checkDisplay(page, run) {
   const h = run.html;
   const shown = displayed(h);
@@ -298,7 +300,8 @@ function checkDisplay(page, run) {
   assert.ok(h.includes('This is an estimate, not tax advice.'));
   assert.ok(h.includes('<summary>What this does not cover</summary>'));
   assert.ok(!h.includes('Saved in this browser only.'), 'the footer already says the numbers stay in this browser');
-  assert.ok(!/provisional/i.test(h), 'no provisional note in either year');
+  // The plan for next year (spec 18.11 P4) is marked provisional on purpose; the results for the selected year never are.
+  assert.ok(!/provisional/i.test(withoutNextPlan(h)), 'no provisional note in either year');
   assert.strictEqual(page.el('band').getAttribute('data-status'), 'ok');
 }
 
@@ -1912,7 +1915,7 @@ test('result labels name no forms or boxes', () => {
   const p = loadPage();
   p.set({ 's0-salary': '300,000', 's1-salary': '250,000', 'donations': '5,000', 'wh-fed': '40,000', 'wh-ny': '', 'wh-nj': '9,000',
     'childcare': '9,000', 'dcfsa-amount': '5,000', 'dep-u6': '1', 'interest': '20,000' });
-  const text = unescape(p.recalc().html.replace(/<[^>]*>/g, ' '));
+  const text = unescape(withoutNextPlan(p.recalc().html).replace(/<[^>]*>/g, ' '));
   for (const re of [/W-2/, /1099/, /\bbox\s/i, /\bForm\s/, /\bSchedule\s/]) assert.ok(!re.test(text), 'results text matches ' + re);
 });
 test('a stale saved open state for All the numbers is ignored; it is always shown', () => {
@@ -1954,7 +1957,7 @@ test('a clean household: "All set" and no problems or cautions', () => {
   const r26 = p.recalc();
   assert.strictEqual(r26.checks.length, 0, 'no 2026 item in Check your entries');
   assert.ok(r26.html.includes('<span>All set</span>'));
-  assert.ok(!/provisional/i.test(r26.html + p.el('sections').innerHTML));
+  assert.ok(!/provisional/i.test(withoutNextPlan(r26.html) + p.el('sections').innerHTML));
   assert.ok(r26.result.warnings.some(w => /^Provisional/.test(w)), 'the engine still warns; the page just does not show it');
 });
 
@@ -2320,7 +2323,13 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
       else {
         // A file from before the W-4 helper: no helper box filled, no plan.
         assert.ok(!('withholdingPlan' in run.result), `${name} ${y}: no withholding plan`);
-        for (const id of p.ui.W4_IDS) assert.ok(String(p.el(id).value).trim() === '', `${name} ${y}: helper box ${id} empty`);
+        // A year with only plan for next year entries has no catch-up (spec 18.5 C1); any other has no helper entry at all.
+        if (!('nextYearPlan' in want)) for (const id of p.ui.W4_IDS) assert.ok(String(p.el(id).value).trim() === '', `${name} ${y}: helper box ${id} empty`);
+      }
+      if ('nextYearPlan' in want) {
+        const nx = p.ui.w4NextNow();
+        assert.deepStrictEqual(plain(nx.input), want.nextYearInput, `${name} ${y}: next year input`);
+        assert.deepStrictEqual(plain(nx.plan), want.nextYearPlan, `${name} ${y}: plan for next year`);
       }
     }
   }
@@ -2360,8 +2369,17 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
   for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-extra-social-security.json'), 'utf8')).years)) {
     (function walk(o, prefix) { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p2); else usedSs.add(p2); } })(y, '');
   }
-  assert.deepStrictEqual(allPaths.slice(firstSs), ['you.socialSecurityWithheld', 'spouse.socialSecurityWithheld']);
-  for (const n of allPaths.slice(firstSs)) assert.ok(usedSs.has(n), 'extra Social Security fixture uses ' + n);
+  const firstNext = allPaths.indexOf('you.nextYear.checksBeforeChange');
+  assert.ok(firstNext > firstSs, 'the plan for next year fields come after the extra Social Security fields');
+  assert.deepStrictEqual(allPaths.slice(firstSs, firstNext), ['you.socialSecurityWithheld', 'spouse.socialSecurityWithheld']);
+  for (const n of allPaths.slice(firstSs, firstNext)) assert.ok(usedSs.has(n), 'extra Social Security fixture uses ' + n);
+  // The plan for next year fixture uses both fields added with it.
+  assert.deepStrictEqual(allPaths.slice(firstNext), ['you.nextYear.checksBeforeChange', 'spouse.nextYear.checksBeforeChange']);
+  const usedNext = new Set();
+  for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-next-year.json'), 'utf8')).years)) {
+    (function walk(o, prefix) { for (const [k, v] of Object.entries(o)) { const p2 = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, p2); else usedNext.add(p2); } })(y, '');
+  }
+  for (const n of allPaths.slice(firstNext)) assert.ok(usedNext.has(n), 'plan for next year fixture uses ' + n);
   for (const h of ['NY', 'NYC', 'Yonkers']) assert.ok(homes.has(h), 'New York home fixtures cover ' + h);
   assert.ok(usedNew.has('claimedBy.under6') && usedNew.has('claimedBy.college17to21'), 'claimants of several groups');
   const full = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-full.json'), 'utf8'));
@@ -2985,7 +3003,7 @@ function checkHomeDisplay(p, run) {
   if (year === 2026) assert.ok(!nyHome || nyProv, '2026 New York tax is provisional');
   if (nyc && year === 2026) assert.ok(cityProv, '2026 city tax is provisional');
   if (yk && year === 2026) assert.ok(ykProv, '2026 Yonkers tax is provisional');
-  assert.ok(!/provisional/i.test(h.replace(/data-kind="[^"]*"/g, '')), 'plain words: no "provisional"');
+  assert.ok(!/provisional/i.test(withoutNextPlan(h).replace(/data-kind="[^"]*"/g, '')), 'plain words: no "provisional"');
   // Balances include the city and Yonkers withholding.
   const hasWh = input.spouses.some(s => Object.values(s.withheld).some(x => x !== null && x !== undefined));
   if (hasWh) {
@@ -3718,31 +3736,407 @@ test('W-4 helper: the Fine-tune fold, closed, counts the boxes changed and opens
   const { p } = w4Page(w4NoPay(Object.assign({}, W4_CASES[1], { stubs: W4_CASES[1].stubs.map(s => Object.assign({}, s, { checksBeforeChange: undefined })) })));
   assert.strictEqual(p.el('w4-fine').open, false, 'closed by default');
   assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune');
-  assert.deepStrictEqual(plain(p.ui.W4_FINE_IDS), ['s0-ps-pay', 's0-ps-before', 's1-ps-pay', 's1-ps-before', 'w4-share']);
+  assert.strictEqual(p.el('w4-catchup-fine-sum').textContent, 'Fine-tune');
+  // The plan's fold holds pay, next year's paychecks before the new form and the share; the catch-up's holds this year's count.
+  assert.deepStrictEqual(plain(p.ui.W4_FINE_IDS), ['s0-ps-pay', 's0-ps-next', 's1-ps-pay', 's1-ps-next', 'w4-share']);
+  assert.deepStrictEqual(plain(p.ui.W4_CATCHUP_FINE_IDS), ['s0-ps-before', 's1-ps-before']);
   p.type('s1-ps-before', '2');
+  assert.strictEqual(p.el('w4-catchup-fine-sum').textContent, 'Fine-tune: 1 changed');
+  assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune');
+  p.type('s1-ps-next', '2');
   assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 1 changed');
   p.type('w4-share-mode', 'you');
   assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 2 changed');
   p.type('s0-ps-pay', '6,000');
   assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 3 changed');
   assert.strictEqual(p.el('w4-fine').open, false, 'still closed: nothing wrong');
+  assert.strictEqual(p.el('w4-catchup-fine').open, false);
   // A box that is not used now does not count (one-person status: the spouse's boxes and the share are hidden).
   p.type('filing-status', 'single');
   assert.strictEqual(p.el('w4-fine-sum').textContent, 'Fine-tune: 1 changed');
+  assert.strictEqual(p.el('w4-catchup-fine-sum').textContent, 'Fine-tune');
   assert.strictEqual(p.el('w4-fine-who0').hidden, true, 'no name heading for one person');
+  assert.strictEqual(p.el('w4-cu-fine-who0').hidden, true);
   p.type('filing-status', 'joint');
   assert.strictEqual(p.el('w4-fine-who0').hidden, false);
-  // A problem in a folded box opens it, once; closed again it stays closed until a new problem.
+  // A problem in a folded box opens its folds, once; closed again they stay closed until a new problem.
   p.type('s0-ps-before', 'x');
-  assert.strictEqual(p.el('w4-fine').open, true);
-  p.el('w4-fine').open = false;
+  assert.strictEqual(p.el('w4-catchup-fine').open, true);
+  assert.strictEqual(p.el('w4-catchup').open, true, 'the catch-up fold opens around it');
+  assert.strictEqual(p.el('w4-fine').open, false, 'the plan\'s fold stays closed');
+  p.el('w4-catchup-fine').open = false; p.el('w4-catchup').open = false;
   p.type('s0-ps-td-fed', '15,401');
-  assert.strictEqual(p.el('w4-fine').open, false, 'the same problem does not reopen it');
+  assert.strictEqual(p.el('w4-catchup-fine').open, false, 'the same problem does not reopen it');
   p.type('s1-ps-pay', '-5');
   assert.strictEqual(p.el('w4-fine').open, true, 'a new problem does');
   // Nobody working: no fold.
   p.type('s0-work', 'none'); p.type('s1-work', 'none');
   assert.strictEqual(p.el('w4-fine').hidden, true);
+});
+
+console.log('Plan for next year (fake DOM)');
+// docs/spec.md section 18. A page in tax year `year` (default 2026) with the given boxes typed; the plan is for year + 1.
+function nextPage(fields, opts = {}) {
+  const p = loadPage(opts.engine || null, { storage: opts.storage || memoryStorage() });
+  p.ui.switchYear(opts.year || 2026);
+  if (opts.home) p.type('home', opts.home);
+  if (opts.status) p.type('filing-status', opts.status);
+  for (const [id, v] of Object.entries(fields)) p.el(id).value = v;
+  p.el('inputs').dispatch('input', p.el('s0-salary'));
+  if (opts.share) p.type('w4-share-mode', opts.share);
+  p.ui.flushSplit();
+  const run = p.recalc(), nx = p.ui.w4NextNow();
+  const html = p.el('w4-next').innerHTML, head = p.el('w4-next-head').innerHTML;
+  const shown = {};
+  for (const m of html.matchAll(/data-w4n="([^"]+)">([^<]*)</g)) shown[m[1]] = m[2];
+  const text = unescape(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').replace(/ ([.,)])/g, '$1').replace(/\( /g, '(');
+  return { p, run, nx, plan: nx.plan, html, head, shown, text };
+}
+const CASE0 = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '104,000', 's1-salary': '72,000', 'wh-fed': '15,000', 's0-ssw': '7,000', 'dep-6-12': '2',
+  's0-ps-freq': 'biweekly', 's0-ps-pc-fed': '500.00', 's0-ps-pc-ny': '220.00', 's0-ps-left': '1', 's0-ps-td-fed': '12,500',
+  's1-ps-freq': 'semimonthly', 's1-ps-pc-fed': '300.00', 's1-ps-pc-nj': '90.00', 's1-ps-next': '1' };
+test('plan for next year: case 0 of 18.14, the next-year input is this year\'s with exactly the changes of 18.4 and 18.5', () => {
+  const { p, run, nx } = nextPage(CASE0);
+  const X = plain(run.input), x = plain(nx.input);
+  // This year: Spouse 1's stub from the catch-up, none for Spouse 2 (C1); the next-year box never in X.
+  assert.deepStrictEqual(X.spouses[0].paystub, { frequency: 'biweekly', checksLeft: 1, payPerCheck: 4000, withheldToDate: { fed: 12500 }, withheldPerCheck: { fed: 500, ny: 220 } });
+  assert.ok(!('paystub' in X.spouses[1]), 'no catch-up box for Spouse 2: no stub this year');
+  assert.strictEqual(run.result.withholdingPlan.returns[0].status, 'INCOMPLETE');
+  assert.ok(run.checks.some(c => c.kind === 'w4-incomplete' && c.source === 'engine'), 'PW8 for Spouse 2 this year');
+  // X' = X with I1 to I4 and the 18.5 stubs, key by key.
+  const want = JSON.parse(JSON.stringify(X));
+  want.year = 2027;
+  want.spouses.forEach(s => { delete s.withheld; delete s.paystub; delete s.socialSecurityWithheld; });
+  want.spouses[0].paystub = { frequency: 'biweekly', checksLeft: 26, payPerCheck: 4000, withheldToDate: { fed: 0, ny: 0, nj: 0 }, withheldPerCheck: { fed: 500, ny: 220 } };
+  want.spouses[1].paystub = { frequency: 'semimonthly', checksLeft: 24, checksBeforeChange: 1, payPerCheck: 3000, withheldToDate: { fed: 0, nj: 0 }, withheldPerCheck: { fed: 300, nj: 90 } };
+  assert.deepStrictEqual(x, want);
+  assert.deepStrictEqual(x.dependents, [{ age: 9, student: false }, { age: 9, student: false }], 'dependents unchanged');
+  assert.ok(!('withholdingPlan' in x), 'share blank: no key');
+  assert.strictEqual(JSON.stringify(Object.keys(x.spouses[0].paystub)), JSON.stringify(['frequency', 'checksLeft', 'payPerCheck', 'withheldToDate', 'withheldPerCheck']), 'key order of 18.5');
+  // Building X' never changes X.
+  assert.deepStrictEqual(plain(p.ui.w4NextInput(run.input).spouses[0].paystub), want.spouses[0].paystub);
+  assert.deepStrictEqual(plain(run.input), X);
+  // The share is sent for a joint return with two working people and a next-year stub.
+  p.type('w4-share-mode', 'you');
+  assert.deepStrictEqual(plain(p.ui.w4NextNow().input.withholdingPlan), { extraShareA: 1 });
+});
+// docs/spec.md 18.14 cases 1 to 9, typed into a 2026 page; the numbers are the section's.
+const NY_CASES = {
+  1: { opts: {}, f: { 's0-work': 'NJ', 's0-salary': '78,000', 's0-ps-freq': 'biweekly', 's0-ps-pc-fed': '250.00', 's0-ps-pc-nj': '80.00' }, status: 'single' },
+  3: { opts: { home: 'NY', status: 'separate' }, f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '72,000', 's1-salary': '78,000', 's0-ps-freq': 'monthly', 's0-ps-pc-fed': '500.00', 's0-ps-pc-ny': '300.00',
+    's1-ps-freq': 'weekly', 's1-ps-pc-fed': '150.00', 's1-ps-pc-nj': '40.00', 's1-ps-next': '2' } },
+  4: { opts: { home: 'NYC', status: 'single' }, f: { 's0-work': 'NY', 's0-salary': '120,000', 's0-ps-freq': 'semimonthly', 's0-ps-pc-fed': '600.00', 's0-ps-pc-ny': '260.00', 's0-ps-pc-nyc': '180.00' } },
+  5: { opts: { status: 'single' }, f: { 's0-work': 'NY', 's0-salary': '48,000', interest: '4,000', 's0-ps-freq': 'monthly', 's0-ps-pc-fed': '0.00', 's0-ps-pc-ny': '0.00' } },
+  6: { opts: { status: 'single' }, f: { 's0-work': 'NJ', 's0-salary': '91,000', 's0-ps-freq': 'biweekly', 's0-ps-pc-fed': '500.00', 's0-ps-pc-nj': '160.00' } },
+  '6b': { opts: { share: 'you' }, f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '52,000', 's1-salary': '104,000', 's0-ps-freq': 'biweekly', 's0-ps-pc-fed': '20.00', 's0-ps-pc-nj': '40.00',
+    's1-ps-freq': 'biweekly', 's1-ps-pc-fed': '800.00', 's1-ps-pc-nj': '180.00' } },
+  8: { opts: {}, f: { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '130,000', 's0-ps-freq': 'biweekly', 's0-ps-pc-fed': '500.00', 's0-ps-pc-ny': '250.00' } },
+};
+NY_CASES[1].opts = { status: 'single' };
+NY_CASES[7] = { opts: { status: 'single' }, f: Object.assign({}, NY_CASES[1].f, { 's0-ps-pc-fed': '300.00', 's0-ps-pc-nj': '70.00' }) };
+NY_CASES[9] = { opts: { status: 'single' }, f: Object.assign({}, NY_CASES[1].f, { 's0-ps-next': '26' }) };
+test('plan for next year: cases 1 to 9 of 18.14 give the section\'s plan and the lines P3, P7, P8 and P15', () => {
+  const c = n => nextPage(NY_CASES[n].f, NY_CASES[n].opts);
+  const pp = (plan, r, k, n) => plan.returns[r][k].people[n];
+  let r = c(1);
+  assert.strictEqual(r.plan.returns[0].fed.status, 'INCREASE');
+  assert.deepStrictEqual([pp(r.plan, 0, 'fed', 0).extra_per_check, r.plan.returns[0].fed.extra_total, r.plan.returns[0].fed.balance_after], [60, 1560, -5]);
+  assert.deepStrictEqual([pp(r.plan, 0, 'nj', 0).extra_per_check, r.plan.returns[0].nj.extra_total], [27, 702]);
+  assert.deepStrictEqual([r.plan.returns[0].penalty_free.fed, r.plan.returns[0].penalty_free.nj], [556, 144]);
+  assert.strictEqual(r.shown['0.fed.s0.extra_per_check'], '$60');
+  assert.strictEqual(r.shown['0.fed.s0.checks'], '26');
+  assert.ok(r.text.includes('You: Form W-4, Step 4(c): add $60 per paycheck to what is there now.') && !/for 26 paychecks/.test(r.text), r.text);
+  assert.ok(/Paychecks with the extra: <b data-w4n="0\.fed\.s0\.checks">26<\/b>\./.test(r.html.slice(r.html.indexOf('id="w4-next-how"'))), 'the count is in How this is figured');
+  assert.ok(!/class="w4-tag"/.test(r.html), 'no status tag next year: the line says what to do');
+  assert.ok(r.text.includes('Counts 26 paychecks in 2027. If you get one more (27 every two weeks or 53 weekly), you get a little back.'), 'P8');
+  assert.ok(r.text.includes('on track to be taken out in 2027 $6,500'), 'P12');
+  assert.ok(!/In January/.test(r.text) && !/Assumes each remaining paycheck/.test(r.text) && !r.html.includes('w4-copy'), 'P11: no January note, no copy button');
+  // Case 2 is case 0's next-year input.
+  r = nextPage(CASE0);
+  const fed = r.plan.returns[0].fed;
+  assert.strictEqual(fed.status, 'DECREASE_STEP3');
+  assert.deepStrictEqual([fed.people[0].share, fed.people[1].share], [2541, 1760]);
+  assert.ok(r.text.includes('You: about $2,541 more than needed will be taken out in 2027.'), 'P15 you');
+  assert.ok(r.text.includes('Your spouse: about $1,760 more than needed will be taken out in 2027.'), 'P15 spouse');
+  assert.strictEqual((r.text.match(/You get it back when you file\./g) || []).length, 1, 'P15: said once');
+  assert.ok(r.text.includes('How to lower federal withholding with Step 3 of Form W-4 is not shown for 2027: the 2027 form is a draft and the IRS has not published its 2027 instructions for it.'));
+  assert.ok(!/step3_add/.test(r.html) && !/Step 3 of Form W-4, add/.test(r.text) && !/If your W-4 is from before/.test(r.text), 'no Step 3 amount');
+  assert.deepStrictEqual([r.plan.returns[0].ny.status, pp(r.plan, 0, 'ny', 0).over_per_check], ['OVER_WITHHELD', 29]);
+  assert.deepStrictEqual([pp(r.plan, 0, 'nj', 1).extra_per_check, r.plan.returns[0].nj.extra_total, r.plan.returns[0].penalty_free.nj], [28, 644, 82]);
+  assert.ok(r.text.includes('Counts 26 paychecks in 2027 for you and 24 for your spouse.'), 'P8 with two schedules');
+  assert.strictEqual(r.p.el('sec-w4-sum').textContent, 'Changes for New Jersey', 'a federal decrease has no form entry next year');
+  // Case 3: separate, New York home.
+  r = c(3);
+  assert.deepStrictEqual([pp(r.plan, 0, 'fed', 0).extra_per_check, r.plan.returns[0].fed.extra_total, pp(r.plan, 0, 'ny', 0).over_per_check], [62, 744, 30]);
+  assert.deepStrictEqual([pp(r.plan, 1, 'fed', 0).extra_per_check, pp(r.plan, 1, 'nj', 0).extra_per_check, r.plan.returns[1].nj.extra_total], [6, 14, 700]);
+  const ny3 = r.plan.returns[1].ny;
+  assert.deepStrictEqual([ny3.status, ny3.reason, ny3.direct_payment, ny3.due_date], ['PAY_DIRECTLY_NO_LINE', 'OUT_OF_STATE_EMPLOYER', 765, null]);
+  assert.ok(r.text.includes('Pay $765 directly with estimated payments (Form IT-2105) during 2027. A payment counts from the day it is made, so paying it all at the end may still bring a penalty for earlier in the year.'), r.text);
+  assert.ok(!/January 15/.test(r.text), 'P7: a null date is never replaced');
+  assert.strictEqual(r.plan.returns[1].penalty_free.ny, 466);
+  // Case 4: New York City.
+  r = c(4);
+  assert.deepStrictEqual([pp(r.plan, 0, 'fed', 0).extra_per_check, pp(r.plan, 0, 'ny', 0).over_per_check, pp(r.plan, 0, 'nyc', 0).over_per_check, r.plan.returns[0].penalty_free.fed], [121, 7, 17, 1161]);
+  // Case 5: nothing on the latest paycheck; 5b with the federal box blank.
+  r = c(5);
+  assert.deepStrictEqual([pp(r.plan, 0, 'fed', 0).extra_per_check, pp(r.plan, 0, 'ny', 0).extra_per_check], [333, 167]);
+  assert.deepStrictEqual([r.plan.returns[0].nj.status, r.plan.returns[0].nj.direct_payment, r.plan.returns[0].nj.due_date], ['PAY_DIRECTLY_NO_LINE', 102, '2028-01-18']);
+  assert.ok(r.text.includes('during 2027. The last payment is due January 18, 2028. A payment counts from the day it is made'), r.text);
+  assert.deepStrictEqual([r.plan.returns[0].penalty_free.fed, r.plan.returns[0].penalty_free.ny], [2996, 1703]);
+  r.p.type('s0-ps-pc-fed', '');
+  const r5b = r.p.ui.w4NextNow().plan.returns[0];
+  assert.strictEqual(r5b.fed.status, 'MISSING_INPUT');
+  assert.strictEqual(r5b.penalty_free.fed, null);
+  const miss = r.p.recalc().checks.filter(x => x.kind === 'w4-plan-missing');
+  assert.deepStrictEqual(plain(miss.map(x => [x.field, x.text, x.source])), [['s0-ps-pc-fed', 'You: enter the federal income tax on your latest paycheck (0 if none).', 'plan']], 'P10 points at the plan\'s box');
+  const html5b = r.p.el('w4-next').innerHTML;
+  assert.ok(html5b.includes('data-goto="s0-ps-pc-fed"') && !html5b.includes('data-goto="s0-ps-td-fed"'), 'P6: asks only for the latest paycheck');
+  // Case 6 and 6b: decreases.
+  r = c(6);
+  assert.deepStrictEqual([r.plan.returns[0].fed.status, pp(r.plan, 0, 'fed', 0).share, r.plan.returns[0].fed.balance_after], ['DECREASE_STEP3', 2085, 0]);
+  assert.ok(r.text.includes('You: about $2,085 more than needed will be taken out in 2027. You get it back when you file.'));
+  assert.strictEqual(pp(r.plan, 0, 'nj', 0).over_per_check, 21);
+  r = c('6b');
+  assert.deepStrictEqual([r.plan.returns[0].fed.status, r.plan.returns[0].fed.balance_after, pp(r.plan, 0, 'fed', 1).share], ['DECREASE_STEP3_CAPPED', -4701, 0]);
+  assert.strictEqual((r.text.match(/more than needed will be taken out/g) || []).length, 1, 'only a person with a share above 0');
+  assert.ok(!/Your spouse: about/.test(r.text));
+  assert.deepStrictEqual([pp(r.plan, 0, 'nj', 0).extra_per_check, r.plan.returns[0].nj.extra_total], [2, 52]);
+  // Case 7: 27 paydays; the plan counts 26.
+  r = c(7);
+  assert.deepStrictEqual([pp(r.plan, 0, 'fed', 0).extra_per_check, pp(r.plan, 0, 'nj', 0).extra_per_check, r.plan.returns[0].penalty_free.nj], [10, 37, 404]);
+  assert.ok(r.text.includes('Counts 26 paychecks in 2027.'));
+  // Case 8: a person with no job.
+  r = c(8);
+  assert.strictEqual(r.plan.returns[0].status, 'READY');
+  assert.deepStrictEqual([r.plan.returns[0].fed.status, pp(r.plan, 0, 'fed', 0).share, pp(r.plan, 0, 'ny', 0).over_per_check, r.plan.returns[0].nj.status], ['DECREASE_STEP3', 1893, 24, 'BALANCED']);
+  assert.ok(!('paystub' in r.nx.input.spouses[1]), 'no stub for a person with no job');
+  // Case 9: every paycheck before the new form; then a box above N.
+  r = c(9);
+  const fed9 = r.plan.returns[0].fed, nj9 = r.plan.returns[0].nj;
+  assert.deepStrictEqual([fed9.status, fed9.reason, fed9.direct_payment, fed9.due_date, nj9.status, nj9.direct_payment], ['PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 1555, '2028-01-18', 'PAY_DIRECTLY_TOO_LATE', 700]);
+  assert.deepStrictEqual([r.plan.returns[0].penalty_free.fed, r.plan.returns[0].penalty_free.nj], [556, 144]);
+  r.p.type('s0-ps-next', '30');
+  assert.deepStrictEqual(plain(r.p.ui.w4NextNow().plan.returns), plain(r.plan.returns), 'the same plan');
+  const pw5 = r.p.recalc().checks.filter(x => x.kind === 'w4-plan-count');
+  assert.deepStrictEqual(plain(pw5.map(x => [x.field, x.text])), [['s0-ps-next', 'You: paychecks before your new form starts can be at most 26; 26 was used.']]);
+});
+test('plan for next year: P2 lines, the provisional mark and its closed list of PARAMS[2027].provisionalItems word for word', () => {
+  const r = nextPage(NY_CASES[1].f, NY_CASES[1].opts);
+  const items = plain(r.p.engine.PARAMS[2027].provisionalItems);
+  assert.ok(items.length > 0);
+  assert.ok(r.head.startsWith('<h3 class="w4-next-title" id="w4-next-title">Plan for 2027 <span class="w4-tag">(provisional)</span></h3>'), r.head);
+  assert.ok(/<details class="w4-limits w4-provisional" id="w4-provisional" data-open-key="w4-provisional"><summary>Not yet published for 2027<\/summary>/.test(r.head), 'closed by default');
+  const listed = [...r.head.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => unescape(m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'')));
+  assert.deepStrictEqual(listed, items, 'verbatim, in order');
+  assert.ok(r.head.endsWith('<p>These use the 2026 amounts until the 2027 ones are published.</p></details>'));
+  assert.ok(r.html.includes('<ul class="w4-assume" id="w4-assume"><li>Assumes 2027 looks like what you entered for 2026.</li>' +
+    '<li>Assumes each paycheck takes out what your latest one did. Check again after your first 2027 paycheck.</li></ul>'), 'P2: two lines, nothing else');
+  assert.ok(r.html.slice(r.html.indexOf('id="w4-next-limits"')).includes('<li>A child who moves into an older age group in 2027 is not counted that way.</li>'), 'age groups: in the not-covered fold');
+  assert.ok(r.html.slice(r.html.indexOf('id="w4-next-how"'), r.html.indexOf('id="w4-next-limits"')).includes('<li>Employers change their tables in January.</li>'), 'tables: in How this is figured');
+  for (const line of ['Assumes 2027 looks like what you entered for 2026.',
+    'Assumes each paycheck takes out what your latest one did. Check again after your first 2027 paycheck.']) {
+    assert.ok(r.text.includes(line), line);
+    assert.ok(nextPage({ 's0-work': 'NJ', 's0-salary': '50,000' }).text.includes(line), 'shown with no entry too');
+  }
+  assert.ok(r.text.includes('Extra Social Security from two employers next year is not counted, so the plan may take out a little more than needed.'), 'M1 for next year');
+  // The penalty-free provisional sentence names 2027.
+  assert.ok(r.text.includes('The 2027 federal and New York penalty forms are not out yet, so this uses the rules published so far.'), 'P4 penalty sentence');
+});
+test('plan for next year: short box labels with a full accessible name per person (P1, Next year 25)', () => {
+  const r = nextPage(CASE0), form = r.p.el('sections').innerHTML;
+  for (const [i, whose] of [[0, 'your'], [1, 'your spouse\'s']]) {
+    const p = 's' + i + '-ps-';
+    assert.ok(form.includes('<label for="' + p + 'freq">How often paid</label><select id="' + p + 'freq" aria-label="' +
+      (i ? 'How often is your spouse paid?' : 'How often are you paid?') + '"'), 'how often ' + i);
+    assert.ok(form.includes('<p class="w4-pc-head" id="' + p + 'pc-head">Income tax on ' + whose + ' latest paycheck</p>'), 'line over the boxes ' + i);
+    for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) {
+      const name = { fed: 'Federal', ny: 'New York State', nyc: 'New York City', yonkers: 'Yonkers', nj: 'New Jersey' }[k];
+      assert.ok(form.includes('<label for="' + p + 'pc-' + k + '">' + name + '</label>'), 'short label ' + p + k);
+      assert.ok(form.includes('id="' + p + 'pc-' + k + '" aria-label="' + name + ' income tax on ' + whose + ' latest paycheck"'), 'accessible name ' + p + k);
+    }
+  }
+});
+test('plan for next year: the page builder\'s five readings (Next year 26)', () => {
+  // 1. The Step 3 note names the draft only while the plan year lists unpublished items (see also the 2025 page test below).
+  let r = nextPage(CASE0);
+  assert.ok(r.text.includes('is not shown for 2027: the 2027 form is a draft'));
+  // 2. Two schedules: the count sentence names each person's count.
+  assert.ok(r.text.includes('Counts 26 paychecks in 2027 for you and 24 for your spouse.'));
+  // 3. "Who takes the extra" goes to next year only with a next-year stub.
+  const noStub = nextPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '104,000', 's1-salary': '72,000' }, { share: 'you' });
+  assert.ok(!('withholdingPlan' in plain(noStub.nx.input)), 'no next-year stub: no share');
+  // 5. The spouse's clamp message names the spouse.
+  r = nextPage(Object.assign({}, CASE0, { 's1-ps-next': '30' }));
+  const pw5 = r.p.recalc().checks.filter(x => x.kind === 'w4-plan-count');
+  assert.deepStrictEqual(plain(pw5.map(x => [x.field, x.text])), [['s1-ps-next', 'Your spouse: paychecks before the new form starts can be at most 24; 24 was used.']]);
+  // 4 is the catch-up January note test: the 16.14 wording when no plan can be worked out.
+});
+test('plan for next year: tax year 2025 plans 2026 with no provisional mark; no plan year or a failing calculation shows P5', () => {
+  let r = nextPage(Object.assign({}, CASE0), { year: 2025 });
+  assert.strictEqual(r.nx.year, 2026);
+  assert.strictEqual(r.nx.input.year, 2026);
+  assert.strictEqual(r.head, '<h3 class="w4-next-title" id="w4-next-title">Plan for 2026</h3>', 'PARAMS[2026] lists nothing provisional');
+  assert.ok(r.text.includes('Assumes 2026 looks like what you entered for 2025.'));
+  assert.ok(r.text.includes('How to lower federal withholding with Step 3 of Form W-4 is not shown for 2026.'), 'no draft reason for a published form');
+  assert.ok(!/draft/.test(r.text));
+  assert.strictEqual(r.p.el('s0-ps-next-label').textContent, 'Paychecks in 2026 paid before your new form starts');
+  r = nextPage(NY_CASES[5].f, { year: 2025, status: 'single' });
+  assert.strictEqual(r.plan.returns[0].nj.due_date, '2027-01-15');
+  assert.ok(r.text.includes('The last payment is due January 15, 2027.'));
+  // No PARAMS for the plan year.
+  const base = loadPage().engine;
+  const params = Object.assign({}, base.PARAMS); delete params[2027];
+  const noYear = Object.assign({}, base, { PARAMS: params });
+  r = nextPage(CASE0, { engine: noYear });
+  assert.strictEqual(r.html, '<p class="w4-unavailable" id="w4-next-unavailable">A plan for 2027 is not available in this version.</p>');
+  assert.strictEqual(r.head, '<h3 class="w4-next-title" id="w4-next-title">Plan for 2027</h3>');
+  assert.strictEqual(r.p.el('s0-ps-next-field').hidden, true, 'the next-year box needs a plan year');
+  assert.strictEqual(r.run.result.withholdingPlan.returns[0].status, 'INCOMPLETE', 'the catch-up still works');
+  // The next-year call throws: the same message, and this year's numbers are untouched.
+  const throwing = Object.assign({}, base, { computeTaxes: input => { if (input.year === 2027) throw new Error('boom'); return base.computeTaxes(input); } });
+  const ok = nextPage(CASE0);
+  r = nextPage(CASE0, { engine: throwing });
+  assert.ok(r.html.includes('A plan for 2027 is not available in this version.'));
+  assert.deepStrictEqual(plain(r.run.result.values), plain(ok.run.result.values));
+  assert.deepStrictEqual(plain(r.run.result.withholdingPlan), plain(ok.run.result.withholdingPlan));
+});
+test('plan for next year: N9, the plan\'s boxes alone never change this year\'s input or result', () => {
+  const blank = nextPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '104,000', 's1-salary': '72,000', 'wh-fed': '15,000' });
+  const X = plain(blank.run.input), V = plain(blank.run.result);
+  assert.ok(blank.run.input.spouses.every(s => !('paystub' in s)) && !('withholdingPlan' in blank.run.input));
+  for (const [id, v] of [['s0-ps-freq', 'biweekly'], ['s0-ps-pc-fed', '500'], ['s0-ps-pc-ny', '220'], ['s1-ps-freq', 'monthly'], ['s1-ps-pc-nj', '90'],
+    ['s0-ps-pay', '4,100'], ['s1-ps-next', '3'], ['w4-share-mode', 'you'], ['s0-ps-pc-fed', '']]) {
+    blank.p.type(id, v);
+    const run = blank.p.recalc();
+    assert.deepStrictEqual(plain(run.input), X, id + ': same input');
+    assert.deepStrictEqual(plain(run.result), V, id + ': same result');
+  }
+  assert.ok(blank.p.ui.w4NextNow().plan, 'the plan for next year is there');
+});
+test('catch-up fold: closed by default, says how many boxes hold an entry, opens for a problem, keeps the copy button and its state', () => {
+  const storage = memoryStorage();
+  const r = nextPage(CASE0, { storage });
+  const cu = r.p.el('w4-catchup');
+  assert.strictEqual(cu.open, false, 'closed by default');
+  assert.strictEqual(r.p.el('w4-catchup-sum').textContent, 'Catch up for the rest of 2026: 2 boxes filled in');
+  // Order in the helper: plan form, plan Fine-tune, plan, then the catch-up fold holding its boxes, its Fine-tune and its result.
+  const at = s => { const i = template.indexOf(s); assert.ok(i >= 0, s); return i; };
+  assert.ok(at('w4FinePersonHtml(0) + w4FinePersonHtml(1)') < at('id="w4-next"') && at('id="w4-next"') < at('id="w4-catchup" data-open-key') &&
+    at('id="w4-catchup" data-open-key') < at('w4CatchUpPersonHtml(0) + w4CatchUpPersonHtml(1)') &&
+    at('w4CatchUpPersonHtml(0) + w4CatchUpPersonHtml(1)') < at('w4CatchUpFinePersonHtml(0) + w4CatchUpFinePersonHtml(1)') &&
+    at('w4CatchUpFinePersonHtml(0) + w4CatchUpFinePersonHtml(1)') < at('id="w4-plan"'), 'under the plan, holding the catch-up boxes and result');
+  const body = name => template.slice(at('function ' + name + '('), template.indexOf('\n  }\n', at('function ' + name + '(')));
+  assert.ok(/p \+ 'left'/.test(body('w4CatchUpPersonHtml')) && /'td-' \+ k/.test(body('w4CatchUpPersonHtml')), 'paychecks left and so far in the catch-up');
+  assert.ok(/p \+ 'before'/.test(body('w4CatchUpFinePersonHtml')), 'this year\'s count in the catch-up Fine-tune');
+  assert.ok(/p \+ 'next'/.test(body('w4FinePersonHtml')) && !/'left'|'td-'|'before'/.test(body('w4PersonHtml') + body('w4FinePersonHtml')), 'the plan holds no catch-up box');
+  // The copy button belongs to the catch-up result only.
+  const ready = nextPage(Object.assign({}, CASE0, { 's1-ps-left': '4', 's1-ps-td-fed': '5,000', 's1-ps-td-nj': '1,500' }));
+  assert.strictEqual(ready.run.result.withholdingPlan.returns[0].status, 'READY');
+  assert.ok(ready.p.el('w4-plan').innerHTML.includes('Copy these into Tax already taken out'), 'copy button in the catch-up');
+  assert.ok(!ready.html.includes('Copy these into'), 'never in the plan');
+  // Typing a catch-up box counts; clearing it does not.
+  r.p.type('s1-ps-left', '4');
+  assert.strictEqual(r.p.el('w4-catchup-sum').textContent, 'Catch up for the rest of 2026: 3 boxes filled in');
+  r.p.type('s1-ps-left', '');
+  assert.strictEqual(r.p.el('w4-catchup-sum').textContent, 'Catch up for the rest of 2026: 2 boxes filled in');
+  // A problem in a catch-up box opens the fold once.
+  r.p.type('s0-ps-left', 'x');
+  assert.strictEqual(cu.open, true, 'opened for the problem');
+  r.p.type('s0-ps-left', '1');
+  // Open state saved and restored.
+  r.p.el('w4-catchup').open = true;
+  r.p.el('w4-catchup').setAttribute('data-open-key', 'w4-catchup');
+  r.p.el('inputs').dispatch('toggle', r.p.el('w4-catchup'));
+  r.p.ui.saveState();
+  const saved = JSON.parse(storage.getItem(r.p.ui.STORAGE_KEY));
+  assert.strictEqual(saved.version, 3);
+  const back = loadPage(null, { storage });
+  assert.strictEqual(back.el('w4-catchup').open, true, 'restored open');
+  assert.strictEqual(back.el('w4-catchup-sum').textContent, 'Catch up for the rest of 2026: 2 boxes filled in', 'entries restored');
+  // goTo for a catch-up box opens the fold.
+  const q = nextPage(CASE0);
+  q.p.ui.goTo('s0-ps-td-fed');
+  assert.strictEqual(q.p.el('w4-catchup').open, true, 'go to opens it');
+  q.p.ui.goTo('s0-ps-before');
+  assert.strictEqual(q.p.el('w4-catchup-fine').open, true);
+  // Nothing typed: the summary is the label alone.
+  const e = nextPage({ 's0-work': 'NJ', 's0-salary': '50,000' }, { status: 'single' });
+  assert.strictEqual(e.p.el('w4-catchup-sum').textContent, 'Catch up for the rest of 2026');
+  assert.strictEqual(e.p.el('w4-cu-legend0').className, 'sr', 'one person: no name over the boxes');
+});
+test('catch-up fold: the January note points at the plan for next year (P13), the 16.14 wording when no plan year exists', () => {
+  // Research 32 case 1 (2025): the catch-up increases federal, so its January note shows.
+  const c = W4_CASES[1];
+  const { p } = w4Page(c);
+  const plan = p.el('w4-plan').innerHTML;
+  assert.ok(plan.includes('In January, give your employer a new form again with the amounts of the plan for 2026 above.'), plan);
+  assert.ok(!plan.includes('These amounts are too high for a whole year.'));
+  // No plan year: the 16.14 wording. A 2026 page with the 2027 PARAMS taken out and a catch-up with a federal increase.
+  const base = loadPage().engine, params = Object.assign({}, base.PARAMS); delete params[2027];
+  const r = nextPage(Object.assign({}, NY_CASES[1].f, { 's0-ps-left': '5', 's0-ps-td-fed': '1,000', 's0-ps-td-nj': '500' }), { status: 'single', engine: Object.assign({}, base, { PARAMS: params }) });
+  const cu = r.p.el('w4-plan').innerHTML;
+  assert.ok(/data-status="INCREASE"/.test(cu), cu);
+  assert.ok(cu.includes('In January, give your employer a new form again. These amounts are too high for a whole year.'), cu);
+});
+test('old saved data and old files: catch-up entries load into the closed fold, are counted, and give this year\'s plan unchanged', () => {
+  const old = { version: 3, year: 2026, tab: 'paid', open: {}, results: {}, years: { 2026: { 's0-work': 'NY', 's0-salary': '130,000', 'wh-fed': '20,000',
+    's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-before': '1', 's0-ps-pay': '5,000', 's0-ps-td-fed': '15,000', 's0-ps-pc-fed': '700', 's0-ps-td-ny': '6,000', 's0-ps-pc-ny': '260' } } };
+  const p = loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify(old) }) });
+  const run = p.recalc();
+  assert.deepStrictEqual(plain(run.input.spouses[0].paystub), { frequency: 'biweekly', checksLeft: 6, checksBeforeChange: 1, payPerCheck: 5000,
+    withheldToDate: { fed: 15000, ny: 6000 }, withheldPerCheck: { fed: 700, ny: 260 } }, 'the catch-up as before');
+  assert.strictEqual(p.el('w4-catchup').open, false);
+  assert.strictEqual(p.el('w4-catchup-sum').textContent, 'Catch up for the rest of 2026: 4 boxes filled in');
+  assert.strictEqual(p.el('w4-catchup-fine-sum').textContent, 'Fine-tune: 1 changed');
+  // The shared boxes feed the plan for next year; this year's count before a new form is never re-used for next year.
+  const nx = p.ui.w4NextNow();
+  assert.deepStrictEqual(plain(nx.input.spouses[0].paystub), { frequency: 'biweekly', checksLeft: 26, payPerCheck: 5000, withheldToDate: { fed: 0, ny: 0, nj: 0 }, withheldPerCheck: { fed: 700, ny: 260 } });
+});
+test('export: the next-year box is written as nextYear.checksBeforeChange, read back, and old files import unchanged', () => {
+  const r = nextPage(CASE0);
+  const text = r.p.ui.exportText(2026, '2026-12-14'), file = JSON.parse(text);
+  assert.strictEqual(file.format, 1);
+  assert.deepStrictEqual(file.years['2026'].spouse.nextYear, { checksBeforeChange: 1 });
+  assert.ok(!('nextYear' in file.years['2026'].you), 'blank: not written');
+  const q = loadPage(null, { storage: memoryStorage() });
+  const plan = q.ui.planImport(text);
+  assert.deepStrictEqual([plan.error, plain(plan.notes)], [undefined, []]);
+  q.ui.applyImport(plan, {}); q.ui.switchYear(2026);
+  const again = q.recalc();
+  assert.strictEqual(q.el('s1-ps-next').value, '1');
+  assert.deepStrictEqual(plain(again.input), plain(r.run.input));
+  assert.deepStrictEqual(plain(q.ui.w4NextNow().input), plain(r.nx.input));
+  assert.strictEqual(q.ui.exportText(2026, '2026-12-14'), text, 'the same bytes again');
+});
+test('every existing export fixture gives what the page gave before the plan for next year: export bytes, inputs, numbers, results', () => {
+  const crypto = require('crypto'), sha = s => crypto.createHash('sha256').update(s).digest('hex');
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'ui-fixtures', 'export-fixtures-before-next-year.json'), 'utf8'));
+  const names = Object.keys(golden);
+  assert.strictEqual(names.length, 10, names.join(', '));
+  // Every fixture that existed before the plan for next year, so none is left out of this check.
+  assert.deepStrictEqual(names.slice().sort(), fs.readdirSync(FIXTURE_DIR).filter(f => /^format-\d+-.+\.json$/.test(f) && !/-expected(-[a-z0-9-]+)?\.json$/.test(f) && f !== 'format-1-next-year.json').sort());
+  for (const f of names) {
+    const ui = loadPage(null, { storage: memoryStorage() }).ui, text = fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8'), want = golden[f];
+    ui.applyImport(ui.planImport(text), {});
+    const data = JSON.parse(text);
+    assert.strictEqual(ui.exportText('all', data.exported), want.export, f + ': export bytes');
+    for (const y of Object.keys(data.years).sort()) {
+      ui.switchYear(Number(y));
+      const run = ui.recalc(), parts = {};
+      const re = /<!--part:([a-z0-9-]+)-->/g; let m, last = null, end = 0;
+      while ((m = re.exec(run.html))) { if (last) parts[last] = run.html.slice(end, m.index); last = m[1]; end = re.lastIndex; }
+      if (last) parts[last] = run.html.slice(end);
+      const w = want.years[y];
+      assert.deepStrictEqual(plain(run.input), w.input, `${f} ${y}: input`);
+      assert.deepStrictEqual(plain(run.result.values), w.values, `${f} ${y}: values`);
+      assert.deepStrictEqual(run.result.withholdingPlan ? plain(run.result.withholdingPlan) : null, w.withholdingPlan, `${f} ${y}: this year's plan`);
+      for (const id of Object.keys(w.html)) assert.strictEqual(sha(parts[id] || ''), w.html[id], `${f} ${y}: ${id} unchanged`);
+      const shown = {};
+      for (const x of (parts['w4-plan'] || '').matchAll(/data-w4="([^"]+)">([^<]*)</g)) shown[x[1]] = x[2];
+      assert.deepStrictEqual(shown, w.w4Shown, `${f} ${y}: catch-up numbers`);
+      assert.deepStrictEqual(plain(run.checks.filter(c => c.source !== 'plan').map(c => [c.level, c.kind, c.field, c.text])), w.checks, `${f} ${y}: checks`);
+    }
+  }
 });
 
 console.log('Public page');

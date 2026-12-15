@@ -720,8 +720,8 @@ for (const [y, ss, l21] of [[2025, 21836.4, 29456], [2026, 22878, 30498]]) {
 
 // ============================================================ 10 rules whose only coverage was a tax year 2024 vector
 // Tax year 2024 is no longer supported; these vectors carry the same rules over to 2025, hand-computed from 2025 PARAMS.
-check('10 year 2023 rejected', (() => { try { run(2023, {}); return 'no error'; } catch (e) { return e.message; } })(), 'year must be 2025 or 2026');
-check('10 year 2024 rejected', (() => { try { run(2024, {}); return 'no error'; } catch (e) { return e.message; } })(), 'year must be 2025 or 2026');
+check('10 year 2023 rejected', (() => { try { run(2023, {}); return 'no error'; } catch (e) { return e.message; } })(), 'year must be 2025, 2026 or 2027');   // spec 18.10.11
+check('10 year 2024 rejected', (() => { try { run(2024, {}); return 'no error'; } catch (e) { return e.message; } })(), 'year must be 2025, 2026 or 2027');   // spec 18.10.11
 check('10 SALT 2025 under the floor rounds line 5d', I.saltLimit(9999.4, 800000, P[2025].fed), 9999);
 { // IT-196 line 40, FAGI 450,000, line 3 amount 60,000: min(48,000, .03 x (450,000 - 408,850)) = 1,234.50
   const it = I.nyItemized({ fagi: 450000, nyagi: 450000, incomeTaxes: 0, realEstate: 60000, mortgage: 0, gifts: 0 }, P[2025].ny);
@@ -3981,6 +3981,380 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
         check(`${name} helper every value finite`, allFinite(wp), true);
       }
     }
+  }
+}
+
+// ============================================================ next-year plan and tax year 2027 (docs/spec.md section 18)
+// Expected values are the hand-worked numbers of spec 18.10 and 18.14, never engine output.
+{
+  const assert = require('assert');
+  const DUE27 = '2028-01-18';
+  function same(name, actual, expected) {
+    try { assert.deepStrictEqual(actual, expected); check(name, 'same', 'same'); }
+    catch (e) { check(name, JSON.stringify(actual), JSON.stringify(expected)); }
+  }
+  const pp = (spouse, line, share, checks, extra, step3, over) =>
+    ({ spouse, line, share, checks, extra_per_check: extra || 0, step3_add: step3 || 0, over_per_check: over || 0 });
+  const tp = (status, reason, tax, projected, remaining, extra, direct, due, balance, people) =>
+    ({ status, reason, tax, projected_withheld: projected, remaining, extra_total: extra, direct_payment: direct,
+       due_date: due, balance_after: balance, people });
+  const na = (...checks) => tp('NOT_APPLICABLE', 'NONE', 0, 0, 0, 0, 0, null, 0, checks.map(([s, m]) => pp(s, 'NONE', 0, m)));
+  const pf = (fed, ny, nj) => ({ fed, ny, nj, provisional: true });
+  const rp = (people, plans, penalty) => Object.assign({ status: 'READY', people }, plans, { penalty_free: penalty });
+  function checkPlan(name, plan, returns, warnings) {
+    if (!plan) { check(`${name} withholdingPlan present`, false, true); return; }
+    check(`${name} return count`, plan.returns.length, returns.length);
+    returns.forEach((r, i) => {
+      for (const k of Object.keys(r)) same(`${name} return ${i} ${k}`, plan.returns[i][k], r[k]);
+      same(`${name} return ${i} keys`, Object.keys(plan.returns[i]).sort(), Object.keys(r).sort());
+    });
+    same(`${name} warnings`, plan.warnings.slice().sort(), warnings.slice().sort());
+  }
+  // Spec 18.5: a next-year stub has checksLeft = N and every shown tax 0 to date.
+  const stub = (frequency, N, payPerCheck, perCheck, toDate, before) => Object.assign(
+    { frequency, checksLeft: N, payPerCheck, withheldToDate: toDate, withheldPerCheck: perCheck },
+    before === undefined ? {} : { checksBeforeChange: before });
+  // Section 5: payroll output keys are whole dollars; the spec's cents amounts are rounded half up once.
+  const PAYROLL_KEY = /^(ss|medicare|ny_sdi|ny_pfl|nj_ui|nj_tdi|nj_fli)_[ab]$/;
+  const dollars = x => Math.floor(x + 0.5 + 1e-9);
+  const vals27 = (name, v, exp) => { for (const k of Object.keys(exp)) check(`${name} ${k}`, v[k], PAYROLL_KEY.test(k) ? dollars(exp[k]) : exp[k]); };
+  // Group-level joint aliases (engine "Joint aliases at group level") add keys; compare only the keys a row names.
+  const pick = (o, ks) => ks.reduce((a, k) => Object.assign(a, { [k]: o[k] }), {});
+  const P27 = P[2027];
+
+  // ---- 18.10: figures as the tables give them
+  check('2027 year accepted', (() => { try { E.computeTaxes({ year: 2027 }); return 'ok'; } catch (e) { return e.message; } })(), 'ok');
+  check('2027 year 2028 rejected', (() => { try { run(2028, {}); return 'no error'; } catch (e) { return e.message; } })(), 'year must be 2025, 2026 or 2027');
+  same('2027 provisionalItems', P27.provisionalItems, [
+    'Federal tax table: where it stops ($100,000 of taxable income)',
+    'Federal limit on itemized deductions at the highest incomes: the worksheet rate (5.4%)',
+    'Federal earned income credit table: the $50 steps',
+    'Federal state and local tax deduction for married couples filing separately: how its limit is halved',
+    'New York tax table: where it stops ($65,000 of taxable income) and how its rows are figured',
+    'New York itemized deductions at higher incomes: the income limits and rates',
+    'New York charitable gifts: the option to apply the federal 0.5% floor',
+    'New York credit for tax paid to New Jersey: decimal places of the income share',
+    'New York household credit',
+    'New York City tax table: where it stops ($65,000 of taxable income) and its rows',
+    'New York City school tax credit',
+    'New York City earned income credit',
+    'New York City child care credit table',
+    'New York City income tax elimination credit: income limits, investment income limit and phase-out',
+    'New York City household credit',
+    'New Jersey tax table: where it stops ($100,000 of taxable income) and its $50 rows',
+    'New Jersey decimal places: credit for tax paid to other states, and the nonresident income share',
+    'New Jersey no-tax income limits, property tax deduction and credit amounts, and who can take the child tax credit',
+    'Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New Jersey 80% and $400)',
+    'New York\'s last 2027 estimated payment date (no date is shown until it is published)',
+    'Form W-4 for 2027 is a draft',
+    'IT-2104 for 2027 not published; line numbers from the 2026 form'
+  ]);
+  check('2025 has no provisionalItems', P[2025].provisionalItems, undefined);
+  check('2026 has no provisionalItems', P[2026].provisionalItems, undefined);
+  same('2027 withholding', P27.withholding, { periodsPerYear: { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 },
+    maxChecksLeft: { weekly: 53, biweekly: 27, semimonthly: 24, monthly: 12 }, safeHarbourProvisional: true,
+    fedSafeHarbourPercent: 90, fedNoPenaltyBelow: 1000, fedLastDueDate: DUE27, nySafeHarbourPercent: 90,
+    nyNoPenaltyBelowPerTax: 300, nyLastDueDate: null, njSafeHarbourPercent: 80, njNoPenaltyBelow: 400, njLastDueDate: DUE27 });
+  same('2027 payroll', P27.payroll, { ssRate: 0.062, ssBase: 192300, medicareRate: 0.0145, ssMaxTax: 11922.60,
+    nyDblRate: 0.005, nyDblAnnualMax: 31.20, nyPflRate: 0.00452, nyPflMax: 451.81, njUiRate: 0.003825, njWfRate: 0.000425,
+    njUiBase: 46400, njTdiRate: 0.0024, njFliRate: 0.0024, njTdiFliBase: 177100 });
+  same('2027 limits, hsa, fsa', [P27.limits, P27.hsa, P27.healthFsaLimit],
+    [{ k401: 25500, dcfsa: 7500 }, { selfOnly: 4500, family: 9000, catchUp: 1000 }, 3500]);
+  same('2027 provisional flags', [P27.ny.provisional, P27.nyc.provisional, P27.yonkers.provisional], [true, true, true]);
+  {
+    const F = P27.fed, S = F.byStatus;
+    same('2027 fed scalars', [F.tableLimit, F.ctcPerChild, F.actcMaxPerChild, F.ctcAgeLimit, F.odcPerDependent, F.ctcPhaseoutStep,
+      F.ctcPhaseoutRate, F.actcEarnedFloor, F.actcEarnedRate, F.actcPartIIBThreshold, F.saltPhaseRate, F.charityPctLimit,
+      F.charityFloorRate, F.itemizedLimitation.rate, F.dcfsaLimit, F.amt.phaseoutRate, F.amtRemovesItemizedLimitation, F.niitRate,
+      F.addlMedicareRate, F.addlMedicareWithholdThreshold],
+      [100000, 2300, 1800, 17, 500, 1000, 0.05, 2500, 0.15, 5400, 0.30, 0.60, 0.005, 0.054, 7500, 0.50, true, 0.038, 0.009, 200000]);
+    same('2027 fed care', pick(F.care, ['expenseCap1', 'expenseCap2', 'childAgeLimit', 'basePoints', 's1Start', 's1Width', 's1MaxPoints']), { expenseCap1: 3000, expenseCap2: 6000, childAgeLimit: 13, basePoints: 50, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15 });
+    same('2027 fed eic', pick(F.eic, ['creditPct', 'phaseoutPct', 'maxCredit', 'earnedAmount', 'investmentLimit', 'band']), { creditPct: [0.0765, 0.34, 0.40, 0.45], phaseoutPct: [0.0765, 0.1598, 0.2106, 0.2106],
+      maxCredit: [685, 4573, 7552, 8496], earnedAmount: [8960, 13450, 18880, 18880], investmentLimit: 12600, band: 50 });
+    const ov = st => S[st].brackets.map(b => [b.over, b.base]);
+    same('2027 brackets joint', ov('joint'), [[0, 0], [25600, 2560], [104050, 11974], [218250, 37098], [416650, 84714], [529100, 120698], [793650, 213290.50]]);
+    same('2027 brackets single', ov('single'), [[0, 0], [12800, 1280], [52025, 5987], [109125, 18549], [208325, 42357], [264550, 60349], [661375, 199237.75]]);
+    same('2027 brackets hoh', ov('hoh'), [[0, 0], [18250, 1825], [69650, 7993], [109100, 16672], [208300, 40480], [264550, 58480], [661350, 197360]]);
+    same('2027 brackets separate', ov('separate'), [[0, 0], [12800, 1280], [52025, 5987], [109125, 18549], [208325, 42357], [264550, 60349], [396825, 106645.25]]);
+    const tc = st => S[st].tcw.map(r => [r.upTo, r.rate, r.sub]);
+    same('2027 tcw joint', tc('joint'), [[104050, 0.12, 512], [218250, 0.22, 10917], [416650, 0.24, 15282], [529100, 0.32, 48614], [793650, 0.35, 64487], [Infinity, 0.37, 80360]]);
+    same('2027 tcw single', tc('single'), [[109125, 0.22, 5458.50], [208325, 0.24, 7641], [264550, 0.32, 24307], [661375, 0.35, 32243.50], [Infinity, 0.37, 45471]]);
+    same('2027 tcw hoh', tc('hoh'), [[109100, 0.22, 7330], [208300, 0.24, 9512], [264550, 0.32, 26176], [661350, 0.35, 34112.50], [Infinity, 0.37, 47339.50]]);
+    same('2027 tcw separate', tc('separate'), [[109125, 0.22, 5458.50], [208325, 0.24, 7641], [264550, 0.32, 24307], [396825, 0.35, 32243.50], [Infinity, 0.37, 40180]]);
+    const sts = ['joint', 'single', 'hoh', 'separate'];
+    const by = f => sts.map(st => f(S[st]));
+    same('2027 fed stdDeduction', by(s => s.stdDeduction), [33200, 16600, 24925, 16600]);
+    same('2027 fed ctcPhaseoutThreshold', by(s => s.ctcPhaseoutThreshold), [400000, 200000, 200000, 200000]);
+    same('2027 fed salt', by(s => [s.saltCap, s.saltThreshold, s.saltFloor, s.saltHalveAfterWorksheet]),
+      [[40804, 510050, 10000, false], [40804, 510050, 10000, false], [40804, 510050, 10000, false], [40804, 255025, 10000, true]]);
+    same('2027 fed nonItemizerCharityMax', by(s => s.nonItemizerCharityMax), [2000, 1000, 1000, 1000]);
+    same('2027 fed itemizedLimitation threshold', by(s => s.itemizedLimitation.threshold), [793650, 661375, 661350, 396825]);
+    same('2027 fed care s2', by(s => s.care), [{ s2Start: 150000, s2Width: 4000, s2MaxPoints: 15 }, { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 },
+      { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 }, { s2Start: 75000, s2Width: 2000, s2MaxPoints: 15 }]);
+    same('2027 fed care flags', by(s => [s.careCreditAllowed, s.form2441Line5, s.form2441Line19, s.dcfsaExclusion, s.eicAllowed]),
+      [[true, 'spouse', 'spouse', 7500, true], [true, 'own', 'own', 7500, true], [true, 'own', 'own', 7500, true], [false, 'own', 'otherSpouse', 3750, false]]);
+    same('2027 fed eic phase-out joint', S.joint.eic, { phaseoutStart: [18730, 32170, 32170, 32170], phaseoutEnd: [27684, 60787, 68029, 72512] });
+    for (const st of ['single', 'hoh', 'separate']) same(`2027 fed eic phase-out ${st}`, S[st].eic, { phaseoutStart: [11210, 24660, 24660, 24660], phaseoutEnd: [20164, 53277, 60519, 65002] });
+    same('2027 fed amt', by(s => s.amt), [
+      { exemption: 144700, phaseoutStart: 1031900, breakpoint: 252500, sub28: 5050, addBackZeroPoint: null },
+      { exemption: 93000, phaseoutStart: 515950, breakpoint: 252500, sub28: 5050, addBackZeroPoint: null },
+      { exemption: 93000, phaseoutStart: 515950, breakpoint: 252500, sub28: 5050, addBackZeroPoint: null },
+      { exemption: 72350, phaseoutStart: 515950, breakpoint: 126250, sub28: 2525, addBackZeroPoint: 660650 }]);
+    same('2027 fed qdcgt', by(s => [s.qdcgt.zeroMax, s.qdcgt.fifteenMax]), [[102100, 633600], [51050, 563200], [68350, 598400], [51050, 316800]]);
+    same('2027 fed niit and addl medicare', by(s => [s.niitThreshold, s.addlMedicareThreshold]), [[250000, 250000], [200000, 200000], [200000, 200000], [125000, 125000]]);
+  }
+  {
+    const N = P27.ny, S = N.byStatus, N26 = P[2026].ny;
+    same('2027 ny scalars', [N.tableTiLimit, N.worksheetAgi, N.phaseInWidth, N.ws6Agi, N.ws6Rate, N.dependentExemption, N.eicRate,
+      N.itemized.peaseRate, N.itemized.peaseMaxShare, N.giftsFollowFederalFloorOption, N.it112rDecimals],
+      [65000, 107650, 50000, 25000000, 0.109, 1000, 0.30, 0.03, 0.80, true, 4]);
+    same('2027 ny care as 2026', N.care, N26.care);
+    same('2027 ny escc', [pick(N.escc, ['youngChild', 'youngMaxAge', 'olderChild', 'olderMaxAge', 'rate', 'agiStep']), S.joint.escc.threshold, S.single.escc.threshold, S.hoh.escc.threshold, S.separate.escc.threshold],
+      [{ youngChild: 1000, youngMaxAge: 3, olderChild: 500, olderMaxAge: 16, rate: 0.0165, agiStep: 1000 }, 110000, 75000, 75000, 55000]);
+    const sch = st => S[st].schedule.map(r => [r.over, r.base, r.rate]);
+    const rates = [0.038, 0.043, 0.0505, 0.053, 0.058, 0.0685, 0.0965, 0.103, 0.109];
+    const mk = (overs, bases) => overs.map((o, i) => [o, bases[i], rates[i]]);
+    same('2027 ny schedule joint', sch('joint'), mk([0, 17150, 23600, 27900, 161550, 323200, 2155350, 5000000, 25000000], [0, 652, 929, 1146, 8229, 17605, 143107, 417616, 2477616]));
+    const single = mk([0, 8500, 11700, 13900, 80650, 215400, 1077550, 5000000, 25000000], [0, 323, 461, 572, 4110, 11926, 70983, 449499, 2509499]);
+    same('2027 ny schedule single', sch('single'), single);
+    same('2027 ny schedule separate', sch('separate'), single);
+    same('2027 ny schedule hoh', sch('hoh'), mk([0, 12800, 17650, 20900, 107650, 269300, 1616450, 5000000, 25000000], [0, 486, 695, 859, 5457, 14833, 107113, 433626, 2493626]));
+    const sts = ['joint', 'single', 'hoh', 'separate'];
+    same('2027 ny table flags', sts.map(st => [S[st].tableUsesPublishedBases, S[st].wsFirstNumber]), [[false, 1], [true, 7], [true, 12], [true, 7]]);
+    same('2027 ny ws1', sts.map(st => S[st].ws1), [{ flatRate: 0.053, start: 107650, stop: 157650, tiMax: 161550 },
+      { flatRate: 0.058, start: 107650, stop: 157650, tiMax: 215400 }, { flatRate: 0.058, start: 107650, stop: 157650, tiMax: 269300 },
+      { flatRate: 0.058, start: 107650, stop: 157650, tiMax: 215400 }]);
+    const wh = st => S[st].wsHigh.map(r => [r.tiOver, r.agiOver, r.rb, r.ib]);
+    same('2027 ny wsHigh joint', wh('joint'), [[161550, 161550, 333, 808], [323200, 323200, 1141, 3393], [2155350, 2155350, 4534, 60350], [5000000, 5000000, 64884, 32500]]);
+    const whS = [[215400, 215400, 568, 2261], [1077550, 1077550, 2829, 30172], [5000000, 5000000, 33001, 32500]];
+    same('2027 ny wsHigh single', wh('single'), whS);
+    same('2027 ny wsHigh separate', wh('separate'), whS);
+    same('2027 ny wsHigh hoh', wh('hoh'), [[269300, 269300, 787, 2827], [1616450, 1616450, 3614, 45260], [5000000, 5000000, 48874, 32500]]);
+    same('2027 ny stdDeduction', sts.map(st => S[st].stdDeduction), [16050, 8000, 11200, 8000]);
+    for (const st of sts) {
+      same(`2027 ny ${st} as 2026`, [S[st].householdCredit, S[st].householdSizePlus, S[st].householdCreditUsesBothSpouses, S[st].itemized,
+        S[st].it216Allowed, S[st].it216Line7], [N26.byStatus[st].householdCredit, N26.byStatus[st].householdSizePlus,
+        N26.byStatus[st].householdCreditUsesBothSpouses, N26.byStatus[st].itemized, N26.byStatus[st].it216Allowed, N26.byStatus[st].it216Line7]);
+    }
+  }
+  {
+    const C = P27.nyc, C26 = P[2026].nyc, strip = o => Object.assign({}, o, { byStatus: null, provisional: null });
+    const groupOnly = o => { const out = {}; for (const k of ['tableLimit', 'tableFirstBands', 'tableBand', 'schoolFixedAgiMax', 'schoolRateLow',
+      'schoolRateHigh', 'schoolRateMaxTi', 'schoolRateAgiMax', 'eicRampRate', 'eicRates', 'careChildAgeLimit', 'careTable',
+      'elimInvestmentLimit', 'elimWidth']) out[k] = o[k]; return out; };
+    same('2027 nyc group as 2026', groupOnly(strip(C)), groupOnly(strip(C26)));
+    same('2027 nyc byStatus as 2026', C.byStatus, C26.byStatus);
+    same('2027 yonkers', P27.yonkers, { surchargeRate: 0.1675, earningsRate: 0.005,
+      exclusion: [{ upTo: 10000, amt: 3000 }, { upTo: 20000, amt: 2000 }, { upTo: 30000, amt: 1000 }], provisional: true });
+    const J = P27.nj, J26 = P[2026].nj;
+    same('2027 nj scalars', [J.tableLimit, J.tableBand, J.personalExemption, J.dependentExemption, J.collegeExemption, J.collegeAgeLimit,
+      J.ctcMaxAge, J.eitcRate, J.cojDecimals, J.nrIncomePctDecimals], [100000, 50, 1000, 1500, 1000, 22, 5, 0.40, 7, 4]);
+    same('2027 nj ctcTiers', J.ctcTiers, [{ upTo: 30000, amt: 1250 }, { upTo: 40000, amt: 1000 }, { upTo: 50000, amt: 750 },
+      { upTo: 60000, amt: 500 }, { upTo: 80000, amt: 250 }]);
+    same('2027 nj careTiers and byStatus as 2026', [J.careTiers, J.byStatus], [J26.careTiers, J26.byStatus]);
+    same('2027 nj spouseExemption', ['joint', 'single', 'hoh', 'separate'].map(st => J.byStatus[st].spouseExemption), [true, false, false, false]);
+  }
+
+  // ---- 18.14 cases 1 to 9 (next-year households, as the page builds them in 18.4 and 18.5)
+  const single = (home, sp, extra) => Object.assign({ year: 2027, filingStatus: 'single', home, spouses: [sp] }, extra || {});
+  const c1sp = (perCheck, before) => ({ workState: 'NJ', salary: 78000,
+    paystub: stub('biweekly', 26, 3000, perCheck, { fed: 0, nj: 0 }, before) });
+  // Case 1
+  {
+    const r = E.computeTaxes(single('NJ', c1sp({ fed: 250, nj: 80 })));
+    vals27('18.14 case 1', r.values, { fed_agi: 78000, fed_taxable_income: 61400, fed_amt: 0, fed_total_tax: 8055, nj_taxable_income: 77000,
+      nj_total_tax: 2780, ss_a: 4836, medicare_a: 1131, nj_ui_a: 197.20, nj_tdi_a: 187.20, nj_fli_a: 187.20 });
+    checkPlan('18.14 case 1', r.withholdingPlan, [rp([0], {
+      fed: tp('INCREASE', 'NONE', 8055, 6500, 1555, 1560, 0, null, -5, [pp(0, 'W4_STEP4C', 1555, 26, 60)]),
+      ny: na([0, 26]), nyc: na([0, 26]), yonkers: na([0, 26]),
+      nj: tp('INCREASE', 'NONE', 2780, 2080, 700, 702, 0, null, -2, [pp(0, 'NJW4_LINE5', 700, 26, 27)])
+    }, pf(556, 0, 144))], []);
+  }
+  // Case 2 (case 0's X'): Spouse 1's optional New Jersey is 0 to date and blank per paycheck.
+  {
+    const r = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'NJ', dependents: [{ age: 9, student: false }, { age: 9, student: false }],
+      spouses: [
+        { workState: 'NY', salary: 104000, paystub: stub('biweekly', 26, 4000, { fed: 500, ny: 220 }, { fed: 0, ny: 0, nj: 0 }) },
+        { workState: 'NJ', salary: 72000, paystub: stub('semimonthly', 24, 3000, { fed: 300, nj: 90 }, { fed: 0, nj: 0 }, 1) }] });
+    vals27('18.14 case 2', r.values, { fed_agi: 176000, fed_taxable_income: 142800, fed_amt: 0, fed_total_tax: 15899,
+      ny_taxable_income: 157950, ny_income_pct: 0.5909, ny_escc: 0, ny_tax: 4946, nj_taxable_income: 171000, nj_tax_before_credits: 6850,
+      nj_coj_credit: 4048, nj_total_tax: 2802, ss_a: 6448, medicare_a: 1508, ny_sdi_a: 31.20, ny_pfl_a: 451.81,
+      ss_b: 4464, medicare_b: 1044, nj_ui_b: 197.20, nj_tdi_b: 172.80, nj_fli_b: 172.80 });
+    checkPlan('18.14 case 2', r.withholdingPlan, [rp([0, 1], {
+      fed: tp('DECREASE_STEP3', 'NONE', 15899, 20200, -4301, 0, 0, null, -1, [pp(0, 'W4_STEP3', 2541, 26, 0, 2541), pp(1, 'W4_STEP3', 1760, 23, 0, 1836)]),
+      ny: tp('OVER_WITHHELD', 'NONE', 4946, 5720, -774, 0, 0, null, -774, [pp(0, 'NONE', 774, 26, 0, 0, 29), pp(1, 'NONE', 0, 23)]),
+      nyc: na([0, 26], [1, 23]), yonkers: na([0, 26], [1, 23]),
+      nj: tp('INCREASE', 'NONE', 2802, 2160, 642, 644, 0, null, -2, [pp(0, 'NONE', 0, 26), pp(1, 'NJW4_LINE5', 642, 23, 28)])
+    }, pf(0, 0, 82))], []);
+  }
+  // Case 3: separate, New York State home; extraShareA has no effect (16.11 invariant 12).
+  for (const share of [undefined, 0.3]) {
+    const r = E.computeTaxes(Object.assign({ year: 2027, filingStatus: 'separate', home: 'NY', spouses: [
+      { workState: 'NY', salary: 72000, paystub: stub('monthly', 12, 6000, { fed: 500, ny: 300 }, { fed: 0, ny: 0 }) },
+      { workState: 'NJ', salary: 78000, paystub: stub('weekly', 52, 1500, { fed: 150, nj: 40 }, { fed: 0, ny: 0, nj: 0 }, 2) }] },
+      share === undefined ? {} : { withholdingPlan: { extraShareA: share } }));
+    const nm = `18.14 case 3${share === undefined ? '' : ' share 0.3'}`;
+    vals27(`${nm} A`, r.returns[0].values, { ny_taxable_income: 64000, ny_tax: 3229, fed_taxable_income: 55400, fed_total_tax: 6735,
+      nj_total_tax: 0, ss_a: 4464, medicare_a: 1044, ny_sdi_a: 31.20, ny_pfl_a: 325.44, fed_itemizes: false });
+    vals27(`${nm} B`, r.returns[1].values, { nj_taxable_income: 77000, nj_total_tax: 2780, nj_nr_income_pct: 1, ny_taxable_income: 70000,
+      ny_resident_credit: 2780, ny_tax: 765, fed_taxable_income: 61400, fed_total_tax: 8055, ss_b: 4836, medicare_b: 1131,
+      nj_ui_b: 197.20, nj_tdi_b: 187.20, nj_fli_b: 187.20, fed_itemizes: false });
+    same(`${nm} pair choice`, r.detail.pairChoice, { federal: 'standard', ny: 'standard' });
+    checkPlan(nm, r.withholdingPlan, [
+      rp([0], { fed: tp('INCREASE', 'NONE', 6735, 6000, 735, 744, 0, null, -9, [pp(0, 'W4_STEP4C', 735, 12, 62)]),
+        ny: tp('OVER_WITHHELD', 'NONE', 3229, 3600, -371, 0, 0, null, -371, [pp(0, 'NONE', 371, 12, 0, 0, 30)]),
+        nyc: na([0, 12]), yonkers: na([0, 12]), nj: na([0, 12]) }, pf(0, 0, 0)),
+      rp([1], { fed: tp('INCREASE', 'NONE', 8055, 7800, 255, 300, 0, null, -45, [pp(1, 'W4_STEP4C', 255, 50, 6)]),
+        ny: tp('PAY_DIRECTLY_NO_LINE', 'OUT_OF_STATE_EMPLOYER', 765, 0, 765, 0, 765, null, 0, [pp(1, 'NONE', 0, 50)]),
+        nyc: na([1, 50]), yonkers: na([1, 50]),
+        nj: tp('INCREASE', 'NONE', 2780, 2080, 700, 700, 0, null, 0, [pp(1, 'NJW4_LINE5', 700, 50, 14)]) }, pf(0, 466, 144))], []);
+  }
+  // Case 4: single, New York City home.
+  {
+    const r = E.computeTaxes(single('NYC', { workState: 'NY', salary: 120000,
+      paystub: stub('semimonthly', 24, 5000, { fed: 600, ny: 260, nyc: 180 }, { fed: 0, ny: 0, nyc: 0 }) }));
+    vals27('18.14 case 4', r.values, { ny_taxable_income: 112000, ny_tax: 6069, nyc_tax_before_credits: 4216, nyc_school_credit: 312,
+      nyc_tax: 3904, fed_taxable_income: 103400, fed_amt: 0, fed_total_tax: 17290, ss_a: 7440, medicare_a: 1740, ny_sdi_a: 31.20, ny_pfl_a: 451.81 });
+    checkPlan('18.14 case 4', r.withholdingPlan, [rp([0], {
+      fed: tp('INCREASE', 'NONE', 17290, 14400, 2890, 2904, 0, null, -14, [pp(0, 'W4_STEP4C', 2890, 24, 121)]),
+      ny: tp('OVER_WITHHELD', 'NONE', 6069, 6240, -171, 0, 0, null, -171, [pp(0, 'NONE', 171, 24, 0, 0, 7)]),
+      nyc: tp('OVER_WITHHELD', 'NONE', 3904, 4320, -416, 0, 0, null, -416, [pp(0, 'NONE', 416, 24, 0, 0, 17)]),
+      yonkers: na([0, 24]), nj: na([0, 24])
+    }, pf(1161, 0, 0))], []);
+  }
+  // Case 5 and 5b: nothing withheld on the latest paycheck; 5b with the federal box blank.
+  for (const blankFed of [false, true]) {
+    const perCheck = blankFed ? { ny: 0 } : { fed: 0, ny: 0 };
+    const r = E.computeTaxes(single('NJ', { workState: 'NY', salary: 48000,
+      paystub: stub('monthly', 12, 4000, perCheck, { fed: 0, ny: 0, nj: 0 }) }, { interest: 4000 }));
+    const nm = blankFed ? '18.14 case 5b' : '18.14 case 5';
+    vals27(nm, r.values, { fed_agi: 52000, fed_taxable_income: 35400, fed_total_tax: 3995, ny_taxable_income: 44000, ny_income_pct: 0.9231,
+      ny_tax: 2002, nj_taxable_income: 51000, nj_tax_before_credits: 1327, nj_coj_credit: 1225, nj_total_tax: 102,
+      ss_a: 2976, medicare_a: 696, ny_sdi_a: 31.20, ny_pfl_a: 216.96 });
+    const plan = r.withholdingPlan.returns[0];
+    const ny = tp('INCREASE', 'NONE', 2002, 0, 2002, 2004, 0, null, -2, [pp(0, 'IT2104_LINE3', 2002, 12, 167)]);
+    const nj = tp('PAY_DIRECTLY_NO_LINE', 'OUT_OF_STATE_EMPLOYER', 102, 0, 102, 0, 102, DUE27, 0, [pp(0, 'NONE', 0, 12)]);
+    if (!blankFed) {
+      checkPlan(nm, r.withholdingPlan, [rp([0], {
+        fed: tp('INCREASE', 'NONE', 3995, 0, 3995, 3996, 0, null, -1, [pp(0, 'W4_STEP4C', 3995, 12, 333)]),
+        ny, nyc: na([0, 12]), yonkers: na([0, 12]), nj }, pf(2996, 1703, 0))], []);
+    } else {
+      check(`${nm} fed status`, plan.fed.status, 'MISSING_INPUT');
+      same(`${nm} ny`, plan.ny, ny);
+      same(`${nm} nj`, plan.nj, nj);
+      same(`${nm} penalty_free`, plan.penalty_free, pf(null, 1703, 0));
+      same(`${nm} warnings`, r.withholdingPlan.warnings, ['Spouse 1 federal withheld so far and withheld per paycheck are both needed.']);
+    }
+  }
+  // Case 6: already taking out too much.
+  {
+    const r = E.computeTaxes(single('NJ', { workState: 'NJ', salary: 91000,
+      paystub: stub('biweekly', 26, 3500, { fed: 500, nj: 160 }, { fed: 0, nj: 0 }) }));
+    vals27('18.14 case 6', r.values, { fed_taxable_income: 74400, fed_total_tax: 10915, nj_taxable_income: 90000, nj_total_tax: 3608,
+      ss_a: 5642, medicare_a: 1319.50, nj_ui_a: 197.20, nj_tdi_a: 218.40, nj_fli_a: 218.40 });
+    checkPlan('18.14 case 6', r.withholdingPlan, [rp([0], {
+      fed: tp('DECREASE_STEP3', 'NONE', 10915, 13000, -2085, 0, 0, null, 0, [pp(0, 'W4_STEP3', 2085, 26, 0, 2085)]),
+      ny: na([0, 26]), nyc: na([0, 26]), yonkers: na([0, 26]),
+      nj: tp('OVER_WITHHELD', 'NONE', 3608, 4160, -552, 0, 0, null, -552, [pp(0, 'NONE', 552, 26, 0, 0, 21)])
+    }, pf(0, 0, 0))], []);
+  }
+  // Case 6b: capped, by the share choice.
+  {
+    const r = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'NJ', withholdingPlan: { extraShareA: 1 }, spouses: [
+      { workState: 'NJ', salary: 52000, paystub: stub('biweekly', 26, 2000, { fed: 20, nj: 40 }, { fed: 0, nj: 0 }) },
+      { workState: 'NJ', salary: 104000, paystub: stub('biweekly', 26, 4000, { fed: 800, nj: 180 }, { fed: 0, nj: 0 }) }] });
+    vals27('18.14 case 6b', r.values, { fed_taxable_income: 122800, fed_total_tax: 16099, nj_taxable_income: 154000, nj_total_tax: 5767,
+      ss_a: 3224, medicare_a: 754, nj_ui_a: 197.20, nj_tdi_a: 124.80, nj_fli_a: 124.80,
+      ss_b: 6448, medicare_b: 1508, nj_ui_b: 197.20, nj_tdi_b: 249.60, nj_fli_b: 249.60 });
+    checkPlan('18.14 case 6b', r.withholdingPlan, [rp([0, 1], {
+      fed: tp('DECREASE_STEP3_CAPPED', 'NONE', 16099, 21320, -5221, 0, 0, null, -4701, [pp(0, 'W4_STEP3', 5221, 26, 0, 520), pp(1, 'NONE', 0, 26)]),
+      ny: na([0, 26], [1, 26]), nyc: na([0, 26], [1, 26]), yonkers: na([0, 26], [1, 26]),
+      nj: tp('INCREASE', 'NONE', 5767, 5720, 47, 52, 0, null, -5, [pp(0, 'NJW4_LINE5', 47, 26, 2), pp(1, 'NONE', 0, 26)])
+    }, pf(0, 0, 0))], []);
+  }
+  // Case 7: a year with 27 paydays; the plan counts N = 26.
+  {
+    const r = E.computeTaxes(single('NJ', c1sp({ fed: 300, nj: 70 })));
+    checkPlan('18.14 case 7', r.withholdingPlan, [rp([0], {
+      fed: tp('INCREASE', 'NONE', 8055, 7800, 255, 260, 0, null, -5, [pp(0, 'W4_STEP4C', 255, 26, 10)]),
+      ny: na([0, 26]), nyc: na([0, 26]), yonkers: na([0, 26]),
+      nj: tp('INCREASE', 'NONE', 2780, 1820, 960, 962, 0, null, -2, [pp(0, 'NJW4_LINE5', 960, 26, 37)])
+    }, pf(0, 0, 404))], []);
+  }
+  // Case 8 and 8b: a person with no job; 8b adds a hand-made stub for that person (PW1).
+  for (const handMade of [false, true]) {
+    const sp2 = Object.assign({ workState: 'none', salary: 0 }, handMade ? { paystub: { frequency: 'weekly' } } : {});
+    const r = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'NJ', spouses: [
+      { workState: 'NY', salary: 130000, paystub: stub('biweekly', 26, 5000, { fed: 500, ny: 250 }, { fed: 0, ny: 0, nj: 0 }) }, sp2] });
+    const nm = handMade ? '18.14 case 8b' : '18.14 case 8';
+    vals27(nm, r.values, { ny_taxable_income: 113950, ny_income_pct: 1, ny_tax: 5855, nj_taxable_income: 128000, nj_coj_credit: 4297,
+      nj_total_tax: 0, fed_taxable_income: 96800, fed_total_tax: 11107, ss_a: 8060, medicare_a: 1885, ny_sdi_a: 31.20, ny_pfl_a: 451.81 });
+    checkPlan(nm, r.withholdingPlan, [rp([0, 1], {
+      fed: tp('DECREASE_STEP3', 'NONE', 11107, 13000, -1893, 0, 0, null, 0, [pp(0, 'W4_STEP3', 1893, 26, 0, 1893), pp(1, 'NONE', 0, 0)]),
+      ny: tp('OVER_WITHHELD', 'NONE', 5855, 6500, -645, 0, 0, null, -645, [pp(0, 'NONE', 645, 26, 0, 0, 24), pp(1, 'NONE', 0, 0)]),
+      nyc: na([0, 26], [1, 0]), yonkers: na([0, 26], [1, 0]),
+      nj: tp('BALANCED', 'NONE', 0, 0, 0, 0, 0, null, 0, [pp(0, 'NONE', 0, 26), pp(1, 'NONE', 0, 0)])
+    }, pf(0, 0, 0))], handMade ? ['Spouse 2 has no job; pay stub entries ignored.'] : []);
+  }
+  // Case 9 and 9b: every paycheck before the new form (box 26), and the box above N (30, clamped to 26 with PW5).
+  for (const before of [26, 30]) {
+    const r = E.computeTaxes(single('NJ', c1sp({ fed: 250, nj: 80 }, before)));
+    checkPlan(`18.14 case 9 box ${before}`, r.withholdingPlan, [rp([0], {
+      fed: tp('PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 8055, 6500, 1555, 0, 1555, DUE27, 0, [pp(0, 'NONE', 0, 0)]),
+      ny: na([0, 0]), nyc: na([0, 0]), yonkers: na([0, 0]),
+      nj: tp('PAY_DIRECTLY_TOO_LATE', 'TOO_LATE', 2780, 2080, 700, 0, 700, DUE27, 0, [pp(0, 'NONE', 0, 0)])
+    }, pf(556, 0, 144))], before === 30 ? ['Spouse 1 paychecks before the change must be a whole number from 0 to paychecks left; set to 26.'] : []);
+  }
+
+  // ---- 18.14 plain 2027 returns R1 to R7 (no pay stub, no withholding)
+  {
+    const r1 = E.computeTaxes(single('NJ', { workState: 'NJ', salary: 68625 }));
+    vals27('18.14 R1', r1.values, { fed_taxable_income: 52025, fed_total_tax: 5987, nj_taxable_income: 67625, nj_total_tax: 2244,
+      ss_a: 4254.75, medicare_a: 995.06, nj_ui_a: 197.20, nj_tdi_a: 164.70, nj_fli_a: 164.70 });
+    check('18.14 R1 no withholdingPlan', 'withholdingPlan' in r1, false);
+    const r2 = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'NJ', spouses: [{ workState: 'NJ', salary: 100000 }, { workState: 'NJ', salary: 37250 }] });
+    vals27('18.14 R2', r2.values, { fed_taxable_income: 104050, fed_regular_tax: 11974, nj_taxable_income: 135250, nj_total_tax: 4698,
+      ss_a: 6200, medicare_a: 1450, nj_ui_a: 197.20, nj_tdi_a: 240, nj_fli_a: 240,
+      ss_b: 2309.50, medicare_b: 540.13, nj_ui_b: 158.31, nj_tdi_b: 89.40, nj_fli_b: 89.40 });
+    const r3 = E.computeTaxes({ year: 2027, filingStatus: 'hoh', home: 'NY', spouses: [{ workState: 'NY', salary: 94575 }],
+      dependents: [{ age: 9, student: false }, { age: 14, student: false }] });
+    vals27('18.14 R3', r3.values, { fed_taxable_income: 69650, fed_regular_tax: 7999, fed_ctc_nonrefundable: 4600, fed_total_tax: 3399,
+      ny_taxable_income: 81375, ny_escc: 686, ny_tax: 3378, ss_a: 5863.65, medicare_a: 1371.34, ny_sdi_a: 31.20, ny_pfl_a: 427.48 });
+    const r4 = E.computeTaxes({ year: 2027, filingStatus: 'separate', home: 'NJ', spouses: [{ workState: 'NJ', salary: 413425 }, { workState: 'NJ', salary: 40000 }] });
+    vals27('18.14 R4 A', r4.returns[0].values, { fed_taxable_income: 396825, fed_regular_tax: 106645, fed_amt: 0, fed_itemizes: false,
+      fed_addl_medicare: 2596, fed_addl_medicare_withheld: 1921, fed_total_tax: 109241, nj_taxable_income: 412425, nj_total_tax: 24145,
+      ss_a: 11922.60, medicare_a: 5994.66, nj_ui_a: 197.20, nj_tdi_a: 425.04, nj_fli_a: 425.04 });
+    vals27('18.14 R4 B', r4.returns[1].values, { fed_taxable_income: 23400, fed_total_tax: 2555, fed_itemizes: false, nj_taxable_income: 39000,
+      nj_total_tax: 683, ss_b: 2480, medicare_b: 580, nj_ui_b: 170, nj_tdi_b: 96, nj_fli_b: 96 });
+    check('18.14 R4 pair choice federal', r4.detail.pairChoice.federal, 'standard');
+    const r5 = E.computeTaxes(single('NJ', { workState: 'NJ', salary: 195000 }));
+    vals27('18.14 R5', r5.values, { ss_a: 11922.60, medicare_a: 2827.50, nj_ui_a: 197.20, nj_tdi_a: 425.04, nj_fli_a: 425.04,
+      fed_taxable_income: 178400, fed_amt: 0, fed_total_tax: 35175, nj_taxable_income: 194000, nj_total_tax: 10232 });
+    const r6 = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'NJ', mortgageInterest: 30000,
+      spouses: [{ workState: 'NJ', salary: 330000 }, { workState: 'NJ', salary: 270000 }] });
+    vals27('18.14 R6', r6.values, { nj_taxable_income: 598000, nj_total_tax: 36598, fed_salt_deduction: 13819, fed_itemized_total: 43819,
+      fed_itemizes: true, fed_taxable_income: 556181, fed_regular_tax: 130176, fed_amt: 0, fed_addl_medicare: 3150,
+      fed_addl_medicare_withheld: 1800, fed_total_tax: 133326, ss_a: 11922.60, ss_b: 11922.60, nj_ui_a: 197.20, nj_ui_b: 197.20,
+      nj_tdi_a: 425.04, nj_tdi_b: 425.04, nj_fli_a: 425.04, nj_fli_b: 425.04, medicare_a: 4785, medicare_b: 3915 });
+    const r7 = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'NYC', spouses: [{ workState: 'NY', salary: 60000 }, { workState: 'NY', salary: 40000 }] });
+    vals27('18.14 R7', r7.values, { fed_taxable_income: 66800, fed_total_tax: 7507, ny_taxable_income: 83950, ny_tax: 4117,
+      nyc_tax_before_credits: 3033, nyc_school_credit: 304, nyc_tax: 2729, ss_a: 3720, medicare_a: 870, ny_sdi_a: 31.20, ny_pfl_a: 271.20,
+      ss_b: 2480, medicare_b: 580, ny_sdi_b: 31.20, ny_pfl_b: 180.80 });
+  }
+
+  // ---- Ruling "Next year 23": the provisional notes name the tax year being computed
+  {
+    const has = (r, s) => r.warnings.includes(s);
+    const nyc = E.computeTaxes({ year: 2027, filingStatus: 'single', home: 'NYC', spouses: [{ workState: 'NY', salary: 20000 }] });
+    check('2027 provisional NYC names 2027', has(nyc, 'New York City 2027 tax is provisional: 2027 forms not yet published.'), true);
+    check('2027 NYC no 2026 note', has(nyc, 'New York City 2026 tax is provisional: 2026 forms not yet published.'), false);
+    check('2027 no NY State provisional on IT-201', nyc.warnings.some(w => w.startsWith('Provisional: NY ')), false);
+    const yk = E.computeTaxes({ year: 2027, filingStatus: 'joint', home: 'Yonkers', spouses: [{ workState: 'NY', salary: 150000 }] });
+    check('2027 provisional Yonkers names 2027', has(yk, 'Yonkers 2027 tax is provisional: 2027 forms not yet published.'), true);
+    check('2027 Yonkers no 2026 note', has(yk, 'Yonkers 2026 tax is provisional: 2026 forms not yet published.'), false);
+    const nj = E.computeTaxes({ year: 2027, filingStatus: 'single', home: 'NJ', spouses: [{ workState: 'NY', salary: 20000 }] });
+    check('2027 NY State provisional on IT-203 names 2027', has(nj, 'Provisional: NY 2027 forms not yet published; NY 2027 computed from enacted law.'), true);
+    check('2027 IT-203 no 2026 note', has(nj, 'Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law.'), false);
   }
 }
 

@@ -1,0 +1,625 @@
+{
+  "about": "Expected results for format-1-next-year.json (the plan for next year, docs/spec.md section 18). Recorded from the page; the plan numbers come from the engine.",
+  "fixtures": {
+    "format-1-next-year.json": {
+      "2025": {
+        "input": {
+          "year": 2025,
+          "spouses": [
+            {
+              "workState": "NJ",
+              "salary": 85000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 10000,
+                "ny": null,
+                "nj": 2600
+              }
+            },
+            {
+              "workState": "none",
+              "salary": 0,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "single"
+        },
+        "results": {
+          "fed_wages": 85000,
+          "fed_agi": 85000,
+          "fed_std_deduction": 15750,
+          "fed_salt_deduction": 3260,
+          "fed_itemized_total": 3260,
+          "fed_taxable_income": 69250,
+          "fed_regular_tax": 10155,
+          "fed_total_tax": 10155,
+          "fed_withheld": 10000,
+          "fed_balance": 155,
+          "ss_a": 5270,
+          "medicare_a": 1233,
+          "nj_ui_a": 184,
+          "nj_tdi_a": 196,
+          "nj_fli_a": 281,
+          "payroll_total": 7164
+        },
+        "confirmedNotes": 0,
+        "nextYearInput": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NJ",
+              "salary": 85000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "paystub": {
+                "frequency": "biweekly",
+                "checksLeft": 26,
+                "checksBeforeChange": 1,
+                "payPerCheck": 3269.23,
+                "withheldToDate": {
+                  "fed": 0,
+                  "nj": 0
+                },
+                "withheldPerCheck": {
+                  "fed": 420,
+                  "nj": 110
+                }
+              }
+            },
+            {
+              "workState": "none",
+              "salary": 0,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "single"
+        },
+        "nextYearPlan": {
+          "returns": [
+            {
+              "status": "READY",
+              "people": [
+                0
+              ],
+              "fed": {
+                "status": "DECREASE_STEP3",
+                "reason": "NONE",
+                "tax": 9876,
+                "projected_withheld": 10920,
+                "remaining": -1044,
+                "extra_total": 0,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": -1,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "W4_STEP3",
+                    "share": 1044,
+                    "checks": 25,
+                    "extra_per_check": 0,
+                    "step3_add": 1085,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "ny": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "tax": 0,
+                "projected_withheld": 0,
+                "remaining": 0,
+                "extra_total": 0,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": 0,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 25,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "nyc": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "tax": 0,
+                "projected_withheld": 0,
+                "remaining": 0,
+                "extra_total": 0,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": 0,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 25,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "yonkers": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "tax": 0,
+                "projected_withheld": 0,
+                "remaining": 0,
+                "extra_total": 0,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": 0,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 25,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "nj": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "tax": 3226,
+                "projected_withheld": 2860,
+                "remaining": 366,
+                "extra_total": 375,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": -9,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NJW4_LINE5",
+                    "share": 366,
+                    "checks": 25,
+                    "extra_per_check": 15,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "penalty_free": {
+                "fed": 0,
+                "ny": 0,
+                "nj": 0,
+                "provisional": true
+              }
+            }
+          ],
+          "warnings": []
+        }
+      },
+      "2026": {
+        "input": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 130000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 22000,
+                "ny": 6800,
+                "nj": 1700
+              },
+              "paystub": {
+                "frequency": "biweekly",
+                "checksLeft": 2,
+                "payPerCheck": 5000,
+                "withheldToDate": {
+                  "fed": 15600,
+                  "ny": 6100
+                },
+                "withheldPerCheck": {
+                  "fed": 650,
+                  "ny": 260
+                }
+              }
+            },
+            {
+              "workState": "NJ",
+              "salary": 70000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [
+            {
+              "age": 9,
+              "student": false
+            }
+          ],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          }
+        },
+        "results": {
+          "fed_wages": 200000,
+          "fed_agi": 200000,
+          "fed_std_deduction": 32200,
+          "fed_salt_deduction": 9428,
+          "fed_itemized_total": 9428,
+          "fed_taxable_income": 167800,
+          "fed_regular_tax": 26340,
+          "fed_ctc_nonrefundable": 2200,
+          "fed_total_tax": 24140,
+          "fed_withheld": 22000,
+          "fed_balance": 2140,
+          "ss_a": 8060,
+          "medicare_a": 1885,
+          "ny_sdi_a": 31,
+          "ny_pfl_a": 412,
+          "ss_b": 4340
+        },
+        "confirmedNotes": 0,
+        "withholdingPlan": {
+          "returns": [
+            {
+              "status": "INCOMPLETE",
+              "people": [
+                0,
+                1
+              ],
+              "fed": null,
+              "ny": null,
+              "nyc": null,
+              "yonkers": null,
+              "nj": null,
+              "penalty_free": null
+            }
+          ],
+          "warnings": [
+            "Spouse 2 works but has no pay stub entries; the withholding plan for this return is incomplete."
+          ]
+        },
+        "nextYearInput": {
+          "year": 2027,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 130000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "paystub": {
+                "frequency": "biweekly",
+                "checksLeft": 26,
+                "checksBeforeChange": 1,
+                "payPerCheck": 5000,
+                "withheldToDate": {
+                  "fed": 0,
+                  "ny": 0,
+                  "nj": 0
+                },
+                "withheldPerCheck": {
+                  "fed": 650,
+                  "ny": 260
+                }
+              }
+            },
+            {
+              "workState": "NJ",
+              "salary": 70000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "paystub": {
+                "frequency": "semimonthly",
+                "checksLeft": 24,
+                "checksBeforeChange": 2,
+                "payPerCheck": 2900,
+                "withheldToDate": {
+                  "fed": 0,
+                  "nj": 0
+                },
+                "withheldPerCheck": {
+                  "fed": 260,
+                  "nj": 75
+                }
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [
+            {
+              "age": 9,
+              "student": false
+            }
+          ],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          }
+        },
+        "nextYearPlan": {
+          "returns": [
+            {
+              "status": "READY",
+              "people": [
+                0,
+                1
+              ],
+              "fed": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "tax": 23479,
+                "projected_withheld": 23140,
+                "remaining": 339,
+                "extra_total": 357,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": -18,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "W4_STEP4C",
+                    "share": 221,
+                    "checks": 25,
+                    "extra_per_check": 9,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "W4_STEP4C",
+                    "share": 118,
+                    "checks": 22,
+                    "extra_per_check": 6,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "ny": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "tax": 6776,
+                "projected_withheld": 6760,
+                "remaining": 16,
+                "extra_total": 25,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": -9,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "IT2104_LINE3",
+                    "share": 16,
+                    "checks": 25,
+                    "extra_per_check": 1,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 22,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "nyc": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "tax": 0,
+                "projected_withheld": 0,
+                "remaining": 0,
+                "extra_total": 0,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": 0,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 25,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 22,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "yonkers": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "tax": 0,
+                "projected_withheld": 0,
+                "remaining": 0,
+                "extra_total": 0,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": 0,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 25,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 22,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "nj": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "tax": 2966,
+                "projected_withheld": 1800,
+                "remaining": 1166,
+                "extra_total": 1166,
+                "direct_payment": 0,
+                "due_date": null,
+                "balance_after": 0,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "checks": 25,
+                    "extra_per_check": 0,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NJW4_LINE5",
+                    "share": 1166,
+                    "checks": 22,
+                    "extra_per_check": 53,
+                    "step3_add": 0,
+                    "over_per_check": 0
+                  }
+                ]
+              },
+              "penalty_free": {
+                "fed": 0,
+                "ny": 0,
+                "nj": 573,
+                "provisional": true
+              }
+            }
+          ],
+          "warnings": []
+        }
+      }
+    }
+  }
+}

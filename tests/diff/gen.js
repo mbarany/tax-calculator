@@ -24,7 +24,7 @@ const E = require('../../src/engine.js');
 const P = E.PARAMS;
 
 const params = year => P[year];
-const K401_LIMIT = { 2025: 23500, 2026: 24500 };
+const K401_LIMIT = { 2025: 23500, 2026: 24500, 2027: 25500 };     // 2027: spec 18.10.3 limits.k401
 
 // ---------------------------------------------------------------- PRNG (mulberry32)
 function rng(seed) {
@@ -2012,8 +2012,8 @@ function planSets() {
 // earlier set with its own seed, so the earlier scenarios stay byte-identical. M (ssMaxTax) and the wage base are the
 // spec 17.3 / 17.4 figures in cents, not read from the engine. S is the person's own figure of spec 17.3, computed
 // here for the pins (salary less health premiums, nothing else pre-tax in the pinned households).
-const SS_MAX_CENTS = { 2025: 1091820, 2026: 1143900 };
-const SS_BASE_CENTS = { 2025: 17610000, 2026: 18450000 };
+const SS_MAX_CENTS = { 2025: 1091820, 2026: 1143900, 2027: 1192260 };       // 2027: spec 18.10.3 ssMaxTax 11,922.60
+const SS_BASE_CENTS = { 2025: 17610000, 2026: 18450000, 2027: 19230000 };   // 2027: spec 18.10.3 ssBase 192,300
 const SS_YEARS = [2025, 2026];
 const SS_STATUSES = ['joint', 'single', 'hoh', 'separate'];
 const SS_HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
@@ -2305,6 +2305,396 @@ function ssSets() {
     ssLargeCases());
 }
 
+// ---------------------------------------------------------------- tax year 2027 and the next-year plan (docs/spec.md section 18)
+// Sets nextyear-*, appended after every earlier set with their own seed, so the first 236,112 scenarios stay
+// byte-identical (spec 18.13 N10, checked against tests/diff/baseline-2025-2026.json). Two families:
+//  - nextyear-2027-*: plain 2027 households, no pay stub (every status, home and job, bracket and threshold pins,
+//    children in each page age group, itemizers, Social Security entries, withholding);
+//  - nextyear-plan-*: next-year inputs X' that the page builds from a year-Y page state, exactly as spec 18.4 and 18.5
+//    say (plan year 2027, some 2026), and nextyear-plan-bad: deliberately malformed stubs.
+const NX_SEED = 20371214;
+const NX_YEAR = 2027;
+const NX_STATUSES = ['joint', 'single', 'hoh', 'separate'];
+const NX_HOMES = ['NJ', 'NY', 'NYC', 'Yonkers'];
+const NX_JOBS = ['NY', 'NYY', 'NJ', 'none'];
+const NX_N = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };       // spec 18.7: Table 3 counts, 2026 and 2027
+// The page's dependent groups (src/page.html DEP_GROUPS, plus "4 or 5" at a New York home): [age, student]
+const NX_DEP_GROUPS = [[3, false], [9, false], [14, false], [17, false], [20, true], [22, true], [30, false], [4, false]];
+const nxOne = st => st === 'single' || st === 'hoh';
+const nxKids = R => {
+  const k = R.int(0, 4);
+  if (k === 0) return [];
+  if (k === 4) return NX_DEP_GROUPS.map(([a, s]) => kid(a, s));            // one child in every group
+  return Array.from({ length: R.int(1, 4) }, () => { const [a, s] = R.pick(NX_DEP_GROUPS); return kid(a, s); });
+};
+function nxHousehold(year, status, home, jobs, salaries, o) {
+  const inp = plInput(year, status, home, jobs, salaries, o);
+  if (status === 'hoh' && !inp.dependents.length) inp.dependents = [kid(9)];
+  return inp;
+}
+const nxQ = key => r => (r.returns ? r.returns[0].values[key] : r.values[key]);
+
+// nextyear-2027-pin: every 2027 bracket edge (federal, New York, New Jersey, New York City) of each status, the state and
+// local tax threshold, the Social Security wage limit, the New Jersey payroll wage bases, the New York disability and
+// family leave maximums and the Additional Medicare thresholds, at -1 / at / +1, at every home.
+function nxPins() {
+  const out = [], y = NX_YEAR, P = params(y), PR = P.payroll, F = P.fed;
+  const pin = (label, tmpl, q, T, x0) => {
+    for (const d of [-1, 0, 1]) {
+      const s = solve(tmpl, 'salA', q, T + d, x0 != null ? x0 + d : null);
+      const inp = clone(tmpl); K.salA(inp, s.x);
+      out.push({ set: 'nextyear-2027-pin', label: `${label} ${d < 0 ? 'T-1' : d > 0 ? 'T+1' : 'T'} (target ${T + d}${s.exact ? '' : ', approx'})`, input: inp });
+    }
+  };
+  const direct = (label, tmpl, T) => {
+    for (const d of [-1, 0, 1]) { const inp = clone(tmpl); inp.spouses[0].salary = T + d; out.push({ set: 'nextyear-2027-pin', label: `${label} salary ${T + d}`, input: inp }); }
+  };
+  for (const st of NX_STATUSES) for (const home of NX_HOMES) {
+    const mk = (job, o) => nxHousehold(y, st, home, [job, st === 'separate' ? 'NJ' : 'none'], [0, st === 'separate' ? 40000 : 0], o);
+    const tag = `2027 ${st} ${home}`;
+    const fedJob = home === 'NJ' ? 'NJ' : 'NY';
+    const std = F.byStatus[st].stdDeduction;
+    for (const b of F.byStatus[st].brackets.filter(b => b.over > 0)) pin(`${tag} fed bracket edge ${b.over}`, mk(fedJob), nxQ('fed_taxable_income'), b.over, b.over + std);
+    pin(`${tag} fed tax table limit ${F.tableLimit}`, mk(fedJob), nxQ('fed_taxable_income'), F.tableLimit, F.tableLimit + std);
+    const N = P.ny.byStatus[st];
+    for (const b of N.schedule.filter(b => b.over > 0)) pin(`${tag} NY bracket edge ${b.over}`, mk('NY'), nxQ('ny_taxable_income'), b.over, b.over + N.stdDeduction);
+    for (const b of P.nj.byStatus[st].schedule.filter(b => b.over > 0)) pin(`${tag} NJ bracket edge ${b.over}`, mk('NJ'), nxQ('nj_taxable_income'), b.over, b.over + 2000);
+    if (home === 'NYC') for (const b of P.nyc.byStatus[st].schedule.filter(b => b.over > 0)) pin(`${tag} NYC bracket edge ${b.over}`, mk('NY'), nxQ('nyc_taxable_income'), b.over, b.over + N.stdDeduction);
+    // state and local tax threshold: an itemizing household, federal AGI at the status threshold
+    const it = mk(fedJob, { propertyTax: 25000, mortgageInterest: 40000, donations: 5000 });
+    pin(`${tag} SALT threshold AGI ${F.byStatus[st].saltThreshold}`, it, nxQ('fed_agi'), F.byStatus[st].saltThreshold, F.byStatus[st].saltThreshold);
+    // payroll wage bases and maximums, per job
+    for (const job of ['NY', 'NYY', 'NJ']) {
+      direct(`${tag} ${job} Social Security wage limit`, mk(job), PR.ssBase);
+      direct(`${tag} ${job} Additional Medicare per person`, mk(job), F.addlMedicareWithholdThreshold);
+      direct(`${tag} ${job} Additional Medicare status threshold`, mk(job), F.byStatus[st].addlMedicareThreshold);
+    }
+    direct(`${tag} NJ unemployment wage base`, mk('NJ'), PR.njUiBase);
+    direct(`${tag} NJ disability and family leave wage base`, mk('NJ'), PR.njTdiFliBase);
+    direct(`${tag} NY disability maximum`, mk('NY'), Math.round(PR.nyDblAnnualMax / PR.nyDblRate));
+    direct(`${tag} NY family leave maximum`, mk('NY'), Math.round(PR.nyPflMax / PR.nyPflRate));
+  }
+  return out;
+}
+
+// nextyear-2027-grid: status x home x job pair x income level (0 to very high, the 2027 edges among them), children,
+// itemizers, Social Security entries and withholding drawn per household.
+const NX_LEVELS = [0, 1, 999.99, 12800, 25000, 46400, 60000, 99958, 104050, 150000, 177100, 192300, 250000, 400000, 600000,
+  1000000, 5000000, 30000000];
+function nxExtras(R, year, inp) {
+  inp.dependents = inp.filingStatus === 'hoh' ? [kid(9)].concat(nxKids(R)) : nxKids(R);
+  if (inp.dependents.length && R.chance(0.4)) { inp.childcare = R.pick([1500, 6000, 12000]); if (R.chance(0.5)) inp.dcfsa = { amount: R.pick([2500, 5000, 7500]), spouse: R.int(0, 1) }; }
+  if (R.chance(0.35)) {     // itemizer
+    inp.propertyTax = R.int(3000, 45000); inp.mortgageInterest = R.int(0, 70000); inp.donations = R.chance(0.6) ? R.int(100, 40000) : 0;
+  } else if (R.chance(0.3)) inp.donations = R.int(50, 3000);
+  if (R.chance(0.25)) { inp.interest = R.int(0, 30000); inp.qualDividends = R.int(0, 20000); inp.ordDividends = inp.qualDividends + R.int(0, 5000); inp.ltGains = R.chance(0.5) ? R.int(0, 200000) : 0; }
+  inp.spouses.forEach(sp => {
+    if (sp.workState === 'none') return;
+    const s = Number(sp.salary) || 0;
+    if (R.chance(0.3)) sp.k401 = Math.min(s, R.pick([3000, 10000, K401_LIMIT[year]]));
+    if (R.chance(0.2)) sp.healthPremiums = Math.min(Math.max(0, s - (sp.k401 || 0)), R.int(500, 9000));
+    if (R.chance(0.5)) {   // withholding entered (year totals), some taxes blank
+      const w = j => (R.chance(0.25) ? null : Math.round(s * R.pick([0, 0.02, 0.05, 0.12, 0.25])));
+      sp.withheld = { fed: w(), ny: w(), nj: w() };
+      if (inp.home === 'NYC' || inp.home === 'Yonkers' || sp.workInYonkers) { sp.withheld.nyc = w(); sp.withheld.yonkers = w(); }
+    }
+    if (R.chance(0.25)) {   // Social Security box: own figure, around the maximum, or far above
+      const M = SS_MAX_CENTS[year];
+      sp.socialSecurityWithheld = ssKindValue(R, R.pick(SS_KINDS.slice(1)), ssOwnCents(year, Math.round(s * 100)), M);
+    }
+  });
+  return inp;
+}
+function nxGrid(R) {
+  const out = [];
+  for (const st of NX_STATUSES) for (const home of NX_HOMES) {
+    const pairs = nxOne(st) ? NX_JOBS.map(j => [j, 'none']) : NX_JOBS.flatMap(a => NX_JOBS.map(b => [a, b]));
+    for (const jobs of pairs) for (const L of NX_LEVELS) {
+      const sal = [jobs[0] === 'none' ? 0 : L, jobs[1] === 'none' ? 0 : R.pick(NX_LEVELS)];
+      const inp = nxExtras(R, NX_YEAR, nxHousehold(NX_YEAR, st, home, jobs, sal));
+      if (jobs[0] === 'none') inp.interest = L;      // no job: the level is investment income
+      out.push({ set: 'nextyear-2027-grid', label: `2027 ${st} ${home} ${jobs.join('/')} level ${L}`, input: inp });
+    }
+  }
+  return out;
+}
+// nextyear-2027-fuzz: random 2027 households, every input kind, odd cents, zeros and extremes.
+function nxFuzz(R, n) {
+  const out = [];
+  const money = (p0, lo, hi) => (R.chance(p0) ? 0 : R.logu(lo, hi));
+  for (let i = 0; i < n; i++) {
+    const st = R.pick(NX_STATUSES), home = R.pick(NX_HOMES), extreme = R.chance(0.03);
+    const jobs = [R.pick(NX_JOBS), nxOne(st) && R.chance(0.7) ? 'none' : R.pick(NX_JOBS)];
+    const sal = jobs.map(j => (j === 'none' ? 0 : R.chance(0.03) ? R.odd(0, 3) : R.logu(500, extreme ? 60000000 : 3500000)));
+    const inp = nxHousehold(NX_YEAR, st, home, jobs, sal, {
+      dependents: Array.from({ length: R.chance(0.4) ? 0 : R.int(1, 6) }, () => { const a = R.int(0, 30); return kid(a, a >= 17 && a < 24 && R.chance(0.5)); }),
+      dcfsa: { amount: money(0.7, 100, 9000), spouse: R.int(0, 1) }, childcare: money(0.6, 100, 25000),
+      interest: money(0.5, 1, extreme ? 5000000 : 200000), stGains: money(0.6, 10, 500000), ltGains: money(0.5, 10, extreme ? 20000000 : 1500000),
+      donations: money(0.4, 10, R.chance(0.1) ? 2000000 : 60000), propertyTax: money(0.4, 100, 70000), mortgageInterest: money(0.5, 100, 90000)
+    });
+    if (st === 'hoh' && !inp.dependents.length) inp.dependents = [kid(R.int(0, 18))];
+    inp.ordDividends = money(0.5, 5, 400000); inp.qualDividends = R.odd(0, inp.ordDividends);
+    if (R.chance(0.2)) { inp.hsaCoverage = R.pick(['self', 'family']); }
+    inp.spouses.forEach(sp => {
+      const s = Number(sp.salary) || 0;
+      sp.k401 = money(0.5, 50, 32000);
+      sp.healthPremiums = money(0.6, 30, 25000);
+      if (inp.hsaCoverage && R.chance(0.6)) { sp.hsa = R.logu(10, 11000); sp.age55 = R.chance(0.3); }
+      if (R.chance(0.15)) sp.healthFsa = R.logu(10, 4500);
+      if (R.chance(0.6)) sp.withheld = { fed: R.chance(0.3) ? null : R.odd(0, s * 0.3 + 1), ny: R.chance(0.4) ? null : R.odd(0, s * 0.08 + 1),
+        nj: R.chance(0.4) ? null : R.odd(0, s * 0.06 + 1), nyc: R.chance(0.6) ? null : R.odd(0, s * 0.04 + 1), yonkers: R.chance(0.7) ? null : R.odd(0, s * 0.01 + 1) };
+      if (R.chance(0.2)) sp.socialSecurityWithheld = ssKindValue(R, R.pick(SS_KINDS.slice(1)), ssOwnCents(NX_YEAR, Math.round(Math.max(0, s) * 100)), SS_MAX_CENTS[NX_YEAR]);
+    });
+    if (st === 'separate') inp.dependents.forEach(d => { if (R.chance(0.7)) d.claimedBy = R.int(0, 1); });
+    if (R.chance(0.02)) inp.spouses[0].salary = -R.odd(1, 5000);         // negative input: clamp and warning
+    out.push({ set: 'nextyear-2027-fuzz', label: `2027 fuzz ${st} ${home} ${jobs.join('/')} #${i}`, input: inp });
+  }
+  return out;
+}
+// nextyear-2027-ss: the Social Security box (spec 17) on 2027 households, entries around the 2027 maximum; these get
+// the section 17.7 invariants in run.js.
+function nxSs(R, reps) {
+  const out = [];
+  for (const st of NX_STATUSES) for (const home of NX_HOMES) for (let k = 0; k < reps; k++) for (const cls of SS_SAL_CLASSES) {
+    const a = ssPerson(R, NX_YEAR, cls), b = ssPerson(R, NX_YEAR, R.pick(SS_SAL_CLASSES));
+    const sps = [a.sp, b.sp];
+    const kinds = [R.pick(SS_KINDS), R.pick(SS_KINDS)];
+    sps.forEach((sp, j) => ssSet(sp, ssKindValue(R, kinds[j], ssOwnCents(NX_YEAR, [a.w, b.w][j]), SS_MAX_CENTS[NX_YEAR])));
+    const inp = ssHousehold(NX_YEAR, st, home, sps, ssExtras(R, NX_YEAR, st));
+    const wh = ssWithheld(R, inp.spouses, st);
+    out.push({ set: 'nextyear-2027-ss', label: `2027 ${st} ${home} ${cls} ${kinds.join('/')} ${wh} #${k}`, input: inp });
+  }
+  return out;
+}
+
+// ---- next-year inputs (spec 18.4 and 18.5)
+// X' from the year-Y input X: year + 1; stubs, withholdingPlan, every withheld and socialSecurityWithheld removed;
+// every other key copied as it is (I1 to I5).
+function nxNextInput(X) {
+  const x = clone(X);
+  x.year = X.year + 1;
+  (x.spouses || []).forEach(sp => { delete sp.paystub; delete sp.withheld; delete sp.socialSecurityWithheld; });
+  delete x.withholdingPlan;
+  return x;
+}
+// The page's w4People: people on the household's returns whose workState is NY or NJ.
+const nxW4People = inp => (nxOne(inp.filingStatus) ? [0] : [0, 1]).filter(i => ['NY', 'NJ'].includes(inp.spouses[i].workState));
+const nxJob = sp => (sp.workState === 'NJ' ? 'NJ' : sp.workState === 'NY' ? (sp.workInYonkers ? 'NYY' : 'NY') : 'none');
+// Shown taxes of a person (required or optional, section 16.5), in the helper's order.
+const nxShown = (inp, i) => PL_TAXES.filter(j => { const r = plRole(nxJob(inp.spouses[i]), inp.home, j); return r[0] || r[1]; });
+const nxCents = v => Math.round(v * 100);
+// The stub of 18.5 from one person's plan boxes: { freq, perCheck: { tax: amount }, pay, next } (null = blank).
+function nxStub(inp, i, box) {
+  const sp = inp.spouses[i], shown = nxShown(inp, i);
+  const ps = {};
+  if (box.freq) { ps.frequency = box.freq; ps.checksLeft = NX_N[box.freq]; }
+  if (box.next != null) ps.checksBeforeChange = box.next;
+  const salary = Number(sp.salary) || 0;
+  if (box.pay != null) ps.payPerCheck = box.pay;
+  else if (salary > 0 && box.freq) { const N = NX_N[box.freq]; ps.payPerCheck = Math.floor((2 * nxCents(salary) + N) / (2 * N)) / 100; }
+  ps.withheldToDate = {}; shown.forEach(j => { ps.withheldToDate[j] = 0; });
+  ps.withheldPerCheck = {}; shown.forEach(j => { if (box.perCheck[j] != null) ps.withheldPerCheck[j] = box.perCheck[j]; });
+  return ps;
+}
+const nxHasEntry = box => !!box.freq || box.pay != null || box.next != null || Object.values(box.perCheck).some(v => v != null);
+// Adds the 18.5 stubs (and the joint share) to X'. boxes[i] for each w4 person; share null = blank.
+function nxAddStubs(x, boxes, share) {
+  const ppl = nxW4People(x);
+  ppl.forEach(i => { if (boxes[i] && nxHasEntry(boxes[i])) x.spouses[i].paystub = nxStub(x, i, boxes[i]); });
+  if (statusOf27(x) === 'joint' && ppl.length === 2 && share != null) x.withholdingPlan = { extraShareA: share };
+  return x;
+}
+const statusOf27 = inp => (['joint', 'single', 'hoh', 'separate'].includes(inp.filingStatus) ? inp.filingStatus : 'joint');
+// A year-Y page state X: the household with its year-Y withholding, Social Security box and (sometimes) a catch-up stub.
+function nxPageState(R, Y, status, home, jobs, salaries, extra) {
+  const X = nxHousehold(Y, status, home, jobs, salaries, extra);
+  X.dependents = status === 'hoh' ? [kid(9)].concat(nxKids(R)) : nxKids(R);
+  if (R.chance(0.3)) { X.propertyTax = R.int(3000, 30000); X.mortgageInterest = R.int(0, 50000); }
+  if (R.chance(0.2)) X.interest = R.int(1, 20000);
+  if (status === 'separate') X.dependents.forEach((d, k) => { d.claimedBy = k % 2; });
+  X.spouses.forEach(sp => {
+    if (sp.workState === 'none') return;
+    const s = Number(sp.salary) || 0;
+    if (R.chance(0.6)) sp.withheld = { fed: Math.round(s * 0.14), ny: sp.workState === 'NY' ? Math.round(s * 0.05) : null, nj: Math.round(s * 0.02) };
+    if (R.chance(0.2)) sp.socialSecurityWithheld = Math.round(Math.min(s, 250000) * 6.2) / 100;
+    if (R.chance(0.2)) sp.paystub = { frequency: 'biweekly', checksLeft: R.int(0, 3), payPerCheck: Math.round(s / 26), withheldToDate: { fed: Math.round(s * 0.12) }, withheldPerCheck: { fed: Math.round(s * 0.005) } };
+  });
+  if (status === 'joint' && R.chance(0.3)) X.withholdingPlan = { extraShareA: R.pick([0, 1, 0.5]) };
+  return X;
+}
+// Latest-paycheck amounts steered toward the year's tax: per tax and return, kind short | over | near (remaining -1 / 0 / +1
+// territory) | zero | blank (required box left blank: MISSING_INPUT) | above-pay. Optional taxes mostly blank.
+function nxBoxes(R, x, o) {
+  o = o || {};
+  const ppl = nxW4People(x);
+  const boxes = {};
+  ppl.forEach(i => {
+    const freq = o.freqs && o.freqs[i] !== undefined ? o.freqs[i] : R.chance(0.96) ? R.pick(PL_FREQS) : null;
+    const next = o.next && o.next[i] !== undefined ? o.next[i] : R.chance(0.55) ? null : (f => R.pick([0, 1, 2, NX_N[f] - 1, NX_N[f]]))(freq || 'biweekly');
+    const pay = o.pay && o.pay[i] !== undefined ? o.pay[i] : R.chance(0.85) ? null : R.chance(0.1) ? 0 : R.odd(200, 20000);
+    boxes[i] = { freq, next, pay, perCheck: {} };
+  });
+  const T = plTaxes(x);
+  if (!T) return boxes;
+  plGroups(statusOf27(x)).forEach((g, r) => {
+    const holders = g.filter(i => boxes[i]);
+    PL_TAXES.forEach(j => {
+      const kind = o.kinds && o.kinds[j] ? o.kinds[j] : R.pick(['short', 'short', 'over', 'near', 'zero', 'blank', 'above-pay']);
+      const req = holders.filter(i => plRole(nxJob(x.spouses[i]), x.home, j)[0]);
+      const opt = holders.filter(i => !req.includes(i) && plRole(nxJob(x.spouses[i]), x.home, j)[1]);
+      opt.forEach(i => { if (R.chance(0.3)) boxes[i].perCheck[j] = R.chance(0.5) ? 0 : R.odd(1, 300); });
+      if (!req.length) return;
+      const t = Math.max(0, T[r][j]);
+      const Nof = i => NX_N[boxes[i].freq || 'biweekly'];
+      const payOf = i => { const s = Number(x.spouses[i].salary) || 0; return s / Nof(i); };
+      if (kind === 'blank') { boxes[R.pick(req)].perCheck[j] = null; req.forEach(i => { if (R.chance(0.5) && boxes[i].perCheck[j] === undefined) boxes[i].perCheck[j] = R.odd(0, 500); }); return; }
+      if (kind === 'zero') { req.forEach(i => { boxes[i].perCheck[j] = 0; }); return; }
+      if (kind === 'above-pay') { req.forEach(i => { boxes[i].perCheck[j] = Math.round(payOf(i) * R.pick([1.01, 1.5, 3]) * 100) / 100 + 1; }); return; }
+      const target = kind === 'near' ? t - R.int(-1, 1) : kind === 'over' ? Math.round(t * R.pick([1.1, 1.5, 2, 4])) + R.int(1, 500) : Math.round(t * R.pick([0, 0.3, 0.7, 0.9, 0.98]));
+      // projection cents to aim at, split over the required holders, per paycheck = share / N (cents), +-1 cent
+      let left = Math.max(0, target) * 100;
+      req.forEach((i, k) => {
+        const share = k === req.length - 1 ? left : Math.floor(left * R());
+        left -= share;
+        const c = Math.max(0, Math.round(share / Nof(i)) + (kind === 'near' ? R.int(-1, 1) : 0));
+        boxes[i].perCheck[j] = c / 100;
+      });
+    });
+  });
+  return boxes;
+}
+const NX_SHARES = [null, null, 0, 1, 0.5, 0.25, 0.7, 0.3333, 0.9999, 0.0001];
+function nxPlanHousehold(R, Y1, status, home, jobs, o) {
+  o = o || {};
+  const sal = o.salaries || jobs.map(j => (j === 'none' ? 0 : R.chance(0.05) ? 0 : R.chance(0.5) ? R.int(15000, 140000) : R.logu(140000, 2500000)));
+  const X = nxPageState(R, Y1 - 1, status, home, jobs, sal);
+  const x = nxNextInput(X);
+  const boxes = nxBoxes(R, x, o);
+  return nxAddStubs(x, boxes, o.share !== undefined ? o.share : R.pick(NX_SHARES));
+}
+// nextyear-plan-grid: plan year 2027, every status x home x job pair x frequency of the first person.
+function nxPlanGrid(R) {
+  const out = [];
+  for (const st of NX_STATUSES) for (const home of NX_HOMES) {
+    const pairs = nxOne(st) ? NX_JOBS.map(j => [j, R.pick(NX_JOBS)]) : NX_JOBS.flatMap(a => NX_JOBS.map(b => [a, b]));
+    for (const jobs of pairs) for (const f of PL_FREQS) for (let k = 0; k < 2; k++) {
+      const inp = nxPlanHousehold(R, NX_YEAR, st, home, jobs, { freqs: { 0: f } });
+      out.push({ set: 'nextyear-plan-grid', label: `plan 2027 ${st} ${home} ${jobs.join('/')} ${f} #${k}`, input: inp });
+    }
+  }
+  return out;
+}
+// nextyear-plan-edges: one worker (and joint couples) per home and job: remaining near 0, every next-year box value
+// (blank, 0, 1, 2, N - 1, N, above N), latest paycheck 0 everywhere, a required box blank, over-withheld, above pay.
+function nxPlanEdges(R) {
+  const out = [];
+  for (const st of NX_STATUSES) for (const home of NX_HOMES) for (const job of ['NY', 'NYY', 'NJ']) for (const f of PL_FREQS) {
+    const N = NX_N[f];
+    const jobs = [job, st === 'joint' ? R.pick(['none', 'NY', 'NJ']) : st === 'separate' ? R.pick(['NY', 'NJ', 'none']) : 'none'];
+    const tag = `plan 2027 ${st} ${home} ${jobs.join('/')} ${f}`;
+    for (const nb of [null, 0, 1, 2, N - 1, N, N + R.int(1, 5)]) {
+      out.push({ set: 'nextyear-plan-edges', label: `${tag} next-year box ${nb}`, input: nxPlanHousehold(R, NX_YEAR, st, home, jobs, { freqs: { 0: f, 1: f }, next: { 0: nb } }) });
+    }
+    for (const kind of ['near', 'near', 'zero', 'blank', 'over', 'above-pay']) {
+      const kinds = {}; PL_TAXES.forEach(j => { kinds[j] = kind; });
+      out.push({ set: 'nextyear-plan-edges', label: `${tag} every tax ${kind}`, input: nxPlanHousehold(R, NX_YEAR, st, home, jobs, { freqs: { 0: f }, next: { 0: null, 1: null }, kinds }) });
+    }
+  }
+  return out;
+}
+// nextyear-plan-fuzz: random page states, plan year 2027 (some 2026, from a 2025 page).
+function nxPlanFuzz(R, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const Y1 = R.chance(0.85) ? 2027 : 2026, st = R.pick(NX_STATUSES), home = R.pick(NX_HOMES);
+    const jobs = [R.pick(NX_JOBS), R.pick(NX_JOBS)];
+    out.push({ set: 'nextyear-plan-fuzz', label: `plan ${Y1} ${st} ${home} ${jobs.join('/')} #${i}`, input: nxPlanHousehold(R, Y1, st, home, jobs) });
+  }
+  return out;
+}
+// nextyear-plan-bad: stubs the page never builds: wrong or missing frequency, checksLeft other than N, malformed
+// next-year box, so-far entries not 0, odd per-paycheck entries, a stub on a person with no job or on Spouse 2 of a
+// one-person return, leftover year-Y keys, a share out of range.
+function nxPlanBad(R, n) {
+  const out = [];
+  const odd = () => R.pick(['abc', '12', ' ', true, false, [], {}, -R.int(1, 5000), -0.01, 0.005, 1e13, null, '', NaN]);
+  for (let i = 0; i < n; i++) {
+    const Y1 = R.chance(0.85) ? 2027 : 2026, st = R.pick(NX_STATUSES), home = R.pick(NX_HOMES);
+    const jobs = [R.pick(['NY', 'NJ', 'NYY']), R.pick(NX_JOBS)];
+    const inp = nxPlanHousehold(R, Y1, st, home, jobs, { freqs: { 0: R.pick(PL_FREQS) } });
+    const what = [];
+    for (let h = R.int(1, 3); h > 0; h--) {
+      const j = R.int(0, 1), sp = inp.spouses[j];
+      const k = R.int(0, 10);
+      if (k === 0) { sp.paystub = { frequency: R.pick(['weekly', 'monthly']), checksLeft: 3, payPerCheck: 1000, withheldToDate: { fed: 0 }, withheldPerCheck: { fed: 10 } }; what.push(`stub on spouse ${j + 1} (${sp.workState})`); continue; }
+      if (k === 1) { sp.paystub = R.pick(['x', 7, [], null, true]); what.push(`spouse ${j + 1} paystub ${JSON.stringify(sp.paystub)}`); continue; }
+      if (!sp.paystub || typeof sp.paystub !== 'object') continue;
+      const ps = sp.paystub;
+      const N = NX_N[ps.frequency] || 26;
+      if (!ps.withheldToDate || typeof ps.withheldToDate !== 'object') ps.withheldToDate = {};
+      if (!ps.withheldPerCheck || typeof ps.withheldPerCheck !== 'object') ps.withheldPerCheck = {};
+      if (k === 2) { ps.frequency = R.pick(['Weekly', 'daily', '', 52, null, 'biweekly ']); what.push(`frequency ${JSON.stringify(ps.frequency)}`); }
+      else if (k === 3) { ps.checksLeft = R.pick([N + 1, N + 2, 60, 0, -1, N - 0.5, String(N), null, 1]); what.push(`checksLeft ${JSON.stringify(ps.checksLeft)}`); }
+      else if (k === 4) { ps.checksBeforeChange = R.pick([N + R.int(1, 20), -1, 1.5, '2', odd()]); what.push(`checksBeforeChange ${JSON.stringify(ps.checksBeforeChange)}`); }
+      else if (k === 5) { const t = R.pick(PL_TAXES); ps.withheldToDate[t] = R.pick([R.odd(1, 9000), null, odd()]); what.push(`withheldToDate.${t} ${JSON.stringify(ps.withheldToDate[t])}`); }
+      else if (k === 6) { const t = R.pick(PL_TAXES); ps.withheldPerCheck[t] = R.pick([odd(), R.odd(1e5, 1e7)]); what.push(`withheldPerCheck.${t} ${JSON.stringify(ps.withheldPerCheck[t])}`); }
+      else if (k === 7) { ps.payPerCheck = R.pick([0, -100, '100', null, odd()]); what.push(`payPerCheck ${JSON.stringify(ps.payPerCheck)}`); }
+      else if (k === 8) { delete ps.withheldToDate; what.push('withheldToDate missing'); }
+      else if (k === 9) { sp.withheld = { fed: R.int(0, 30000), ny: null, nj: R.int(0, 5000) }; sp.socialSecurityWithheld = R.odd(1000, 15000); what.push('year-Y withheld and Social Security left in'); }
+      else { inp.withholdingPlan = { extraShareA: R.pick([-0.5, 1.5, 2, '0.5', true, 0.123456]) }; what.push(`extraShareA ${JSON.stringify(inp.withholdingPlan.extraShareA)}`); }
+    }
+    out.push({ set: 'nextyear-plan-bad', label: `plan ${Y1} ${st} ${home} ${jobs.join('/')} ${what.join('; ') || 'unchanged'} #${i}`, input: inp });
+  }
+  return out;
+}
+// nextyear-2027-cases and nextyear-plan-cases: the worked cases of spec 18.14 (R1 to R7; 0 to 9 with 5b, 6b, 8b, 9b).
+function nxCases() {
+  const out = [];
+  const H = (status, home, sps, o) => { const inp = base(NX_YEAR, Object.assign({ spouses: sps }, o || {})); inp.filingStatus = status; inp.home = home; sps.forEach(sp => { delete sp.withheld; }); return inp; };
+  const S = (ws, salary) => spouse(ws, salary), none = () => spouse('none', 0);
+  const plain = (label, inp) => out.push({ set: 'nextyear-2027-cases', label: `spec 18.14 ${label}`, input: inp });
+  plain('R1', H('single', 'NJ', [S('NJ', 68625), none()]));
+  plain('R2', H('joint', 'NJ', [S('NJ', 100000), S('NJ', 37250)]));
+  plain('R3', H('hoh', 'NY', [S('NY', 94575), none()], { dependents: [kid(9), kid(14)] }));
+  plain('R4', H('separate', 'NJ', [S('NJ', 413425), S('NJ', 40000)]));
+  plain('R5', H('single', 'NJ', [S('NJ', 195000), none()]));
+  plain('R6', H('joint', 'NJ', [S('NJ', 330000), S('NJ', 270000)], { mortgageInterest: 30000 }));
+  plain('R7', H('joint', 'NYC', [S('NY', 60000), S('NY', 40000)]));
+  const plan = (label, x, boxes, share) => out.push({ set: 'nextyear-plan-cases', label: `spec 18.14 ${label}`, input: nxAddStubs(x, boxes, share == null ? null : share) });
+  const box = (freq, perCheck, next, pay) => ({ freq, perCheck, next: next == null ? null : next, pay: pay == null ? null : pay });
+  // case 0: the 2026 page state X (with its catch-up stub) and its X', which is case 2
+  const X0 = base(2026, { spouses: [S('NY', 104000), S('NJ', 72000)], dependents: [kid(9), kid(9)] });
+  X0.filingStatus = 'joint'; X0.home = 'NJ';
+  X0.spouses[0].withheld = { fed: 15000, ny: null, nj: null }; X0.spouses[0].socialSecurityWithheld = 7000;
+  X0.spouses[0].paystub = { frequency: 'biweekly', checksLeft: 1, payPerCheck: 4000, withheldToDate: { fed: 12500 }, withheldPerCheck: { fed: 500, ny: 220 } };
+  out.push({ set: 'nextyear-plan-cases', label: 'spec 18.14 case 0 X (2026, catch-up stub)', input: clone(X0) });
+  const case2 = () => nxNextInput(X0);
+  plan('case 2 (case 0 X\')', case2(), { 0: box('biweekly', { fed: 500, ny: 220 }), 1: box('semimonthly', { fed: 300, nj: 90 }, 1) });
+  const c1 = () => H('single', 'NJ', [S('NJ', 78000), none()]);
+  plan('case 1', c1(), { 0: box('biweekly', { fed: 250, nj: 80 }) });
+  plan('case 3', H('separate', 'NY', [S('NY', 72000), S('NJ', 78000)]), { 0: box('monthly', { fed: 500, ny: 300 }), 1: box('weekly', { fed: 150, nj: 40 }, 2) });
+  plan('case 4', H('single', 'NYC', [S('NY', 120000), none()]), { 0: box('semimonthly', { fed: 600, ny: 260, nyc: 180 }) });
+  const c5 = () => H('single', 'NJ', [S('NY', 48000), none()], { interest: 4000 });
+  plan('case 5', c5(), { 0: box('monthly', { fed: 0, ny: 0 }) });
+  plan('case 5b', c5(), { 0: box('monthly', { ny: 0 }) });
+  plan('case 6', H('single', 'NJ', [S('NJ', 91000), none()]), { 0: box('biweekly', { fed: 500, nj: 160 }) });
+  plan('case 6b', H('joint', 'NJ', [S('NJ', 52000), S('NJ', 104000)]), { 0: box('biweekly', { fed: 20, nj: 40 }), 1: box('biweekly', { fed: 800, nj: 180 }) }, 1);
+  plan('case 7', c1(), { 0: box('biweekly', { fed: 300, nj: 70 }) });
+  plan('case 8', H('joint', 'NJ', [S('NY', 130000), none()]), { 0: box('biweekly', { fed: 500, ny: 250 }) });
+  { const x = nxAddStubs(H('joint', 'NJ', [S('NY', 130000), none()]), { 0: box('biweekly', { fed: 500, ny: 250 }) }, null);
+    x.spouses[1].paystub = { frequency: 'weekly' };
+    out.push({ set: 'nextyear-plan-cases', label: 'spec 18.14 case 8b (hand-made stub on Spouse 2, no job)', input: x }); }
+  plan('case 9', c1(), { 0: box('biweekly', { fed: 250, nj: 80 }, 26) });
+  plan('case 9b', c1(), { 0: box('biweekly', { fed: 250, nj: 80 }, 30) });
+  return out;
+}
+function nextYearSets() {
+  const R = rng(NX_SEED);
+  const b27 = boundary([NX_YEAR]).map(s => Object.assign(s, { set: 'nextyear-2027-boundary' }));
+  return [].concat(nxCases(), b27, nxPins(), nxGrid(R), nxFuzz(R, 6000), nxSs(R, 8), nxPlanGrid(R), nxPlanEdges(R),
+    nxPlanFuzz(R, 6000), nxPlanBad(R, 2000));
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -2350,6 +2740,8 @@ function generate(opts) {
   if (!opts || opts.plan !== false) all.push(...planSets());
   // Extra Social Security (docs/spec.md section 17): appended last, own seed. generate({ ss: false }) leaves them out.
   if (!opts || opts.ss !== false) all.push(...ssSets());
+  // Tax year 2027 and the next-year plan (docs/spec.md section 18): appended last, own seed. generate({ next: false }) leaves them out.
+  if (!opts || opts.next !== false) all.push(...nextYearSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }
