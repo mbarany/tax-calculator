@@ -1907,7 +1907,7 @@ test('no form names, form numbers or boxes in any input label or hint', () => {
   const fStart = rest.indexOf('<details class="nx-fold" id="nx-forms"'), fEnd = rest.indexOf('</details>', fStart);
   assert.ok(fStart > 0 && fEnd > fStart, 'forms fold found');
   const formsText = unescape(rest.slice(fStart, fEnd).replace(/<[^>]*>/g, ' '));
-  for (const a of ['Form W-4', 'Form IT-2104', 'Form NJ-W4', 'Step 2(c) box checked?']) assert.ok(formsText.includes(a), 'spec text: ' + a);
+  for (const a of ['Form W-4', 'Form IT-2104', 'Form NJ-W4', 'Step 2(c) box', 'IT-2104.1, Part 1']) assert.ok(formsText.includes(a), 'spec text: ' + a);
   rest = rest.slice(0, fStart) + rest.slice(fEnd);
   const parts = [formHtml, rest];
   const text = unescape(parts.join(' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
@@ -3835,8 +3835,8 @@ test('plan for next year: its own step after Full breakdown, in the order of S3,
   assert.ok(next.includes('<p class="hint" id="nx-q1-hint">Slide, tap + and -, or type the exact figure.</p>'));
   assert.strictEqual(r.p.el('nx-q2-text').textContent, 'How many paychecks will you get in 2027?');
   assert.strictEqual(r.p.el('nx-q2-hint').textContent, '12 monthly, 24 twice a month, 26 every two weeks, 52 weekly. 27 or 53 if 2027 has one extra payday.');
-  assert.strictEqual(r.p.el('nx-forms-intro').textContent, 'Needed when your pay changes. With these, the plan gives the exact number to write in each field. ' +
-    'Leave a box empty if the form line is empty. Copy the forms as they are now, before any change for the rest of 2026.');
+  assert.strictEqual(r.p.el('nx-forms-intro').textContent, 'Needed when your pay changes. Copy each form as it is now, before any change for the rest of 2026, ' +
+    'and leave a box empty if its line is empty.');
   assert.strictEqual(r.p.el('nx-result-title').textContent, 'Your plan for 2027');
   assert.strictEqual(r.p.el('tab-divider-text').textContent, '2026 ends here');
   // Rows "You" and "Spouse"; two columns of paychecks for a couple, one for one person, nothing for someone not working.
@@ -3941,14 +3941,17 @@ test('plan for next year: a couple in the simple view gets one box per form fiel
   for (const k of ['fed', 'ny', 'nj']) for (const f of plan.returns[0][k].people) if (f.line !== 'NONE') adds[k + '.' + f.spouse] = '$' + f.add;
   assert.deepStrictEqual(r.shown, Object.assign({ owe: '$' + plan.headline.owe.toLocaleString('en-US') }, adds));
   assert.strictEqual(r.text, 'If you change nothing, you would owe about $' + plan.headline.owe.toLocaleString('en-US') + ' for 2027. ' +
-    'Make these changes and you come out about even. Each box below is one field on a real form, with what to write in it. Per paycheck. ' +
+    'Make these changes and you come out about even. What to write on each form, per paycheck: ' +
     'You Form W-4 (federal) Step 4(c), "Extra withholding" what is there now + ' + adds['fed.0'] + ' Form IT-2104 (New York) Line 3, "New York State amount" what is there now + ' + adds['ny.0'] +
     ' Spouse Form W-4 (federal) Step 4(c), "Extra withholding" what is there now + ' + adds['fed.1'] +
     ' Form NJ-W4 (New Jersey) Line 5, "Additional amount you want deducted from each pay" what is there now + ' + adds['nj.1'] +
-    ' Uses the tax taken out in 2026. At the same pay, 2027 paychecks can take out slightly less (new tables), so you could owe a little. For an exact number, copy your current forms below. ' +
-    'If you got 27 paychecks every two weeks or 53 weekly in 2026 and get one fewer in 2027, about one paycheck\'s tax less is taken out. ' +
-    'Give the new forms to your employer before your first 2027 paycheck. A form for next year does not change this year\'s pay, ' +
-    'and an employer must start it by the first pay period ending 30 days after getting it.');
+    ' Based on the tax taken out in 2026. New 2027 tables can take out slightly less at the same pay, so you could owe a little; copy your current forms above for an exact number. ' +
+    'Give the new forms to your employer before your first 2027 paycheck.');
+  // The longer notes (S17, the rest of S21) are under "More".
+  assert.ok(r.moreText.includes('If you got 27 paychecks every two weeks or 53 weekly in 2026 and get one fewer in 2027, about one paycheck\'s tax less is taken out.'), r.moreText);
+  assert.ok(r.moreText.includes('A form for next year does not change this year\'s pay, and an employer must start it by the first pay period ending 30 days after getting it.'));
+  // At most three short notes in view.
+  assert.ok(r.p.el('nx-tail').innerHTML.split('<li>').length - 1 <= 3);
   // docs/spec.md S21 quotes its sources in parentheses; the page leaves them out (CLAUDE.md rule 6).
   assert.ok(!/Pub 15|K6|section 16/.test(r.text));
   // S13: two people share an increase, so the share choice shows under the people.
@@ -3958,7 +3961,7 @@ test('plan for next year: a couple in the simple view gets one box per form fiel
   const base = loadPage().engine, params = Object.assign({}, base.PARAMS);
   params[2027] = Object.assign({}, params[2027], { paycheck: Object.assign({}, params[2027].paycheck, { samePayTakesOutLess: null }) });
   const s16 = nextPage(NX_COUPLE, { engine: Object.assign({}, base, { PARAMS: params }) });
-  assert.ok(s16.text.includes('Uses the tax taken out in 2026. 2027 paychecks can take out more or less at the same pay. For an exact number, copy your current forms below.'));
+  assert.ok(s16.text.includes('Based on the tax taken out in 2026. 2027 paychecks can take out more or less at the same pay; copy your current forms above for an exact number.'));
   assert.ok(!s16.text.includes('slightly less'));
 });
 test('plan for next year: a couple in the exact view after a raise writes whole values, with S19 and S20', () => {
@@ -3970,10 +3973,13 @@ test('plan for next year: a couple in the exact view after a raise writes whole 
   assert.strictEqual(r.shown['fed.0'], cents(fed.people[0].write));
   assert.strictEqual(r.shown['fed.1'], cents(fed.people[1].write));
   assert.ok(r.text.includes('Spouse Form W-4 (federal) Step 4(c), "Extra withholding" write ' + cents(fed.people[1].write)));
-  assert.ok(r.text.includes('Your employer may round cents differently; this can change the year by about $1 for each tax.'));
+  assert.ok(r.moreText.includes('Your employer may round cents differently; this can change the year by about $1 for each tax.'));
   const gap = ['fed', 'ny', 'nyc', 'yonkers', 'nj'].reduce((a, k) => a + (plan.returns[0][k].route === 'EXACT' ? plan.returns[0][k].readingGap : 0), 0);
-  if (gap > 0) assert.ok(r.text.includes('the plan uses the way that takes out less, so you may get up to about $' + gap + ' back.'), r.text);
-  assert.ok(!r.text.includes('Uses the tax taken out in 2026.'), 'no simple-route line');
+  if (gap > 0) assert.ok(r.moreText.includes('slightly different ways. The plan uses the way that takes out less, so you may get up to about $' + gap + ' back.'), r.moreText);
+  assert.ok(!/cafeteria|single rate box/.test(r.text + r.moreText), 'no jargon');
+  assert.ok(!r.text.includes('Based on the tax taken out in 2026.'), 'no simple-route line');
+  // One owed and one back: the headline names which taxes (S9).
+  if (plan.headline.owe > 0 && plan.headline.back > 0) assert.ok(/^If you change nothing, you would owe about \$[\d,]+ in [A-Za-z ,]+ tax for 2027 and get about \$[\d,]+ of [A-Za-z ,]+ tax back\./.test(r.text), r.text);
   // More: how this was figured, per tax, from your forms.
   assert.ok(r.moreText.startsWith('How this was figured Federal: tax for 2027 $' + fed.tax.toLocaleString('en-US') + '; on track to be taken out $' + fed.projected.toLocaleString('en-US') +
     ' (from your forms); paychecks: you 26, your spouse 24.'), r.moreText);
@@ -3988,20 +3994,24 @@ test('plan for next year: one person, and what to fill in when the plan cannot b
   assert.strictEqual(one.p.el('w4-share-field').hidden, true, 'no share for one person');
   // No paychecks: the plan asks for them.
   const none = nextPage(Object.assign({}, NX_SINGLE, { 's0-nx-paychecks': '' }), { status: 'single' });
-  assert.ok(none.text.includes('Enter how many paychecks you will get in 2027.') || none.text.includes('enter how many paychecks you will get'), none.text);
+  assert.ok(none.text.includes('Enter how many paychecks you will get in 2027.') || none.text.includes('Enter how many paychecks you will get.'), none.text);
   // Pay changed with no forms: copy the forms. For a couple whose other pay did not change, the joint note.
   const raise = nextPage(Object.assign({}, NX_COUPLE, { 's0-nx-pay': '160,000' }));
   assert.strictEqual(raise.plan.headline.kind, 'INCOMPLETE');
-  assert.ok(raise.text.startsWith('To see your plan for 2027, fill in: Federal: copy your Form W-4 under For an exact plan.'), raise.text);
+  assert.ok(raise.text.startsWith('To see your plan for 2027, fill in: Federal: copy your Form W-4 into "For an exact plan" above.'), raise.text);
+  // The other-state question as a plain sentence, not a quoted question (S12).
+  if (raise.plan.returns[0].nj.exactBlockedBy === 'FORMS_MISSING' && raise.plan.returns[0].nj.exactBlockedSpouse === 0) {
+    assert.ok(raise.text.includes('New Jersey: under "For an exact plan" above, say whether your New York employer takes New Jersey tax out of your pay.'), raise.text);
+  }
   const both = raise.plan.returns[0].fed.exactBlockedSpouse === 1;
   assert.ok(!both || raise.text.includes('The tax already taken out is one total for both of you, so each of you needs the form.'));
   assert.ok(!raise.html.includes('class="ff"'), 'no field boxes while nothing is worked out');
   // Prior withholding blank and pay unchanged.
   const blank = nextPage(Object.assign({}, NX_SINGLE, { 'wh-nj': '' }), { status: 'single' });
-  assert.ok(blank.text.includes('New Jersey: enter the New Jersey income tax taken out in 2026 under Tax already taken out, or copy your forms under For an exact plan.'), blank.text);
+  assert.ok(blank.text.includes('New Jersey: enter the New Jersey income tax taken out in 2026 under "Tax already taken out", or copy your forms into "For an exact plan" above.'), blank.text);
   // Paychecks the exact plan does not cover.
   const odd = nextPage(Object.assign({}, NX_SINGLE, { 's0-nx-pay': '80,000', 's0-nx-paychecks': '10', 's0-nx-w4-status': 'single', 's0-nx-nj-box': '1' }), { status: 'single' });
-  assert.ok(odd.text.includes('the exact plan works for 12, 24, 26 or 52 paychecks (27 or 53 in a year with an extra payday)'), odd.text);
+  assert.ok(odd.text.includes('The exact plan works for 12, 24, 26 or 52 paychecks (27 or 53 in a year with an extra payday).'), odd.text);
   // The other state's tax taken out: not covered when pay changes.
   const other = nextPage(Object.assign({}, NX_COUPLE, NX_FORMS, { 's0-nx-pay': '160,000', 's0-nx-other': 'yes' }));
   assert.ok(other.text.includes('New Jersey for you is not covered when pay changes: no rule says how much a New York employer takes out for New Jersey.'), other.text);
@@ -4021,7 +4031,7 @@ test('plan for next year: over-withheld lines, the Step 3 note while 2027 is pro
   const r = nextPage(Object.assign({}, NX_SINGLE, { 'wh-fed': '30,000' }), { status: 'single' });
   const fed = r.plan.returns[0].fed;
   assert.strictEqual(fed.status, 'OVER_WITHHELD');
-  assert.ok(r.text.includes('Federal: about $' + (-fed.balance).toLocaleString('en-US') + ' more than needed would be taken out in 2027. You get it back when you file. To lower it, copy your current forms below.'), r.text);
+  assert.ok(r.text.includes('Federal: to take out about $' + (-fed.balance).toLocaleString('en-US') + ' less, copy your current forms above.'), r.text);
   assert.ok(r.text.includes('How to lower federal withholding with Step 3 of Form W-4 is not shown for 2027: the 2027 form is a draft and the IRS has not published its 2027 instructions for it.'));
   const leave = nextPage(Object.assign({}, NX_SINGLE, { 'wh-fed': '30,000', 'wh-nj': '9,000' }), { status: 'single' });
   if (leave.plan.headline.kind === 'REFUND' && !leave.html.includes('class="ff"')) assert.ok(leave.text.includes('You can leave your forms alone.'), leave.text);

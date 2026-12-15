@@ -1249,6 +1249,18 @@ function checkHsa(dom, input, eng, label) {
             const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
               bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5) })`));
             assert.ok(m.sw <= W && !m.bad.length, `${W}px: ${JSON.stringify(m)}`);
+            // The forms to copy: every label on one line and not cut, the boxes of a grid row at one height, no option text cut in its select.
+            const g = JSON.parse(await page.evalJs(`(() => { const d = document.getElementById('nx-forms'), was = d.open; d.open = true;
+              const cut = [...d.querySelectorAll('.nx-grid label')].filter(l => l.offsetParent && (l.scrollWidth > l.clientWidth + 0.5 || l.getBoundingClientRect().height > 26)).map(l => l.htmlFor);
+              const rows = [...d.querySelectorAll('.nx-grid')].filter(x => x.offsetParent).flatMap(grid => {
+                const tops = {}; [...grid.querySelectorAll('label')].filter(l => l.offsetParent).forEach(l => { const box = document.getElementById(l.htmlFor);
+                  const k = Math.round(l.getBoundingClientRect().top); (tops[k] = tops[k] || []).push(Math.round(box.getBoundingClientRect().top)); });
+                return Object.values(tops).filter(t => Math.max(...t) - Math.min(...t) > 1); });
+              const ctx = document.createElement('canvas').getContext('2d');
+              const wide = [...d.querySelectorAll('select')].filter(s => s.offsetParent).filter(s => { ctx.font = getComputedStyle(s).font;
+                return [...s.options].some(o => ctx.measureText(o.text).width > s.clientWidth - 34); }).map(s => s.id);
+              d.open = was; return JSON.stringify({ cut, rows, wide }); })()`));
+            assert.deepStrictEqual(g, { cut: [], rows: [], wide: [] }, `${W}px forms grid`);
           }
         } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         // Saved per year: the same plan after a reload, and exported under nextYear.

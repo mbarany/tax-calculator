@@ -100,6 +100,10 @@ Ruling: the predicted effect of any advised change is found by calling the secti
 
 Other differences in `tests/diff/report.md`: every remaining differing key (`headline.afterBack`) follows from the federal `balanceAfter` above. No other silence in section 20 was found.
 
+### 2026-12-15: Simple plan 18. Page wording pass
+
+The owner found the built step "way too wordy" and "very clunky and not simple". Page only; no engine output changes. (1) S7: each form is one even grid with one-line labels; the line's printed words move into the box as placeholder and title, and long choice words are shortened with the form's full words kept as the option's title, so no box is cut on a phone. (2) S9: when one tax is owed and another comes back, the headline is one sentence naming which ("owe about $14,088 in federal and New Jersey tax ... and get about $90 of New York State tax back"). (3) S11, S12: the over-withheld line no longer repeats the amount the headline already gives; the to-do texts point "above" to the fold that sits above the result, and the other-state item is a sentence, not a quoted question. (4) 20.8.4: at most three short notes under the result; S17, S19, S20 and the second sentence of S21 move to "More". S19 drops "cafeteria plans" and "higher single rate box" for "slightly different ways". (5) At 360 wide a step's warning badge no longer sits on its icon (CSS only).
+
 ## 2026-12-15: Employer withholding per paycheck
 
 `docs/spec.md` section 19 adds pure functions for what an employer takes out of one paycheck (federal Pub 15-T Worksheet 1A; NYS-50-T Methods 2, 3 and 7 for New York State, New York City and Yonkers; the NJ-WT percentage method) for 2026 and 2027, from `research/35`, so the W-4 helper can later model next year's employer tables instead of assuming each paycheck repeats the latest one. Nothing uses them yet. Entries Paycheck 1 to 7 record the choices.
