@@ -1,0 +1,28 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-15",
+  "years": {
+    "2025": {
+      "filing": "single",
+      "you": { "work": "NJ", "salary": 78000,
+        "nextYear": { "paychecks": 26 } },
+      "withheld": { "fed": 8000, "nj": 1900 }
+    },
+    "2026": {
+      "home": "NYC",
+      "you": { "work": "NY", "salary": 150000,
+        "nextYear": { "pay": 160000, "paychecks": 26,
+          "w4": { "status": "joint", "step2": true, "step3": 2000, "step4a": 500, "step4b": 1000, "step4c": 25 },
+          "it2104": { "status": "married", "line1": 1, "line2": 0, "line3": 10, "line4": 5 },
+          "otherStateTax": "no" } },
+      "spouse": { "work": "NJ", "salary": 90000,
+        "nextYear": { "pay": 90000, "paychecks": 24,
+          "w4": { "status": "joint", "step2": true },
+          "it2104": { "status": "married", "line1": 0, "line2": 0, "line4": 0, "line5": 0, "nyPercent": 100, "yonkersPercent": 50 },
+          "njw4": { "filingBox": 2, "rate": "B", "line4": 1, "line5": 10 },
+          "otherStateTax": "no" } },
+      "withheld": { "fed": 24000, "ny": 7500, "nyc": 3000, "nj": 2500 }
+    }
+  }
+}

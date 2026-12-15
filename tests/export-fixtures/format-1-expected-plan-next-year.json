@@ -1,0 +1,661 @@
+{
+  "fixtures": {
+    "format-1-plan-next-year.json": {
+      "2025": {
+        "input": {
+          "year": 2025,
+          "spouses": [
+            {
+              "workState": "NJ",
+              "salary": 78000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 8000,
+                "ny": null,
+                "nj": 1900
+              }
+            },
+            {
+              "workState": "none",
+              "salary": 0,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "single"
+        },
+        "results": {
+          "fed_wages": 78000,
+          "fed_agi": 78000,
+          "fed_std_deduction": 15750,
+          "fed_salt_deduction": 2521,
+          "fed_itemized_total": 2521,
+          "fed_taxable_income": 62250,
+          "fed_regular_tax": 8615,
+          "fed_total_tax": 8615,
+          "fed_withheld": 8000,
+          "fed_balance": 615,
+          "ss_a": 4836,
+          "medicare_a": 1131,
+          "nj_ui_a": 184,
+          "nj_tdi_a": 179,
+          "nj_fli_a": 257,
+          "payroll_total": 6587
+        },
+        "confirmedNotes": 0,
+        "nextYearInput": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NJ",
+              "salary": 78000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "nextYear": {
+                "priorSalary": 78000,
+                "priorWithheld": {
+                  "fed": 8000,
+                  "nj": 1900
+                },
+                "paychecks": 26
+              }
+            },
+            {
+              "workState": "none",
+              "salary": 0,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "filingStatus": "single"
+        },
+        "nextYearPlan": {
+          "returns": [
+            {
+              "people": [
+                0
+              ],
+              "fed": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "route": "SIMPLE",
+                "exactBlockedBy": "FORMS_MISSING",
+                "exactBlockedSpouse": 0,
+                "simpleBlockedBy": null,
+                "tax": 8336,
+                "projected": 8000,
+                "balance": 336,
+                "balanceAfter": -2,
+                "tolerance": 25,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "W4_STEP4C",
+                    "share": 336,
+                    "paychecks": 26,
+                    "add": 13,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "ny": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "nyc": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "yonkers": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "nj": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "route": "SIMPLE",
+                "exactBlockedBy": "FORMS_MISSING",
+                "exactBlockedSpouse": 0,
+                "simpleBlockedBy": null,
+                "tax": 2780,
+                "projected": 1900,
+                "balance": 880,
+                "balanceAfter": -4,
+                "tolerance": 25,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NJW4_LINE5",
+                    "share": 880,
+                    "paychecks": 26,
+                    "add": 34,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              }
+            }
+          ],
+          "persons": [
+            {
+              "payChanged": false,
+              "paychecks": 26,
+              "tableN": 26
+            },
+            null
+          ],
+          "headline": {
+            "kind": "OWE",
+            "owe": 1216,
+            "back": 0,
+            "after": "EVEN",
+            "afterBack": 0
+          },
+          "warnings": []
+        }
+      },
+      "2026": {
+        "input": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 150000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 24000,
+                "ny": 7500,
+                "nj": 2500,
+                "nyc": 3000
+              }
+            },
+            {
+              "workState": "NJ",
+              "salary": 90000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null,
+                "nyc": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "home": "NYC"
+        },
+        "results": {
+          "fed_wages": 240000,
+          "fed_agi": 240000,
+          "fed_std_deduction": 32200,
+          "fed_salt_deduction": 14012,
+          "fed_itemized_total": 14012,
+          "fed_taxable_income": 207800,
+          "fed_regular_tax": 35140,
+          "fed_total_tax": 35140,
+          "fed_withheld": 24000,
+          "fed_balance": 11140,
+          "ss_a": 9300,
+          "medicare_a": 2175,
+          "nj_ui_a": 0,
+          "nj_tdi_a": 0,
+          "nj_fli_a": 0,
+          "payroll_total": 19371
+        },
+        "confirmedNotes": 0,
+        "nextYearInput": {
+          "year": 2027,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 160000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "nextYear": {
+                "priorSalary": 150000,
+                "priorWithheld": {
+                  "fed": 24000,
+                  "ny": 7500,
+                  "nj": 2500,
+                  "nyc": 3000
+                },
+                "paychecks": 26,
+                "w4": {
+                  "status": "joint",
+                  "step2": true,
+                  "step3": 2000,
+                  "step4a": 500,
+                  "step4b": 1000,
+                  "step4c": 25
+                },
+                "it2104": {
+                  "status": "married",
+                  "line1": 1,
+                  "line2": 0,
+                  "line3": 10,
+                  "line4": 5
+                }
+              }
+            },
+            {
+              "workState": "NJ",
+              "salary": 90000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "nextYear": {
+                "priorSalary": 90000,
+                "paychecks": 24,
+                "w4": {
+                  "status": "joint",
+                  "step2": true
+                },
+                "njw4": {
+                  "filingBox": 2,
+                  "rate": "B",
+                  "line4": 1,
+                  "line5": 10
+                },
+                "otherStateTax": "no"
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          },
+          "home": "NYC"
+        },
+        "nextYearPlan": {
+          "returns": [
+            {
+              "people": [
+                0,
+                1
+              ],
+              "fed": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": "PAY_CHANGED",
+                "tax": 36779,
+                "projected": 35978,
+                "balance": 801,
+                "balanceAfter": -7,
+                "tolerance": 48,
+                "readingGap": 17,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "W4_STEP4C",
+                    "share": 513,
+                    "paychecks": 26,
+                    "add": 0,
+                    "current": 2500,
+                    "write": 4500
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "W4_STEP4C",
+                    "share": 288,
+                    "paychecks": 24,
+                    "add": 0,
+                    "current": 0,
+                    "write": 1200
+                  }
+                ]
+              },
+              "ny": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": "PAY_CHANGED",
+                "tax": 9337,
+                "projected": 9034,
+                "balance": 303,
+                "balanceAfter": -9,
+                "tolerance": 25,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "IT2104_LINE3",
+                    "share": 303,
+                    "paychecks": 26,
+                    "add": 0,
+                    "current": 1000,
+                    "write": 2200
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 24,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "nyc": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": "PAY_CHANGED",
+                "tax": 8198,
+                "projected": 6382,
+                "balance": 1816,
+                "balanceAfter": -4,
+                "tolerance": 25,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "IT2104_LINE4",
+                    "share": 1816,
+                    "paychecks": 26,
+                    "add": 0,
+                    "current": 500,
+                    "write": 7500
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 24,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "yonkers": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "nj": {
+                "status": "INCREASE",
+                "reason": "NONE",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": "PAY_CHANGED",
+                "tax": 4232,
+                "projected": 2620,
+                "balance": 1612,
+                "balanceAfter": -20,
+                "tolerance": 23,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 26,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NJW4_LINE5",
+                    "share": 1612,
+                    "paychecks": 24,
+                    "add": 0,
+                    "current": 1000,
+                    "write": 7800
+                  }
+                ]
+              }
+            }
+          ],
+          "persons": [
+            {
+              "payChanged": true,
+              "paychecks": 26,
+              "tableN": 26
+            },
+            {
+              "payChanged": false,
+              "paychecks": 24,
+              "tableN": 24
+            }
+          ],
+          "headline": {
+            "kind": "OWE",
+            "owe": 4532,
+            "back": 0,
+            "after": "EVEN",
+            "afterBack": 0
+          },
+          "warnings": []
+        }
+      }
+    }
+  },
+  "about": "Expected results for format-1-plan-next-year.json (the plan for next year, docs/spec.md section 20). Recorded from the page; the plan numbers come from the engine."
+}
