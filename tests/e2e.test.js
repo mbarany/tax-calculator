@@ -1227,7 +1227,8 @@ function checkHsa(dom, input, eng, label) {
       const base = await page.pageInput();
       for (const id of ['s0-ps-freq', 's1-ps-freq']) await page.choose(id, 'semimonthly');
       await page.blur(); await page.settle();
-      const bodyText = () => page.evalJs('document.body.textContent');
+      // Every text node outside scripts and styles, shown or folded away (the inline script holds the warning words too).
+      const bodyText = () => page.evalJs("(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let t = '', n; while ((n = w.nextNode())) if (!n.parentElement.closest('script, style')) t += n.nodeValue + ' '; return t; })()");
       const sum = () => page.evalJs("document.getElementById('w4-catchup-sum').textContent");
       for (const reload of [false, true]) {
         if (reload) await page.load({ keep: true });
