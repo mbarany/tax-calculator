@@ -18,6 +18,8 @@ const EIC_ORACLE = { 2025: loadJson('eic-2025.json'), 2026: loadJson('eic-2026.j
 // research 09 sec 1a
 const EIC_THRESHOLD = { 2025: [17730, 30470, 30470, 30470], 2026: [18140, 31160, 31160, 31160] };
 const EIC_INV_LIMIT = { 2025: 11950, 2026: 12200 };
+// Years with an EIC oracle table (tests/oracle-data); 2027 has none (spec 18.10), so its EIC is checked by the diff only.
+const hasEicOracle = year => !!EIC_ORACLE[year];
 
 // Research 09 sec 1b: EIC Table lookup (oracle rows) and EIC Worksheet A.
 function eicLookup(year, n, amount) {
@@ -320,4 +322,4 @@ function cliffExplanation(key, sm) {
 }
 const nyPctNote = 'Cause: engine rounds NY wages per spouse including Form 2441 line 26 («E:roundHalfUp(s.box1 + s.taxableBenefits) : 0») while fed_wages rounds the joint total, so per-spouse rounding can push the NY column $1 above the federal column; IT-203 line 31 NY column should be capped at the federal amount.';
 module.exports = { nyPctNote, classify, byId, list: D, setOrder, eicResearch, eicVerdict, negativeSavingsCause, negativeSavingsNote,
-  negativeSavingsExplanation, swapCause, cliffExplanation };
+  negativeSavingsExplanation, swapCause, cliffExplanation, hasEicOracle };

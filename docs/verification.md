@@ -137,6 +137,19 @@ Not fetched: the Social Security Administration's contribution and benefit base 
 
 Run state on 2026-12-14: `node tests/vectors.test.js` 5,001 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 6,633 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 202 passed, 0 failed; `node tests/e2e.test.js` 165 passed, 0 failed (two runs in a row on a quiet machine; earlier runs made while another process was rebuilding `tax-calculator.html` each failed one or two different checks on the footer, the build line or the export download, and are not counted).
 
+## Tax year 2027 and the next-year plan
+
+State in the repo on 2026-12-14. Rules: `docs/spec.md` section 18.
+
+| Check | Result | Source |
+|---|---|---|
+| Generated sets | `nextyear-*`, seed 20371214, appended after every earlier set (the first 236,112 scenarios are unchanged). `nextyear-2027-*`: the spec 18.14 R cases, the first boundary set run on 2027, bracket edges per status and home, the state and local tax threshold, the Social Security wage limit, the New Jersey wage bases and the New York disability and family leave maximums at -1 / at / +1, a status x home x job x income grid from 0 to 30,000,000, children in each page age group, itemizers, Social Security box entries, withholding, and fuzz. `nextyear-plan-*`: next-year inputs built exactly as spec 18.4 and 18.5 say (every withheld-so-far 0, paychecks left = the standard count, latest-paycheck amounts 0, blank, near the tax, over-withheld; next-year box blank, 0, 1, 2, N - 1, N, above N), plan years 2027 and 2026, spec 18.14 cases 0 to 9; `nextyear-plan-bad`: malformed stubs | `tests/diff/gen.js`, `tests/diff/report.md` |
+| Engine vs reference, sets `nextyear-*` | 23,547 of 23,547 agree on every key (22,325 with year 2027), 0 crashes; whole run 259,659 of 259,659 | `tests/diff/report.md` section "Tax year 2027 and the next-year plan" |
+| Invariants N2 to N7 (spec 18.13), both builds | N2 (whole-year projection) 43,919; N3 (never too late below N) 8,462; N4 (no clamp warning at N) 11,605; N5 (whole-year increase) 5,775; N6 (whole-year federal decrease) 1,731; N7 joint swap 2,362, separate share ignored 2,552, separate spouse alone 1,568. All hold. N1 is section 16.11 on every next-year household with a stub plus full agreement; N8 and N9 are page tests | `tests/diff/report.md` section "Next-year invariants" |
+| N10, 2025 and 2026 unchanged | The first 236,112 scenarios: inputs byte-identical to `origin/main` 505859a's generator, and the current engine's full results (detail included) byte-identical to `origin/main` 505859a's engine (one-off check). Every run then checks each earlier set's input and engine hashes against `tests/diff/baseline-2025-2026.json` (written by `tests/diff/baseline.js` from that engine): 127 of 127 sets match. Engine only: the reference's 2026 output changed on purpose (it now gives the New York State provisional note) | `tests/diff/baseline.js`, `tests/diff/report.md` |
+
+No 2027 earned income credit table exists in `tests/oracle-data`, so the EIC oracle checks run for 2025 and 2026 only. The provisional notes (New York State, New York City, Yonkers) are compared as exact strings with the year in them; until 2026-12-14 the harness held a pattern for the city and Yonkers notes with "2026" written in and none for the New York State note.
+
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
 Since 2026-12-14 `node tests/diff/run.js` fails (exit 1) on any mismatching household, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"). Before, it failed only when the run itself crashed, so a disagreement or a broken invariant passed and showed only in the report (`docs/decisions.md` 2026-12-14).

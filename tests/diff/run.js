@@ -167,7 +167,7 @@ function shardMain() {
   const idx = scen.map((s, k) => k).filter(own), mine = idx.map(k => scen[k]);
   const rerunCases = [['invariants', statusInvariantCases(scen)], ['home invariants', homeInvariantCases(scen)],
     ['helper invariant 2', planInvariantCases(scen)], ['ny10 reruns', ny10Reruns(scen).map(r => ({ i: r.i, input: r.x }))],
-    ['social security invariants', ssInvariantCases(scen)]]
+    ['social security invariants', ssInvariantCases(scen)], ['next-year invariants', nextInvariantCases(scen)]]
     .map(([what, V]) => [what, V.filter(v => own(v.i))]);
   // Engine: the scenarios, the engineValues calls runInvariants makes on them (recorded), and the reruns.
   const engGroups = [];
@@ -351,7 +351,9 @@ const homeOf = inp => (typeof inp.home === 'string' && HOMES.includes(inp.home) 
 const isHomeSet = set => set.startsWith('home-') || set.startsWith('nj-yonkers-') || isMfsUnsettledSet(set);
 const isMfsUnsettledSet = set => set.startsWith('mfs-unsettled-');
 // Warnings the draft adds (section 3, 8E.3, 14); compared as a sorted list (the draft does not fix their order).
-const NEW_WARNING = /^(Unknown home |Spouse [12] has a Yonkers job marked|You have a Yonkers job marked|New York City tax withheld|Yonkers tax withheld|Yonkers earnings tax reduced|New York City 2026 tax is provisional|Yonkers 2026 tax is provisional|Filing separately while living together|spouse [AB] (New York City|Yonkers) withholding was negative)/;
+// The three provisional notes name the tax year computed (ruling Next year 23), so the year is not fixed here; the New
+// York State note ("Provisional: NY <year> forms ...") is compared as well since both builds emit it (spec 18, Next year 23).
+const NEW_WARNING = /^(Unknown home |Spouse [12] has a Yonkers job marked|You have a Yonkers job marked|New York City tax withheld|Yonkers tax withheld|Yonkers earnings tax reduced|New York City \d{4} tax is provisional|Yonkers \d{4} tax is provisional|Provisional: NY \d{4} forms not yet published|Filing separately while living together|spouse [AB] (New York City|Yonkers) withholding was negative)/;
 // ruling 6: warning order is not part of the contract, so whole lists compare sorted
 const sortedWarnings = x => JSON.stringify((Array.isArray(x.warnings) ? x.warnings : []).map(String).sort());
 const newWarnings = x => (Array.isArray(x.warnings) ? x.warnings.filter(w => NEW_WARNING.test(String(w))).map(String).sort() : []);
@@ -546,12 +548,12 @@ function main() {
     diffs.forEach(k => { perKeyDiff[k] = (perKeyDiff[k] || 0) + 1; });
     const st = statusGroup(s.input), hm = homeOf(s.input);
     let tags = [];
-    if ((st === 'joint' || st === 'unknown') && hm === 'NJ' && !isHomeSet(s.set) && !isPlanSet(s.set) && !isSsSet(s.set)) {
+    if ((st === 'joint' || st === 'unknown') && hm === 'NJ' && !isHomeSet(s.set) && !isPlanSet(s.set) && !isSsSet(s.set) && !isNextSet(s.set)) {
       const hd = diffs.filter(k => ORDER.includes(k));
       if (hd.length) tags = DIAG.classify({ s, input: s.input, e, r, ev: e.values, rv: r.values, diffs: hd, earliest: hd[0] });
     }
     mism.push({ id: s.id, set: s.set, label: s.label, status: st, home: hm, earliest: diffs[0], diffs, tags,
-      root: tags[0] || (isSsSet(s.set) ? `SS_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : isPlanSet(s.set) ? `PLAN_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : hm !== 'NJ' || isHomeSet(s.set) ? `HOME_${hm.toUpperCase()}_${st.toUpperCase()}:${baseKey(diffs[0])}`
+      root: tags[0] || (isNextSet(s.set) ? `NEXT_${s.input.year}_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : isSsSet(s.set) ? `SS_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : isPlanSet(s.set) ? `PLAN_${st.toUpperCase()}:${planKeyNorm(baseKey(diffs[0]))}` : hm !== 'NJ' || isHomeSet(s.set) ? `HOME_${hm.toUpperCase()}_${st.toUpperCase()}:${baseKey(diffs[0])}`
         : st === 'joint' ? 'UNCLASSIFIED:' + diffs[0] : `STATUS_${st.toUpperCase()}:${baseKey(diffs[0])}`), input: s.input,
       engine: pick(e, diffs, 'engine'), reference: pick(r, diffs, 'reference') });
   });
@@ -576,7 +578,7 @@ function main() {
 
   // EIC verdicts against the research 09 oracle (per mismatch with fed_eitc differing).
   mism.forEach(m => {
-    if (m.diffs.includes('fed_eitc') && statusOf(scen[m.id].input) === 'joint') {
+    if (m.diffs.includes('fed_eitc') && statusOf(scen[m.id].input) === 'joint' && DIAG.hasEicOracle(scen[m.id].input.year)) {
       const i = m.id; m.eic = DIAG.eicVerdict({ input: scen[i].input, ev: eng[i].values, rv: ref[i].values });
     }
   });
@@ -623,6 +625,8 @@ function main() {
   const HI = homeInvariants(scen, eng, ref);
   const PI = planInvariants(scen, eng, ref);
   const SSI = ssInvariants(scen, eng, ref);
+  const NXI = nextInvariants(scen, eng, ref);
+  const N10 = baselineCheck(scen, eng);
 
   // ---------------------------------------------------------------- write outputs
   const total = scen.length;
@@ -634,7 +638,7 @@ function main() {
     groups: groupList.map(g => ({ root: g.root, title: g.diag ? g.diag.title : null, wrong: g.diag ? g.diag.wrong : null, count: g.count, earliestKeys: g.earliestKeys,
       smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
     mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json, planInvariants: PI.json,
-    socialSecurityInvariants: SSI.json
+    socialSecurityInvariants: SSI.json, nextYearInvariants: NXI.json
   }, null, 1));
 
   const L = [];
@@ -667,6 +671,24 @@ function main() {
   L.push(amtLimitLine(scen, eng, ref, mismSet));
   L.push(planLine(scen, eng, ref, mismSet));
   L.push(ssLine(scen, eng, ref, mismSet));
+  {
+    const nx = scen.filter(s => isNextSet(s.set)), nxAgree = nx.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    const y27 = scen.filter(s => s.input.year === 2027), y27Agree = y27.filter(s => !mismSet.has(s.id) && !eng[s.id].error && !ref[s.id].error).length;
+    L.push(`Tax year 2027 and the next-year plan (sets nextyear-*, docs/spec.md section 18): ${nxAgree} of ${nx.length} agree on every key; scenarios with year 2027: ${y27Agree} of ${y27.length}.`);
+    console.log(`next-year sets agree ${nxAgree}/${nx.length}; year 2027 ${y27Agree}/${y27.length}`);
+  }
+  L.push(N10);
+  {   // the provisional notes name the year computed (ruling Next year 23); compared as exact strings in warnings(new)
+    const PROV = [['NY State', /^Provisional: NY \d{4} forms not yet published/], ['New York City', /^New York City \d{4} tax is provisional/], ['Yonkers', /^Yonkers \d{4} tax is provisional/]];
+    const C = {};
+    scen.forEach((s, i) => {
+      for (const [side, x] of [['engine', eng[i]], ['reference', ref[i]]]) {
+        if (x.error || !Array.isArray(x.warnings)) continue;
+        for (const [name, re] of PROV) if (x.warnings.some(w => re.test(String(w)))) { const k = `${name} ${s.input.year}`; C[k] = C[k] || { engine: 0, reference: 0 }; C[k][side]++; }
+      }
+    });
+    L.push(`Provisional notes (exact strings, compared per scenario): ${Object.keys(C).sort().map(k => `${k} engine ${C[k].engine}, reference ${C[k].reference}`).join('; ') || 'none'}.`);
+  }
   L.push(`Mismatching scenarios: ${mism.length}. Root-cause groups: ${groupList.length}. Crashes / NaN / non-integer / missing keys: ${failures.length}.`, '');
   // Per tax year
   {
@@ -750,7 +772,7 @@ function main() {
   {
     let n = 0, eOk = 0, rOk = 0, bothBad = 0; const exE = [], exR = [];
     scen.forEach((s, i) => {
-      if (eng[i].error || ref[i].error || statusOf(s.input) !== 'joint') return;
+      if (eng[i].error || ref[i].error || statusOf(s.input) !== 'joint' || !DIAG.hasEicOracle(s.input.year)) return;
       // each side is checked against the oracle on its own earned income / AGI / investment income
       const want = DIAG.eicResearch(s.input.year, s.input, eng[i].values), wantR = DIAG.eicResearch(s.input.year, s.input, ref[i].values);
       if (want === 0 && wantR === 0 && eng[i].values.fed_eitc === 0 && ref[i].values.fed_eitc === 0) return;
@@ -762,14 +784,14 @@ function main() {
     });
     { const py = {};
       scen.forEach((s, i) => {
-        if (eng[i].error || ref[i].error || statusOf(s.input) !== 'joint') return;
+        if (eng[i].error || ref[i].error || statusOf(s.input) !== 'joint' || !DIAG.hasEicOracle(s.input.year)) return;
         const we = DIAG.eicResearch(s.input.year, s.input, eng[i].values), wr = DIAG.eicResearch(s.input.year, s.input, ref[i].values);
         if (we === 0 && wr === 0 && eng[i].values.fed_eitc === 0 && ref[i].values.fed_eitc === 0) return;
         const o = py[s.input.year] = py[s.input.year] || { n: 0, e: 0, r: 0 };
         o.n++; if (eng[i].values.fed_eitc === we) o.e++; if (ref[i].values.fed_eitc === wr) o.r++;
       });
       L.push(`Per year (EIC scenarios / engine matches oracle / reference matches oracle): ${Object.keys(py).sort().map(y => `${y} ${py[y].n}/${py[y].e}/${py[y].r}`).join('; ')}.`); }
-    L.push(`Joint households only (the oracle table is the joint column). Scenarios with any EIC on either side or in the oracle: ${n}. Engine matches the oracle in ${eOk}, reference in ${rOk}; both wrong in ${bothBad} (these are invisible to the diff when both sides agree). Oracle: research 09 EIC Table rows (tests/oracle-data), Worksheet A, qualifying child under 19 or student under 24, both spouses 25-64 (spec: Scope and what is not covered).`);
+    L.push(`Joint households only (the oracle table is the joint column), 2025 and 2026 only (no 2027 table in tests/oracle-data). Scenarios with any EIC on either side or in the oracle: ${n}. Engine matches the oracle in ${eOk}, reference in ${rOk}; both wrong in ${bothBad} (these are invisible to the diff when both sides agree). Oracle: research 09 EIC Table rows (tests/oracle-data), Worksheet A, qualifying child under 19 or student under 24, both spouses 25-64 (spec: Scope and what is not covered).`);
     const sm = xs => xs.slice().sort((a, b) => complexity(a.s.input) - complexity(b.s.input))[0];
     if (exE.length) { const x = sm(exE); L.push(`- Engine smallest miss #${x.s.id}: \`${compact(x.s.input)}\` engine ${x.got}, oracle ${x.want}.`); }
     if (exR.length) { const x = sm(exR); L.push(`- Reference smallest miss #${x.s.id}: \`${compact(x.s.input)}\` reference ${x.got}, oracle ${x.want}.`); }
@@ -796,6 +818,10 @@ function main() {
   L.push('## Withholding helper invariants (docs/spec.md section 16.11; engine and reference)', '');
   L.push(...PI.md, '');
   L.push(...ssSection(scen, eng, ref, mism));
+  L.push(...nextSection(scen, eng, ref, mism));
+  L.push('## Next-year invariants (docs/spec.md section 18.13; engine and reference)', '');
+  L.push('N1 is section 16.11 on every next-year household with a stub (the helper invariants above include them) plus full agreement on every key; N8 and N9 are page tests. N2 to N7 below run on the page-shaped sets (nextyear-plan-* except nextyear-plan-bad), on READY returns; "active" as section 16.4 defines it: a job, and frequency, checksLeft and payPerCheck all usable.', '');
+  L.push(...NXI.md, '', `- ${N10}`, '');
   L.push('## Extra Social Security invariants (docs/spec.md section 17.7; engine and reference)', '');
   L.push(...SSI.md, '');
   L.push('## New York home invariants (docs/spec.md section 13, home invariants; engine and reference)', '');
@@ -803,9 +829,9 @@ function main() {
   L.push('## Engine invariants (joint households)', '');
   L.push(...INV.md);
   const gate = [...invariantGate([['filing-status invariant', FSI.json], ['home invariant', HI.json], ['helper invariant', PI.json],
-    ['social security invariant', SSI.json]]), ...GATE];
+    ['social security invariant', SSI.json], ['next-year invariant', NXI.json]]), ...GATE];
   L.push('', '## Invariant gate', '');
-  L.push('Every invariant group above, on both sides, fails the run (exit 1) when it has a failure: filing-status, home, helper and extra Social Security invariants, the NJ no-tax threshold invariants, the NY 2026 gift floor option reruns and the engine invariants. Engine invariants 3b, 7a and 7b list expected exceptions, each with the rule that causes it (shown under them); there only an exception no known rule explains counts as a failure.', '');
+  L.push('Every invariant group above, on both sides, fails the run (exit 1) when it has a failure: filing-status, home, helper, extra Social Security and next-year invariants (N2 to N7, and N10 against the baseline), the NJ no-tax threshold invariants, the NY 2026 gift floor option reruns and the engine invariants. Engine invariants 3b, 7a and 7b list expected exceptions, each with the rule that causes it (shown under them); there only an exception no known rule explains counts as a failure.', '');
   L.push(gate.length ? gate.map(g => `- FAILED: ${g}.`).join('\n') : 'No invariant failures on either side.');
   if (STORE && STORE.reruns.size) throw new Error(`assemble: ${[...STORE.reruns.values()].reduce((a, l) => a + l.length, 0)} reference results in the shard files were never used (shards and this run built different reruns)`);
   if (staleAnchors.length) L.push('', `Stale code anchors (implementation changed after diagnosis; re-check these groups): ${[...new Set(staleAnchors)].join('; ')}.`);
@@ -819,6 +845,7 @@ function main() {
   console.log(MU.summary);
   console.log(PI.summary.join('\n'));
   console.log(SSI.summary.join('\n'));
+  console.log(NXI.summary.join('\n'));
   if (mism.length || failures.length) {
     console.log(`FAILED: ${mism.length} mismatching scenarios, ${failures.length} with crashes, NaN, non-integer amounts or missing keys (see tests/diff/report.md)`);
     process.exitCode = 1;
@@ -1081,6 +1108,7 @@ function runInvariants(scen, eng) {
   scen.forEach((s, i) => {
     // ssx-* households carry Yonkers jobs at a New Jersey home; they have their own invariants (section 17.7)
     if (!ok[i] || statusOf(s.input) !== 'joint' || homeOf(s.input) !== 'NJ' || isHomeSet(s.set) || isSsSet(s.set) || !d0(eng[i])) return;
+    if (isNextSet(s.set) && spousesOf(s.input).some(sp => sp && sp.workInYonkers)) return;     // Yonkers earnings tax: home invariants' ground
     const v = eng[i].values, d = eng[i].detail;
     // 1. total_tax = sum of parts
     const parts = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
@@ -1113,7 +1141,7 @@ function runInvariants(scen, eng) {
       if (bad.length) njnjFails.push({ id: s.id, keys: bad });
     }
     // 6. year switch
-    const y = JSON.parse(JSON.stringify(s.input)); y.year = { 2025: 2026, 2026: 2025 }[s.input.year];
+    const y = JSON.parse(JSON.stringify(s.input)); y.year = { 2025: 2026, 2026: 2025, 2027: 2026 }[s.input.year];
     const yv = engineValues(y, invErrors);
     if (!yv) return;
     if (Object.keys(v).every(k => equalVal(k, v[k], yv[k]))) yearSame.push({ id: s.id, s, gross: v.gross_income });
@@ -1176,7 +1204,7 @@ function runInvariants(scen, eng) {
   }
   md.push(`5. No NY worker -> every ny_ value 0: ${njnjFails.length ? njnjFails.length + ' FAILURES, e.g. ' + JSON.stringify(njnjFails[0]) : 'holds everywhere'}.`);
   const yearSameNonzero = yearSame.filter(x => x.gross > 0);
-  md.push(`6. Year switch (2025 -> 2026, 2026 -> 2025) changes results: identical outputs in ${yearSame.length} scenarios, ${yearSameNonzero.length} of them with gross income > 0${yearSameNonzero.length ? ', e.g. #' + yearSameNonzero[0].id + ' `' + C(yearSameNonzero[0].s.input) + '`' : ''}.`);
+  md.push(`6. Year switch (2025 -> 2026, 2026 -> 2025, 2027 -> 2026) changes results: identical outputs in ${yearSame.length} scenarios, ${yearSameNonzero.length} of them with gross income > 0${yearSameNonzero.length ? ', e.g. #' + yearSameNonzero[0].id + ' `' + C(yearSameNonzero[0].s.input) + '`' : ''}.`);
   // Monotonicity
   md.push(`7a. +$1 salary lowers total_tax by more than $3: ${dollarDrops.length} scenarios.`);
   const ddBy = {};
@@ -1327,7 +1355,7 @@ function statusInvariantCases(scen) {
   const V = [];   // {kind, i, input}
   const valid01 = v => v === 0 || v === 1;
   scen.forEach((s, i) => {
-    if (isPlanSet(s.set)) return;     // helper sets: helper invariant 2 checks the existing outputs instead
+    if (isPlanSet(s.set) || isNextPlanSet(s.set)) return;     // helper sets: helper invariant 2 checks the existing outputs instead
     const inp = s.input, st = statusOf(inp), g = statusGroup(inp);
     if (g === 'joint') {        // invariant 1: "joint" and a missing filingStatus give identical results
       const x = clone(inp);
@@ -1650,7 +1678,7 @@ function homeInvariantResults(scen, eng, ref, V, engV, refV) {
 const isPlanSet = set => set.startsWith('plan-');
 // Helper input outside plan-*: ssx-* households with a pay stub (spec 17.8). They get the helper invariants, not invariant 1.
 const hasStub = inp => Array.isArray(inp.spouses) && inp.spouses.some(sp => sp && typeof sp === 'object' && sp.paystub !== undefined);
-const isHelperScenario = s => isPlanSet(s.set) || (isSsSet(s.set) && hasStub(s.input));
+const isHelperScenario = s => isPlanSet(s.set) || ((isSsSet(s.set) || isNextPlanSet(s.set)) && hasStub(s.input));
 const PLAN_KEY = 'withholdingPlan';
 const PLAN_TAXES = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
 const PLAN_TAX_FIELDS = ['status', 'reason', 'tax', 'projected_withheld', 'remaining', 'extra_total', 'direct_payment', 'due_date',
@@ -1784,6 +1812,9 @@ function planSection(scen, eng, ref, mism) {
 // Draft section 11 invariants on both implementations: 1 (no helper input, no withholdingPlan key), 2 (rerun without
 // the helper keys gives identical existing outputs; helper sets), and per tax plan 3, 4, 5, 6, 7, 8, 10.
 const PLAN_DUE = { 2025: '2026-01-15', 2026: '2027-01-15' };      // draft section 10, every tax
+// spec 18.10.7: 2027 federal and New Jersey 2028-01-18, New York (and city, Yonkers) not published, null
+const PLAN_DUE_BY_TAX = { 2027: { fed: '2028-01-18', ny: null, nyc: null, yonkers: null, nj: '2028-01-18' } };
+const planDue = (year, t) => (PLAN_DUE_BY_TAX[year] ? PLAN_DUE_BY_TAX[year][t] : PLAN_DUE[year]);
 function planInvariantCases(scen) {
   const V = [];
   scen.forEach((s, i) => {
@@ -1845,7 +1876,7 @@ function planInvariants(scen, eng, ref) {
           note(side, '6', [p.extra_total, p.direct_payment].every(nn) && [p.tax, p.projected_withheld, p.remaining, p.balance_after].every(z => z === null || Number.isInteger(z)) &&
             p.people.every(q => ['share', 'checks', 'extra_per_check', 'step3_add', 'over_per_check'].every(f => nn(q[f]))), s.id);
           if (p.status === 'PAY_DIRECTLY_TOO_LATE' || p.status === 'PAY_DIRECTLY_NO_LINE') {
-            note(side, '7', p.direct_payment === p.remaining && p.remaining > 0 && p.balance_after === 0 && p.due_date === PLAN_DUE[year], s.id);
+            note(side, '7', p.direct_payment === p.remaining && p.remaining > 0 && p.balance_after === 0 && p.due_date === planDue(year, t), s.id);
           }
           note(side, '8', p.people.every(q => {
             const w = ws(s.input, q.spouse);
@@ -1869,14 +1900,14 @@ function planInvariants(scen, eng, ref) {
     });
   }
   const NAMES = {
-    1: '1. no helper input (every scenario outside plan-* without a pay stub, and plan-none): no withholdingPlan key',
-    2: '2. helper sets (plan-*, and ssx-* households with a pay stub) rerun without paystub and withholdingPlan: filingStatus, home, values, returns and warnings identical, and no withholdingPlan key',
+    1: '1. no helper input (every scenario outside plan-* and nextyear-plan-* without a pay stub, and plan-none): no withholdingPlan key',
+    2: '2. helper sets (plan-*, and ssx-* and nextyear-plan-* households with a pay stub) rerun without paystub and withholdingPlan: filingStatus, home, values, returns and warnings identical, and no withholdingPlan key',
     shape: 'shape: warnings each once; every READY return has five tax plans with people',
     3: '3. split sums: sum of share = |remaining| (INCREASE, DECREASE_*; OVER_WITHHELD: that or 0 when nobody can take it)',
     4: '4. increase covers the shortfall: 0 <= extra_total - remaining <= sum of (checks - 1) over people with a share',
     5: '5. decrease never causes owing: remaining <= balance_after <= 0',
     6: '6. whole dollars; extra, Step 3, over per paycheck, extra_total, direct_payment, share, checks 0 or more',
-    7: '7. pay directly covers it: direct_payment = remaining > 0, balance_after 0, the year\'s due date',
+    7: '7. pay directly covers it: direct_payment = remaining > 0, balance_after 0, the year\'s due date for that tax (2027: spec 18.10.7)',
     8: '8. no line where none is supported, and a line exactly when an amount goes on it',
     10: '10. penalty-free figures 0 or more and at most the shortfall of the same taxes'
   };
@@ -1893,11 +1924,234 @@ function planInvariants(scen, eng, ref) {
   return { md, summary, json };
 }
 
+// ---------------------------------------------------------------- tax year 2027 and the next-year plan (docs/spec.md section 18)
+// Sets nextyear-*: nextyear-2027-* are plain 2027 households; nextyear-plan-* are next-year inputs X' built as the page
+// builds them (18.4, 18.5), nextyear-plan-bad holds stubs the page never builds. Every key is compared above, and section
+// 16's invariants run on them (N1). Below: N2 to N7 of 18.13 on the page-shaped sets, on both implementations.
+const isNextSet = set => set.startsWith('nextyear-');
+const isNextPlanSet = set => set.startsWith('nextyear-plan-');
+const isNextShaped = set => isNextPlanSet(set) && set !== 'nextyear-plan-bad';
+const NEXT_N = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };      // spec 18.7 (Table 3 counts, 2026 and 2027)
+const NEXT_GROUPS = st => (st === 'separate' ? [[0], [1]] : st === 'single' || st === 'hoh' ? [[0]] : [[0, 1]]);
+const nextStub = (inp, i) => { const sp = spousesOf(inp)[i]; return sp && typeof sp === 'object' && sp.paystub && typeof sp.paystub === 'object' && !Array.isArray(sp.paystub) ? sp.paystub : null; };
+// Active person (16.4 "A person is active"): a job, a stub whose frequency, checksLeft and payPerCheck are usable numbers.
+function nextActive(inp, i) {
+  const sp = spousesOf(inp)[i], ps = nextStub(inp, i);
+  if (!ps || !sp || !['NY', 'NJ'].includes(sp.workState)) return null;
+  const N = NEXT_N[ps.frequency];
+  if (!N || typeof ps.checksLeft !== 'number' || !Number.isFinite(ps.checksLeft) || typeof ps.payPerCheck !== 'number' || !Number.isFinite(ps.payPerCheck)) return null;
+  const b = typeof ps.checksBeforeChange === 'number' ? ps.checksBeforeChange : 0;
+  return { i, N, b, ps, weight: Math.max(0, Math.round(ps.payPerCheck * 100)) * ps.checksLeft };
+}
+const nextPc = (ps, t) => { const v = ps.withheldPerCheck && ps.withheldPerCheck[t]; return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) : 0; };
+// Reruns for 16.11 invariants 11 (joint swap) and 12 (separate stands alone) on page-shaped next-year households (N7).
+function nextInvariantCases(scen) {
+  const V = [];
+  scen.forEach((s, i) => {
+    if (!isNextShaped(s.set) || !hasStub(s.input)) return;
+    const inp = s.input, st = statusOf(inp);
+    if (st === 'joint') {
+      const a = nextActive(inp, 0), b = nextActive(inp, 1);
+      const wp = inp.withholdingPlan, sh = wp && typeof wp === 'object' ? wp.extraShareA : undefined;
+      const fourDp = sh === undefined || sh === null || (typeof sh === 'number' && Math.round(sh * 1e4) / 1e4 === sh);
+      // 16.7.4 weights: the custom share (a = s x 10,000 against 10,000 - a, spec 18.14 case 6b) or pay x checksLeft
+      const tied = typeof sh === 'number' ? Math.round(sh * 1e4) * 2 === 1e4 : !!(a && b && a.weight === b.weight);
+      if (!fourDp || tied) return;      // 16.11 invariant 11 holds only then (an exact tie goes to Spouse 1)
+      const x = clone(inp);
+      x.spouses = [x.spouses[1], x.spouses[0]];
+      if (x.dcfsa) x.dcfsa.spouse = x.dcfsa.spouse === 1 ? 0 : 1;
+      if (typeof sh === 'number') x.withholdingPlan.extraShareA = Math.round((1 - sh) * 1e4) / 1e4;
+      V.push({ kind: 'swap', i, input: x });
+    }
+    if (st === 'separate') {
+      const x = clone(inp);
+      if (x.withholdingPlan !== undefined) delete x.withholdingPlan; else x.withholdingPlan = { extraShareA: 0.37 };
+      V.push({ kind: 'share', i, input: x });
+      if (nextStub(inp, 0) && nextStub(inp, 1)) {
+        const y = clone(inp); delete y.spouses[1].paystub;
+        V.push({ kind: 'alone', i, input: y });
+      }
+    }
+  });
+  return V;
+}
+const swapTag = w => String(w).replace(/Spouse ([12])/g, (m, d) => `Spouse ${d === '1' ? 2 : 1}`);
+// A return's plan with the people's spouse indices exchanged and sorted, for invariant 11.
+function swappedReturn(rp) {
+  const out = clone(rp);
+  if (Array.isArray(out.people)) out.people = out.people.map(k => 1 - k).sort();
+  PLAN_TAXES.forEach(t => { if (out[t] && Array.isArray(out[t].people)) out[t].people = out[t].people.map(q => Object.assign({}, q, { spouse: 1 - q.spouse })).sort((p, q) => p.spouse - q.spouse); });
+  return out;
+}
+const sortedPeople = rp => { const out = clone(rp); if (Array.isArray(out.people)) out.people.sort(); PLAN_TAXES.forEach(t => { if (out[t] && Array.isArray(out[t].people)) out[t].people.sort((p, q) => p.spouse - q.spouse); }); return out; };
+function nextInvariants(scen, eng, ref) {
+  const V = nextInvariantCases(scen);
+  const engV = V.map(v => rerunEngine(v.input, 'next-year invariant 7'));
+  const refV = V.length ? referenceResults(V.map(v => v.input), 'next-year invariant 7') : [];
+  const R = {};
+  const note = (side, kind, ok, id) => {
+    const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+    if (ok === null) { o.skipped++; return; }
+    o.n++;
+    if (!ok) { o.fail++; if (o.first === null) o.first = id; }
+  };
+  for (const [side, base, rer] of [['engine', eng, engV], ['reference', ref, refV]]) {
+    scen.forEach((s, i) => {
+      if (!isNextShaped(s.set)) return;
+      const b = base[i], inp = s.input, st = statusOf(inp);
+      if (b.error) { note(side, 'N2', null, s.id); return; }
+      // N4: no clamp warning on the count for a stub with checksLeft = N
+      const pw = hasPlan(b) && Array.isArray(b[PLAN_KEY].warnings) ? b[PLAN_KEY].warnings.map(String) : [];
+      [0, 1].forEach(j => {
+        const ps = nextStub(inp, j);
+        if (ps && NEXT_N[ps.frequency] && ps.checksLeft === NEXT_N[ps.frequency]) note(side, 'N4', !pw.some(w => w.startsWith(`Spouse ${j + 1} paychecks left must be`)), s.id);
+      });
+      if (!hasPlan(b) || !Array.isArray(b[PLAN_KEY].returns)) return;
+      NEXT_GROUPS(st).forEach((g, r) => {
+        const rp = b[PLAN_KEY].returns[r];
+        if (!rp || rp.status !== 'READY') return;
+        const act = g.map(j => nextActive(inp, j)).filter(Boolean);
+        const Nof = k => { const a = nextActive(inp, k); return a ? a.N : null; };
+        // N3: never too late while every active person's next-year box is below N
+        if (act.length && act.every(a => a.b < a.N)) note(side, 'N3', PLAN_TAXES.every(t => !rp[t] || (rp[t].status !== 'PAY_DIRECTLY_TOO_LATE' && rp[t].reason !== 'TOO_LATE')), s.id);
+        PLAN_TAXES.forEach(t => {
+          const p = rp[t];
+          if (!p) return;
+          // N2: the projection is a whole year at N
+          if (p.status !== 'MISSING_INPUT') note(side, 'N2', p.projected_withheld === Math.floor((act.reduce((a, x) => a + nextPc(x.ps, t) * x.N, 0) + 50) / 100), s.id);
+          const E = (p.people || []).filter(q => q.share > 0);
+          const whole = E.length > 0 && E.every(q => q.checks === Nof(q.spouse));
+          // N5: an increase over the whole year
+          if (p.status === 'INCREASE' && whole) {
+            const sumE = (p.people || []).reduce((a, q) => a + q.extra_per_check * q.checks, 0);
+            const d = p.extra_total - p.remaining;
+            note(side, 'N5', p.extra_total === sumE && d >= 0 && d <= E.reduce((a, q) => a + Nof(q.spouse) - 1, 0), s.id);
+          }
+          // N6: a whole-year federal decrease is exact
+          if (p.status === 'DECREASE_STEP3' && whole) note(side, 'N6', E.every(q => q.step3_add === q.share) && p.balance_after === 0, s.id);
+        });
+      });
+    });
+    // N7: 16.11 invariants 11 and 12 (reruns)
+    V.forEach((v, j) => {
+      const b = base[v.i], x = rer[j], id = scen[v.i].id;
+      if (b.error || x.error) { note(side, `N7-${v.kind}`, null, id); return; }
+      const pb = hasPlan(b) ? b[PLAN_KEY] : null, px = hasPlan(x) ? x[PLAN_KEY] : null;
+      let ok;
+      if (v.kind === 'swap') {
+        ok = !pb === !px && (!pb || (Array.isArray(pb.returns) && Array.isArray(px.returns) && pb.returns.length === px.returns.length &&
+          pb.returns.every((rp, r) => JSON.stringify(swappedReturn(rp)) === JSON.stringify(sortedPeople(px.returns[r]))) &&
+          warnSet(pb.warnings.map(swapTag)) === warnSet(px.warnings)));
+      } else if (v.kind === 'share') {
+        ok = !pb === !px && (!pb || (JSON.stringify(pb.returns) === JSON.stringify(px.returns) && warnSet(pb.warnings) === warnSet(px.warnings)));
+      } else {
+        const w1 = p => warnSet((p ? p.warnings : []).filter(w => String(w).startsWith('Spouse 1')));
+        ok = !!pb && !!px && JSON.stringify(pb.returns[0]) === JSON.stringify(px.returns[0]) && w1(pb) === w1(px);
+      }
+      note(side, `N7-${v.kind}`, ok, id);
+    });
+  }
+  const NAMES = {
+    N2: 'N2. projection is a whole year: projected_withheld = floor((sum over active people of withheldPerCheck in cents x N + 50) / 100), every tax not MISSING_INPUT',
+    N3: 'N3. never too late while every active person\'s checksBeforeChange < N: no PAY_DIRECTLY_TOO_LATE, no reason TOO_LATE',
+    N4: 'N4. no clamp warning (PW4) for a stub with checksLeft = N',
+    N5: 'N5. INCREASE with every person in E at checks = N: extra_total = sum of extra_per_check x N, 0 <= extra_total - remaining <= sum over E of (N - 1)',
+    N6: 'N6. DECREASE_STEP3 with every person in E at checks = N: step3_add = share for each, balance_after = 0',
+    'N7-swap': 'N7 (16.11 invariant 11). joint swap with extraShareA s -> 1 - s: people\'s numbers exchange, every return and tax value identical, Spouse 1 / 2 exchanged in warnings (weights not tied, share null or 4 decimals)',
+    'N7-share': 'N7 (16.11 invariant 12). separate: extraShareA has no effect (removed, or 0.37 added): withholdingPlan identical',
+    'N7-alone': 'N7 (16.11 invariant 12). separate: removing Spouse 2\'s stub leaves return 1\'s plan and Spouse 1\'s warnings identical'
+  };
+  const md = [], summary = [], json = {};
+  Object.keys(NAMES).forEach(kind => {
+    const parts = ['engine', 'reference'].map(side => {
+      const o = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+      json[`${side}|${kind}`] = o;
+      return `${side} ${o.n - o.fail}/${o.n} hold${o.fail ? ` (first failure #${o.first})` : ''}${o.skipped ? `, ${o.skipped} not checked (threw)` : ''}`;
+    });
+    md.push(`- ${NAMES[kind]}: ${parts.join('; ')}.`);
+    summary.push(`next-year invariant ${kind}: ${parts.join('; ')}`);
+  });
+  return { md, summary, json };
+}
+function nextSection(scen, eng, ref, mism) {
+  const L = ['## Tax year 2027 and the next-year plan (sets nextyear-*, docs/spec.md section 18)', ''];
+  const mismById = {}; mism.forEach(m => { mismById[m.id] = m; });
+  const G = {};
+  let n = 0, ag = 0;
+  scen.forEach((s, i) => {
+    if (!isNextSet(s.set)) return;
+    n++;
+    const key = `${s.set} ${statusGroup(s.input)} ${homeOf(s.input)} ${s.input.year}`;
+    const o = G[key] = G[key] || { n: 0, agree: 0, plan: 0, eKey: 0, eThrew: 0, rThrew: 0 };
+    o.n++;
+    if (eng[i].error) o.eThrew++;
+    if (ref[i].error) o.rThrew++;
+    if (eng[i].error || ref[i].error) return;
+    if (!mismById[s.id]) { o.agree++; ag++; }
+    if (!planDiffs(eng[i], ref[i]).length) o.plan++;
+    if (hasPlan(eng[i])) o.eKey++;
+  });
+  L.push(`Seed 20371214, appended after every earlier set. nextyear-2027-*: plain 2027 households with no pay stub (the spec 18.14 R cases, the boundary pins of the first set run on 2027, every 2027 federal, New York, New Jersey and New York City bracket edge of each status at each home, the state and local tax threshold, the Social Security wage limit, the New Jersey wage bases, the New York disability and family leave maximums and the Additional Medicare thresholds at -1 / at / +1, a status x home x job x income grid from 0 to 30,000,000, fuzz, and the Social Security box around the 2027 maximum). nextyear-plan-*: next-year inputs X' as spec 18.4 and 18.5 build them from a year-Y page state (year Y withholding, Social Security box and catch-up stubs removed; every withheldToDate 0, checksLeft = N, payPerCheck from the box or salary / N, latest-paycheck amounts 0, blank, near the tax, over-withheld, above pay; next-year box blank, 0, 1, 2, N - 1, N, above N), plan year 2027 and some 2026, the spec 18.14 cases 0 to 9; nextyear-plan-bad: malformed stubs the page never builds. Full agreement: ${ag} of ${n}.`, '');
+  L.push('| Set, status, home, year | Scenarios | Full agreement | withholdingPlan agrees | Engine has withholdingPlan | Engine threw | Reference threw |');
+  L.push('|---|---|---|---|---|---|---|');
+  Object.keys(G).sort().forEach(k => { const o = G[k]; L.push(`| ${k} | ${o.n} | ${o.agree} | ${o.plan} | ${o.eKey} | ${o.eThrew} | ${o.rThrew} |`); });
+  L.push('', '### Next-year mismatches by first differing key', '');
+  const byK = {};
+  mism.filter(m => isNextSet(m.set)).forEach(m => { const k = planKeyNorm(baseKey(m.earliest)); (byK[k] = byK[k] || []).push(m); });
+  const ranked = Object.entries(byK).sort((a, b) => b[1].length - a[1].length);
+  if (!ranked.length) L.push('None.', '');
+  ranked.slice(0, 25).forEach(([k, ms]) => {
+    const sm = ms.slice().sort((a, b) => complexity(a.input) - complexity(b.input))[0];
+    const sets = {}; ms.forEach(m => { sets[m.set] = (sets[m.set] || 0) + 1; });
+    L.push(`- \`${k}\` (${ms.length}; sets ${JSON.stringify(sets)}). Smallest #${sm.id} (${sm.label}): \`${compactPlan(sm.input)}\``);
+    const ks = sm.diffs.slice(0, 8);
+    L.push(`  - engine: \`${JSON.stringify(pickSome(sm.engine, ks))}\`; reference: \`${JSON.stringify(pickSome(sm.reference, ks))}\`${sm.diffs.length > 8 ? ` (+${sm.diffs.length - 8} more keys)` : ''}`);
+  });
+  L.push('');
+  return L;
+}
+
+// ---------------------------------------------------------------- spec 18.13 N10: 2025 and 2026 unchanged
+// tests/diff/baseline-2025-2026.json holds, per earlier set (in order), the sha256 of its inputs and of the engine's
+// results as this harness holds them (detail dropped for home-*, nj-yonkers-*, mfs-unsettled-* and plan-* sets), computed
+// by tests/diff/baseline.js with the engine of origin/main before PARAMS[2027]. Every such set in the run must match.
+const BASELINE_FILE = path.join(DIR, 'baseline-2025-2026.json');
+function baselineCheck(scen, eng) {
+  const B = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'));
+  const want = new Map(B.sets.map(([set, n, inputs, engine]) => [set, { n, inputs, engine }]));
+  const got = new Map();
+  scen.forEach((s, i) => {
+    if (!want.has(s.set)) return;
+    const g = got.get(s.set) || { n: 0, inputs: crypto.createHash('sha256'), engine: crypto.createHash('sha256') };
+    g.n++; g.inputs.update(JSON.stringify(s.input) + '\n'); g.engine.update(JSON.stringify(eng[i]) + '\n');
+    got.set(s.set, g);
+  });
+  const bad = [];
+  let sets = 0, n = 0;
+  for (const [set, g] of got) {
+    const w = want.get(set), gi = g.inputs.digest('hex'), ge = g.engine.digest('hex');
+    sets++; n += g.n;
+    if (g.n !== w.n || gi !== w.inputs) bad.push(`${set}: inputs changed (${g.n} scenarios, baseline ${w.n})`);
+    else if (ge !== w.engine) bad.push(`${set}: engine results changed`);
+  }
+  // A full run also needs the earlier sets first, in the baseline order, and nothing missing.
+  if (!SET_FILTER) {
+    const runs = []; scen.slice(0, B.scenarios).forEach(s => { const l = runs[runs.length - 1]; if (l && l[0] === s.set) l[1]++; else runs.push([s.set, 1]); });
+    if (JSON.stringify(runs) !== JSON.stringify(B.runs)) bad.push(`the first ${B.scenarios} scenarios are not the baseline sets in the baseline order`);
+  }
+  gateNote('next-year invariant N10 (2025 and 2026 byte-identical)', bad.length, 0);
+  const line = `N10 (spec 18.13), 2025 and 2026 unchanged: ${sets - bad.filter(b => !b.startsWith('the first')).length} of ${sets} earlier sets (${n} scenarios) have byte-identical inputs and byte-identical engine results compared with ${B.engine} (tests/diff/baseline-2025-2026.json).${bad.length ? ' FAILED: ' + bad.slice(0, 10).join('; ') + '.' : ''}`;
+  console.log(line);
+  return line;
+}
+
 // ---------------------------------------------------------------- extra Social Security (docs/spec.md section 17)
 // Sets ssx-*. Every key is compared above (the three new keys in ORDER, "exists on one side only" a mismatch, per
 // return for separate; W1 to W4 as exact strings). Below: the section 17.7 invariants on both implementations.
 const isSsSet = set => set.startsWith('ssx-');
-const SS_M = { 2025: 1091820n, 2026: 1143900n };     // spec 17.3 M in cents, looked up by year like PLAN_DUE
+const SS_M = { 2025: 1091820n, 2026: 1143900n, 2027: 1192260n };     // spec 17.3 M in cents (2027: spec 18.10.3), looked up by year like PLAN_DUE
+// Sets that get the section 17.7 invariants: ssx-*, and the 2027 Social Security set.
+const isSsInvSet = set => isSsSet(set) || set === 'nextyear-2027-ss';
 const ssPeopleOf = inp => (['single', 'hoh'].includes(statusOf(inp)) ? [0] : [0, 1]);
 const spousesOf = inp => (Array.isArray(inp.spouses) ? inp.spouses : []);
 const ssHasKey = sp => !!sp && typeof sp === 'object' && hasOwn(sp, 'socialSecurityWithheld');
@@ -1978,7 +2232,7 @@ function ssInvariantCases(scen) {
   const V = [];
   let k7 = 0, k8 = 0;
   scen.forEach((s, i) => {
-    if (!isSsSet(s.set)) return;
+    if (!isSsInvSet(s.set)) return;
     const inp = s.input, st = statusOf(inp);
     const x0 = clone(inp);
     spousesOf(x0).forEach(sp => { if (sp && typeof sp === 'object') delete sp.socialSecurityWithheld; });
@@ -2043,7 +2297,7 @@ function ssInvariants(scen, eng, ref) {
       const rv = retVals(b, st);
       const places = [b.values, ...(rv || [])];
       note(side, 'presence', rv !== null && places.every(v => SS_KEYS.every(k => hasOwn(v, k) === x.given)), s.id);
-      if (!isSsSet(s.set)) return;
+      if (!isSsInvSet(s.set)) return;
       // 5: per person, never pooled; the return of the other spouse holds 0
       if (x.given && x.M !== undefined && rv !== null) {
         const want = (c0, c1) => [ssReport(c0 + c1), ssReport(c0), ssReport(c1)];
