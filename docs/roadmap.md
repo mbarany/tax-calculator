@@ -9,7 +9,7 @@
 | Where the household lives | New Jersey, New York State (outside the two cities), New York City, Yonkers |
 | Where each person works | New York (optionally at a Yonkers job), New Jersey, not working |
 | Filing status | Married filing jointly, single, head of household, married filing separately |
-| Tax years | 2025, 2026 |
+| Tax years | 2025, 2026 (2027 only for the next-year plan, `docs/spec.md` 18.10; not selectable) |
 
 ## Rules added
 
@@ -88,6 +88,13 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 | Employer HSA money (and HSA contributions made outside payroll) | New Jersey and New York treatment is not settled by an official source (`docs/decisions.md` Open questions) |
 | New York's 85% credit for donations to state funds (Charitable Gifts Trust Fund) | Out of scope today (`docs/spec.md` section 1, not covered) |
 | A separate field for U.S. Treasury interest | New York does not tax it; today all interest is treated as taxed by New York and the page says so (`docs/decisions.md` Homes 2) |
+| Make 2027 a selectable tax year, with a catch-up that re-plans from the first 2027 paycheck | Employers change their tables in January, so the next-year plan is approximate (`docs/decisions.md` Next year 19). Selecting 2027 would let the catch-up start from a real 2027 paycheck. Waits for the carried-over 2027 figures (`docs/spec.md` 18.10, 24 rows) and the 2027 New York forms |
+| Last year's tax as a penalty-free route in the next-year plan | Ruled out for now (`docs/decisions.md` Next year 16): the 2027 Form 2210, IT-2105.9 and NJ-2210 are not published, the prior-year line text is not in the repository, and the selected year's tax is an estimate (`docs/spec.md` 18.8) |
+| Children who move to an older age group next year | The page sends one age per age group and cannot tell who crosses an age test (`docs/decisions.md` Next year 17); it would need each child's birth year |
+| A box for a 27th or 53rd paycheck in the next-year plan | Not offered (`docs/decisions.md` Next year 18); counting Table 3's paychecks can only end in a small refund |
+| Federal Step 3 (lowering withholding) in the next-year plan | Not shown for 2027 (`docs/decisions.md` Next year 20). Needs the 2027 Publication 505 (or the final 2027 Form W-4 instructions) saying how a decrease is entered for 2027 |
+| New York's last 2027 estimated payment date | Null until the 2027 IT-2105 is published (`docs/decisions.md` Next year 21) |
+| Replace the 2027 values carried over from 2026 | 24 rows of `docs/spec.md` 18.10 and the New Jersey status amounts of 18.10.8, each listed on the page through `provisionalItems`; each waits for its 2027 form or instructions (`research/34` section 7) |
 
 ## Out of scope
 

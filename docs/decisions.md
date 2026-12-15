@@ -18,7 +18,7 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 - **Withholding helper: items `research/31` section 5 leaves open.** None changes a computation. (1) IT-2104 line 5 for a Yonkers worker who lives elsewhere: no text limits it to residents and none extends it to nonresidents; the helper gives no line and says to ask the employer (Helper 13). (2) A New Jersey resident whose only employer is in New York: no document says such an employer must accept an NJ-W4; the helper gives no line (Helper 13). (3) The IRS Tax Withholding Estimator's question list was not read (interactive tool). (4) Extra withholding larger than the paycheck: no official rule; the warnings of Helper 6 are a page choice. (5) 27 or 53 paydays: Pub 505 and Pub 15-T are not reconciled by any document; Helper 10 follows the employer's count. Not needed by the method of Helper 1: the "withhold at higher single rate" box, the IT-2104-I Part 5 and 6 charts, the Pub 15-T wage bracket tables, how NYS-50-T column 5 is built, and the older NJ-WT edition.
 - **Withholding helper: two choices for the owner to confirm.** The exceeds-pay warning (Helper 6) is new beside the owner's half-of-pay one. A joint return where one working spouse has no stub shows no plan at all, rather than a plan for the other spouse alone (Helper 11). Each is cheap to change before the page ships.
 - **Social Security box: 2026 line text is a draft.** The 2026 Form 1040 line instruction for the excess Social Security credit comes from the draft instructions (`research/33` E8, "in excess of $11,439.00"). The 2026 maximum itself is final (E13, E21, E23). Recheck the line text when the final 2026 Form 1040 instructions are posted. The other points listed here while writing section 17 were ruled on 2026-12-14 (SS 1, 5, 10, 11, 12, 13, 14, 15, 16).
-- **Next-year plan: seven open points.** Listed in `docs/spec.md` section 18.15: last year's tax as a penalty-free route, children who change age group next year, a box for 27 or 53 paychecks, next year's pay tables, which W-4 edition the Step 3 note names, unpublished 2027 due dates, and decision 5 (checked, kept).
+- **Next-year plan: 2027 values carried over from 2026.** The 24 rows of `docs/spec.md` 18.10 marked "carried over from 2026" (and the New Jersey status amounts of 18.10.8) wait for the 2027 forms and instructions; each is listed on the page through `provisionalItems`. The seven open points of section 18.15 were ruled on 2026-12-14 (Next year 16 to 22); what stays open is in `docs/roadmap.md`.
 - **HSA money outside payroll.** New Jersey and New York treatment of employer HSA contributions and of contributions made directly (outside payroll) is not settled by an official source, so neither is modelled (`research/12`).
 
 ## 2026-12-14: Next-year plan
@@ -84,6 +84,34 @@ Choice: a pay-directly result in the plan says to pay with estimated payments du
 ## 2026-12-14: Next year 15. 2027 figures filled from research 34
 
 Spec 18.10 is now the full `PARAMS[2027]` table, every value copied from `research/34` section 7 (round 2) with its status: final 62, unchanged by law 44, worked out from law 8 (the four federal Tax Computation Worksheets, the AMT 28% subtraction, the Schedule 8812 Part II-B threshold, the Social Security maximum and the last federal estimated payment date, each with its one-line derivation), carried over from 2026 24 (18 not published and not derivable, 6 not verified). Every derivable value was recomputed independently on 2026-12-14 and agrees with `research/34` (no row stopped). Keys that `research/34` has no row for are filled in the five rows of 18.10.8 with their basis (the care credit's second-step maximum, worked out from the statute quote in `research/34` 2.3; the three provisional flags; the New Jersey spouse exemption from N.J.S.54A:3-1; the other New Jersey status amounts carried over). The carried-over rows are listed on the page through the new key `provisionalItems` (22 strings, 18.10.10). `year` 2027 is accepted by both builds because `PARAMS[2027]` exists; the page does not offer it; 2025 and 2026 results stay byte-identical (18.10.11). Supersedes the "placeholder" part of Next year 2.
+
+## 2026-12-14: Next year 16. Penalty-free figure: next year's values only
+
+Ruling (orchestrator) on spec 18.15 question 1: the plan's penalty-free figure uses year Y + 1 values only, as Helper 2 does. There is no "last year's tax" route. Reason: the 2027 penalty forms are not published, the prior-year line text is not in the repository, and the selected year's tax is an estimate, not the filed return (spec 18.8). Kept on the roadmap.
+
+## 2026-12-14: Next year 17. Children who move to an older age group are not modelled
+
+Ruling (orchestrator) on spec 18.15 question 2: the plan copies each dependent's age as the page sends it (one age per group) and does not move a child into an older group. The assumption line on the page says so: "A child who moves into an older age group in <Y + 1> is not counted that way." Spec 18.4, 18.11 P2.
+
+## 2026-12-14: Next year 18. No box for a 27th or 53rd paycheck
+
+Ruling (orchestrator) on spec 18.15 question 3: the plan counts Table 3's paychecks (52, 26, 24, 12) with no box. Next year 8 explains why this can end only in a small refund. Spec 18.7.
+
+## 2026-12-14: Next year 19. Check again after the first January paycheck
+
+Ruling (orchestrator) on spec 18.15 question 4: employers' tables change in January (Pub 15-T 2027 is final with new amounts; New York's 2027 tables were revised for the rate cut, `research/34` 2.5, 4.1, Y8, Y29), so "each paycheck takes out what the latest one did" is approximate. The second assumption line adds: "Employers change their tables in January, so check again after your first paycheck in <Y + 1>." Re-planning from a 2027 paycheck needs 2027 as a selectable year with a catch-up: roadmap item. Spec 18.11 P2.
+
+## 2026-12-14: Next year 20. Federal Step 3 is not shown for next year
+
+Ruling (orchestrator) on spec 18.15 question 5: W-4 lines are named by step number only, and section 16's rule for older forms applies if it can be applied to a 2027 form without a new claim. It cannot. The rule ("If your W-4 is from before <year>, fill in a new <year> W-4 the same way and add the amount on Step 3", Helper 15) rests on Pub 505 (2026), which gives the decrease method for withholding "figured based on a 2026 Form W-4" (`research/31` 2.4), and on Pub 15-T (2026) Worksheet 1A, which reads Step 3 of "a Form W-4 for 2020 or later" (`research/29` 1c). For a 2027 plan it would need either that a 2026 form handed in now still sets 2027 withholding by the 2026 decrease method (no 2027 Pub 505 is published, `research/34` Y18, and `research/34` does not quote which editions the 2027 Worksheet 1A reads), or that the 2027 draft filled "the same way" gives the same Step 3 (it does not: $2,300 per child and a new Credits Worksheet, `research/34` 2.5). So the smallest safe rule, spec 18.11 P15: Step 4(c) increases are shown (Step 4(c) is worded the same on both editions); a federal decrease is shown as "about $X more than needed will be taken out", and the Step 3 route is marked as not shown for next year. The engine is unchanged (it still computes `W4_STEP3` and `step3_add`); the catch-up keeps the Step 3 notes. "Form W-4 for 2027 is a draft" is in `provisionalItems`.
+
+## 2026-12-14: Next year 21. Dates: worked out from law, or none
+
+Ruling (orchestrator) on spec 18.15 question 6: where `research/34` works a date out from law, it is used with status "worked out from law": the last 2027 federal estimated payment is due Tuesday, January 18, 2028 (IRC 6654(c)(2), 7503 and the District of Columbia's Martin Luther King, Jr. Day holiday on Monday, January 17, `research/34` 9.2). New Jersey's January 18, 2028 is printed on the published 2027 NJ-1040-ES (final). Where nothing fixes a date it stays null and no date is printed: New York (`nyLastDueDate`; the 2027 IT-2105 is not published). Spec 18.10.7, 18.11 P7.
+
+## 2026-12-14: Next year 22. 2027 stays out of the tax-year selector
+
+Ruling (orchestrator) on spec 18.15 question 7: 2027 is not added to the page's tax-year selector in this step (Next year 5 unchanged). Spec 18.1, 18.10.11.
 
 ## 2026-12-14: W-4 helper form simplified
 
