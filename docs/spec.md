@@ -137,7 +137,7 @@ Input is one JSON object. Spouses are A (index 0) and B (index 1); the page call
 
 | Key | Type | Default when missing | Meaning |
 |---|---|---|---|
-| `year` | 2025 or 2026 | required | Tax year |
+| `year` | 2025, 2026 or 2027 (2027 only from the next-year call, section 18.10.11) | required | Tax year |
 | `filingStatus` | "joint", "single", "hoh", "separate" | "joint" | Filing status. Any other value: "joint", with warning `Unknown filing status "<value>"; married filing jointly used.` |
 | `home` | "NJ", "NY", "NYC", "Yonkers" | "NJ" | Where the household lives all year. "NY" means New York State outside New York City and Yonkers. Matched exactly, case-sensitive ("nyc" is unknown). Any other value: "NJ", with warning (section 3 check 0b) |
 | `spouses[i].workState` | "NY", "NJ", "none" | "none" | Where the person works |
@@ -2045,7 +2045,7 @@ The W-4 helper's main view becomes a plan for the year after the selected tax ye
 
 The plan needs no new helper rule: it is section 16 run unchanged on a whole year, in a second `computeTaxes` call that the page makes with the next year (section 18.3). Everything new here is what the page sends to that call (18.4, 18.5), the year's figures (18.10) and the page (18.11).
 
-Sources: `research/29` to `research/32` (as section 16), `research/34` (2027 figures and forms; source ids Y1 to Y43; on branch `next-year-research` until it is merged). "Next year n" names the entry "2026-12-14: Next year n" in `docs/decisions.md`.
+Sources: `research/29` to `research/32` (as section 16), `research/34` (2027 figures and forms; source ids Y1 to Y60). "Next year n" names the entry "2026-12-14: Next year n" in `docs/decisions.md`.
 
 ### 18.1 Scope
 
@@ -2179,14 +2179,234 @@ The repository does not settle it, so the route is not in the rules (18.15 quest
 - NJ-W4: still the "(1-21)" edition, line 5 (`research/34` section 5, Y41). No provisional item.
 - Federal Step 3 note (16.14, Helper 15): in the plan, `<year>` is Y, the edition the latest paycheck was figured from at the latest. Whether Pub 505 for Y + 1 keeps the decrease method and names which edition is 18.15 question 5.
 
-### 18.10 Year 2027 figures (placeholder, to be filled from `research/34`)
+### 18.10 Year 2027 figures
 
-Not filled in this step. To be written from `research/34` once it is complete and merged, under the rules of `docs/how-to/add-a-year.md`, by whoever fills it; no figure here before then. What this subsection must hold when filled:
+`PARAMS[2027]`, written from `research/34` section 7 (round 2, 2026-12-14). One row per figure, in the order and with the key names of `PARAMS[2026]`, as `research/34` section 7 lists them. Every value is copied from `research/34`; nothing here comes from another source. Source ids Y1 to Y60 are `research/34`'s.
 
-1. A table of every `PARAMS[2027]` value, including every rule flag, not only amounts (for example `ny2026CharityUsesFederalFloor`'s 2027 meaning, `saltThreshold`, `giftsFollowFederalFloorOption`, `amtRemovesItemizedLimitation`), each with its source id and one status: published for 2027, or carried over from 2026 (not yet published or not verified, `research/34` section 7).
-2. The `withholding` group for 2027 (section 16.10 keys). N <= M must hold for every frequency (18.6). A due date or a penalty value not yet published is null (16.10 last paragraph), not the 2026 value, unless this subsection records the owner's choice to carry it over.
-3. A new key `PARAMS[2027].provisionalItems`: an array of plain-words strings, one per figure group carried over from 2026 and one per form that is a draft or not published (18.9), in the order the page lists them. Empty or missing means nothing is provisional. The page shows it verbatim (18.11 P4); neither build's output reads it, so it is outside the comparison. Same key in every later year (hard rule 4).
-4. The changes elsewhere that adding the year needs: section 2 `year` row ("2025, 2026 or 2027"; 2027 accepted by both builds, not offered by the page), section 14 year parameters, the 2027 vectors, and the generator sets of 18.13.
+Status, one per row:
+
+- **final**: a 2027 publication or a 2027 amount in law (`research/34` "final", including "final (confirmed raw)").
+- **unchanged by law**: the statute read for 2027 has no change and no indexing (`research/34` "unchanged by law").
+- **worked out from law**: `research/34` "not published (derivable)": the 2027 document that prints it does not exist yet, and the value follows from final figures by the one-line derivation given.
+- **carried over from 2026**: `research/34` "not published" with no derivation, or "not verified". The 2026 value is used. The last column names the item of `provisionalItems` (below) that lists it on the page.
+
+Where a row says "as 2026" the value is exactly the `PARAMS[2026]` value named in `research/34`'s "2026 in PARAMS" column.
+
+#### 18.10.1 `fed`, every status
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `tableLimit` | 100,000 | carried over from 2026 | none | item 1 |
+| `ctcPerChild` | 2,300 | final | Y1 3.05 | |
+| `actcMaxPerChild` | 1,800 | final | Y1 3.05 | |
+| `ctcAgeLimit` | 17 | unchanged by law | Y44 24(c)(1); Y6 Step 3(a) | |
+| `odcPerDependent` | 500 | unchanged by law | Y44 24(h)(4)(A); Y6 Step 3(b) | |
+| `ctcPhaseoutStep`, `ctcPhaseoutRate` | 1,000, 0.05 | unchanged by law | Y44 24(b)(1) | |
+| `actcEarnedFloor`, `actcEarnedRate` | 2,500, 0.15 | unchanged by law | Y44 24(d)(1)(B)(i), 24(h)(6) | |
+| `actcPartIIBThreshold` | 5,400 | worked out from law | Y44 24(d)(1)(B)(ii); Y1 3.05 | 3 x 1,800 = 5,400 (three or more children times the refundable maximum, as 5,100 = 3 x 1,700 in 2025, `research/34` 9.2) |
+| `saltPhaseRate` | 0.30 | unchanged by law | Y11 sec. 70120 | |
+| `charityPctLimit` | 0.60 | unchanged by law | Y11 sec. 70425(b) | |
+| `charityFloorRate` | 0.005 | unchanged by law | Y11 sec. 70425 | |
+| `itemizedLimitation.rate` | 0.054 | carried over from 2026 | Y11 sec. 70111 | item 2 |
+| `care` `basePoints`, `s1Start`, `s1Width`, `s1MaxPoints` | 50, 15,000, 2,000, 15 | unchanged by law | Y11 sec. 70405 | |
+| `care` `expenseCap1`, `expenseCap2` | 3,000, 6,000 | unchanged by law | Y45 21(c); Y6 line 12b | |
+| `care.childAgeLimit` | 13 | unchanged by law | Y45 21(b)(1)(A) | |
+| `dcfsaLimit` | 7,500 | unchanged by law | Y11 sec. 70404 | |
+| `eic.creditPct` | 0.0765, 0.34, 0.40, 0.45 | unchanged by law | Y48 32(b)(1); Y6 line 3d | |
+| `eic.phaseoutPct` | 0.0765, 0.1598, 0.2106, 0.2106 | unchanged by law | Y48 32(b)(1); Y6 line 3k | |
+| `eic.maxCredit` (0, 1, 2, 3+ children) | 685, 4,573, 7,552, 8,496 | final | Y1 3.06 | |
+| `eic.earnedAmount` | 8,960, 13,450, 18,880, 18,880 | final | Y1 3.06 | |
+| `eic.investmentLimit` | 12,600 | final | Y1 3.06(2) | |
+| `eic.band` | 50 | carried over from 2026 | none | item 3 |
+| `amt.phaseoutRate` | 0.50 | unchanged by law | Y11 sec. 70107(c) | |
+| `amtRemovesItemizedLimitation` | true | unchanged by law | Y47 56(b)(1)(E) | |
+| `niitRate` | 0.038 | unchanged by law | Y12, Y13 | |
+| `addlMedicareRate` | 0.009 | unchanged by law | Y14 | |
+| `addlMedicareWithholdThreshold` | 200,000 | unchanged by law | Y49 3102(f)(1); Y9 p. 29 | |
+
+#### 18.10.2 `fed.byStatus`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `brackets`, joint (over / base) | 0 / 0; 25,600 / 2,560; 104,050 / 11,974; 218,250 / 37,098; 416,650 / 84,714; 529,100 / 120,698; 793,650 / 213,290.50 | final | Y1 Table 1 | |
+| `brackets`, single | 0 / 0; 12,800 / 1,280; 52,025 / 5,987; 109,125 / 18,549; 208,325 / 42,357; 264,550 / 60,349; 661,375 / 199,237.75 | final | Y1 Table 3 | |
+| `brackets`, head of household | 0 / 0; 18,250 / 1,825; 69,650 / 7,993; 109,100 / 16,672; 208,300 / 40,480; 264,550 / 58,480; 661,350 / 197,360 | final | Y1 Table 2 | |
+| `brackets`, separate | as single to 264,550 / 60,349; then 396,825 / 106,645.25 | final | Y1 Table 4 | |
+| `tcw`, joint (upTo / rate / sub) | 104,050 / 0.12 / 512; 218,250 / 0.22 / 10,917; 416,650 / 0.24 / 15,282; 529,100 / 0.32 / 48,614; 793,650 / 0.35 / 64,487; above / 0.37 / 80,360 | worked out from law | Y1 | sub = rate x bracket start - bracket base (for example 0.22 x 104,050 - 11,974 = 10,917) |
+| `tcw`, single | 109,125 / 0.22 / 5,458.50; 208,325 / 0.24 / 7,641; 264,550 / 0.32 / 24,307; 661,375 / 0.35 / 32,243.50; above / 0.37 / 45,471 | worked out from law | Y1 | as joint (0.22 x 52,025 - 5,987 = 5,458.50) |
+| `tcw`, head of household | 109,100 / 0.22 / 7,330; 208,300 / 0.24 / 9,512; 264,550 / 0.32 / 26,176; 661,350 / 0.35 / 34,112.50; above / 0.37 / 47,339.50 | worked out from law | Y1 | as joint (0.22 x 69,650 - 7,993 = 7,330) |
+| `tcw`, separate | as single to 264,550; 396,825 / 0.35 / 32,243.50; above / 0.37 / 40,180 | worked out from law | Y1 | as joint (0.37 x 396,825 - 106,645.25 = 40,180) |
+| `stdDeduction` | joint 33,200; single and separate 16,600; head of household 24,925 | final | Y1 3.15 | |
+| `ctcPhaseoutThreshold` | joint 400,000; others 200,000 | unchanged by law | Y44 24(h)(3); Y6 Step 3; Y11 sec. 70104(a) | |
+| `saltCap` | 40,804, every status | final | Y11 sec. 70120; Y6 line 6b | |
+| `saltThreshold` | joint, single, head of household 510,050; separate 255,025 | final | Y11 sec. 70120; Y6 line 6b | |
+| `saltFloor` | 10,000 | unchanged by law | Y11 164(b)(7)(B)(iii) | |
+| `saltHalveAfterWorksheet` | separate true, others false | carried over from 2026 | none | item 4 |
+| `nonItemizerCharityMax` | joint 2,000; others 1,000 | unchanged by law | Y11 sec. 70424; Y6 line 12 | |
+| `itemizedLimitation.threshold` | joint 793,650; single 661,375; head of household 661,350; separate 396,825 | final | Y11 sec. 70111 with Y1 Tables 1 to 4; Y6 line 9 | |
+| `care` `s2Start` / `s2Width` | joint 150,000 / 4,000; others 75,000 / 2,000 | unchanged by law | Y11 sec. 70405 | |
+| `careCreditAllowed`, `form2441Line5`, `form2441Line19` | as 2026 (separate: not allowed, line 19 the other spouse's) | unchanged by law | Y45 21(e)(2), 21(e)(4), 21(d)(1)(B) | |
+| `dcfsaExclusion` | joint, single, head of household 7,500; separate 3,750 | unchanged by law | Y11 sec. 70404 | |
+| `eicAllowed` | separate false, others true | unchanged by law | Y48 32(d)(1), 32(d)(2)(B) | |
+| `eic.phaseoutStart`, joint | 18,730, 32,170, 32,170, 32,170 | final | Y1 3.06 | |
+| `eic.phaseoutEnd`, joint | 27,684, 60,787, 68,029, 72,512 | final | Y1 3.06 | |
+| `eic.phaseoutStart`, others | 11,210, 24,660, 24,660, 24,660 | final | Y1 3.06 | |
+| `eic.phaseoutEnd`, others | 20,164, 53,277, 60,519, 65,002 | final | Y1 3.06 | |
+| `amt.exemption` | joint 144,700; single and head of household 93,000; separate 72,350 | final | Y1 3.11 | |
+| `amt.phaseoutStart` | joint 1,031,900; others 515,950 | final | Y1 3.11 | |
+| `amt.breakpoint` | separate 126,250; others 252,500 | final | Y1 3.11 | |
+| `amt.sub28` | separate 2,525; others 5,050 | worked out from law | Y1 3.11 | 2% x 252,500 = 5,050; 2% x 126,250 = 2,525 |
+| `amt.addBackZeroPoint`, separate | 660,650 | final | Y1 3.11 | |
+| `qdcgt` (zeroMax / fifteenMax) | joint 102,100 / 633,600; single 51,050 / 563,200; head of household 68,350 / 598,400; separate 51,050 / 316,800 | final | Y1 3.03 | |
+| `niitThreshold` | joint 250,000; single and head of household 200,000; separate 125,000 | unchanged by law | Y12, Y13 | |
+| `addlMedicareThreshold` | the same split as `niitThreshold` | unchanged by law | Y14 | |
+
+#### 18.10.3 `payroll`, `limits`, `hsa`, `healthFsaLimit`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `payroll.ssRate` | 0.062 | unchanged by law | Y49 3101(a); Y9 p. 29 | |
+| `payroll.ssBase` | 192,300 | final | Y10 | |
+| `payroll.ssMaxTax` | 11,922.60 | worked out from law | Y10 x Y9 | 192,300 x 6.2% = 11,922.60 |
+| `payroll.medicareRate` | 0.0145 | unchanged by law | Y49 3101(b)(1); Y9 pp. 3, 29 | |
+| `payroll.nyDblRate`, `nyDblAnnualMax` | 0.005, 31.20 (60 cents a week, as 2026) | unchanged by law | Y25, Y26 | |
+| `payroll.nyPflRate` | 0.00452 | final | Y35, Y36 | |
+| `payroll.nyPflMax` | 451.81 | final | Y35, Y36 | |
+| `payroll.njUiRate` | 0.003825 | final | Y37 | |
+| `payroll.njWfRate` | 0.000425 | final | Y37 | |
+| `payroll.njUiBase` | 46,400 | final | Y37 (proposed in Y38) | |
+| `payroll.njTdiRate` | 0.0024 | final | Y37 | |
+| `payroll.njFliRate` | 0.0024 | final | Y37 | |
+| `payroll.njTdiFliBase` | 177,100 | final | Y37 (proposed in Y38) | |
+| `limits.k401` | 25,500 | final | Y3, Y4 | |
+| `limits.dcfsa` | 7,500 | unchanged by law | Y11 sec. 70404 | |
+| `hsa.selfOnly` | 4,500 | final | Y5 3.01(1) | |
+| `hsa.family` | 9,000 | final | Y5 3.01(1) | |
+| `hsa.catchUp` | 1,000 | unchanged by law | Y46 223(b)(3)(B) | |
+| `healthFsaLimit` | 3,500 | final | Y1 3.16 | |
+
+#### 18.10.4 `ny`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `tableTiLimit` | 65,000 | carried over from 2026 | none | item 5 |
+| `worksheetAgi`, `phaseInWidth`, `ws6Agi`, `ws6Rate` | 107,650, 50,000, 25,000,000, 0.109 | final | Y55 Part B sec. 8, 601(d-6); Y20 | |
+| `dependentExemption` | 1,000 | unchanged by law | Y23 | |
+| `eicRate` | 0.30 | unchanged by law | Y21 606(d) | |
+| `care` (606(c-2): `standalone` true, `caps` 3,000 / 6,000 / 7,500 / 8,500 / 9,000, `childAgeLimit` 13, `maxPct` 0.55, `startAgi` 15,000, `phasePerDollar` 0.0000025, `floorPct` 0.04, `highStart` 750,000, `highPerThousand` 20, `highStep` 1,000) | as 2026 | unchanged by law | Y54 Part A sec. 2 (quoted in `research/34` 9.3) | |
+| `itemized.peaseRate`, `itemized.peaseMaxShare` | 0.03, 0.80 | carried over from 2026 | none | item 6 |
+| `giftsFollowFederalFloorOption` | true | carried over from 2026 | none | item 7 |
+| `escc` `youngChild` (`youngMaxAge` 3), `olderChild` (`olderMaxAge` 16) | 1,000, 500 | final | Y55 Part C sec. 2, 606(c-1)(1-a)(B); Y21; Y34 | |
+| `escc.rate`, `escc.agiStep` | 0.0165, 1,000 | final | Y55 Part C sec. 2, 606(c-1)(1-a)(C) | |
+| `escc.threshold` (byStatus) | joint 110,000; single and head of household 75,000; separate 55,000 | final | Y55 Part C sec. 2, 606(c-1)(1-a)(C) | |
+| `it112rDecimals` | 4 | carried over from 2026 | none | item 8 |
+| `schedule`, joint (over / base / rate) | 0 / 0 / 3.80%; 17,150 / 652 / 4.30%; 23,600 / 929 / 5.05%; 27,900 / 1,146 / 5.30%; 161,550 / 8,229 / 5.80%; 323,200 / 17,605 / 6.85%; 2,155,350 / 143,107 / 9.65%; 5,000,000 / 417,616 / 10.30%; 25,000,000 / 2,477,616 / 10.90% | final | Y55 Part B sec. 2, 601(a)(1)(B)(viii); Y20 | |
+| `schedule`, single and separate | 0 / 0 / 3.80%; 8,500 / 323 / 4.30%; 11,700 / 461 / 5.05%; 13,900 / 572 / 5.30%; 80,650 / 4,110 / 5.80%; 215,400 / 11,926 / 6.85%; 1,077,550 / 70,983 / 9.65%; 5,000,000 / 449,499 / 10.30%; 25,000,000 / 2,509,499 / 10.90% | final | Y55 Part B sec. 6, 601(c)(1)(B)(viii); Y20 | |
+| `schedule`, head of household | 0 / 0 / 3.80%; 12,800 / 486 / 4.30%; 17,650 / 695 / 5.05%; 20,900 / 859 / 5.30%; 107,650 / 5,457 / 5.80%; 269,300 / 14,833 / 6.85%; 1,616,450 / 107,113 / 9.65%; 5,000,000 / 433,626 / 10.30%; 25,000,000 / 2,493,626 / 10.90% | final | Y55 Part B sec. 4, 601(b)(1)(B)(viii); Y20 | |
+| `tableUsesPublishedBases`, `wsFirstNumber` | as 2026 (joint false / 1; single and separate true / 7; head of household true / 12) | carried over from 2026 | none | item 5 |
+| `ws1.flatRate` | joint 0.053; single, separate, head of household 0.058 | final | Y55 601(d-6)(1)(A)(iv), (2)(A)(iv), (3)(A)(iv) | |
+| `ws1` `start`, `stop`, `tiMax` | 107,650, 157,650; `tiMax` joint 161,550, single and separate 215,400, head of household 269,300 | final | Y55 601(d-6) | |
+| `wsHigh`, joint (tiOver = agiOver: rb / ib) | 161,550: 333 / 808; 323,200: 1,141 / 3,393; 2,155,350: 4,534 / 60,350; 5,000,000: 64,884 / 32,500 | final | Y55 601(d-6)(1)(A)(i) | |
+| `wsHigh`, single and separate | 215,400: 568 / 2,261; 1,077,550: 2,829 / 30,172; 5,000,000: 33,001 / 32,500 | final | Y55 601(d-6)(3)(A)(i) | |
+| `wsHigh`, head of household | 269,300: 787 / 2,827; 1,616,450: 3,614 / 45,260; 5,000,000: 48,874 / 32,500 | final | Y55 601(d-6)(2)(A)(i) | |
+| `stdDeduction` | joint 16,050; single and separate 8,000; head of household 11,200 | unchanged by law | Y22 | |
+| `householdCredit` (every status, with `householdSizePlus` and `householdCreditUsesBothSpouses`) | the 2025 tables, as 2026 | carried over from 2026 | Y54, Y60 | item 9 |
+| `itemized.peaseThreshold`, `itemized.ws3Threshold` (every status) | as 2026 | carried over from 2026 | none | item 6 |
+| `it216Allowed`, `it216Line7` | as 2026 (separate false) | unchanged by law | Y54 Part A sec. 2, 606(c-2)(2)(A) | |
+
+#### 18.10.5 `nyc`, `yonkers`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `nyc` `schedule` (every status) | as 2026: 2.7% / 3.3% / 3.35% / 3.4% plus the 14% additional tax (section 14.9 table) | unchanged by law | Y24 1304(a)(1)(A) | |
+| `nyc` `tableLimit`, `tableFirstBands`, `tableBand` | 65,000, [0, 18, 25, 50, 100], 50 | carried over from 2026 | none | item 10 |
+| `nyc` school credit (`schoolFixed`, `schoolFixedAgiMax`, `schoolRateLow`, `schoolRateHigh`, `schoolRateT1`, `schoolRateBase`, `schoolRateMaxTi`, `schoolRateAgiMax`) | as 2026 (section 14.9) | carried over from 2026 | Y54 | item 11 |
+| `nyc` `eicRampRate`, `eicRates` | as 2026 | carried over from 2026 | Y54 | item 12 |
+| `nyc` `careChildAgeLimit`, `careTable` | 4; the 2025 table | carried over from 2026 (age 4 confirmed by Y54 Part A sec. 4; the table not seen) | Y54 Part A sec. 4 | item 13 |
+| `nyc` `elimInvestmentLimit`, `elimWidth` | 10,000, 5,000 | carried over from 2026 | none | item 14 |
+| `nyc` `elimThresholds` (joint; single, head of household, separate) | as 2026 (section 14.9; indexed each year, so known to be stale) | carried over from 2026 | none | item 14 |
+| `nyc` `householdCredit` | the 2025 tables, as 2026 | carried over from 2026 | none | item 15 |
+| `yonkers.surchargeRate` | 0.1675 | final | Y31; Y56 Tax Law 1321(a); Y57 | |
+| `yonkers.earningsRate` | 0.005 | final | Y31 | |
+| `yonkers.exclusion` | 10,000: 3,000; 20,000: 2,000; 30,000: 1,000 | final | Y31 | |
+
+#### 18.10.6 `nj`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `schedule` (Table A and Table B, every status) | as 2026 (section 14.3) | unchanged by law | Y58 N.J.S.54A:2-1 a.(7), b.(7) | |
+| `tableLimit`, `tableBand` | 100,000, 50 | carried over from 2026 | none | item 16 |
+| `personalExemption`, `dependentExemption`, `collegeExemption`, `collegeAgeLimit` | 1,000, 1,500, 1,000, 22 | unchanged by law | Y58 N.J.S.54A:3-1, 54A:3-1.1 | |
+| `ctcMaxAge`, `ctcTiers` | 5; 30,000: 1,250; 40,000: 1,000; 50,000: 750; 60,000: 500; 80,000: 250 | final | Y58 C.54A:4-17.1 a. | |
+| `eitcRate` | 0.40 | unchanged by law | Y58 C.54A:4-7 a.(2)(l) | |
+| `careTiers` | the 2025 tiers, as 2026 | unchanged by law | Y58 C.54A:4-17 a. | |
+| `cojDecimals`, `nrIncomePctDecimals` | 7, 4 | carried over from 2026 | none | item 17 |
+
+#### 18.10.7 `withholding`
+
+| Key | 2027 | Status | Source | Derivation or provisional item |
+|---|---|---|---|---|
+| `periodsPerYear` | weekly 52, biweekly 26, semimonthly 24, monthly 12 | final | Y8 Table 3 | |
+| `maxChecksLeft` | weekly 53, biweekly 27, semimonthly 24, monthly 12 | unchanged by law (a calendar rule, `research/32` CHECK 6) | `cal 2027` | N <= M for every frequency (52 <= 53, 26 <= 27, 24 <= 24, 12 <= 12), as 18.6 requires |
+| `safeHarbourProvisional` | true | carried over from 2026 | none | item 19 |
+| `fedSafeHarbourPercent`, `fedNoPenaltyBelow` | 90, 1,000 | unchanged by law | Y50 6654(d)(1)(B)(i), 6654(e)(1) | |
+| `fedLastDueDate` | 2028-01-18 | worked out from law | Y50 6654(c)(2); Y51; Y52; `cal 1 2028` | January 15, 2028 is a Saturday, the 16th a Sunday and the 17th the third Monday of January (a District of Columbia holiday), so IRC 7503 moves it to Tuesday, January 18, 2028 (`research/34` 9.2) |
+| `nySafeHarbourPercent`, `nyNoPenaltyBelowPerTax` | 90, 300 | carried over from 2026 | Y33 | item 19 |
+| `nyLastDueDate` | null | carried over from 2026 in status only: no 2027 value, and the 2026 date (2027-01-15) is not carried (Next year 21) | Y33 | item 20 |
+| `njSafeHarbourPercent`, `njNoPenaltyBelow` | 80, 400 | carried over from 2026 | none | item 19 |
+| `njLastDueDate` | 2028-01-18 | final | Y40 voucher 4 "JANUARY 18, 2028" | |
+
+#### 18.10.8 Keys with no `research/34` row
+
+`research/34` section 7 has no row for the keys below. Each is filled as stated, with its basis; none is a new figure.
+
+| Key | 2027 | Basis |
+|---|---|---|
+| `fed.byStatus.*.care.s2MaxPoints` | 15 (every status) | worked out from law: Y11 sec. 70405 as quoted in `research/34` 2.3: "reduced (but not below 35 percent)" then "further reduced (but not below 20 percent)", so the second step removes at most 35 - 20 = 15 points |
+| `fed.byStatus.*.amt.addBackZeroPoint`, joint, single, head of household | null | not a figure: the add-back exists only on a separate return (section 6 by-status table); null as in 2026 |
+| `ny.provisional`, `nyc.provisional`, `yonkers.provisional` | true | section 14's "P" rule: the 2027 New York values rest on statute and withholding publications, and the 2027 IT-201 and IT-203 instructions, IT-196, Y-203 instructions and New York City credit forms are not published (`research/34` 4.4, 7.4, 7.5). These flags only drive the existing provisional warnings; they get no list item |
+| `nj.byStatus.*.spouseExemption` | joint true, others false | unchanged by law: Y58 N.J.S.54A:3-1 (b) 1. "For the taxpayer's spouse ... who does not file separately - $1,000.00" (`research/34` 9.4) |
+| `nj.byStatus.*` `noTaxGrossThreshold`, `filingThreshold`, `propertyTaxFraction`, `propertyTaxMax`, `propertyTaxCredit`, `propertyBenefitMin`, `ctcAllowed` | as 2026 (section 14.3) | carried over from 2026: no 2027 New Jersey instructions (`research/34` section 5 "not yet published: the 2027 NJ-1040 instructions"), and `research/34` did not read N.J.S.54A:2-4 or 54A:3A-17 for 2027. Item 18 |
+
+#### 18.10.9 Counts
+
+Rows of 18.10.1 to 18.10.7 (the rows of `research/34` section 7, 138 in all, some printed together above): final 62, unchanged by law 44, worked out from law 8, carried over from 2026 24 (the 18 not published and not derivable, and the 6 not verified; one of the 24, `nyLastDueDate`, is null, not the 2026 date). Plus the five rows of 18.10.8.
+
+#### 18.10.10 `provisionalItems`
+
+`PARAMS[2027].provisionalItems` is exactly this array of strings, in this order (the page shows them verbatim, 18.11 P4; neither build's output reads them):
+
+1. "Federal tax table: where it stops ($100,000 of taxable income)"
+2. "Federal limit on itemized deductions at the highest incomes: the worksheet rate (5.4%)"
+3. "Federal earned income credit table: the $50 steps"
+4. "Federal state and local tax deduction for married couples filing separately: how its limit is halved"
+5. "New York tax table: where it stops ($65,000 of taxable income) and how its rows are figured"
+6. "New York itemized deductions at higher incomes: the income limits and rates"
+7. "New York charitable gifts: the option to apply the federal 0.5% floor"
+8. "New York credit for tax paid to New Jersey: decimal places of the income share"
+9. "New York household credit"
+10. "New York City tax table: where it stops ($65,000 of taxable income) and its rows"
+11. "New York City school tax credit"
+12. "New York City earned income credit"
+13. "New York City child care credit table"
+14. "New York City income tax elimination credit: income limits, investment income limit and phase-out"
+15. "New York City household credit"
+16. "New Jersey tax table: where it stops ($100,000 of taxable income) and its $50 rows"
+17. "New Jersey decimal places: credit for tax paid to other states, and the nonresident income share"
+18. "New Jersey no-tax income limits, property tax deduction and credit amounts, and who can take the child tax credit"
+19. "Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New Jersey 80% and $400)"
+20. "New York's last 2027 estimated payment date (no date is shown until it is published)"
+21. "Form W-4 for 2027 is a draft"
+22. "IT-2104 for 2027 not published; line numbers from the 2026 form"
+
+Items 1 to 20 cover every "carried over from 2026" row (last column of the tables, and 18.10.8). Items 21 and 22 are the forms of 18.9. When a 2027 publication replaces a carried-over value, its row changes status and its item is removed in the same change; when every row of an item is replaced, the item goes.
+
+#### 18.10.11 The year check and the existing years
+
+- Section 2: `year` is 2025, 2026 or 2027. Both builds accept exactly the years that have a `PARAMS` entry; any other year throws, as for an unknown year today, with the message `year must be 2025, 2026 or 2027`. Neither build compares the year (hard rule 4): 2027 is accepted because `PARAMS[2027]` exists.
+- The page does not offer 2027: `SUPPORTED_YEARS` stays 2025 and 2026 (Next year 5, 18.1). The only call with `year` 2027 is the next-year call of 18.3.
+- 2025 and 2026 stay byte-identical: adding `PARAMS[2027]` changes no 2025 or 2026 value and no code path, so every 2025 and 2026 result (`values`, `warnings`, `returns`, `withholdingPlan`, `detail.pairChoice`), every export file and every saved page state is byte for byte what it is today. Checked by the existing vectors and comparison sets, which must pass unchanged; only new 2027 vectors and sets are added (18.13). The thrown message for an unknown year is the one output that changes, and only for years that are rejected.
+- Section 14 gains a 2027 column only through this subsection: section 14's tables keep 2025 and 2026, and 18.10 is the 2027 table.
 
 ### 18.11 Page
 
