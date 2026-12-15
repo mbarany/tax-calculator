@@ -3072,6 +3072,132 @@ function nyPlanSets() {
   return [].concat(npCases(), npGrid(R), npJoint(R), npBlocked(R), npSteerSet(R, 3200), npInvalid(R, 3000), npFuzz(R, 9000), npNone(R, 800));
 }
 
+// ---------------------------------------------------------------- new forms worked out by the page (docs/spec.md section 21)
+// Sets nynew-*: each scenario is call 1 of invariant NY10 (21.10): X' as 20.3 builds it with every working person's forms
+// set to the plain entries of 21.3 for the household's filing status (boxes the page hides left out). run.js builds call 2
+// from call 1's writes (21.4 table). Pay, Question 2, the IT-2104.1 percentages, otherStateTax and extraShareA are
+// generated as the nyplan-* sets do. Own seed, appended after every earlier set.
+const NN_SEED = 20401215;
+// 21.3 table, by the household's filing status. IT-2104 status for separate: not chosen (the person picks it).
+const NN_W4_STATUS = { joint: 'joint', single: 'single', hoh: 'hoh', separate: 'single' };
+const NN_IT_STATUS = { joint: 'married', single: 'single', hoh: 'single', separate: null };
+const NN_NJ_BOX = { joint: 2, single: 1, hoh: 4, separate: 3 };
+const NN_PCT = R => R.pick([100, 0, R.int(1, 99), R.odd(0.01, 99.99), 37.5, 12.345, 66.665]);
+// Replaces every working person's forms with the plain entries. itSep: the IT-2104 status a separate filer picked
+// (null = not chosen). other[i]: 'no' | 'yes' | 'blank' for a person who has the other-state question (S8).
+function nnPlain(R, inp, itSep, other) {
+  const st = inp.filingStatus, home = inp.home;
+  npPeople(st).forEach(i => {
+    const sp = inp.spouses[i], ny = sp.nextYear;
+    if (!ny || typeof ny !== 'object') return;
+    delete ny.w4; delete ny.it2104; delete ny.njw4; delete ny.otherStateTax;
+    if (!npWorking(sp)) return;
+    ny.w4 = { status: NN_W4_STATUS[st], step2: false, step3: 0, step4a: 0, step4b: 0, step4c: 0 };
+    if (sp.workState === 'NY') {
+      const t = {}, s = st === 'separate' ? itSep : NN_IT_STATUS[st];
+      if (s) t.status = s;
+      t.line1 = 0;
+      if (home === 'NYC') t.line2 = 0;
+      t.line3 = 0;
+      if (home === 'NYC') t.line4 = 0;
+      if (home === 'Yonkers') t.line5 = 0;
+      // IT-2104.1 Part 1 (New Jersey home) and Part 3 (Yonkers job, not a Yonkers home): never touched by the button
+      if (home === 'NJ' && R.chance(0.5)) t.nyPercent = NN_PCT(R);
+      if (sp.workInYonkers === true && home !== 'Yonkers' && R.chance(0.6)) t.yonkersPercent = NN_PCT(R);
+      ny.it2104 = t;
+    }
+    if (sp.workState === 'NJ') ny.njw4 = { filingBox: NN_NJ_BOX[st], line4: 0, line5: 0 };
+    if (npHasOptional(home, sp)) { const a = other ? other[i] : R.pick(['no', 'no', 'yes', 'blank']); if (a !== 'blank') ny.otherStateTax = a; }
+  });
+  return inp;
+}
+const NN_PAY = { same: 'both', raise: 'raise', cut: 'cut' };
+// One household per IT-2104 choice of a separate filer with a New York job (blank, "single", "married"); one otherwise.
+function nnPush(out, R, set, label, o, other) {
+  const inp = npHousehold(R, Object.assign({ steer: 0 }, o));
+  const sepNy = inp.filingStatus === 'separate' && [0, 1].some(i => inp.spouses[i].workState === 'NY');
+  (sepNy ? [null, 'single', 'married'] : [null]).forEach(v => {
+    const x = nnPlain(R, clone(inp), v, other);
+    out.push({ set, label: `${label}${sepNy ? ` IT-2104 ${v || 'not chosen'}` : ''}`, input: x });
+  });
+}
+// nynew-grid: every status x home x job pair x paychecks (the six covered counts, another count, blank) x pay (same,
+// raise, cut); the other-state answer no, yes or blank in turn.
+function nnGrid(R) {
+  const out = [], OTHER = ['no', 'yes', 'blank'];
+  let k = 0;
+  for (const st of NP_STATUSES) for (const home of NP_HOMES) {
+    const pairs = nxOne(st) ? NP_JOBS.map(j => [j, 'none']) : NP_JOBS.flatMap(a => NP_JOBS.map(b => [a, b]));
+    for (const jobs of pairs) for (const pk of NP_PAYCHECKS) for (const pay of ['same', 'raise', 'cut']) {
+      const oa = OTHER[k % 3], ob = OTHER[(k + 1) % 3]; k++;
+      nnPush(out, R, 'nynew-grid', `${st} ${home} ${jobs.join('/')} paychecks ${pk} pay ${pay} other ${oa}/${ob}`,
+        { status: st, home, jobs, route: [NN_PAY[pay], NN_PAY[R.pick(['same', 'raise', 'cut'])]], paychecks: [pk, R.pick(NP_PAYCHECKS)] }, [oa, ob]);
+    }
+  }
+  return out;
+}
+// nynew-pair: joint couples who both get a write for the same tax (same kind of job), on unequal paycheck counts such as
+// 52 and 12 (21.10 step 3: two people can give DECREASE in call 2), every home, share blank or set.
+const NN_PAIRS = [[52, 12], [12, 52], [52, 24], [24, 52], [52, 26], [26, 12], [53, 12], [27, 24], [12, 12], [52, 52], [26, 26], [24, 12]];
+function nnPair(R, n) {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const P = NN_PAIRS[k % NN_PAIRS.length], home = R.pick(NP_HOMES);
+    const jobs = R.pick([['NY', 'NY'], ['NJ', 'NJ'], ['NYY', 'NY'], ['NY', 'NJ'], ['NJ', 'NY'], ['NYY', 'NYY']]);
+    const share = R.chance(0.5) ? undefined : R.chance(0.3) ? R.int(0, 10000) / 10000 : R.pick(NP_SHARES);
+    nnPush(out, R, 'nynew-pair', `joint ${home} ${jobs.join('/')} paychecks ${P.join('/')} share ${share === undefined ? 'blank' : share} #${k}`,
+      { status: 'joint', home, jobs, route: [NN_PAY[R.pick(['same', 'same', 'raise', 'cut'])], NN_PAY[R.pick(['same', 'same', 'raise', 'cut'])]], paychecks: P.map(String), share: share === undefined ? null : share });
+  }
+  return out;
+}
+// nynew-edge: pay near zero and very high pay, a Yonkers job at low pay, paychecks not covered (1 to 366), plan year 2026 and 2025
+// (no section 19 tables), Question 2 blank for everyone; separate filers with a New York job in all three IT-2104 choices.
+function nnEdge(R, n) {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const kind = k % 6, st = R.pick(NP_STATUSES), o = { status: st, route: [NN_PAY[R.pick(['same', 'raise', 'cut'])], NN_PAY[R.pick(['same', 'raise', 'cut'])]] };
+    let what;
+    if (kind === 0) { o.salaries = [R.chance(0.5) ? R.odd(1, 3000) : R.int(3000, 20000), R.odd(1, 20000)]; what = 'low pay'; }
+    else if (kind === 1) { o.salaries = [R.logu(400000, 40000000), R.logu(200000, 5000000)]; what = 'high pay'; }
+    else if (kind === 2) { o.jobs = ['NYY', nxOne(st) ? 'none' : R.pick(NP_JOBS)]; o.home = R.pick(['NJ', 'NY', 'NYC']); o.salaries = [R.chance(0.6) ? R.odd(2000, 31000) : R.int(30000, 90000), R.int(20000, 90000)]; what = 'Yonkers job'; }
+    else if (kind === 3) { o.paychecks = ['other', R.pick(NP_PAYCHECKS)]; what = 'paychecks not covered'; }
+    else if (kind === 4) { o.year = R.chance(0.7) ? 2026 : 2025; what = `plan year ${o.year}`; }
+    else { o.paychecks = ['blank', 'blank']; what = 'Question 2 blank'; }
+    nnPush(out, R, 'nynew-edge', `${st} ${what} #${k}`, o);
+  }
+  return out;
+}
+// nynew-fuzz: everything random as nyplan-fuzz draws it (pre-tax amounts past the section 3 limits on some), plain entries.
+function nnFuzz(R, n) {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const year = R.chance(0.9) ? 2027 : 2026, st = R.pick(NP_STATUSES);
+    nnPush(out, R, 'nynew-fuzz', `${year} ${st} fuzz #${k}`, { year, status: st, route: [R.pick(NP_ROUTES), R.pick(NP_ROUTES)], clean: R.chance(0.8) });
+  }
+  return out;
+}
+// nynew-cases: the worked cases N1 to N3 of 21.11 (20.11 cases 3, 6 and 10b with the plain entries).
+function nnCases() {
+  const out = [];
+  const H = (status, home, sps, o) => { const inp = base(2027, Object.assign({ spouses: sps }, o || {})); inp.filingStatus = status; inp.home = home; sps.forEach(sp => { delete sp.withheld; }); return inp; };
+  const W4 = st => ({ status: st, step2: false, step3: 0, step4a: 0, step4b: 0, step4c: 0 });
+  { const x = H('single', 'NJ', [spouse('NY', 48000), spouse('none', 0)], { interest: 4000 });
+    x.spouses[0].nextYear = { priorSalary: 48000, priorWithheld: { fed: 3600, ny: 1900, nj: 0 }, paychecks: 12, w4: W4('single'), it2104: { status: 'single', line1: 0, line3: 0 }, otherStateTax: 'no' };
+    out.push({ set: 'nynew-cases', label: 'spec 21.11 case N1', input: x }); }
+  { const x = H('single', 'NJ', [spouse('NJ', 91000), spouse('none', 0)]);
+    x.spouses[0].nextYear = { priorSalary: 78000, priorWithheld: { fed: 6500, nj: 2080 }, paychecks: 26, w4: W4('single'), njw4: { filingBox: 1, line4: 0, line5: 0 } };
+    out.push({ set: 'nynew-cases', label: 'spec 21.11 case N2', input: x }); }
+  { const x = H('joint', 'NJ', [spouse('NY', 104000), spouse('NJ', 72000)], { dependents: [kid(9), kid(9)] });
+    x.spouses[0].nextYear = { priorSalary: 100000, paychecks: 26, priorWithheld: { fed: 14000, ny: 5720, nj: 2160 }, w4: W4('joint'), it2104: { status: 'married', line1: 0, line3: 0 }, otherStateTax: 'no' };
+    x.spouses[1].nextYear = { priorSalary: 72000, paychecks: 24, w4: W4('joint'), njw4: { filingBox: 2, line4: 0, line5: 0 } };
+    out.push({ set: 'nynew-cases', label: 'spec 21.11 case N3', input: x }); }
+  return out;
+}
+function nyNewSets() {
+  const R = rng(NN_SEED);
+  return [].concat(nnCases(), nnGrid(R), nnPair(R, 2400), nnEdge(R, 1200), nnFuzz(R, 3000));
+}
+
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
 // 2026-12-10). Skipping them keeps every 2025/2026 scenario byte-identical to the three-year generator.
 const SKIP_2024 = { hsa: 71275, njLow: 15545, ny10: 2580, hfsa: 49365 };
@@ -3121,6 +3247,8 @@ function generate(opts) {
   if (!opts || opts.next !== false) all.push(...nextYearSets());
   // Plan for next year, simple view (docs/spec.md section 20): appended last, own seed. generate({ nyplan: false }) leaves them out.
   if (!opts || opts.nyplan !== false) all.push(...nyPlanSets());
+  // New forms worked out by the page (docs/spec.md section 21): appended last, own seed. generate({ nynew: false }) leaves them out.
+  if (!opts || (opts.nyplan !== false && opts.nynew !== false)) all.push(...nyNewSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }

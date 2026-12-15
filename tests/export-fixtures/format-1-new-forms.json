@@ -1,0 +1,55 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-15",
+  "years": {
+    "2026": {
+      "filing": "joint",
+      "home": "NJ",
+      "you": {
+        "salary": 150000,
+        "nextYear": {
+          "paychecks": 26,
+          "w4": {
+            "status": "joint",
+            "step3": 0,
+            "step4a": 0,
+            "step4b": 0,
+            "step4c": 325
+          },
+          "it2104": {
+            "status": "married",
+            "line1": 0,
+            "line3": 80,
+            "nyPercent": 80
+          },
+          "otherStateTax": "no",
+          "formsMode": "new"
+        }
+      },
+      "spouse": {
+        "salary": 90000,
+        "nextYear": {
+          "paychecks": 24,
+          "w4": {
+            "status": "joint",
+            "step3": 0,
+            "step4a": 0,
+            "step4b": 0,
+            "step4c": 212
+          },
+          "njw4": {
+            "filingBox": 2,
+            "line4": 0,
+            "line5": 72
+          }
+        }
+      },
+      "withheld": {
+        "fed": 24000,
+        "ny": 7500,
+        "nj": 2500
+      }
+    }
+  }
+}

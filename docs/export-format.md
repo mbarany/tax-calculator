@@ -170,6 +170,16 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 
 The page sends these only for people on the household's returns, and the form fields only for the forms that apply to the person's job and home; entries for other forms stay in the file and are restored when they apply again.
 
+### Forms mode: `you.nextYear.formsMode`
+
+Added with the new forms worked out by the page (`docs/spec.md` section 21.8; format 1, added fields only). One value for the household, kept on `you`; `spouse.nextYear.formsMode` is never written or read (a page skips it as an unknown field).
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.nextYear.formsMode` | `"current"` or `"new"` | What the form boxes above hold: the person's current forms (`"current"`), or new forms worked out by the page's "Work it out for me" button and perhaps edited since (`"new"`). Written only when `"new"`. Changes only the wording of the plan's result, never the numbers | empty (`"current"`) |
+
+A file without it, and saved data from before it, load as `"current"`; a value other than the two is skipped and listed, and the year loads as `"current"`. It is never sent to the calculation: the plan's numbers depend only on what the boxes hold. The "suggested" marks the button puts under the boxes are not saved or exported.
+
 ### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
 
 Added with the "Less common situations" section (format 1, added fields only). Each person's own in every filing status (unlike `withheld`, which is the household total). A file without them imports exactly as before. A page from before them skips them as unknown fields and lists them.
@@ -199,7 +209,7 @@ The names follow the input the page sends to the calculation (`spouses[0]` is `y
 - `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group. At a New York home, `age4to5` of the `under6` children are sent at age 4 and the rest at age 3.
 - `home` becomes the calculation's `home` (left out for `"NJ"`). `workInYonkers` is sent as `true` only when it is used.
 - `withheld` is the household total; the calculation gets it on the first person. With `"separate"` it is your own, and `spouse.withheld` goes on the second person.
-- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names, with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
+- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names (except `formsMode`, which is never sent), with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.
 - `allocation.*Share*` are the calculation's own names; the page shows and saves them as percentages.

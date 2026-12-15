@@ -17,7 +17,8 @@ It estimates federal income tax, payroll taxes, and the state and local taxes th
 A last step, "Plan for next year", asks two questions per person (expected pay next year and paychecks next year) and
 tells you what to write on your federal W-4, New York IT-2104 or New Jersey NJ-W4 so next year ends owing nothing, or
 how much to pay directly. While pay stays the same it uses the tax taken out this year; when pay changes, you copy
-your current forms into a closed section and it works out each employer's withholding exactly. A closed "Optional:
+your current forms into a closed section, or press "Work it out for me" to get new forms filled in for you, and it
+works out each employer's withholding exactly. A closed "Optional:
 fix the rest of the year too" section does the same for the rest of the selected year from your pay stub, and shows
 the smallest extra that avoids an underpayment penalty.
 

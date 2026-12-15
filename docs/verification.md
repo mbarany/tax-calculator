@@ -160,12 +160,25 @@ No outside calculator takes a person's current W-4, IT-2104 and NJ-W4 and next y
 
 | Check | Result | Source |
 |---|---|---|
-| Engine vs reference, whole run | 290,754 of 290,754 generated households agree on every key, 0 crashes; 49,509 of 49,509 with year 2027 | `tests/diff/report.md` header |
+| Engine vs reference, whole run | 305,173 of 305,173 generated households agree on every key, 0 crashes; 62,338 of 62,338 with year 2027 (run of 2026-12-15 with the `nynew-*` sets below) | `tests/diff/report.md` header |
 | Sets `nyplan-*` | 31,095 of 31,095 agree on every key, the whole `nextYearPlan` included | same, line "Plan for next year, simple view" |
 | Section 19 functions called directly | 520,000 of 520,000 calls agree exactly in cents (seed 20391215) | same, line "Section 19 functions" |
 | Page | `tests/ui.test.js` (the two questions, the forms, every page text of 20.8, the notes cap, save and export) and `tests/e2e.test.js` (types three households into the real page, compares every shown plan number with the engine, checks the form grid at 360, 390, 768 and 1280 wide) | `tests/ui.test.js`, `tests/e2e.test.js` |
 
 Run state on 2026-12-15, after the page wording pass (Simple plan 18): `node tests/vectors.test.js` 6,451 passed, 0 failed, 3 documented disputes; `node tests/ui.test.js` 226 passed, 0 failed; `node tests/e2e.test.js` 172 passed, 0 failed (one of five runs had one failure that did not repeat, made while another process was running).
+
+## New forms worked out by the page
+
+State in the repo on 2026-12-15. Rules: `docs/spec.md` section 21 (no engine change; the button fills the plain new form of 21.3, copies each `write` onto its box by the table of 21.4 and runs the plan again); invariant NY10 (21.10); worked cases N1 to N3 (21.11).
+
+NY10 proves what the button relies on: with every form at the plain entries, the first call gives only whole-dollar extra amounts and never lowers one, every tax without a `write` is identical in the second call, and every tax that had a `write` ends in the second call at its first-call `balanceAfter` (within the tolerance, never owing, `DECREASE` only when two people both wrote on it), so a household whose taxes are all on the exact route and none paid directly owes nothing through the forms. The harness builds the plain entries in its own code from the 21.3 table (`tests/diff/gen.js` `nnPlain`), not from the page.
+
+| Check | Result | Source |
+|---|---|---|
+| Sets `nynew-*` (seed 20401215): 14,419 households across every filing status, home and job pair, the six covered paycheck counts plus others and blank, pay same, up and down, other-state answer no, yes and blank, couples with paychecks 52 and 12 and other pairs, separate filers with IT-2104 status not chosen, "single" and "married" | Call 1: 14,419 of 14,419 agree on every key. Call 2 (each `write` on its box): 14,419 of 14,419 agree on every key | `tests/diff/report.md`, section "New forms worked out by the page" |
+| NY10 items 1, 2, 3 and 5, both builds | 14,419, 14,419, 6,654 and 4,544 of as many hold; item 3 reached `BALANCED` 236, `UNDER_A_DOLLAR` 8,889 and `DECREASE` with two people writing 1,103 times | same |
+| NY10 item 4 ("call 2 has no `INCREASE` on route `EXACT`"), both builds | 14,419 of 14,419 hold. As first worded ("call 2 has no `INCREASE`") it failed on 926 households, all one cause: a tax on the simple route with `INCREASE` in call 1 has an `add` and no `write`, so call 2 repeats it unchanged. Items 2 and 4 of 21.10 were reworded to say so; neither build changed | same |
+| Worked cases N1 to N3 | Every value 21.11 prints matches in both builds (call 1, call 2, headline, and the boxes $41, $2, $1, $86 and $65) | same |
 
 ## Comparison exit rules and the New Jersey no-tax threshold check
 

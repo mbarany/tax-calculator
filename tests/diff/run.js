@@ -175,6 +175,7 @@ function shardMain() {
   // nyplan-* reruns (NY6 writes come from the engine's own result, so they are built after it)
   const engOf = new Map(idx.map((k, j) => [k, eng[j]]));
   rerunCases.push(['next-year plan invariants', npInvariantCases(scen.map((s, k) => (own(k) ? s : { set: '' })), k => engOf.get(k) || null).filter(v => own(v.i))]);
+  rerunCases.push(['new forms call 2', nfCall2Cases(scen.map((s, k) => (own(k) ? s : { set: '' })), k => engOf.get(k) || null).filter(v => own(v.i))]);
   engGroups.push(['engine', mine.map((s, j) => [`eb:${idx[j]}:${inputKey(s.input)}`, eng[j]])]);
   RECORD = [];
   runInvariants(mine, eng);
@@ -635,6 +636,7 @@ function main() {
   const NPI = npInvariants(scen, eng, ref);
   const PCS = paycheckSection();
   const NPS = npSection(scen, eng, ref, mism);
+  const NF = nfSection(scen, eng, ref, mism);
   const N10 = baselineCheck(scen, eng);
 
   // ---------------------------------------------------------------- write outputs
@@ -647,7 +649,8 @@ function main() {
     groups: groupList.map(g => ({ root: g.root, title: g.diag ? g.diag.title : null, wrong: g.diag ? g.diag.wrong : null, count: g.count, earliestKeys: g.earliestKeys,
       smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
     mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json, planInvariants: PI.json,
-    socialSecurityInvariants: SSI.json, nextYearInvariants: NXI.json, nextYearPlanInvariants: NPI.json
+    socialSecurityInvariants: SSI.json, nextYearInvariants: NXI.json, nextYearPlanInvariants: NPI.json,
+    newForms: NF.json
   }, null, 1));
 
   const L = [];
@@ -688,6 +691,7 @@ function main() {
   }
   L.push(N10);
   L.push(NPS.line);
+  L.push(NF.line);
   if (PCS.line) L.push(PCS.line);
   {   // the provisional notes name the year computed (ruling Next year 23); compared as exact strings in warnings(new)
     const PROV = [['NY State', /^Provisional: NY \d{4} forms not yet published/], ['New York City', /^New York City \d{4} tax is provisional/], ['Yonkers', /^Yonkers \d{4} tax is provisional/]];
@@ -835,8 +839,9 @@ function main() {
   L.push(...NXI.md, '', `- ${N10}`, '');
   L.push(...NPS.md);
   L.push('## Next-year plan invariants (docs/spec.md section 20.10; engine and reference)', '');
-  L.push('NP1 and NP2 are page tests. Reruns: every nyplan-* household without nextYear (NY1, NY2), with each write on its line (NY6), joint swapped and separate with the other spouse\'s nextYear removed (NY8). NY3 and NY7 run where section 3 changes nothing in the household (the cleaned people equal the input); "not checked" counts the others and households where a side threw.', '');
+  L.push('NP1 and NP2 are page tests. Reruns: every nyplan-* and nynew-* household without nextYear (NY1, NY2), with each write on its line (NY6), joint swapped and separate with the other spouse\'s nextYear removed (NY8). NY3 and NY7 run where section 3 changes nothing in the household (the cleaned people equal the input); "not checked" counts the others and households where a side threw.', '');
   L.push(...NPI.md, '');
+  L.push(...NF.md);
   L.push(...PCS.md);
   L.push('## Extra Social Security invariants (docs/spec.md section 17.7; engine and reference)', '');
   L.push(...SSI.md, '');
@@ -864,6 +869,7 @@ function main() {
   console.log(SSI.summary.join('\n'));
   console.log(NXI.summary.join('\n'));
   console.log(NPI.summary.join('\n'));
+  console.log(NF.summary.join('\n'));
   if (mism.length || failures.length) {
     console.log(`FAILED: ${mism.length} mismatching scenarios, ${failures.length} with crashes, NaN, non-integer amounts or missing keys (see tests/diff/report.md)`);
     process.exitCode = 1;
@@ -2499,7 +2505,9 @@ function invariantGate(groups) {
 // key "nextYearPlan" when only one side has it). Below: invariants NY1 to NY9 of 20.10 on both builds, and the section 19
 // functions compared call by call (tests/diff/paycheck.js).
 const PCK = require('./paycheck.js');
-const isNpSet = set => set.startsWith('nyplan-');
+// nynew-* (section 21) are next-year households too: NY1 to NY9 run on them as well (their own report section is below).
+const isNyNewSet = set => set.startsWith('nynew-');
+const isNpSet = set => set.startsWith('nyplan-') || isNyNewSet(set);
 const NP_KEY = 'nextYearPlan';
 const NP_TAXES = PLAN_TAXES;
 const hasNp = x => !!x && !x.error && hasOwn(x, NP_KEY);
@@ -2834,10 +2842,10 @@ function npInvariants(scen, eng, ref) {
     });
   }
   const NAMES = {
-    'NY1-others': 'NY1. every scenario outside nyplan-* (no nextYear anywhere): no nextYearPlan key',
-    'NY1-requested': 'NY1 / 20.4 "Plan requested". nyplan-*: a nextYearPlan key exactly when some person on the returns has a nextYear that is a JSON object',
-    'NY1-stripped': 'NY1. nyplan-* rerun with every nextYear removed: no nextYearPlan key',
-    'NY1-identical': 'NY1. nyplan-* households that request no plan: the whole result byte-identical to the rerun without nextYear',
+    'NY1-others': 'NY1. every scenario outside nyplan-* and nynew-* (no nextYear anywhere): no nextYearPlan key',
+    'NY1-requested': 'NY1 / 20.4 "Plan requested". nyplan-* and nynew-*: a nextYearPlan key exactly when some person on the returns has a nextYear that is a JSON object',
+    'NY1-stripped': 'NY1. nyplan-* and nynew-* rerun with every nextYear removed: no nextYearPlan key',
+    'NY1-identical': 'NY1. nyplan-* and nynew-* households that request no plan: the whole result byte-identical to the rerun without nextYear',
     NY2: 'NY2. filingStatus, home, values, warnings, returns and withholdingPlan identical with and without every nextYear key',
     NY3: 'NY3. routes, per return and tax (section 3 changes nothing in the household): NOT_APPLICABLE exactly when no R/O person and T = 0; route EXACT when every R/O person passes 20.4.3 checks 1 to 7, else SIMPLE when every person on the return has pay unchanged and the prior amount is not blank, else NONE; exactBlockedBy and simpleBlockedBy null exactly when that route is available',
     NY4: 'NY4. INCREASE: -tolerance <= balanceAfter <= 0 and the shares sum to balance',
@@ -2866,7 +2874,7 @@ function npSection(scen, eng, ref, mism) {
   const G = {}, ST = {}, CODES = {};
   let n = 0, ag = 0;
   scen.forEach((s, i) => {
-    if (!isNpSet(s.set)) return;
+    if (!s.set.startsWith('nyplan-')) return;     // nynew-* are counted in their own section
     n++;
     const key = `${s.set} ${statusGroup(s.input)} ${s.input.year}`;
     const o = G[key] = G[key] || { n: 0, agree: 0, np: 0, eKey: 0, eThrew: 0, rThrew: 0 };
@@ -2905,6 +2913,256 @@ function npSection(scen, eng, ref, mism) {
   L.push('');
   console.log(`next-year plan sets agree ${ag}/${n}`);
   return { md: L, line: `Plan for next year, simple view (sets nyplan-*, docs/spec.md section 20): ${ag} of ${n} agree on every key, the whole nextYearPlan included.` };
+}
+
+// ---------------------------------------------------------------- new forms worked out by the page (docs/spec.md section 21)
+// Sets nynew-*: each scenario is call 1 of NY10 (21.10), every working person's forms at the plain entries of 21.3 (built
+// in gen.js). Call 2: call 1's input with every non-null FieldNext write of the engine's call 1 put on the box its line
+// names (21.4 table) for person `spouse`, in dollars with two decimals; nothing else changed. Both builds run call 2 and
+// every output key is compared (as call 1 is, above). NY10 is checked on each build against its own call 1; on the
+// reference only when its call 1 writes equal the engine's (otherwise call 1 already mismatches and fails the run).
+const NF_LINE = { W4_STEP4C: ['w4', 'step4c'], IT2104_LINE3: ['it2104', 'line3'], IT2104_LINE4: ['it2104', 'line4'], IT2104_LINE5: ['it2104', 'line5'], NJW4_LINE5: ['njw4', 'line5'] };
+function nfWrites(b) {
+  const out = [];
+  if (!hasNp(b) || !Array.isArray(b[NP_KEY].returns)) return out;
+  b[NP_KEY].returns.forEach((rt, r) => NP_TAXES.forEach(j => {
+    const t = rt && rt[j];
+    (t && Array.isArray(t.people) ? t.people : []).forEach(q => { if (q.write !== null && q.write !== undefined) out.push({ r, j, spouse: q.spouse, line: q.line, write: q.write }); });
+  }));
+  return out;
+}
+// 21.4 B2: each write onto its box. A write whose line is not the line of its tax (20.5.1) or names a box the person
+// does not have counts against NY10 ("box").
+function nfCall2Input(inp, writes) {
+  const x = clone(inp), bad = [];
+  writes.forEach(w => {
+    const fl = NF_LINE[w.line], sp = spousesOf(x)[w.spouse], ny = sp && sp.nextYear;
+    if (!fl || fl.join('.') !== NP_LINE_KEY[w.j].join('.')) { bad.push(`${w.j} write on line ${w.line}`); return; }
+    if (!npObj(ny) || !npObj(ny[fl[0]])) { bad.push(`${w.j} write for Spouse ${w.spouse + 1}, who has no ${fl[0]} box`); return; }
+    ny[fl[0]][fl[1]] = w.write / 100;
+  });
+  return { x, bad };
+}
+function nfCall2Cases(scen, engAt) {
+  const V = [];
+  scen.forEach((s, i) => {
+    if (!isNyNewSet(s.set)) return;
+    const b = engAt(i);
+    if (!b || b.error || !hasNp(b)) return;
+    const { x, bad } = nfCall2Input(s.input, nfWrites(b));
+    V.push({ i, input: x, bad });
+  });
+  return V;
+}
+// Worked cases of 21.11 (paths under nextYearPlan; input boxes of call 2 as [spouse, form, line, dollars]).
+const NF_CASES = {
+  'spec 21.11 case N1': {
+    input: [[0, 'w4', 'step4c', 41], [0, 'it2104', 'line3', 2]],
+    c1: { 'returns[0].fed.status': 'INCREASE', 'returns[0].fed.balance': 483, 'returns[0].fed.people[0].write': 4100, 'returns[0].fed.balanceAfter': -9,
+      'returns[0].ny.status': 'INCREASE', 'returns[0].ny.balance': 15, 'returns[0].ny.people[0].write': 200, 'returns[0].ny.balanceAfter': -9,
+      'returns[0].nj.status': 'PAY_DIRECTLY', 'returns[0].nj.directPayment': 102 },
+    c2: { 'returns[0].fed.route': 'EXACT', 'returns[0].fed.projected': 4004, 'returns[0].fed.balance': -9, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'UNDER_A_DOLLAR', 'returns[0].fed.balanceAfter': -9,
+      'returns[0].ny.route': 'EXACT', 'returns[0].ny.projected': 2011, 'returns[0].ny.balance': -9, 'returns[0].ny.status': 'OVER_WITHHELD', 'returns[0].ny.reason': 'UNDER_A_DOLLAR', 'returns[0].ny.balanceAfter': -9,
+      'returns[0].nj.status': 'PAY_DIRECTLY', 'returns[0].nj.directPayment': 102,
+      'headline.owe': 102, 'headline.back': 18, 'headline.kind': 'OWE', 'headline.after': 'EVEN' }
+  },
+  'spec 21.11 case N2': {
+    input: [[0, 'w4', 'step4c', 1]],
+    c1: { 'returns[0].fed.status': 'INCREASE', 'returns[0].fed.balance': 5, 'returns[0].fed.people[0].write': 100, 'returns[0].fed.balanceAfter': -21,
+      'returns[0].nj.status': 'OVER_WITHHELD', 'returns[0].nj.reason': 'NO_EXTRA_ON_FORM', 'returns[0].nj.balance': -449 },
+    c2: { 'returns[0].fed.projected': 10936, 'returns[0].fed.balance': -21, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'UNDER_A_DOLLAR', 'returns[0].fed.balanceAfter': -21,
+      'returns[0].nj.status': 'OVER_WITHHELD', 'returns[0].nj.reason': 'NO_EXTRA_ON_FORM', 'returns[0].nj.balance': -449,
+      'headline.owe': 0, 'headline.back': 470, 'headline.kind': 'REFUND', 'headline.after': 'REFUND', 'headline.afterBack': 449 }
+  },
+  'spec 21.11 case N3': {
+    input: [[0, 'w4', 'step4c', 86], [1, 'w4', 'step4c', 65]],
+    c1: { 'returns[0].fed.tax': 15899, 'returns[0].fed.projected': 12126, 'returns[0].fed.balance': 3773, 'returns[0].fed.status': 'INCREASE',
+      'returns[0].fed.people[0].share': 2229, 'returns[0].fed.people[1].share': 1544, 'returns[0].fed.people[0].write': 8600, 'returns[0].fed.people[1].write': 6500,
+      'returns[0].fed.balanceAfter': -23, 'returns[0].fed.tolerance': 48, 'returns[0].fed.readingGap': 10 },
+    c2: { 'returns[0].fed.projected': 15922, 'returns[0].fed.balance': -23, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'UNDER_A_DOLLAR', 'returns[0].fed.balanceAfter': -23,
+      'returns[0].fed.people[0].share': 14, 'returns[0].fed.people[1].share': 9, 'returns[0].fed.people[0].write': null, 'returns[0].fed.people[1].write': null }
+  }
+};
+function nfPick(x, ks) {
+  const o = {};
+  ks.forEach(k => {
+    const m = k.match(/^returns\[(\d)\]\.(.+)$/);
+    if (x.error) o[k] = 'threw';
+    else if (isNpKey(k)) o[k] = npGet(x, k);
+    else if (isPlanKey(k)) o[k] = planGet(x, k);
+    else if (m) o[k] = x.returns && x.returns[+m[1]] ? (m[2] === 'spouse' ? x.returns[+m[1]].spouse : x.returns[+m[1]].values[m[2]]) : undefined;
+    else if (k === 'warnings(new)') o[k] = newWarnings(x);
+    else if (k === 'warnings(social security)') o[k] = ssWarnings(x);
+    else if (['filingStatus', 'home', 'returns'].includes(k)) o[k] = x[k];
+    else o[k] = x.values ? x.values[k] : undefined;
+  });
+  return o;
+}
+function nfSection(scen, eng, ref, mism) {
+  const V = nfCall2Cases(scen, i => eng[i]);
+  const engV = V.map(v => rerunEngine(v.input, 'new forms call 2'));
+  const refV = V.length ? referenceResults(V.map(v => v.input), 'new forms call 2') : [];
+  const mismIds = new Set(mism.map(m => m.id));
+  const built = new Set(V.map(v => v.i));
+  const G = {}, R = {}, COV = {}, c2m = [];
+  let n = 0, a1 = 0, a2 = 0, notBuilt = 0;
+  const KINDS = ['NY10-box', 'NY10-1', 'NY10-2', 'NY10-3', 'NY10-4', 'NY10-5'];
+  const note = (side, kind, ok, s, info) => {
+    const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null, smallest: null, causes: {} };
+    if (ok === null) { o.skipped++; return; }
+    o.n++;
+    if (ok) return;
+    o.fail++;
+    if (o.first === null) o.first = s.id;
+    if (info && info.cause) o.causes[info.cause] = (o.causes[info.cause] || 0) + 1;
+    const len = JSON.stringify(s.input).length;
+    if (!o.smallest || len < o.smallest.len) o.smallest = Object.assign({ id: s.id, label: s.label, len, input: s.input }, info || {});
+  };
+  const cov = k => { COV[k] = (COV[k] || 0) + 1; };
+  scen.forEach((s, i) => {
+    if (!isNyNewSet(s.set)) return;
+    n++;
+    const g = G[`${s.set} ${statusGroup(s.input)} ${s.input.year}`] = G[`${s.set} ${statusGroup(s.input)} ${s.input.year}`] || { n: 0, a1: 0, a2: 0 };
+    g.n++;
+    if (!mismIds.has(s.id) && !eng[i].error && !ref[i].error) { a1++; g.a1++; }
+    if (!built.has(i)) notBuilt++;
+  });
+  V.forEach((v, k) => {
+    const s = scen[v.i], e1 = eng[v.i], r1 = ref[v.i], e2 = engV[k], r2 = refV[k];
+    const g = G[`${s.set} ${statusGroup(s.input)} ${s.input.year}`];
+    // Call 2, engine vs reference, every output key
+    let diffs = null;
+    if (e2.error || r2.error) diffs = [e2.error ? 'engine threw' : 'reference threw'];
+    else {
+      const sep = statusOf(v.input) === 'separate', hm = homeOf(v.input);
+      const probs = [...sanity(e2.values, 'engine', sep, hm), ...sanity(r2.values, 'reference', sep, hm)];
+      diffs = [...diffKeys(v.input, e2, r2), ...probs];
+    }
+    if (!diffs.length) { a2++; g.a2++; } else c2m.push({ id: s.id, label: s.label, input: v.input, diffs, engine: nfPick(e2, diffs.slice(0, 8)), reference: nfPick(r2, diffs.slice(0, 8)) });
+    if (e1.error === undefined && hasNp(e1)) nfWrites(e1).forEach(() => cov('call 1 writes'));
+    const sameWrites = JSON.stringify(nfWrites(e1)) === JSON.stringify(nfWrites(r1));
+    for (const [side, b1, b2] of [['engine', e1, e2], ['reference', r1, r2]]) {
+      if (b1.error || b2.error || !hasNp(b1) || !hasNp(b2) || (side === 'reference' && !sameWrites)) { KINDS.forEach(kd => note(side, kd, null, s)); continue; }
+      note(side, 'NY10-box', side === 'engine' ? !v.bad.length : true, s, v.bad.length ? { cause: v.bad[0].replace(/Spouse \d/, 'Spouse n') } : null);
+      const p1 = b1[NP_KEY], p2 = b2[NP_KEY];
+      let f1 = null, f2 = null, f3 = null, f4 = null, has3 = false, all5 = true;
+      p1.returns.forEach((rt, r) => NP_TAXES.forEach(j => {
+        const t1 = rt[j], t2 = p2.returns[r] && p2.returns[r][j], at = { tax: `returns[${r}].${j}`, call1: t1, call2: t2 };
+        if (!t1 || !t2) { f2 = f2 || Object.assign({ cause: 'tax missing in a call' }, at); return; }
+        if (side === 'engine') cov(`call 1 ${t1.status}/${t1.reason}/${t1.route}`);
+        if (t1.status !== 'NOT_APPLICABLE' && (t1.route !== 'EXACT' || t1.status === 'PAY_DIRECTLY')) all5 = false;
+        // 1. no DECREASE, no UNDER_A_DOLLAR; every exact-route excess NO_EXTRA_ON_FORM; every write a multiple of 100
+        if (!f1) {
+          if (t1.status === 'DECREASE') f1 = Object.assign({ cause: `DECREASE on route ${t1.route}` }, at);
+          else if (t1.status === 'OVER_WITHHELD' && t1.reason === 'UNDER_A_DOLLAR') f1 = Object.assign({ cause: `UNDER_A_DOLLAR on route ${t1.route}` }, at);
+          else if (t1.route === 'EXACT' && typeof t1.balance === 'number' && t1.balance < 0 && !(t1.status === 'OVER_WITHHELD' && t1.reason === 'NO_EXTRA_ON_FORM')) f1 = Object.assign({ cause: `exact excess ${t1.status}/${t1.reason}` }, at);
+          else if (t1.people.some(q => q.write !== null && q.write % 100 !== 0)) f1 = Object.assign({ cause: 'write not a multiple of 100' }, at);
+        }
+        if (t1.status !== 'INCREASE' || t1.route !== 'EXACT') {
+          // 2. identical TaxNext in call 2 (every tax that is not an exact-route INCREASE)
+          if (!f2 && !util.isDeepStrictEqual(t1, t2)) f2 = Object.assign({ cause: `${t1.status} on route ${t1.route} changed` }, at);
+        } else if (t1.route === 'EXACT') {
+          // 3. the exact-route INCREASE lands where 21.10 item 3 says
+          has3 = true;
+          const writers = t1.people.filter(q => q.write !== null).length;
+          if (side === 'engine') cov(`call 2 after exact INCREASE: ${t2.status}/${t2.reason}${t2.status === 'DECREASE' ? ` (${writers} people with a write)` : ''}`);
+          let why = null;
+          if (t2.route !== 'EXACT') why = `route ${t2.route}`;
+          else if (t2.tax !== t1.tax) why = 'tax changed';
+          else if (t2.balance !== t1.balanceAfter) why = 'balance is not call 1 balanceAfter';
+          else if (!(-t2.tolerance <= t2.balance && t2.balance <= 0)) why = 'balance outside -tolerance..0';
+          else if (t2.status === 'BALANCED' ? t2.balance !== 0 : t2.balance === 0) why = 'BALANCED and balance = 0 do not go together';
+          else if (t2.status === 'OVER_WITHHELD' ? t2.reason !== 'UNDER_A_DOLLAR' : !['BALANCED', 'DECREASE'].includes(t2.status)) why = `status ${t2.status}/${t2.reason}`;
+          else if (t2.status === 'DECREASE' && (writers < 2 || !(t2.balance < t2.balanceAfter && t2.balanceAfter <= 0))) why = `DECREASE with ${writers} people with a write`;
+          if (why && !f3) f3 = Object.assign({ cause: why }, at);
+        }
+        // 4. no exact-route INCREASE in call 2
+        if (!f4 && t2.status === 'INCREASE' && t2.route === 'EXACT') f4 = Object.assign({ cause: `INCREASE in call 2, call 1 ${t1.status} on route ${t1.route}` }, at);
+      }));
+      note(side, 'NY10-1', !f1, s, f1);
+      note(side, 'NY10-2', !f2, s, f2);
+      if (has3) note(side, 'NY10-3', !f3, s, f3);
+      note(side, 'NY10-4', !f4, s, f4);
+      // 5. every tax exact and not PAY_DIRECTLY in call 1: call 2 owes 0, kind EVEN or REFUND
+      if (all5) {
+        const h = p2.headline, ok = h.owe === 0 && ['EVEN', 'REFUND'].includes(h.kind);
+        if (side === 'engine') cov(`item 5 headline ${h.kind}`);
+        note(side, 'NY10-5', ok, s, ok ? null : { cause: `headline ${h.kind} owe ${h.owe}`, headline: h });
+      }
+    }
+  });
+  // Worked cases N1 to N3, to the cent (writes and amounts as the outputs carry them)
+  const caseLines = [];
+  let caseFail = { engine: 0, reference: 0 };
+  Object.entries(NF_CASES).forEach(([label, want]) => {
+    const k = V.findIndex(v => scen[v.i].label === label);
+    if (k < 0) { if (!SET_FILTER || scen.some(s => s.label === label)) { caseLines.push(`- ${label}: call 2 not built (engine call 1 failed or has no plan).`); caseFail.engine++; caseFail.reference++; } return; }
+    const v = V[k], parts = [];
+    const boxBad = want.input.filter(([sp, f, l, d]) => v.input.spouses[sp].nextYear[f][l] !== d).map(([sp, f, l, d]) => `Spouse ${sp + 1} ${f}.${l} ${v.input.spouses[sp].nextYear[f][l]} (want ${d})`);
+    for (const [side, b1, b2] of [['engine', eng[v.i], engV[k]], ['reference', ref[v.i], refV[k]]]) {
+      const bad = [...(side === 'engine' ? boxBad : [])];
+      for (const [call, b, exp] of [['call 1', b1, want.c1], ['call 2', b2, want.c2]]) Object.entries(exp).forEach(([p, w]) => {
+        const got = npGet(b, `${NP_KEY}.${p}`);
+        if (got !== w) bad.push(`${call} ${p} ${JSON.stringify(got)} (want ${JSON.stringify(w)})`);
+      });
+      const nChecks = Object.keys(want.c1).length + Object.keys(want.c2).length + (side === 'engine' ? want.input.length : 0);
+      if (bad.length) caseFail[side]++;
+      parts.push(`${side} ${nChecks - bad.length} of ${nChecks} values match${bad.length ? `: ${bad.join('; ')}` : ''}`);
+    }
+    caseLines.push(`- ${label}: ${parts.join('; ')}.`);
+  });
+  // Report
+  const L = ['## New forms worked out by the page (sets nynew-*, docs/spec.md section 21)', ''];
+  L.push(`Seed 20401215, appended after every earlier set. Each household is call 1 of NY10 (21.10): next-year input X' as 20.3 builds it, with every working person's forms at the plain entries of 21.3 for the household's filing status (the harness's own table, gen.js nnPlain): Form W-4 status by the 21.3 column, Step 2(c) not checked, Steps 3 to 4(c) 0; Form IT-2104 "married" (joint) or "single", lines 1 and 3 at 0, lines 2 and 4 at 0 only at a New York City home, line 5 at 0 only at a Yonkers home; Form NJ-W4 box 2, 1, 4 or 3, no letter, lines 4 and 5 at 0. Married filing separately with a New York job runs three times: IT-2104 status not chosen, "single" and "married". Question 2, the IT-2104.1 percentages, the other-state answer, pay and extraShareA as the nyplan-* sets draw them. Call 2: every non-null write of the engine's call 1 put on the box its line names (21.4 table), dollars with two decimals, nothing else changed; both builds run it. nynew-cases: N1 to N3 of 21.11. nynew-grid: every status x home x job pair x paychecks (12, 24, 26, 27, 52, 53, another count, blank) x pay (same, raise, cut), other-state answer no, yes, blank in turn. nynew-pair: joint couples with both people writing on the same tax, paycheck pairs such as 52 and 12. nynew-edge: pay near 0 and very high, Yonkers job at low pay, paychecks not covered, plan years 2026 and 2025, Question 2 blank. nynew-fuzz: everything random, some past the section 3 limits.`, '');
+  L.push(`Call 1, every output key (the whole nextYearPlan included): ${a1} of ${n} agree. Call 2, every output key: ${a2} of ${V.length} agree${notBuilt ? `; ${notBuilt} households without a call 2 (engine call 1 threw or has no plan)` : ''}.`, '');
+  L.push(`Reached (engine): ${Object.entries(COV).sort().map(([k2, c]) => `${k2} ${c}`).join(', ')}.`, '');
+  L.push('| Set, status, year | Households | Call 1 agrees | Call 2 agrees |', '|---|---|---|---|');
+  Object.keys(G).sort().forEach(k2 => { const o = G[k2]; L.push(`| ${k2} | ${o.n} | ${o.a1} | ${o.a2} |`); });
+  L.push('');
+  const NAMES = {
+    'NY10-box': 'NY10 / 21.4 B2: every call 1 write is on the line of its tax (20.5.1) and names a box the person has',
+    'NY10-1': 'NY10 item 1: call 1 has no DECREASE and no UNDER_A_DOLLAR, every exact-route excess is OVER_WITHHELD NO_EXTRA_ON_FORM, every non-null write is a multiple of 100',
+    'NY10-2': 'NY10 item 2: a tax that is not an exact-route INCREASE in call 1 has an identical TaxNext in call 2 (every key)',
+    'NY10-3': 'NY10 item 3 (households with an exact-route INCREASE): in call 2 route EXACT, tax unchanged, balance = call 1 balanceAfter, -tolerance <= balance <= 0, status BALANCED (balance 0), OVER_WITHHELD UNDER_A_DOLLAR, or DECREASE only with two people writing and balance < balanceAfter <= 0',
+    'NY10-4': 'NY10 item 4: call 2 has no INCREASE on route EXACT',
+    'NY10-5': 'NY10 item 5 (households where every tax not NOT_APPLICABLE is on route EXACT and not PAY_DIRECTLY in call 1): call 2 headline owe 0, kind EVEN or REFUND'
+  };
+  L.push('### Invariant NY10 (21.10; engine and reference, each against its own call 1)', '');
+  const summary = [], json = { call1: { agree: a1, n }, call2: { agree: a2, n: V.length, mismatches: c2m.slice(0, 50) }, invariants: {}, cases: caseLines };
+  KINDS.forEach(kind => {
+    const parts = ['engine', 'reference'].map(side => {
+      const o = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null, causes: {} };
+      json.invariants[`${side}|${kind}`] = Object.assign({}, o, { smallest: o.smallest ? { id: o.smallest.id, label: o.smallest.label, input: o.smallest.input } : null });
+      return `${side} ${o.n - o.fail}/${o.n} hold${o.fail ? ` (first failure #${o.first}; causes ${Object.entries(o.causes).map(([c, m]) => `${c} ${m}`).join(', ')})` : ''}${o.skipped ? `, ${o.skipped} not checked` : ''}`;
+    });
+    L.push(`- ${NAMES[kind]}: ${parts.join('; ')}.`);
+    summary.push(`new forms invariant ${kind}: ${parts.join('; ')}`);
+    for (const side of ['engine', 'reference']) {
+      const o = R[`${side}|${kind}`];
+      if (o && o.smallest) {
+        const sm = o.smallest;
+        L.push(`  - ${side} smallest failure #${sm.id} (${sm.label}), ${sm.tax || ''} ${sm.cause}: \`${JSON.stringify(sm.input)}\``);
+        if (sm.call1 || sm.call2) L.push(`    - call 1: \`${JSON.stringify(sm.call1)}\`; call 2: \`${JSON.stringify(sm.call2)}\``);
+        if (sm.headline) L.push(`    - call 2 headline: \`${JSON.stringify(sm.headline)}\``);
+      }
+    }
+    const e = R[`engine|${kind}`], r = R[`reference|${kind}`];
+    gateNote(`new forms invariant ${kind}`, e ? e.fail : 0, r ? r.fail : 0);
+  });
+  L.push('', '### Worked cases N1 to N3 (21.11), to the cent', '');
+  L.push(...(caseLines.length ? caseLines : ['Not run (--sets without nynew-cases).']), '');
+  gateNote('new forms worked cases N1 to N3', caseFail.engine, caseFail.reference);
+  L.push('### Call 2 mismatches (engine vs reference)', '');
+  if (!c2m.length) L.push('None.', '');
+  else {
+    const sm = c2m.slice().sort((a, b) => JSON.stringify(a.input).length - JSON.stringify(b.input).length)[0];
+    L.push(`${c2m.length} households. Smallest #${sm.id} (${sm.label}), call 2 input: \`${JSON.stringify(sm.input)}\``);
+    L.push(`- engine: \`${JSON.stringify(sm.engine)}\`; reference: \`${JSON.stringify(sm.reference)}\``, '');
+    GATE.push(`new forms call 2 comparison: ${c2m.length} of ${V.length} households differ`);
+  }
+  if (notBuilt) GATE.push(`new forms call 2: ${notBuilt} households without a call 2`);
+  console.log(`new forms sets: call 1 agree ${a1}/${n}, call 2 agree ${a2}/${V.length}`);
+  return { md: L, summary, json, line: `New forms worked out by the page (sets nynew-*, docs/spec.md section 21): call 1 ${a1} of ${n} and call 2 ${a2} of ${V.length} agree on every key; NY10 and worked cases N1 to N3 below.` };
 }
 
 const SET_FILTER = (() => {
