@@ -3441,14 +3441,15 @@ For each person in `w4People`, only for forms the page shows for that person (Fo
 
 | # | Rule |
 |---|---|
-| B1 | Step 1. Write the plain entries of 21.3 into every box they name, replacing whatever the boxes held (copied entries included; the page keeps no copy of them). Set the forms mode to "new". Open "Your forms" (New forms 3) |
+| B1 | Step 1. Write the plain entries of 21.3 into every box they name, replacing whatever the boxes held (copied entries included, after B9's question; the page keeps no copy of them). Set the forms mode to "new". Open "Your forms" (New forms 3) |
 | B2 | Step 2. Run the next-year call (20.3). For every return, every tax and every FieldNext with `write` not null, put `write` into the box of person `spouse` that its `line` names (table below), in dollars. On plain entries every change line is 0, so no tax is `DECREASE` and every `write` is 100 x e_i, a whole number of dollars (21.10 step 1): the box gets the whole number with no cents |
 | B3 | Run the next-year call again and show its result (21.6). The steps run in one go on one press; the person sees only the end state |
-| B4 | Every box written in B1 or B2 shows a "suggested" tag under the box (not beside the label, so the one-line labels of S7 keep their full width on a phone). Editing a box removes its tag (F3) |
+| B4 | Every box written in B1 or B2 shows a "suggested" tag under the box (not beside the label, so the one-line labels of S7 keep their full width on a phone). Editing a box removes its tag (F3). The IT-2104 status for married filing separately, which B1 leaves not chosen (21.3), gets no tag: the person picks it |
 | B5 | "Clear" (shown only in "new" mode) empties every box B1 and B2 fill for every person, removes every tag and sets the forms mode to "current" |
 | B6 | With Question 2 blank for some working person, B1 still writes the plain entries; that person's taxes are not on the exact route, B2 writes nothing for them, and the existing message "Enter how many paychecks <person> will get." shows (S12, 21.6 R10) |
-| B7 | The boxes are not refilled by themselves. When the person later changes pay, paychecks, the filing status or anything else, the boxes keep their values and the result lists the plan's `write` wherever the plan still gives one (21.6 R6); pressing the button again starts over from B1 |
+| B7 | The boxes are not refilled by themselves. When the person later changes pay, paychecks, the filing status or anything else, the boxes keep their values and the result lists the plan's `write` wherever the plan still gives one (21.6 R6); pressing the button again starts over from B1. A changed filing status is the one change the result cannot absorb, so the page says to press again (21.6 R12) (New forms 10) |
 | B8 | The button is not shown when the plan is not available (S2, 18.11 P5) |
+| B9 | Pressing in "current" mode while some box B5 would empty already holds an entry first asks "Replace the entries you copied with new forms worked out by the page?" with two answers: "Replace" runs B1 to B3; "Keep mine" changes nothing. In "new" mode, or when every such box is empty, the press runs B1 to B3 without asking (New forms 9) |
 
 | FieldNext `line` | Box (S7) |
 |---|---|
@@ -3487,6 +3488,7 @@ In "current" mode S9 to S12 are unchanged. In "new" mode (New forms 5):
 | R9 | S11 per tax, with one change: `OVER_WITHHELD` `NO_EXTRA_ON_FORM` reads "<Tax>: the new form already takes out about $<-balance> more than needed, which comes back when you file. Copying your current forms instead, or claiming credits or allowances on the new form, is your own choice, which the page cannot work out for you." Every other S11 text stays (`PAY_DIRECTLY` with its notes, `UNDER_A_DOLLAR`, the federal Step 3 note of 18.11 P15, `DECREASE` below -`tolerance`) |
 | R10 | S12 texts by `exactBlockedBy`, used by R1: `FORMS_MISSING` for an IT-2104 status: "<Tax>: pick the status on <person's> Form IT-2104 under "Your forms" above. The page cannot tell which box fits married filing separately." (21.9 item 1); for any other form not chosen (a box the person emptied): "<Tax>: fill in <person's> <form> under "Your forms" above."; for the other-state question: S12's text with "Your forms". `PAYCHECKS_MISSING`: "Enter how many paychecks <person> will get." `FORM_ENTRY_INVALID`: S12's text. `PAYCHECKS_NOT_COVERED`, `OTHER_STATE_TAX_TAKEN_OUT`, `YONKERS_LOW_PAY`, `NO_TABLES`: S12's text, then "The page cannot work out new forms for this. Press Clear to plan from your current forms instead." S12's joint sentence ("The tax already taken out is one total ...") is not shown: in "new" mode every person's forms are filled |
 | R11 | S13 (who takes the extra), S14 (warnings), 20.8.4 (lines that state the routes' limits; S15 to S17 cannot apply, since every tax is exact when the result shows) and S21 stay |
+| R12 | **Filing status changed.** Above R1 or R2: when, for some person in `w4People`, a status box the page shows (W-4 Step 1(c), IT-2104 "Status", NJ-W4 line 2) still has its "suggested" tag and its value is not the plain entry of 21.3 for the household's current filing status: "Your filing status changed. Press "Work it out for me" again." Pay or paycheck changes need no such line: the result already lists the plan's new amount in place of the box value (R6). The tags are not saved (21.8), so after a reload the line does not show (New forms 10) |
 
 ### 21.7 Notes in "More" in "new" mode
 
@@ -3501,7 +3503,7 @@ Added to "How this was figured" (S24), after the notes 20.8.4 moves there, only 
 
 ### 21.8 Saved data and export (changes 20.8.7)
 
-- `formsMode`: saved per year with the selected year Y's entries, and exported as `you.nextYear.formsMode`, `"current"` or `"new"` (one value for the household; `spouse.nextYear.formsMode` is never written or read). Written only when "new". Missing, or any other value: "current". Format stays 1; `STORAGE_VERSION` stays 3; old files and old saved data load as "current" (New forms 4). It is never sent to the engine: 20.3's "the other `nextYear` fields go to `spouses[i].nextYear`" leaves it out. `docs/export-format.md` gains the row later.
+- `formsMode`: saved per year with the selected year Y's entries, and exported as `you.nextYear.formsMode`, `"current"` or `"new"` (one value for the household; `spouse.nextYear.formsMode` is never written or read). Written only when "new". Missing, or any other value: "current". Format stays 1; `STORAGE_VERSION` stays 3; old files and old saved data load as "current" (New forms 4). It is never sent to the engine: 20.3's "the other `nextYear` fields go to `spouses[i].nextYear`" leaves it out. `docs/export-format.md` lists it.
 - The "suggested" tags are not saved: after a reload in "new" mode every box shows as saved, without tags.
 
 ### 21.9 Open points
@@ -3519,7 +3521,7 @@ Every item `research/36` section 6 lists as not established that touches this fe
 | 7 | A federal sentence that the new W-4 cancels every entry of the old one, line by line (2.4) | Note M4 says "replaces", the source's word |
 | 8 | Employer treatment of "Married, but withhold at higher single rate" (research 35 E3) | The button never chooses that box (21.3). A person who chooses it gets 20.5.1's two readings |
 
-Also open for the owner, not for research: B1 replaces copied entries with no undo; B7 does not refill boxes after later changes.
+The two page choices first left open for the owner are ruled: B9 asks before replacing copied entries (New forms 9), and R12 says when a changed filing status needs a new press (New forms 10).
 
 ### 21.10 Invariant NY10
 

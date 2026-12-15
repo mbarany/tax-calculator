@@ -24,7 +24,7 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **Plan for next year, simple view: what is not covered.** `docs/spec.md` 20.9 and S26. The exact route needs both spouses' forms for a tax both have when one spouse's pay changes (the joint withheld total cannot be split exactly; Simple plan 6); Yonkers pay below the last Method 7 line, and a New York employer that does take New Jersey tax out, fall back to the simple route only while pay is unchanged. Provisional item 22 now names only the 2027 IT-2104-I instructions PDF as unpublished (Simple plan 13).
 
-- **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one). Two page choices for the owner to confirm: the button replaces copied entries with no undo (21.4 B1), and boxes are not refilled after later changes (B7) (New forms 3).
+- **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
 ## 2026-12-15: New forms worked out by the page
 
@@ -61,6 +61,15 @@ Each note covers something the plain form changes that the person may not expect
 ### 2026-12-15: New forms 8. Every unestablished point is listed with what the page does
 
 `research/36` section 6 lists eight points no fetched source settles. Each touches the button, so 21.9 lists each with the page's handling: a choice left to the person, an entry that avoids the question (0 rather than blank), or a note in "More". Nothing is decided from a source that does not say it.
+
+
+### 2026-12-15: New forms 9. Ask before replacing copied entries
+
+Owner ruling. The button replaces every box it fills and the page keeps no copy, so a person who copied their current forms would lose them on one press. In "current" mode, when some box the button would fill already holds an entry, the page first asks "Replace the entries you copied with new forms worked out by the page?" with "Replace" and "Keep mine". In "new" mode the boxes already hold the page's own entries (or the person's edits of them), so pressing again refills without asking. Spec 21.4 B9.
+
+### 2026-12-15: New forms 10. A changed filing status asks for a new press; other changes need nothing
+
+Owner ruling. The boxes are not refilled by themselves (21.4 B7). Pay and paycheck changes need nothing: the result already lists the plan's new amount in place of the box value (21.6 R6). A changed filing status is different: the status boxes then hold the plain entries of the old status, which the plan cannot correct. So in "new" mode, when a status box that still has its "suggested" tag no longer matches the plain entry for the current filing status, the page shows above the result: "Your filing status changed. Press "Work it out for me" again." A box without its tag was chosen by the person, so it is left alone. Spec 21.6 R12.
 
 ## 2026-12-15: Plan for next year, simple view
 
