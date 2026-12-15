@@ -18,7 +18,68 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 - **Withholding helper: items `research/31` section 5 leaves open.** None changes a computation. (1) IT-2104 line 5 for a Yonkers worker who lives elsewhere: no text limits it to residents and none extends it to nonresidents; the helper gives no line and says to ask the employer (Helper 13). (2) A New Jersey resident whose only employer is in New York: no document says such an employer must accept an NJ-W4; the helper gives no line (Helper 13). (3) The IRS Tax Withholding Estimator's question list was not read (interactive tool). (4) Extra withholding larger than the paycheck: no official rule; the warnings of Helper 6 are a page choice. (5) 27 or 53 paydays: Pub 505 and Pub 15-T are not reconciled by any document; Helper 10 follows the employer's count. Not needed by the method of Helper 1: the "withhold at higher single rate" box, the IT-2104-I Part 5 and 6 charts, the Pub 15-T wage bracket tables, how NYS-50-T column 5 is built, and the older NJ-WT edition.
 - **Withholding helper: two choices for the owner to confirm.** The exceeds-pay warning (Helper 6) is new beside the owner's half-of-pay one. A joint return where one working spouse has no stub shows no plan at all, rather than a plan for the other spouse alone (Helper 11). Each is cheap to change before the page ships.
 - **Social Security box: 2026 line text is a draft.** The 2026 Form 1040 line instruction for the excess Social Security credit comes from the draft instructions (`research/33` E8, "in excess of $11,439.00"). The 2026 maximum itself is final (E13, E21, E23). Recheck the line text when the final 2026 Form 1040 instructions are posted. The other points listed here while writing section 17 were ruled on 2026-12-14 (SS 1, 5, 10, 11, 12, 13, 14, 15, 16).
+- **Next-year plan: seven open points.** Listed in `docs/spec.md` section 18.15: last year's tax as a penalty-free route, children who change age group next year, a box for 27 or 53 paychecks, next year's pay tables, which W-4 edition the Step 3 note names, unpublished 2027 due dates, and decision 5 (checked, kept).
 - **HSA money outside payroll.** New Jersey and New York treatment of employer HSA contributions and of contributions made directly (outside payroll) is not settled by an official source, so neither is modelled (`research/12`).
+
+## 2026-12-14: Next-year plan
+
+`docs/spec.md` section 18 makes the W-4 helper's main view a plan for the year after the selected tax year, so new withholding forms can be handed in before it starts. The owner asked for it ("I feel like I want the w4 helper for next year, not this tax year so that I can update my witholdings") and for a simpler helper ("the w4 helper is very complicated. can we simplify it a lot?"). Entries 1 to 5 are decisions made by the owner or the orchestrator before the rules were written; 6 to 14 are choices made while writing them. Open points: spec 18.15. Research: `research/29` to `research/32`, `research/34` (2027 figures and forms, on branch `next-year-research`).
+
+## 2026-12-14: Next year 1. The main view is next year's plan; the catch-up stays, closed
+
+Decision (owner): the helper shows a plan for next year first. The existing plan for the rest of the selected year stays, in a closed section under it, labelled "Catch up for the rest of <year>". Spec 18.11 P13.
+
+## 2026-12-14: Next year 2. 2027 with every published figure, the rest carried over and marked
+
+Decision (owner): tax year 2027 is added to `PARAMS` with every figure published for it; a figure not yet published is carried over from 2026, and the plan is marked provisional with the carried-over list shown. The figure table is not part of this step: spec 18.10 is a placeholder to be filled from `research/34` when that file is complete. Spec 18.10 adds the key `provisionalItems` (plain words, read only by the page) so the list is data, not page code (hard rule 4). Research: `research/34` verdict ("Tax year 2027 cannot be added now with every figure sourced") and section 7.
+
+## 2026-12-14: Next year 3. Two entries per person
+
+Decision (owner): per person the plan asks only how often they are paid and, per tax, the income tax taken out of the latest regular paycheck. Pay per paycheck comes from the yearly salary as the page already does ("W-4 helper form simplified"); who takes the extra stays in Fine-tune. These are the same boxes the catch-up uses (spec 18.2 "shared boxes"), so no existing field changes.
+
+## 2026-12-14: Next year 4. Two stated assumptions
+
+Decision (owner): the plan assumes next year's income and household are what is entered now, and that each paycheck next year takes out what the latest one did until a new form starts. Each is one line on the page (spec 18.11 P2). Consequences written into the rules: the next-year input copies every entry except the year's withholding and Social Security totals (spec 18.4), and dependent ages are copied as sent, because the page sends one age per age group and cannot tell who crosses an age test (spec 18.15 question 2).
+
+## 2026-12-14: Next year 5. 2027 is not a selectable tax year yet
+
+Decision (orchestrator): 2027 is used only by the plan; the tax-year selector keeps 2025 and 2026 (roadmap item). Checked while writing the rules, not challenged: the page finds the plan year by adding 1 to the selected year and looking it up in `PARAMS`, which needs no year comparison, and saved data stays keyed by the selected year. With 2025 selected the plan is for 2026 by the same rule. Spec 18.1.
+
+## 2026-12-14: Next year 6. A second calculation, no new output key
+
+Choice: the page calls `computeTaxes` a second time with the next year and a built input, and reads that result's `withholdingPlan`. Section 16 runs unchanged on a whole year (spec 18.6 goes through every step). Rejected: computing the plan inside the engine's result, which would add a key, make one call compute two years and need an exception to section 16.11 invariant 1. The owner's rule "never allow breaking changes - ever" holds: no key, value or export field changes meaning; one export field is added (Next year 9). Spec 18.3.
+
+## 2026-12-14: Next year 7. The next-year input
+
+Choice: the next-year input is the current-year input with the year raised by one, the pay stub keys replaced, every `withheld` and `socialSecurityWithheld` removed, and everything else copied, including the separate-return dependent split exactly as the page sends it. Blank withholding makes the calculation assume the year's tax is paid, which is what the plan aims for (spec 16.6). The Social Security credit belongs to the year it was entered for and can only lower the tax to cover, so leaving it out can only make the plan take out more (spec 17.8). Spec 18.4, 18.5.
+
+## 2026-12-14: Next year 8. The plan counts Table 3's paychecks, with no box
+
+Choice: every person's paychecks in the year is Pub 15-T Table 3's count (52, 26, 24, 12). In 2027 a person paid weekly on Fridays gets 53, and one paid every two weeks from Friday, January 1 gets 27 (calendar check, spec 18.7). Counting the smaller number can only end in a small refund (one paycheck's withholding); counting the larger number when it does not come leaves that much owed. The rules already let a person enter up to 53 and 27 (Helper 10); the plan does not ask, to keep the form to two entries. Open for the owner (spec 18.15 question 3).
+
+## 2026-12-14: Next year 9. Its own "paychecks before the new form starts" box
+
+Choice: the catch-up's "paychecks before a new form starts" counts this year's paychecks; next year's first paychecks may also come before a form handed in now takes effect ("begin withholding no later than the start of the first payroll period ending on or after the 30th day", `research/29` 1e, W5 page 26). So the plan gets its own box in Fine-tune, saved per year and exported as `you.nextYear.checksBeforeChange` / `spouse.nextYear.checksBeforeChange` (format 1, field added). Blank means 0. Spec 18.11 P1, P14.
+
+## 2026-12-14: Next year 10. The catch-up sends a pay stub only when a catch-up box is filled
+
+Choice: the current-year calculation gets a pay stub only when one of the person's catch-up boxes (paychecks left, so far, this year's before-change count) holds an entry. Reason: the plan and the catch-up share boxes, and filling in the plan alone must not produce an incomplete catch-up result or any `withholdingPlan` key in the current-year result. Spec 18.5 C1.
+
+## 2026-12-14: Next year 11. Penalty-free figure: next year's tax only, for now
+
+Choice: the plan's penalty-free figure is section 16.8 on next year's tax and next year's parameters, as Helper 2 decided. Using the selected year's computed tax as "last year" is now possible without new inputs, but the 2027 penalty forms are not published, the prior-year line text is not in the repository, and the selected year's tax is an estimate, not the filed return. Spec 18.8; open question 18.15 question 1.
+
+## 2026-12-14: Next year 12. W-4 lines named by step number only
+
+Choice: the 2027 Form W-4 is a draft that renames Step 3 "Credits" (2026: "Claim Dependent and Other Credits") and keeps Step 4(c)'s wording (`research/34` 2.5, Y6, Y7). The page names "Step 3" and "Step 4(c)" without headings, which is right on both editions. The 2027 IT-2104 is not published; the page uses the 2026 form's line numbers. Both go in the provisional list while they last. NJ-W4 (1-21) is unchanged. Spec 18.9.
+
+## 2026-12-14: Next year 13. The January note
+
+Choice: the plan does not show "In January, give your employer a new form again", because its amounts are already for the whole year. The catch-up's January note now points to the plan: "In January, give your employer a new form again with the amounts of the plan for <next year> above." Reason: both plans give an amount to add to what is on the line now, and the plan starts from the latest paycheck before any catch-up change. Source of the original note: `research/29` 2a, W7 page 18. Spec 18.11 P13.
+
+## 2026-12-14: Next year 14. Paying directly over a whole year
+
+Choice: a pay-directly result in the plan says to pay with estimated payments during the year and that a payment counts from the day it is made, so paying everything at the end may still bring a penalty (`research/29` 3a, W9 page 1 "The penalty is figured separately for each installment due date"). The last due date is printed only when published; the page no longer falls back to "January 15" (the 2027 federal and New York dates are not published, and January 15, 2028 is a Saturday, `research/34` 2.5). Spec 18.11 P7.
 
 ## 2026-12-14: W-4 helper form simplified
 
@@ -140,7 +201,7 @@ Default taken: a warning when the extra per paycheck is more than half of that p
 
 ## 2026-12-13: Helper 7. No 2027
 
-Default taken: the helper covers 2025 and 2026 only, like the rest of the calculator.
+Default taken: the helper covers 2025 and 2026 only, like the rest of the calculator. Superseded 2026-12-14: 2027 is used by the next-year plan (Next year 2, 5).
 
 ## 2026-12-13: Helper 8. All helper inputs optional
 
