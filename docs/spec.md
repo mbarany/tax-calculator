@@ -32,6 +32,7 @@ How to read the rules:
 16. Withholding helper (the W-4 helper: inputs, validation, form lines by home and job, computation, penalty-free amount, outputs, warnings, year parameters, invariants, fixed cases, what it does not cover)
 17. Extra Social Security from two or more employers (the optional per-person box: input, checks, parameter, credit, outputs, unchanged outputs, helper changes, export, page, worked cases)
 18. Next-year plan (the W-4 helper's main view: a second calculation for the following year with section 16 unchanged; the input it is built from, page, invariants, worked cases, open questions)
+19. Employer withholding per paycheck (pure functions for the federal, New York State, New York City, Yonkers and New Jersey amount an employer takes out of one paycheck, 2026 and 2027: wage base, methods, parameters, worked cases, open points)
 
 ## 1. Scope and what is not covered
 
@@ -2567,3 +2568,341 @@ Every question this section held is ruled; none blocks a build. What stays open 
 | 5 | Federal Step 3 for next year | Step numbers only. Section 16.14's rule for older forms cannot be applied to a 2027 plan without a claim no file supports, so the smallest safe rule applies: Step 4(c) increases are shown, a federal decrease is shown as an amount too much taken out, and the Step 3 route is marked as not shown for Y + 1. The 2027 draft Form W-4 is in the provisional list | 18.9, 18.11 P15, 18.10.10 item 21; Next year 20 |
 | 6 | Unpublished due dates | Where `research/34` works a date out from law it is used with status "worked out from law" (`fedLastDueDate` 2028-01-18). New Jersey's 2028-01-18 is final. Where nothing fixes a date it is null and no date is printed (`nyLastDueDate`) | 18.10.7, 18.11 P7; Next year 21 |
 | 7 | 2027 in the page's tax-year selector | Not in this step | 18.1, 18.10.11; Next year 22 |
+
+## 19. Employer withholding per paycheck
+
+Pure functions that give the income tax an employer takes out of one regular paycheck, by the method each tax's employer publication states, for tax years 2026 and 2027: federal Pub 15-T Worksheet 1A, New York State, New York City and Yonkers by NYS-50-T Methods 2, 3 and 7, New Jersey by the NJ-WT percentage method. Both builds implement them from this text alone. This section defines the functions, their wage base and their figures; how the W-4 helper uses them (the plan and the page) is a later step and not part of it. No existing output, key or rule changes.
+
+Sources: `research/35` (source ids K1 to K24; the quotes this section relies on are in its sections A and E). "Paycheck n" names the entry "2026-12-15: Paycheck n" in `docs/decisions.md`.
+
+### 19.1 Scope
+
+- Covered: tax years 2026 and 2027; regular wages paid every week, every two weeks, twice a month or every month (N = 52, 26, 24, 12, Pub 15-T Table 3, K1 page 10); a Form W-4 for 2020 or later; IT-2104 and IT-2104.1; NJ-W4.
+- Not covered: supplemental pay (bonuses) and its flat-rate methods; daily, quarterly, semiannual and annual pay; a Form W-4 from 2019 or earlier (Worksheet 1A lines 1j to 1l); the optional wage-bracket and dollar-to-dollar tables (Method 1 and the weekly table "for net taxable weekly wages paid up to $600", which an employer "may" use; the exact methods are the ones every employer may use for every wage, K11); the employer options to round wages to the dollar (K1 page 9; K22 page 24 "Wage amounts may be rounded to the nearest dollar"); exempt status on any form; Social Security, Medicare and state payroll contributions (section 7).
+
+### 19.2 Terms and arithmetic
+
+- Every money amount is an integer number of **cents**, 0 or more. Every result is in cents. "Section 16.2 Exact integer arithmetic" applies: integers of any size, no floating point.
+- **roundHalfUp(n, d)** for integers n >= 0 and d > 0 is floor((2 x n + d) / (2 x d)): n / d rounded to the nearest integer, a half rounded up. Every rounding in this section is this one, applied exactly where a step says so and nowhere else.
+- Rates are integers in a stated unit: federal in whole percent (r = 22 means 22%), New York in ten-thousandths (r = 744 means .0744, as column 4 prints it), New Jersey in thousandths (r = 61 means 6.1%), Yonkers resident 1,675 ten-thousandths (16.75%), Yonkers nonresident 5 thousandths (0.50%).
+- **N**: pay periods per year, one of 52, 26, 24, 12. **year**: 2026 or 2027.
+- **Percent entries** (IT-2104.1) are integers in hundredths of a percent, 0 to 10,000 (40% is 4,000).
+- **Allowances** are whole numbers, 0 or more.
+- Inputs are clean: the caller passes values in these ranges (the later step that uses the functions does the cleaning). What a function does outside them is not specified and not tested.
+- A table row is chosen by the row's own words: federal and New York "at least column 1 but less than column 2" (K1 page 10 line 2b; K11 and K14 column headings "At least / But less than"); New Jersey "Over / But Not Over" (K23 headings); Yonkers nonresident "at least column 1 and less than column 2" (K13 Method 7 step 1). So the row is the last one whose lower edge is at most the amount (federal, New York, Yonkers nonresident) or below the amount (New Jersey).
+
+### 19.3 Withholding wages per tax (the wage base)
+
+The functions take the paycheck's withholding wages for the tax, w. From a paycheck's gross pay g and that paycheck's pre-tax deductions (cents, 0 or more), named after the existing per-person inputs of section 2: k (`k401`), h (`healthPremiums`), f (`healthFsa`), s (`hsa`), d (`dcfsa.amount`, only on the paycheck of the `dcfsa.spouse` person, as section 4):
+
+| Tax | w | Source |
+|---|---|---|
+| Federal | max(0, g - k - h - f - s - d) | 401(k): income tax withholding "Generally exempt, but see section 402(g) for limitation" (K6 page 52). Cafeteria plan "If employee chooses a nontaxable benefit, the treatment is the same as if the benefit was provided outside the plan" (K6 page 48); "Accident and health benefits" exempt from income tax withholding, dependent care assistance exempt up to $7,500, cafeteria plan "including an FSA" (K9 pages 4, 6). HSA "made under a salary reduction arrangement in a section 125 cafeteria plan aren't wages and aren't subject to employment taxes or withholding" (K6 page 21) |
+| New York State, New York City, Yonkers (resident and nonresident) | the federal w | "Compensation that is considered as wages for federal income tax withholding purposes ... is generally considered wages for purposes of withholding New York State income tax, New York City income tax, Yonkers resident tax surcharge, and Yonkers nonresident earnings tax" (K15 part E); K15's table: 401(k) "No, unless subject to federal income tax withholding", cafeteria plans "No, if the employee chooses a qualified benefit and it is not subject to federal income tax withholding", dependent care "No, unless federal income tax withholding is required" |
+| New Jersey | max(0, g - k) | "401(k) contributions up to the federal limit" are not subject; "Amounts an employee takes out of cafeteria plans even if the employee elects to receive benefits rather than cash" are subject (K22 page 6). This is section 4's NJ wages (gross minus 401(k)), the base of the New Jersey return |
+
+- These are the same reductions as section 4's box 1 and NJ wages columns. The 401(k) amount is the one after section 3's clamps (at most the yearly limit), so section 402(g) is respected.
+- **Per-paycheck amounts from yearly inputs**: a yearly amount a (cents) spread over N paychecks is roundHalfUp(a, N), the rule section 18.5 uses for pay per paycheck. Which yearly amounts the helper spreads, and over which paychecks, is for the later step.
+- Example: biweekly gross 4,000.00 with 401(k) 300.00, health premiums 100.00, health FSA 50.00, HSA 75.00, no dependent care FSA: federal and New York w = 4,000.00 - 300.00 - 100.00 - 50.00 - 75.00 = 3,475.00; New Jersey w = 4,000.00 - 300.00 = 3,700.00. A yearly 401(k) of 7,800.00 at N = 26 is roundHalfUp(780,000, 26) = 30,000 cents = 300.00 per paycheck; a yearly HSA of 1,000.00 is roundHalfUp(100,000, 26) = floor(226,000 / 52) = 4,346 cents = 43.46.
+
+### 19.4 Federal: `fedPaycheck`
+
+`fedPaycheck(year, w, N, status, box, step3, step4a, step4b, step4c, roundToDollar)` returns cents.
+
+- `status` is the Form W-4 Step 1(c) box: "joint" for "Married filing jointly or Qualifying surviving spouse", "single" for "Single or Married filing separately", "hoh" for "Head of household" (K4 page 1; K5 the same). `box` is true when Step 2(c) is checked. `step3`, `step4a`, `step4b`, `step4c`: the amounts on Steps 3, 4(a), 4(b), 4(c), 0 when blank. `roundToDollar` false unless stated.
+- Steps, each named after its Worksheet 1A line (K1 page 10, quoted in `research/35` A1; the same lines in K3):
+
+1. Line 1c = w x N. Line 1e = line 1c + `step4a`. Line 1g = 0 when `box`, else `fed.line1g[status]` (19.11.1). Line 1h = `step4b` + line 1g. Line 1i = max(0, line 1e - line 1h) ("If zero or less, enter -0-"). All in cents.
+2. Row: in the year's table for `status` (the "Form W-4, Step 2, Checkbox" column when `box`, else "Standard withholding"), the last row whose "at least" amount A (cents) is at most line 1i. Its tentative amount C (cents) and rate r (percent).
+3. G = C x 100 + (line 1i - A) x r. G is line 2g in hundredths of a cent; line 2h (line 2g / N) is G / (100 x N) cents, kept exact.
+4. X = max(0, G - `step3` x 100) + `step4c` x 100 x N. This is line 4b x N x 10,000 with line 3b = `step3` / N and line 3c = max(0, line 2h - line 3b) ("If zero or less, enter -0-"), all exact.
+5. Result = roundHalfUp(X, 100 x N) cents. With `roundToDollar`: roundHalfUp(X, 10,000 x N) x 100 ("You may also round the tax for the pay period to the nearest dollar ... dropping amounts under 50 cents and increasing amounts from 50 to 99 cents to the next dollar", K1 page 9).
+
+Rounding rule (Paycheck 1): Pub 15-T shows no cent rounding for lines 2h, 3b and 3c, so they are kept exact and only the amount to withhold (line 4b) is rounded, once, to the cent. Its only stated rounding is the optional whole-dollar one of step 5 (Open point 1).
+
+### 19.5 New York State: `nysPaycheck`
+
+`nysPaycheck(year, w, N, status, allowances, line3, nyPercent)` returns two amounts in cents: `base` (the table amount) and `total` = `base` + `line3`.
+
+- `status` from the IT-2104 box: "single" for "Single or Head of household" and for "Married, but withhold at higher single rate"; "married" for "Married" (K16; the higher single rate box uses the single tables by its own words, Paycheck 4 and Open point 3). `allowances`: IT-2104 line 1. `line3`: IT-2104 line 3 ("additional withholding per pay period under special agreement with your employer", K16; added after the table, K15 part P: "figure the amount that you would have withheld based on the number of exemptions claimed, then add the additional amount requested to this figure"). `nyPercent`: the IT-2104.1 Part 1 percentage for a nonresident, 10,000 (100%) otherwise.
+
+1. Wages for New York: v = roundHalfUp(w x `nyPercent`, 10,000). IT-2104.1: "You must withhold the applicable amount of New York State ... tax from wages (or from the percentage of wages shown above)" (K19). The cent rounding of the product is not stated (Open point 4).
+2. Net wages: net = v - (B + `allowances` x C), with B the Table B deduction for `status` and N and C the Table C value of one exemption for N (19.11.2). For 10 or fewer exemptions the publication reads the sum from Table A, "If there are more than 10 exemptions, multiply the number by the exemption amount in Table C above and add it to the deduction amount from Table B" (K11 Method 2 step 1); Table A equals B + n x C in every cell for n = 0 to 10 (checked cell by cell in K11, 2026-12-15), so one formula serves every count.
+3. If net <= 0: `base` = 0 (line 1 starts at 0; nothing is taxed).
+4. **Method 3** when net >= S (the "Method 3 from" amount of 19.11.3 for `status` and N, the lower edge of the table's last line, which reads "Use Method 3 Top Income Tax Rates Method") or when net x N >= T (`nys.method3Threshold`: 107,755,000 cents single, 215,535,000 married; "If the annualized amount of net wages is at least $1,077,550 [$2,155,350 married], then you must use Method 3", K11). Then:
+   - A = max(net x N, T) ("If this annualized amount is less than the minimum amount on line 1, use the line 1 minimum as annualized net wages", K11 Method 3 step 1; this happens only when the first condition alone holds).
+   - r = the Method 3 rate of the last line whose "at least" amount is at most A (19.11.3).
+   - `base` = roundHalfUp(A x r, 10,000 x N) ("Multiply the amount of annualized net wages from Step 1 by the decimal in Column 3", "Divide the amount from Step 3 by the number of pay periods in the year", K11 Method 3 steps 3, 4).
+5. **Method 2** otherwise: the last line of the table for `year`, `status` and N whose column 1 (cents) is at most net; its column 4 rate r and column 5 amount E (cents). `base` = E + roundHalfUp((net - column 1) x r, 10,000) (K11 Method 2 steps 2 to 5; column 3 equals column 1 on every line).
+
+Why both Method 3 conditions (Paycheck 2): the table line and the annualized note disagree by a few dollars of net wages, in both directions (biweekly single: the table sends 41,444 to Method 3, while 41,444 x 26 = 1,077,544 is below 1,077,550; semimonthly single: 44,898 x 24 = 1,077,552, so net wages from 44,897.92 to 44,897.99 are at least 1,077,550 annualized but still on line 10). Both are instructions to use Method 3, and Method 3's "line 1 minimum" exists exactly for the first case. Neither text says to stay on Method 2 when the other condition holds.
+
+Cent rounding (Paycheck 3): step 5 rounds the product of step 4 to the nearest cent, half up. No New York publication states a cent rule. Every example in K11 (eight), K12 (eight, including $2,250 x 0.0425 = $95.625 shown as $95.63, a half rounded up) and K13 Method 7 ($275 x 0.0050 = $1.375 shown as $1.38) rounds this way. Two 2026 State examples (K14) and two 2027 Yonkers examples (K13) print other cents; they are listed in 19.13 with their arithmetic. Method 3 has no example; the same rounding is applied to its result (Open point 2).
+
+### 19.6 New York City: `nycPaycheck`
+
+`nycPaycheck(year, w, N, status, allowances, line4)` returns `base` and `total` = `base` + `line4`.
+
+- `status` as 19.5; `allowances`: IT-2104 line 2 (city allowances, K16); `line4`: IT-2104 line 4.
+- Steps 2, 3 and 5 of 19.5 with the New York City Table B (19.11.2), the same Table C, and the New York City Method 2 table (19.11.4). No allocation step: city withholding applies to residents ("All wages paid to a New York City resident are also subject to New York City income tax withholding", section 16.5). No Method 3: the city tables have no such line; the last line has no upper edge (K12).
+
+### 19.7 Yonkers resident: `yonkersResidentPaycheck`
+
+`yonkersResidentPaycheck(year, w, N, status, allowances, line5)` returns `stateBase`, `base` and `total` = `base` + `line5`.
+
+1. `stateBase` = the `base` of `nysPaycheck(year, w, N, status, allowances, 0, 10,000)`: Method 2 or 3 as 19.5, with IT-2104 line 1 ("Total number of allowances you are claiming for New York State and Yonkers", K16) and never line 3.
+2. `base` = roundHalfUp(`stateBase` x 1,675, 10,000). K13 Method 2 step 5: "add the result from Step 4 to the amount in Column 5. Multiply the result by 16.75% (0.1675)"; Method 3 step 4: "Divide the amount from Step 3 by the number of pay periods in the year. Multiply the result by 16.75% (0.1675)"; K15 part H: "multiplying the New York State withholding amount by 16.75% (0.1675)". K13's examples multiply the state amount already rounded to the cent ("$7.80 x .1675 = $1.31").
+3. `line5`: IT-2104 line 5 "Yonkers amount", added last. The state line 3 never enters (section 16.5, Helper 14).
+
+### 19.8 Yonkers nonresident: `yonkersNonresidentPaycheck`
+
+`yonkersNonresidentPaycheck(w, N, yonkersPercent)` returns cents. The same for 2026 and 2027 ("The Yonkers nonresident earnings tax rate has not changed", K13; K14 the same rows).
+
+1. Wages in Yonkers: v = roundHalfUp(w x `yonkersPercent`, 10,000), with `yonkersPercent` the IT-2104.1 Part 3 percentage ("I estimate that % of my services during the year will be performed within Yonkers", K19), 10,000 when all work is in Yonkers.
+2. Line: the last line of the 19.11.5 table for N whose column 1 (cents) is at most v. Line 1: result 0 ("If the wages are found on line 1, there is no withholding").
+3. Otherwise result = roundHalfUp((v - E) x 5, 1,000), E the line's exemption amount in cents ("Subtract the column 3 exemption amount ... Multiply the result of Step 2 by 0.50% (0.0050)", K13 Method 7). Method 7 is the exact calculation method; Method 8 (annualized) is another allowed method and may differ by a cent or more near the edges (Open point 5).
+
+### 19.9 New Jersey: `njPaycheck`
+
+`njPaycheck(w, N, rate, allowances, line5)` returns `base` and `total` = `base` + `line5`. The same for 2026 and 2027 (19.11.6 status).
+
+- `rate`: one of "A" to "E". From the NJ-W4: "Withhold at Rate A If Box 1 or 3 on Line 2 (Filing Status) is checked / Withhold at Rate B If Box 2, 4 or 5 is checked and Line 3 is blank / Withhold at Rate Selected If employee completes Line 3" (K22 page 24). `allowances`: NJ-W4 line 4. `line5`: NJ-W4 line 5 "Additional amount you want deducted from each pay" (K21; K22 page 10 "Any additional amount listed on line 5").
+
+1. x = w - `allowances` x V, V the allowance value for N (19.11.6) ("Multiply the proper withholding allowance ... by the number of exemptions claimed ... Subtract this amount from the wages for the period to determine wages subject to withholding", K22 page 24).
+2. If x <= 0: `base` = 0.
+3. Otherwise the last row of the rate table for `rate` and N whose "Over" amount O (cents) is below x; its base amount E (cents) and rate r (thousandths). `base` = E + roundHalfUp((x - O) x r, 1,000) (K23: "The amount of income tax to be withheld is: [E] + [r]% Of Excess Over [O]").
+
+Cent rounding (Paycheck 3): K22 does not state one. Its six worked examples (K22 page 25, printed as an image, read 2026-12-15) round each product to the nearest cent ($280.80 x 1.5% = 4.212 shown as $4.21; $381.40 x 2.7% = 10.2978 shown as $10.30); they use an older table edition (a third line of $11.54 + 3.9% over $673 and $15.28 + 6.1% over $769, where K23 prints $15.29) and contain no half cent.
+
+### 19.10 New Jersey resident at a New York employer: `njAtNewYorkEmployer`
+
+`njAtNewYorkEmployer(njBase, nysBase, nysTotal)` returns cents: the New Jersey tax a New York employer takes out for a New Jersey resident who works only in New York, given the `base` of `njPaycheck` (line 5 left out) and the `base` and `total` of `nysPaycheck` for the same paycheck.
+
+1. When `nysBase` >= `njBase`: 0. K22 page 8: "You are not obligated to withhold New Jersey Income Tax if a New Jersey resident meets all three of the following: Employed totally outside New Jersey; Subject to the withholding tax of that state; and The withholdings required by that state equal or exceed the withholdings required for New Jersey." "Required" is read as the table amount before any IT-2104 line 3 agreement.
+2. Otherwise: max(0, `njBase` - `nysTotal`). K22 page 8: "If ... the other state's withholding tax rate is lower than New Jersey's, you must withhold New Jersey taxes in addition to the other state to offset the employee's resident income tax liability"; K22 page 10: "the amount of New Jersey Income Tax you withhold should be reduced by the amount of Income Tax you withhold for other states" (what the employer actually withholds, line 3 included).
+
+Only New York State tax is subtracted: New York City tax does not apply to a nonresident and the Yonkers nonresident earnings tax is a city tax, not tax "for other states" (Open point 7). No NJ-W4 line 5 at a New York employer (research 31 2.1; section 16.5). Whether a New York-only employer follows K22 at all is Open point 6: K22 is written to employers that withhold New Jersey tax, and no New York source says a New York employer must. Where the function applies: under the 2027 tables, at 0 allowances, Rate A against the New York single tables, New Jersey's amount is higher at pay of about $5,000 to $12,000 a year, $205,000 to $225,000 and $622,000 and up (biweekly, tested in $500 steps) (`research/35` B5.4); elsewhere the result is 0.
+
+### 19.11 Parameters
+
+Group `PARAMS[year].paycheck` in both builds (hard rule 4: every year difference is a value here). Each value carries its source id in a comment. Status words as section 18.10: **final** (a publication for that year), **carried over from 2026, not published** (no edition for 2027; the 2026 value is used).
+
+| Group | 2026 | 2027 | 2027 status |
+|---|---|---|---|
+| `fed.line1g` (joint; single and hoh) | 1,290,000; 860,000 cents ($12,900; $8,600, K3 page 10) | the same (K1 page 10) | final (K1 is the 2027 edition at the final path, still carrying IRS proof marks; every number equals the draft K2) |
+| `fed.tables` | 19.11.1 (K3 page 12) | 19.11.1 (K1 page 12) | final |
+| `nys.tableB`, `nys.tableC`, `nyc.tableB`, `nyc.tableC` | 19.11.2 (K14) | 19.11.2 (K11, K12) | final; identical to 2026 |
+| `nys.method2`, `nys.method3Start` | 19.11.3 (K14) | 19.11.3 (K11) | final |
+| `nys.method3Threshold`, `nys.method3Rates` | single 1,077,550, married 2,155,350; .1045 from the threshold, .1110 from 5,000,000, .1170 from 25,000,000 (K14 page 22) | the same (K11) | final |
+| `nyc.method2` | 19.11.4 (K14) | 19.11.4 (K12) | final; identical to 2026 |
+| `yonkers.residentRate` | .1675 (K14) | .1675 (K13) | final |
+| `yonkers.nonresidentRate`, `yonkers.nonresidentLines` | .0050; 19.11.5 (K14) | the same (K13) | final |
+| `nj.allowance`, `nj.rates` | 19.11.6 (K22 page 24; K23) | the same | carried over from 2026, not published: the tables in force are "Applicable to Wages, Salaries, and Commissions Paid on and after October 1, 2020" (K23) and no 2027 edition exists (`research/35` A3). When the later step shows a result built on them, `provisionalItems` (18.10.10) needs an item for it |
+
+Amounts in the tables below are in dollars as the publications print them; the builds store cents.
+
+#### 19.11.1 Federal annual tables (Worksheet 1A, "at least: tentative amount + rate")
+
+| Year | Step 1(c) status | Column | Rows | Source |
+|---|---|---|---|---|
+| 2026 | Married filing jointly | standard | 0: 0 + 0%; 19,300: 0 + 10%; 44,100: 2,480 + 12%; 120,100: 11,600 + 22%; 230,700: 35,932 + 24%; 422,850: 82,048 + 32%; 531,750: 116,896 + 35%; 788,000: 206,583.50 + 37% | K3 page 12 |
+| 2026 | Married filing jointly | Step 2 box checked | 0: 0 + 0%; 16,100: 0 + 10%; 28,500: 1,240 + 12%; 66,500: 5,800 + 22%; 121,800: 17,966 + 24%; 217,875: 41,024 + 32%; 272,325: 58,448 + 35%; 400,450: 103,291.75 + 37% | K3 page 12 |
+| 2026 | Single or married filing separately | standard | 0: 0 + 0%; 7,500: 0 + 10%; 19,900: 1,240 + 12%; 57,900: 5,800 + 22%; 113,200: 17,966 + 24%; 209,275: 41,024 + 32%; 263,725: 58,448 + 35%; 648,100: 192,979.25 + 37% | K3 page 12 |
+| 2026 | Single or married filing separately | Step 2 box checked | 0: 0 + 0%; 8,050: 0 + 10%; 14,250: 620 + 12%; 33,250: 2,900 + 22%; 60,900: 8,983 + 24%; 108,938: 20,512 + 32%; 136,163: 29,224 + 35%; 328,350: 96,489.63 + 37% | K3 page 12 |
+| 2026 | Head of household | standard | 0: 0 + 0%; 15,550: 0 + 10%; 33,250: 1,770 + 12%; 83,000: 7,740 + 22%; 121,250: 16,155 + 24%; 217,300: 39,207 + 32%; 271,750: 56,631 + 35%; 656,150: 191,171 + 37% | K3 page 12 |
+| 2026 | Head of household | Step 2 box checked | 0: 0 + 0%; 12,075: 0 + 10%; 20,925: 885 + 12%; 45,800: 3,870 + 22%; 64,925: 8,077.50 + 24%; 112,950: 19,603.50 + 32%; 140,175: 28,315.50 + 35%; 332,375: 95,585.50 + 37% | K3 page 12 |
+| 2027 | Married filing jointly | standard | 0: 0 + 0%; 20,300: 0 + 10%; 45,900: 2,560 + 12%; 124,350: 11,974 + 22%; 238,550: 37,098 + 24%; 436,950: 84,714 + 32%; 549,400: 120,698 + 35%; 813,950: 213,290.50 + 37% | K1 page 12 |
+| 2027 | Married filing jointly | Step 2 box checked | 0: 0 + 0%; 16,600: 0 + 10%; 29,400: 1,280 + 12%; 68,625: 5,987 + 22%; 125,725: 18,549 + 24%; 224,925: 42,357 + 32%; 281,150: 60,349 + 35%; 413,425: 106,645.25 + 37% | K1 page 12 |
+| 2027 | Single or married filing separately | standard | 0: 0 + 0%; 8,000: 0 + 10%; 20,800: 1,280 + 12%; 60,025: 5,987 + 22%; 117,125: 18,549 + 24%; 216,325: 42,357 + 32%; 272,550: 60,349 + 35%; 669,375: 199,237.75 + 37% | K1 page 12 |
+| 2027 | Single or married filing separately | Step 2 box checked | 0: 0 + 0%; 8,300: 0 + 10%; 14,700: 640 + 12%; 34,313: 2,993.50 + 22%; 62,863: 9,274.50 + 24%; 112,463: 21,178.50 + 32%; 140,575: 30,174.50 + 35%; 338,988: 99,618.88 + 37% | K1 page 12 |
+| 2027 | Head of household | standard | 0: 0 + 0%; 16,325: 0 + 10%; 34,575: 1,825 + 12%; 85,975: 7,993 + 22%; 125,425: 16,672 + 24%; 224,625: 40,480 + 32%; 280,875: 58,480 + 35%; 677,675: 197,360 + 37% | K1 page 12 |
+| 2027 | Head of household | Step 2 box checked | 0: 0 + 0%; 12,463: 0 + 10%; 21,588: 912.50 + 12%; 47,288: 3,996.50 + 22%; 67,013: 8,336 + 24%; 116,613: 20,240 + 32%; 144,738: 29,240 + 35%; 343,138: 98,680 + 37% | K1 page 12 |
+
+#### 19.11.2 New York deductions and exemptions (Tables B and C)
+
+Per pay period, single / married. The same in 2026 (K14) and 2027 (K11, K12).
+
+| N | State Table B | City Table B | Table C, one exemption (state and city) |
+|---|---|---|---|
+| 52 | 142.30 / 152.90 | 96.15 / 105.75 | 19.25 |
+| 26 | 284.60 / 305.80 | 192.30 / 211.50 | 38.50 |
+| 24 | 308.35 / 331.25 | 208.35 / 229.15 | 41.65 |
+| 12 | 616.70 / 662.50 | 416.70 / 458.30 | 83.30 |
+
+#### 19.11.3 New York State Method 2 tables ("column 1: column 4, column 5"; then the Method 3 start)
+
+Column 3 equals column 1 on every line and column 2 is the next line's column 1; the last line's column 2 is the Method 3 start. 2026 from K14 (pages 17 and 19), 2027 from K11. The line edges are the same in both years; columns 4 and 5 differ.
+
+| Year | Status | Pay period | Lines |
+|---|---|---|---|
+| 2026 | single | weekly | 0: 0.0390, 0.00; 163: 0.0440, 6.38; 225: 0.0515, 9.08; 267: 0.0540, 11.27; 1,551: 0.0590, 80.58; 1,862: 0.0703, 98.90; 2,070: 0.0753, 113.58; 3,032: 0.0640, 186.02; 4,142: 0.1144, 257.10; 5,104: 0.0735, 367.13; Method 3 from 20,722 |
+| 2026 | single | biweekly | 0: 0.0390, 0.00; 327: 0.0440, 12.77; 450: 0.0515, 18.15; 535: 0.0540, 22.54; 3,102: 0.0590, 161.15; 3,723: 0.0703, 197.81; 4,140: 0.0753, 227.15; 6,063: 0.0640, 372.04; 8,285: 0.1144, 514.19; 10,208: 0.0735, 734.27; Method 3 from 41,444 |
+| 2026 | single | semimonthly | 0: 0.0390, 0.00; 354: 0.0440, 13.83; 488: 0.0515, 19.67; 579: 0.0540, 24.42; 3,360: 0.0590, 174.58; 4,033: 0.0703, 214.29; 4,485: 0.0753, 246.08; 6,569: 0.0640, 403.04; 8,975: 0.1144, 557.04; 11,058: 0.0735, 795.46; Method 3 from 44,898 |
+| 2026 | single | monthly | 0: 0.0390, 0.00; 708: 0.0440, 27.67; 975: 0.0515, 39.33; 1,158: 0.0540, 48.83; 6,721: 0.0590, 349.17; 8,067: 0.0703, 428.58; 8,971: 0.0753, 492.17; 13,138: 0.0640, 806.08; 17,950: 0.1144, 1,114.08; 22,117: 0.0735, 1,590.92; Method 3 from 89,796 |
+| 2026 | married | weekly | 0: 0.0390, 0.00; 163: 0.0440, 6.38; 225: 0.0515, 9.08; 267: 0.0540, 11.27; 1,551: 0.0590, 80.58; 1,862: 0.0657, 98.90; 2,070: 0.0707, 112.60; 3,032: 0.0801, 180.54; 4,068: 0.0640, 263.62; 6,215: 0.1349, 401.04; 7,177: 0.0735, 530.77; 20,722: 0.0765, 1,526.33; Method 3 from 41,449 |
+| 2026 | married | biweekly | 0: 0.0390, 0.00; 327: 0.0440, 12.77; 450: 0.0515, 18.15; 535: 0.0540, 22.54; 3,102: 0.0590, 161.15; 3,723: 0.0657, 197.81; 4,140: 0.0707, 225.19; 6,063: 0.0801, 361.08; 8,137: 0.0640, 527.23; 12,431: 0.1349, 802.08; 14,354: 0.0735, 1,061.54; 41,444: 0.0765, 3,052.65; Method 3 from 82,898 |
+| 2026 | married | semimonthly | 0: 0.0390, 0.00; 354: 0.0440, 13.83; 488: 0.0515, 19.67; 579: 0.0540, 24.42; 3,360: 0.0590, 174.58; 4,033: 0.0657, 214.29; 4,485: 0.0707, 243.96; 6,569: 0.0801, 391.17; 8,815: 0.0640, 571.17; 13,467: 0.1349, 868.92; 15,550: 0.0735, 1,150.00; 44,898: 0.0765, 3,307.04; Method 3 from 89,806 |
+| 2026 | married | monthly | 0: 0.0390, 0.00; 708: 0.0440, 27.67; 975: 0.0515, 39.33; 1,158: 0.0540, 48.83; 6,721: 0.0590, 349.17; 8,067: 0.0657, 428.58; 8,971: 0.0707, 487.92; 13,138: 0.0801, 782.33; 17,629: 0.0640, 1,142.33; 26,933: 0.1349, 1,737.83; 31,100: 0.0735, 2,300.00; 89,796: 0.0765, 6,614.08; Method 3 from 179,613 |
+| 2027 | single | weekly | 0: 0.0380, 0.00; 163: 0.0430, 6.21; 225: 0.0505, 8.87; 267: 0.0530, 11.00; 1,551: 0.0580, 79.02; 1,862: 0.0694, 97.04; 2,070: 0.0744, 111.52; 3,032: 0.0630, 183.02; 4,142: 0.1187, 252.98; 5,104: 0.0735, 367.13; Method 3 from 20,722 |
+| 2027 | single | biweekly | 0: 0.0380, 0.00; 327: 0.0430, 12.42; 450: 0.0505, 17.73; 535: 0.0530, 22.00; 3,102: 0.0580, 158.04; 3,723: 0.0694, 194.08; 4,140: 0.0744, 223.04; 6,063: 0.0630, 366.04; 8,285: 0.1187, 505.96; 10,208: 0.0735, 734.27; Method 3 from 41,444 |
+| 2027 | single | semimonthly | 0: 0.0380, 0.00; 354: 0.0430, 13.46; 488: 0.0505, 19.21; 579: 0.0530, 23.83; 3,360: 0.0580, 171.21; 4,033: 0.0694, 210.25; 4,485: 0.0744, 241.63; 6,569: 0.0630, 396.54; 8,975: 0.1187, 548.13; 11,058: 0.0735, 795.46; Method 3 from 44,898 |
+| 2027 | single | monthly | 0: 0.0380, 0.00; 708: 0.0430, 26.92; 975: 0.0505, 38.42; 1,158: 0.0530, 47.67; 6,721: 0.0580, 342.42; 8,067: 0.0694, 420.50; 8,971: 0.0744, 483.25; 13,138: 0.0630, 793.08; 17,950: 0.1187, 1,096.25; 22,117: 0.0735, 1,590.92; Method 3 from 89,796 |
+| 2027 | married | weekly | 0: 0.0380, 0.00; 163: 0.0430, 6.21; 225: 0.0505, 8.87; 267: 0.0530, 11.00; 1,551: 0.0580, 79.02; 1,862: 0.0647, 97.04; 2,070: 0.0697, 110.54; 3,032: 0.0792, 177.52; 4,068: 0.0630, 259.56; 6,215: 0.1414, 394.83; 7,177: 0.0735, 530.75; 20,722: 0.0765, 1,526.33; Method 3 from 41,449 |
+| 2027 | married | biweekly | 0: 0.0380, 0.00; 327: 0.0430, 12.42; 450: 0.0505, 17.73; 535: 0.0530, 22.00; 3,102: 0.0580, 158.04; 3,723: 0.0647, 194.08; 4,140: 0.0697, 221.08; 6,063: 0.0792, 355.04; 8,137: 0.0630, 519.12; 12,431: 0.1414, 789.65; 14,354: 0.0735, 1,061.50; 41,444: 0.0765, 3,052.65; Method 3 from 82,898 |
+| 2027 | married | semimonthly | 0: 0.0380, 0.00; 354: 0.0430, 13.46; 488: 0.0505, 19.21; 579: 0.0530, 23.83; 3,360: 0.0580, 171.21; 4,033: 0.0647, 210.25; 4,485: 0.0697, 239.50; 6,569: 0.0792, 384.63; 8,815: 0.0630, 562.38; 13,467: 0.1414, 855.46; 15,550: 0.0735, 1,149.96; 44,898: 0.0765, 3,307.04; Method 3 from 89,806 |
+| 2027 | married | monthly | 0: 0.0380, 0.00; 708: 0.0430, 26.92; 975: 0.0505, 38.42; 1,158: 0.0530, 47.67; 6,721: 0.0580, 342.42; 8,067: 0.0647, 420.50; 8,971: 0.0697, 479.00; 13,138: 0.0792, 769.25; 17,629: 0.0630, 1,124.75; 26,933: 0.1414, 1,710.92; 31,100: 0.0735, 2,299.92; 89,796: 0.0765, 6,614.08; Method 3 from 179,613 |
+
+#### 19.11.4 New York City Method 2 tables
+
+The same for 2026 (K14) and 2027 (K12), and the same for single and married (only Table B differs). The last line has no upper edge.
+
+| Pay period | Lines ("column 1: column 4, column 5") |
+|---|---|
+| weekly | 0: 0.0205, 0.00; 154: 0.0280, 3.15; 167: 0.0325, 3.54; 288: 0.0395, 7.46; 481: 0.0415, 15.06; 1,154: 0.0425, 43.00 |
+| biweekly | 0: 0.0205, 0.00; 308: 0.0280, 6.31; 334: 0.0325, 7.08; 577: 0.0395, 14.92; 962: 0.0415, 30.12; 2,308: 0.0425, 86.00 |
+| semimonthly | 0: 0.0205, 0.00; 333: 0.0280, 6.83; 362: 0.0325, 7.67; 625: 0.0395, 16.17; 1,042: 0.0415, 32.63; 2,500: 0.0425, 93.17 |
+| monthly | 0: 0.0205, 0.00; 667: 0.0280, 13.67; 725: 0.0325, 15.33; 1,250: 0.0395, 32.33; 2,083: 0.0415, 65.25; 5,000: 0.0425, 186.33 |
+
+#### 19.11.5 Yonkers nonresident, Method 7 ("at least: exemption amount")
+
+The same for 2026 (K14) and 2027 (K13).
+
+| Pay period | Lines |
+|---|---|
+| weekly | 0: no tax; 77: 58; 192: 38; 385: 19; 577: 0 |
+| biweekly | 0: no tax; 154: 115; 385: 77; 769: 38; 1,154: 0 |
+| semimonthly | 0: no tax; 167: 125; 417: 83; 833: 42; 1,250: 0 |
+| monthly | 0: no tax; 333: 250; 833: 167; 1,667: 83; 2,500: 0 |
+
+#### 19.11.6 New Jersey (K22 page 24; K23)
+
+Allowance value per pay period: weekly 19.20, biweekly 38.40, semimonthly 41.60, monthly 83.30. Rate tables, "Over: base amount + rate of the excess over":
+
+| Rate | Pay period | Rows |
+|---|---|---|
+| A | weekly | 0: 0.00 + 1.5%; 385: 5.77 + 2%; 673: 11.54 + 3.9%; 769: 15.29 + 6.1%; 1,442: 56.35 + 7%; 9,615: 628.46 + 9.9%; 19,231: 1,580.38 + 11.8% |
+| A | biweekly | 0: 0.00 + 1.5%; 769: 12.00 + 2%; 1,346: 23.00 + 3.9%; 1,538: 31.00 + 6.1%; 2,885: 113.00 + 7%; 19,231: 1,257.00 + 9.9%; 38,462: 3,161.00 + 11.8% |
+| A | semimonthly | 0: 0.00 + 1.5%; 833: 13.00 + 2%; 1,458: 25.00 + 3.9%; 1,667: 33.00 + 6.1%; 3,125: 122.00 + 7%; 20,833: 1,362.00 + 9.9%; 41,667: 3,424.00 + 11.8% |
+| A | monthly | 0: 0.00 + 1.5%; 1,667: 25.00 + 2%; 2,917: 50.00 + 3.9%; 3,333: 66.00 + 6.1%; 6,250: 244.00 + 7%; 41,667: 2,723.00 + 9.9%; 83,333: 6,848.00 + 11.8% |
+| B | weekly | 0: 0.00 + 1.5%; 385: 5.77 + 2%; 962: 17.31 + 2.7%; 1,346: 27.69 + 3.9%; 1,538: 35.19 + 6.1%; 2,885: 117.31 + 7%; 9,615: 588.46 + 9.9%; 19,231: 1,540.38 + 11.8% |
+| B | biweekly | 0: 0.00 + 1.5%; 769: 12.00 + 2%; 1,923: 35.00 + 2.7%; 2,692: 55.00 + 3.9%; 3,077: 70.00 + 6.1%; 5,769: 235.00 + 7%; 19,231: 1,177.00 + 9.9%; 38,462: 3,081.00 + 11.8% |
+| B | semimonthly | 0: 0.00 + 1.5%; 833: 12.50 + 2%; 2,083: 37.50 + 2.7%; 2,917: 59.99 + 3.9%; 3,333: 76.25 + 6.1%; 6,250: 254.19 + 7%; 20,833: 1,275.00 + 9.9%; 41,667: 3,338.00 + 11.8% |
+| B | monthly | 0: 0.00 + 1.5%; 1,667: 25.00 + 2%; 4,167: 75.00 + 2.7%; 5,833: 120.00 + 3.9%; 6,667: 153.00 + 6.1%; 12,500: 508.00 + 7%; 41,667: 2,550.00 + 9.9%; 83,333: 6,675.00 + 11.8% |
+| C | weekly | 0: 0.00 + 1.5%; 385: 5.77 + 2.3%; 769: 14.62 + 2.8%; 962: 20.00 + 3.5%; 1,154: 26.73 + 5.6%; 2,885: 123.65 + 6.6%; 9,615: 567.88 + 9.9%; 19,231: 1,519.81 + 11.8% |
+| C | biweekly | 0: 0.00 + 1.5%; 769: 11.54 + 2.3%; 1,538: 29.23 + 2.8%; 1,923: 40.00 + 3.5%; 2,308: 53.46 + 5.6%; 5,769: 247.31 + 6.6%; 19,231: 1,135.77 + 9.9%; 38,462: 3,039.62 + 11.8% |
+| C | semimonthly | 0: 0.00 + 1.5%; 833: 12.50 + 2.3%; 1,667: 31.67 + 2.8%; 2,083: 43.33 + 3.5%; 2,500: 57.92 + 5.6%; 6,250: 267.92 + 6.6%; 20,833: 1,230.42 + 9.9%; 41,667: 3,292.92 + 11.8% |
+| C | monthly | 0: 0.00 + 1.5%; 1,667: 25.00 + 2.3%; 3,333: 63.33 + 2.8%; 4,167: 86.67 + 3.5%; 5,000: 115.83 + 5.6%; 12,500: 535.85 + 6.6%; 41,667: 2,460.83 + 9.9%; 83,333: 6,585.83 + 11.8% |
+| D | weekly | 0: 0.00 + 1.5%; 385: 5.77 + 2.7%; 769: 16.15 + 3.4%; 962: 22.69 + 4.3%; 1,154: 30.96 + 5.6%; 2,885: 127.88 + 6.5%; 9,615: 565.38 + 9.9%; 19,231: 1,517.31 + 11.8% |
+| D | biweekly | 0: 0.00 + 1.5%; 769: 11.54 + 2.7%; 1,538: 32.31 + 3.4%; 1,923: 45.38 + 4.3%; 2,308: 61.92 + 5.6%; 5,769: 255.77 + 6.5%; 19,231: 1,130.77 + 9.9%; 38,462: 3,034.62 + 11.8% |
+| D | semimonthly | 0: 0.00 + 1.5%; 833: 12.50 + 2.7%; 1,667: 35.00 + 3.4%; 2,083: 49.17 + 4.3%; 2,500: 67.08 + 5.6%; 6,250: 277.08 + 6.5%; 20,833: 1,225.00 + 9.9%; 41,667: 3,287.50 + 11.8% |
+| D | monthly | 0: 0.00 + 1.5%; 1,667: 25.00 + 2.7%; 3,333: 70.00 + 3.4%; 4,167: 98.33 + 4.3%; 5,000: 134.17 + 5.6%; 12,500: 554.17 + 6.5%; 41,667: 2,450.00 + 9.9%; 83,333: 6,575.00 + 11.8% |
+| E | weekly | 0: 0.00 + 1.5%; 385: 5.77 + 2%; 673: 11.54 + 5.8%; 1,923: 84.04 + 6.5%; 9,615: 584.04 + 9.9%; 19,231: 1,535.96 + 11.8% |
+| E | biweekly | 0: 0.00 + 1.5%; 769: 12.00 + 2%; 1,346: 23.00 + 5.8%; 3,846: 168.00 + 6.5%; 19,231: 1,168.00 + 9.9%; 38,462: 3,072.00 + 11.8% |
+| E | semimonthly | 0: 0.00 + 1.5%; 833: 13.00 + 2%; 1,458: 25.00 + 5.8%; 4,167: 182.00 + 6.5%; 20,833: 1,265.00 + 9.9%; 41,667: 3,328.00 + 11.8% |
+| E | monthly | 0: 0.00 + 1.5%; 1,667: 25.00 + 2%; 2,917: 50.00 + 5.8%; 8,333: 364.00 + 6.5%; 41,667: 2,531.00 + 9.9%; 83,333: 6,656.00 + 11.8% |
+
+### 19.12 Worked cases
+
+Every case was computed twice on 2026-12-15 by two separate scripts: one in the integer form of this section (cents, roundHalfUp), one in decimal dollars with each rounding done by "quantize to the cent, half up"; both agree to the cent on every case. Where a publication prints the same case, its figure is named. A third check is shown per tax: the annual table (or Method 8) applied to the yearly amount, divided by N; it differs only by the per-period tables' own rounding.
+
+#### 19.12.1 Federal
+
+- **F1. 2027, single, standard, biweekly, w 2,307.69, Steps 3 and 4 blank.** 1c = 2,307.69 x 26 = 59,999.94; 1e = 59,999.94; 1g = 8,600; 1h = 8,600; 1i = 51,399.94. Row 20,800: 1,280 + 12%. 2e = 30,599.94; 2f = 3,671.9928; 2g = 4,951.9928; 2h = 4,951.9928 / 26 = 190.4612...; 3c = 190.4612...; 4b = 190.46. Integer form: G = 128,000 x 100 + (5,139,994 - 2,080,000) x 12 = 49,519,928; X = 49,519,928; roundHalfUp(49,519,928, 2,600) = floor(99,042,456 / 5,200) = 19,046: **190.46**. Check: 190.46 x 26 = 4,951.96 against 4,951.99 (`research/35` B1.5 example 1 gives 190.46).
+- **F2. 2027, joint, standard, twice a month, w 5,000.00, Step 3 4,600, Step 4(c) 50.** 1c = 120,000; 1g = 12,900; 1i = 107,100. Row 45,900: 2,560 + 12%. 2g = 2,560 + 61,200 x 12% = 9,904; 2h = 412.6667; 3b = 4,600 / 24 = 191.6667; 3c = 221.00; 4b = 221.00 + 50 = **271.00**. Integer form: G = 99,040,000; X = 99,040,000 - 46,000,000 + 5,000 x 100 x 24 = 65,040,000; roundHalfUp(65,040,000, 2,400) = 27,100. Check: (9,904 - 4,600) / 24 + 50 = 271.00 (`research/35` B1.5 example 2: 271.00).
+- **F3. 2027, joint, Step 2 box, monthly, w 15,000.00, Step 4(b) 10,000.** 1c = 180,000; 1g = 0; 1h = 10,000; 1i = 170,000. Checkbox row 125,725: 18,549 + 24%. 2g = 18,549 + 44,275 x 24% = 29,175; 2h = **2,431.25**. Integer form: X = 291,750,000; roundHalfUp(291,750,000, 1,200) = 243,125 (`research/35` B1.5 example 3: 2,431.25).
+- **F4. 2026, head of household, standard, weekly, w 300.00 (low pay).** 1c = 15,600; 1g = 8,600; 1i = 7,000, below 15,550: row 0: 0 + 0%. 2g = 0; **0.00**.
+- **F5. 2026, head of household, Step 2 box, weekly, w 1,000.00, Step 4(a) 2,000.** 1c = 52,000; 1e = 54,000; 1g = 0; 1i = 54,000. Checkbox row 45,800: 3,870 + 22%. 2g = 3,870 + 8,200 x 22% = 5,674; 2h = 5,674 / 52 = 109.1154; **109.12**. Integer form: X = 56,740,000; floor((113,480,000 + 5,200) / 10,400) = 10,912.
+- **F6. 2027, single, Step 2 box, biweekly, w 40,000.00 (high pay).** 1c = 1,040,000; 1i = 1,040,000. Checkbox row 338,988: 99,618.88 + 37%. 2g = 99,618.88 + 701,012 x 37% = 358,993.32; 2h = 13,807.4354; **13,807.44**. With `roundToDollar`: roundHalfUp(3,589,933,200, 260,000) = 13,807, so **13,807.00**. Check: 13,807.44 x 26 = 358,993.44 against 358,993.32.
+- **F7. 2027, single, standard, biweekly, w 1,000.00, Step 3 4,400, Step 4(c) 20 (Step 3 larger than the tax).** 1i = 26,000 - 8,600 = 17,400. Row 8,000: 0 + 10%. 2g = 940; 2h = 36.1538; 3b = 169.2308; 3c = 0 ("If zero or less, enter -0-"); 4b = 0 + 20 = **20.00**. Integer form: max(0, 9,400,000 - 44,000,000) = 0; X = 20 x 100 x 100 x 26 = 5,200,000; roundHalfUp(5,200,000, 2,600) = 2,000.
+- **F8. F1 in 2026.** 1i = 51,399.94. Row 19,900: 1,240 + 12%. 2g = 1,240 + 31,499.94 x 12% = 5,019.9928; 2h = 193.0766; **193.08** (`research/35` B1.5 example 1: W = 193.08). 2027 minus 2026: -2.62, as `research/35` B1.4 shows at 60,000 single.
+
+#### 19.12.2 New York State
+
+- **N1. 2027, single, 1 allowance, twice a month, w 5,000.00, line 3 0.** v = 5,000.00; net = 5,000.00 - (308.35 + 41.65) = 4,650.00. Method 3? 4,650.00 < 44,898 and 4,650.00 x 24 = 111,600 < 1,077,550: no. Line 7 (4,485: .0744, 241.63): 165.00 x .0744 = 12.276, roundHalfUp 12.28; `base` = 241.63 + 12.28 = **253.91** = K11 Example 2. Check: annual table on 111,600 = 6,092.88, / 24 = 253.87.
+- **N1b. N1 in 2026.** Line 7 (4,485: .0753, 246.08): 165.00 x .0753 = 12.4245, 12.42; **258.50**. K14 prints 12.43 and 258.51 (19.13 dispute 1). Check: annual 6,203.44 / 24 = 258.48.
+- **N2. 2027, married, 2 allowances, biweekly, w 3,000.00, line 3 15.00.** net = 3,000.00 - (305.80 + 2 x 38.50) = 2,617.20. Line 4 (535: .0530, 22.00): 2,082.20 x .0530 = 110.3566, 110.36; `base` 132.36; `total` = 132.36 + 15.00 = **147.36**. Check: annual on 68,047.20 = 3,441.80, / 26 = 132.38.
+- **N3. 2027, single, 0 allowances, weekly, w 140.00 (low pay).** net = 140.00 - 142.30 = -2.30 <= 0: **0.00**.
+- **N4. 2027, New Jersey resident, IT-2104.1 40%, single, 1 allowance, biweekly, w 4,000.00.** v = roundHalfUp(400,000 x 4,000, 10,000) = 160,000 cents = 1,600.00; net = 1,600.00 - 323.10 = 1,276.90. Line 4 (535: .0530, 22.00): 741.90 x .0530 = 39.3207, 39.32; **61.32**. Check: annual on 33,199.40 = 1,594.87, / 26 = 61.34.
+- **N5. 2027, single, 0 allowances, biweekly, w 45,000.00 (Method 3).** net = 44,715.40 >= 41,444: Method 3. A = max(44,715.40 x 26 = 1,162,600.40, 1,077,550) = 1,162,600.40; below 5,000,000: .1045. 1,162,600.40 x .1045 = 121,491.7418; / 26 = 4,672.7593; **4,672.76**. Integer form: roundHalfUp(116,260,040 x 1,045, 260,000) = floor(242,983,743,600 / 520,000) = 467,276. (Method 2 alone would give 734.27 + 34,507.40 x .0735 = 3,270.56.)
+- **N6. 2026, "Married, but withhold at higher single rate" (single tables), 3 allowances, monthly, w 12,500.00.** net = 12,500.00 - (616.70 + 3 x 83.30) = 11,633.40. Line 7 (8,971: .0753, 492.17): 2,662.40 x .0753 = 200.47872, 200.48; **692.65**. Check: annual on 139,600.80 = 8,311.90, / 12 = 692.66.
+- **N7. 2027, single, 1 allowance, twice a month, w 45,247.95 (Method 3 by the annualized note alone).** net = 45,247.95 - 350.00 = 44,897.95, below the line 10 edge 44,898, but 44,897.95 x 24 = 1,077,550.80 >= 1,077,550: Method 3. A = 1,077,550.80; x .1045 = 112,604.0586; / 24 = 4,691.8358; **4,691.84**. (Method 2 would give 795.46 + 33,839.95 x .0735 = 3,282.70.)
+- **N8. 2027, single, 1 allowance, biweekly, w 41,750.00 (just below Method 3).** net = 41,750.00 - 323.10 = 41,426.90 < 41,444, and x 26 = 1,077,099.40 < 1,077,550: Method 2, line 10 (10,208: .0735, 734.27): 31,218.90 x .0735 = 2,294.58915, 2,294.59; **3,028.86**. Check: annual on 1,077,099.40 = 78,750.91, / 26 = 3,028.88.
+- **N9. 2027, single, 1 allowance, biweekly, w 41,767.20 (Method 3 by the table line, line 1 minimum).** net = 41,444.10 >= 41,444: Method 3. net x 26 = 1,077,546.60 < 1,077,550, so A = 1,077,550 (the line 1 minimum); x .1045 = 112,603.975; / 26 = 4,330.9221; **4,330.92**.
+- **N10. N2 in 2026.** Line 4 (535: .0540, 22.54): 2,082.20 x .0540 = 112.4388, 112.44; `base` 134.98; `total` **149.98**. 2027 minus 2026: -2.62 a paycheck.
+
+#### 19.12.3 New York City
+
+- **C1. 2027, single, 1 allowance (line 2), twice a month, w 5,000.00.** net = 5,000.00 - (208.35 + 41.65) = 4,750.00. Line 6 (2,500: .0425, 93.17): 2,250.00 x .0425 = 95.625, a half: 95.63; **188.80** = K12 Example 2. Check: annual on 114,000 = 4,531.00, / 24 = 188.79.
+- **C2. 2027, married, 3 allowances, monthly, w 50,000.00.** net = 50,000.00 - (458.30 + 249.90) = 49,291.80. Line 6 (5,000: .0425, 186.33): 44,291.80 x .0425 = 1,882.4015, 1,882.40; **2,068.73** = K12 Example 3 (married).
+- **C3. 2027, single, 0 allowances, biweekly, w 150.00 (low pay).** net = 150.00 - 192.30 = -42.30: **0.00**.
+- **C4. 2027, married, 2 allowances, weekly, w 1,200.00, line 4 10.00.** net = 1,200.00 - (105.75 + 38.50) = 1,055.75. Line 5 (481: .0415, 15.06): 574.75 x .0415 = 23.852125, 23.85; `base` 38.91; `total` **48.91**. Check: annual on 54,899 = 2,023.81, / 52 = 38.92.
+- **C5. 2026 and 2027, single, 0 allowances, biweekly, w 3,000.00.** net = 2,807.70. Line 6 (2,308: .0425, 86.00): 499.70 x .0425 = 21.23725, 21.24; **107.24** both years (tables identical).
+- **C6. 2027, single, 0 allowances, monthly, w 100,000.00 (high pay).** net = 99,583.30. Line 6: 94,583.30 x .0425 = 4,019.79025, 4,019.79; **4,206.12**. Check: annual on 1,194,999.60 = 50,473.48, / 12 = 4,206.12.
+
+#### 19.12.4 Yonkers resident
+
+- **Y1. 2027, single, 1 allowance, twice a month, w 5,000.00.** `stateBase` 253.91 (N1); 253.91 x .1675 = 42.529925, **42.53** = K13 Example 2.
+- **Y2. 2027, married, 3 allowances, monthly, w 50,000.00.** `stateBase`: net 49,087.60; line 11 (31,100: .0735, 2,299.92): 17,987.60 x .0735 = 1,322.0886, 1,322.09; 3,622.01 (= K11 married Example 3). x .1675 = 606.686675, **606.69** = K13.
+- **Y3. 2027, single, 0 allowances, weekly, w 140.00, line 5 5.00 (low pay).** `stateBase` 0 (N3); `base` 0; `total` **5.00**.
+- **Y4. 2026, single, 0 allowances, biweekly, w 3,000.00.** net = 3,000.00 - 284.60 = 2,715.40; 2026 line 4 (535: .0540, 22.54): 2,180.40 x .0540 = 117.7416, 117.74; `stateBase` 140.28; x .1675 = 23.4969, **23.50**.
+- **Y4b. Y4 in 2027.** Line 4 (535: .0530, 22.00): 2,180.40 x .0530 = 115.5612, 115.56; `stateBase` 137.56; x .1675 = 23.0413, **23.04**.
+- **Y5. 2027, single, 0 allowances, biweekly, w 45,000.00 (Method 3).** `stateBase` 4,672.76 (N5); x .1675 = 782.6873, **782.69**.
+- **Y6. 2027, married, 1 allowance, biweekly, w 2,500.00, IT-2104 line 3 10.00, line 5 7.50.** net = 2,500.00 - 344.30 = 2,155.70; line 4 (535: .0530, 22.00): 1,620.70 x .0530 = 85.8971, 85.90; `stateBase` 107.90 (line 3 not in it); x .1675 = 18.07325, 18.07; `total` = 18.07 + 7.50 = **25.57**.
+
+#### 19.12.5 Yonkers nonresident
+
+Check per case: Method 8 (K13, annualized) gives the same to the cent where shown.
+
+- **R1. Weekly, w 75.00.** Line 1 (below 77): **0.00** (K13 Example 1).
+- **R2. Weekly, w 200.00.** Line 3 (192, exemption 38): 162.00 x .0050 = 0.81, **0.81** (K13 Example 2). Method 8: (10,400 - 2,000) x .005 / 52 = 0.8077, 0.81.
+- **R3. Twice a month, w 400.00.** Line 2 (167, 125): 275.00 x .0050 = 1.375, a half: **1.38** (K13 Example 3).
+- **R4. Biweekly, w 1,000.00.** Line 4 (769, 38): 962.00 x .0050 = **4.81**. Method 8: (26,000 - 1,000) x .005 / 26 = 4.8077, 4.81.
+- **R5. Monthly, w 10,000.00 (high pay).** Line 5 (2,500, 0): **50.00**. Method 8: 50.00.
+- **R6. Biweekly, w 3,000.00, IT-2104.1 Yonkers 50% (5,000).** v = 1,500.00; line 5: **7.50**.
+- **R7. Biweekly, w 153.99 (low pay).** Line 1: **0.00**.
+- **R8. Biweekly, w 154.00.** Line 2 (154, 115): 39.00 x .0050 = 0.195, a half: **0.20**.
+
+#### 19.12.6 New Jersey
+
+- **J1. Rate A, 0 allowances, biweekly, w 2,307.69.** x = 2,307.69; row over 1,538: 31.00 + 6.1%: 769.69 x .061 = 46.95109, 46.95; **77.95** (`research/35` B5.3 example 1). Check: annual Rate A on 59,999.94 = 2,014.99634, / 26 = 77.50 (the biweekly table's own rounding: its 1,538 edge is 39,988 a year, not 40,000).
+- **J2. Rate B, 2 allowances, biweekly, w 4,615.38.** x = 4,615.38 - 76.80 = 4,538.58; row over 3,077: 70.00 + 6.1%: 1,461.58 x .061 = 89.15638, 89.16; **159.16** (`research/35` B5.3 example 2).
+- **J3. Rate A, 16 allowances, biweekly, w 600.00, line 5 10.00 (low pay).** x = 600.00 - 614.40 < 0: `base` 0; `total` **10.00**.
+- **J4. Rate C, 1 allowance, twice a month, w 5,000.00.** x = 4,958.40; row over 2,500: 57.92 + 5.6%: 2,458.40 x .056 = 137.6704, 137.67; **195.59**. Check: annual Rate C on 119,001.60 = 4,694.09, / 24 = 195.59.
+- **J5. Rate D, 3 allowances, monthly, w 8,000.00.** x = 8,000.00 - 249.90 = 7,750.10; row over 5,000: 134.17 + 5.6%: 2,750.10 x .056 = 154.0056, 154.01; **288.18**. Check: annual Rate D on 93,001.20 = 3,458.07, / 12 = 288.17.
+- **J6. Rate E, 0 allowances, weekly, w 1,500.00, line 5 25.00.** row over 673: 11.54 + 5.8%: 827.00 x .058 = 47.966, 47.97; `base` 59.51; `total` **84.51**. Check: annual Rate E on 78,000 = 3,094.00, / 52 = 59.50.
+- **J7. Rate B, 2 allowances, biweekly, w 40,000.00 (high pay).** x = 39,923.20; row over 38,462: 3,081.00 + 11.8%: 1,461.20 x .118 = 172.4216, 172.42; **3,253.42**. Check: annual on 1,038,003.20 = 84,584.38, / 26 = 3,253.25.
+- **J8. Rate A, 0 allowances, biweekly, w 769.00 (row edge).** 769.00 is not over 769: first row, 769.00 x .015 = 11.535, a half: **11.54**.
+- **J9. Rate A, 0 allowances, biweekly, w 769.01.** Over 769: 12.00 + 2.0% x 0.01 = 12.0002, 12.00; **12.00**.
+
+#### 19.12.7 New Jersey resident at a New York employer (2027, single, 0 allowances, Rate A, biweekly)
+
+- **X1. w 5,000.00.** `nysBase`: net 4,715.40, line 7 (4,140: .0744, 223.04): 575.40 x .0744 = 42.80976, 42.81; 265.85. `njBase`: over 2,885: 113.00 + 7%: 2,115.00 x .07 = 148.05; 261.05. 265.85 >= 261.05: **0.00**.
+- **X2. w 8,269.23 (215,000 a year).** `nysBase`: net 7,984.63, line 8 (6,063: .0630, 366.04): 1,921.63 x .0630 = 121.06269, 121.06; 487.10. `njBase`: 113.00 + 5,384.23 x .07 = 376.8961, 376.90; 489.90. 487.10 < 489.90: max(0, 489.90 - 487.10) = **2.80**.
+- **X3. X2 with IT-2104 line 3 20.00.** `nysTotal` 507.10; `nysBase` still 487.10 < 489.90; max(0, 489.90 - 507.10) = **0.00**.
+
+### 19.13 Open points and disputed examples
+
+Open points (none blocks a build; each names what it affects and what would settle it):
+
+1. **Federal cents.** Pub 15-T states only the optional dollar rounding; whether an employer rounds lines 2h, 3b or 3c to the cent before line 4b is not stated. Affects every federal result by at most 1 cent. Settles: an IRS statement or a Pub 15-T worked example with cents.
+2. **New York Method 3 cents and the Yonkers order.** No Method 3 example exists (K11, K14); the half-up cent rule of the Method 2 examples is applied to the Method 3 result, and the Yonkers resident amount is 16.75% of that rounded state amount. Affects at most 1 cent, only where Method 3 applies (19.5 step 4): net wages of about $1,077,550 a year single and $2,155,350 married or more. Settles: a Method 3 example in a future NYS-50-T.
+3. **"Married, but withhold at higher single rate" and Table B.** The box's words say single rates; no employer text found says whether the single Table B deduction also applies (search of tax.ny.gov on 2026-12-15 found only the IT-2104-I text quoted in `research/35` E3). The rule uses the single deduction too. Affects only people who check that box: married Table B is 21.20 higher biweekly (305.80 against 284.60), so an employer using it would withhold 21.20 times the line's rate less, $0.81 to $2.52 per biweekly paycheck. Settles: an NYS-50-T or NYS-50 statement.
+4. **Cents of the IT-2104.1 product.** Wages times the percentage is rounded half up to the cent; not stated. Affects only nonresidents with a percentage below 100% and wages times percentage not a whole cent, by at most a cent of wages (less than a cent of tax). Settles: an NYS-50 statement.
+5. **Yonkers nonresident Method 7 against Method 8.** Both are allowed (K13); they differ near the exclusion edges (for example biweekly 385.00: Method 7 gives (385 - 77) x .005 = 1.54, Method 8 gives (10,010 - 2,000) x .005 / 26 = 1.54; at 384.99 Method 7 gives 1.35 and Method 8 1.54). The function uses Method 7, the exact calculation method. Affects Yonkers nonresidents paid under about $30,000 a year. Settles: knowing the employer's method (not knowable from a pay stub).
+6. **New Jersey tax at a New York-only employer.** K22 binds employers that withhold New Jersey tax; no New York source says a New York employer withholds it (`research/35` B5.4, D8). Affects New Jersey residents working only in New York in the pay ranges named in 19.10. Settles: an NJ Division of Taxation statement for out-of-state employers.
+7. **Which New York amounts reduce the New Jersey amount.** 19.10 subtracts only New York State withholding. Whether a New Jersey resident's Yonkers nonresident earnings tax also counts as tax "for other states" is not stated. Affects only a New Jersey resident at a Yonkers job in those pay ranges, by the Yonkers amount (0.50% of wages). Settles: an NJ statement.
+8. **New Jersey cafeteria plans.** K22 lists both "Amounts an employee takes out of cafeteria plans even if the employee elects to receive benefits rather than cash" (subject) and "Cafeteria plans that require a portion of the employee's benefit dollars be used to purchase certain benefits" (not subject). The rule follows the return (section 4: only 401(k) reduces New Jersey wages). Affects people with health premiums, health FSA or HSA through payroll at employers that treat their plan as the second kind: New Jersey withholding is then computed on less pay. HSA (section 223) and health FSA are not named in K22. Settles: an NJ statement on section 125 plans and HSAs for withholding.
+9. **New York dependent care limit.** K15 prints $5,000 for dependent care assistance against $7,500 federal (K9). The rule follows the federal wage (K15 part E, "unless federal income tax withholding is required"). Affects only dependent care FSA amounts above $5,000 a year, at New York jobs.
+10. **New Jersey 2027.** No 2027 NJ-WT or tables (19.11 status); the 2020 tables are used.
+
+Disputed publication examples (each printed figure against the rule; the rule follows the other examples):
+
+1. K14 (2026 NYS, page 16) single Example 2: "$165.00 x 0.0753 ... = $12.43", total $258.51. Exact 12.4245, nearest cent 12.42, total 258.50 (N1b). K14 single Example 4 "$107.85 x 0.0640 = $6.90" (6.9024) rounds to the nearest cent, not up, so rounding up does not explain 12.43.
+2. K14 married Example 2 (page 18): "$58.80 x 0.070 ... = $4.15", total $248.11. The table's column 4 is .0707: 4.15716, nearest cent 4.16, total 248.12; with the printed .070 it would be 4.12.
+3. K13 (2027 Yonkers) single Example 2: "$165.00 x .0744 ... = $12.27" (K11's own example prints $12.28), total $253.90; times .1675 both give 42.53, so the final figure agrees.
+4. K13 single Example 3: "$3,576.63 x .1675 = $599.08". Exact 599.085525, nearest cent 599.09. Example 4 "$43.39 x .1675 = $7.27" (7.267825) rounds to the nearest cent, so truncation does not explain 599.08.
+
+### 19.14 Relation to other sections
+
+- Nothing reads these functions yet. Sections 16 to 18 are unchanged; every existing output is byte-identical.
+- The functions use no input key directly; 19.3 names how the existing keys of section 2 map to their wage base, for the later step.

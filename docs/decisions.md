@@ -20,6 +20,39 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 - **Social Security box: 2026 line text is a draft.** The 2026 Form 1040 line instruction for the excess Social Security credit comes from the draft instructions (`research/33` E8, "in excess of $11,439.00"). The 2026 maximum itself is final (E13, E21, E23). Recheck the line text when the final 2026 Form 1040 instructions are posted. The other points listed here while writing section 17 were ruled on 2026-12-14 (SS 1, 5, 10, 11, 12, 13, 14, 15, 16).
 - **Next-year plan: 2027 values carried over from 2026.** The 24 rows of `docs/spec.md` 18.10 marked "carried over from 2026" (and the New Jersey status amounts of 18.10.8) wait for the 2027 forms and instructions; each is listed on the page through `provisionalItems`. The seven open points of section 18.15 were ruled on 2026-12-14 (Next year 16 to 22); what stays open is in `docs/roadmap.md`.
 - **HSA money outside payroll.** New Jersey and New York treatment of employer HSA contributions and of contributions made directly (outside payroll) is not settled by an official source, so neither is modelled (`research/12`).
+- **Paycheck withholding functions: ten open points.** `docs/spec.md` 19.13 lists them, each with the people and pay it affects and the source that would settle it. The largest: whether a New York-only employer withholds New Jersey tax at all (19.10), the single or married Table B for "Married, but withhold at higher single rate", and New Jersey's two cafeteria plan lines. The cent rules are settled by the publications' own examples except federal intermediate lines and Method 3 (at most 1 cent).
+
+## 2026-12-15: Employer withholding per paycheck
+
+`docs/spec.md` section 19 adds pure functions for what an employer takes out of one paycheck (federal Pub 15-T Worksheet 1A; NYS-50-T Methods 2, 3 and 7 for New York State, New York City and Yonkers; the NJ-WT percentage method) for 2026 and 2027, from `research/35`, so the W-4 helper can later model next year's employer tables instead of assuming each paycheck repeats the latest one. Nothing uses them yet. Entries Paycheck 1 to 7 record the choices.
+
+## 2026-12-15: Paycheck 1. Federal cents: exact lines, one rounding at line 4b
+
+Pub 15-T gives no cent rounding for lines 2h, 3b, 3c; only an optional whole-dollar rounding of the tax. The function keeps every line exact and rounds the amount to withhold once, half up to the cent; the dollar option is a flag. Spec 19.4; open point 19.13 item 1.
+
+## 2026-12-15: Paycheck 2. New York Method 3 when either the table or the annualized note says so
+
+The table's last line and the "annualized net wages" note disagree by a few dollars at the Method 3 edge, in both directions. Both are instructions to use Method 3 and Method 3 has a "line 1 minimum" for the case the note does not reach, so Method 3 applies when either holds. Spec 19.5 step 4.
+
+## 2026-12-15: Paycheck 3. New York and New Jersey cents: the product rounded half up
+
+No publication states a cent rule. All 2027 New York State and City examples, the Yonkers nonresident examples and the six NJ-WT examples round the rate product to the nearest cent, and two ties ($95.625, $1.375) go up. The four examples that print other cents are listed as disputes with their arithmetic (spec 19.13).
+
+## 2026-12-15: Paycheck 4. "Married, but withhold at higher single rate" uses the single tables and the single deduction
+
+The box says single rate; no employer text says which deduction goes with it. The single Table B is used, the reading that treats the employee as single throughout. Open point 19.13 item 3, with its effect.
+
+## 2026-12-15: Paycheck 5. New Jersey at a New York employer: not obligated when New York's table amount is at least New Jersey's, else the difference
+
+NJ-WT page 8 (not obligated when the other state's required withholding is at least New Jersey's) and page 10 (reduce by the amount withheld for other states). Required is read as New York's table amount, withheld as what the employer takes out including IT-2104 line 3. Whether a New York-only employer does this at all stays open. Spec 19.10.
+
+## 2026-12-15: Paycheck 6. Wage base: federal for New York, gross minus 401(k) for New Jersey
+
+New York follows federal withholding wages (NYS-50 part E). New Jersey follows the return (section 4) and NJ-WT's "Amounts an employee takes out of cafeteria plans" line; the other cafeteria plan line is an open point. Spec 19.3.
+
+## 2026-12-15: Paycheck 7. Yonkers nonresident by Method 7
+
+Method 7 is the publication's exact calculation method; Method 8 (annualized) is also allowed and differs near the exclusion edges. Spec 19.8; open point 19.13 item 5.
 
 ## 2026-12-14: Next-year plan
 
