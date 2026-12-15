@@ -223,7 +223,9 @@ PARAMS = {
             "Jersey 80% and $400)",
             "New York's last 2027 estimated payment date (no date is shown until it is published)",
             "Form W-4 for 2027 is a draft",
-            "IT-2104 for 2027 not published; line numbers from the 2026 form",
+            # item 22 reworded (decisions Simple plan 13); item 23 added (spec 20.7)
+            "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used",
+            "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used",
         ],
     },
 }
@@ -2812,6 +2814,16 @@ def compute(inp, _with_savings=True, pass_limit=None):
         plan = plan_withholding(year, status, home, people, inp.get("withholdingPlan"), rvals)
         if plan is not None:
             res["withholdingPlan"] = plan
+        # spec 20.4: the plan for next year, after section 16, on the same finished result
+        sps = inp.get("spouses") or []
+        npeople = [{"workState": H["sp"][i]["ws"], "salary": H["sp"][i]["salary"], "yonkersWorker": H["sp"][i]["yk"],
+                    "k401": H["sp"][i]["k401"], "healthPremiums": H["sp"][i]["health"], "healthFsa": H["sp"][i]["hfsa"],
+                    "hsa": H["sp"][i]["hsa"], "dcfsa": H["sp"][i]["dcf"],
+                    "nextYear": sps[i].get("nextYear") if i < len(sps) and isinstance(sps[i], dict) else None}
+                   for i in (0, 1)]
+        nplan = plan_next_year(year, status, home, npeople, inp.get("withholdingPlan"), rvals)
+        if nplan is not None:
+            res["nextYearPlan"] = nplan
     return res
 
 
@@ -3439,9 +3451,10 @@ def _ny_method2(lines, net):
     return e + round_half_up((net - edge) * r, 10000)
 
 
-def _nys_base(p, year, w, n, status, allowances, ny_percent):
+def _nys_base(p, year, w, n, status, allowances, ny_percent, table_b=None):
+    """table_b: the status whose Table B step 2 uses (spec 20.5.1 "higherSingle" reading); default `status`."""
     v = round_half_up(w * ny_percent, 10000)
-    net = v - (p["tableB"][(status, n)] + allowances * p["tableC"][n])
+    net = v - (p["tableB"][(table_b or status, n)] + allowances * p["tableC"][n])
     if net <= 0:
         return 0
     t = p["method3Threshold"][status]
@@ -3452,23 +3465,23 @@ def _nys_base(p, year, w, n, status, allowances, ny_percent):
     return _ny_method2(p["method2"][(status, n)], net)
 
 
-def nys_paycheck(year, w, n, status, allowances=0, line3=0, ny_percent=10000):
+def nys_paycheck(year, w, n, status, allowances=0, line3=0, ny_percent=10000, table_b=None):
     """19.5 NYS-50-T Methods 2 and 3. Returns {"base", "total"} in cents."""
-    base = _nys_base(PARAMS[year]["paycheck"]["nys"], year, w, n, status, allowances, ny_percent)
+    base = _nys_base(PARAMS[year]["paycheck"]["nys"], year, w, n, status, allowances, ny_percent, table_b)
     return {"base": base, "total": base + line3}
 
 
-def nyc_paycheck(year, w, n, status, allowances=0, line4=0):
+def nyc_paycheck(year, w, n, status, allowances=0, line4=0, table_b=None):
     """19.6 New York City Method 2. Returns {"base", "total"}."""
     p = PARAMS[year]["paycheck"]["nyc"]
-    net = w - (p["tableB"][(status, n)] + allowances * p["tableC"][n])
+    net = w - (p["tableB"][(table_b or status, n)] + allowances * p["tableC"][n])
     base = 0 if net <= 0 else _ny_method2(p["method2"][n], net)
     return {"base": base, "total": base + line4}
 
 
-def yonkers_resident_paycheck(year, w, n, status, allowances=0, line5=0):
+def yonkers_resident_paycheck(year, w, n, status, allowances=0, line5=0, table_b=None):
     """19.7: 16.75% of the state amount rounded to the cent. Returns {"stateBase", "base", "total"}."""
-    state_base = nys_paycheck(year, w, n, status, allowances, 0, 10000)["base"]
+    state_base = nys_paycheck(year, w, n, status, allowances, 0, 10000, table_b)["base"]
     base = round_half_up(state_base * PARAMS[year]["paycheck"]["yonkers"]["residentRate"], 10000)
     return {"stateBase": state_base, "base": base, "total": base + line5}
 
@@ -3503,6 +3516,419 @@ def nj_at_new_york_employer(nj_base, nys_base, nys_total):
     if nys_base >= nj_base:
         return 0
     return max(0, nj_base - nys_total)
+
+
+# ---------------------------------------------------------------------------
+# Spec 20: plan for next year, simple view. Integer cents until 20.5.2 `projected`, whole dollars after.
+# Runs once on the finished result (20.4), reads only the cleaned people, the raw nextYear objects,
+# the raw withholdingPlan and the return values of 16.7.1. Never changes any other output (20.10 NY2).
+# ---------------------------------------------------------------------------
+NP_TABLE_N = {12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52}       # 20.2.2
+NP_LINE = {"fed": "W4_STEP4C", "ny": "IT2104_LINE3", "nyc": "IT2104_LINE4", "yonkers": "IT2104_LINE5",
+           "nj": "NJW4_LINE5"}                                     # 20.6 FieldNext.line
+NP_LINE_VALUE = {"fed": ("w4", "step4c"), "ny": ("it2104", "line3"), "nyc": ("it2104", "line4"),
+                 "yonkers": ("it2104", "line5"), "nj": ("njw4", "line5")}   # 20.5.2 c_i
+NP_FORM_MONEY = {"w4": ("step3", "step4a", "step4b", "step4c"), "it2104": ("line3", "line4", "line5"),
+                 "njw4": ("line5",)}
+NP_FORM_COUNT = {"it2104": ("line1", "line2"), "njw4": ("line4",)}
+NP_CHOICES = {("w4", "status"): ("single", "joint", "hoh"), ("it2104", "status"): ("single", "married", "higherSingle"),
+              ("njw4", "rate"): ("A", "B", "C", "D", "E")}
+
+
+def _np_whole(v):
+    return _wh_number(v) and D(str(v)) == D(str(v)).to_integral_value()
+
+
+def _np_cents_of(x):
+    """A cleaned yearly amount (Decimal dollars) in whole cents."""
+    return int(rhu(D(str(x)), 2) * 100)
+
+
+def _np_clean(tag, ny, warn):
+    """20.4.1 for one person whose nextYear is a JSON object (ny); None gives the all-blank person, no warnings."""
+    ny = ny if isinstance(ny, dict) else {}
+    out = {"prior_salary": None, "prior": {j: None for j in WH_TAXES}, "paychecks": None}
+
+    def prior_money(v, path):
+        if _wh_blank(v):
+            return None
+        if not _wh_number(v):
+            warn("%s next-year %s is not a number; left blank." % (tag, path))
+            return None
+        if D(str(v)) < 0:
+            warn("%s next-year %s was negative; set to 0." % (tag, path))
+            return 0
+        return _wh_cents(v)
+
+    out["prior_salary"] = prior_money(ny.get("priorSalary"), "priorSalary")
+    pw = ny.get("priorWithheld")
+    for j in WH_TAXES:
+        out["prior"][j] = prior_money(_wh_sub(pw, j), "priorWithheld." + j)
+    v = ny.get("paychecks")
+    if not _wh_blank(v):
+        if _np_whole(v) and 1 <= D(str(v)) <= 366:
+            out["paychecks"] = int(D(str(v)))
+        else:
+            warn("%s next-year paychecks must be a whole number from 1 to 366; left blank." % tag)
+    forms = {}
+    for grp in ("w4", "it2104", "njw4"):
+        g = ny.get(grp)
+        f = {"invalid": False}
+
+        def bad(key, f=f, grp=grp):
+            f["invalid"] = True
+            warn("%s next-year %s.%s is not valid; that form is not used." % (tag, grp, key))
+
+        for key in NP_FORM_MONEY[grp]:
+            v = _wh_sub(g, key)
+            f[key] = 0
+            if _wh_blank(v):
+                continue
+            if _wh_number(v) and D(str(v)) >= 0:
+                f[key] = _wh_cents(v)
+            else:
+                bad(key)
+        for key in NP_FORM_COUNT.get(grp, ()):
+            v = _wh_sub(g, key)
+            f[key] = 0
+            if _wh_blank(v):
+                continue
+            if _np_whole(v) and D(str(v)) >= 0:
+                f[key] = int(D(str(v)))
+            else:
+                bad(key)
+        for (fg, key), allowed in NP_CHOICES.items():
+            if fg != grp:
+                continue
+            v = _wh_sub(g, key)
+            f[key] = None
+            if _wh_blank(v):
+                continue
+            if isinstance(v, str) and v in allowed:
+                f[key] = v
+            else:
+                bad(key)
+        if grp == "it2104":
+            for key in ("nyPercent", "yonkersPercent"):
+                v = _wh_sub(g, key)
+                f[key] = 10000
+                if _wh_blank(v):
+                    continue
+                if _wh_number(v) and 0 <= D(str(v)) <= 100:
+                    f[key] = int(rhu(D(str(v)), 2) * 100)
+                else:
+                    bad(key)
+        if grp == "njw4":
+            v = _wh_sub(g, "filingBox")
+            f["filingBox"] = None
+            if not _wh_blank(v):
+                if _np_whole(v) and 1 <= D(str(v)) <= 5:
+                    f["filingBox"] = int(D(str(v)))
+                else:
+                    bad("filingBox")
+        if grp == "w4":
+            v = _wh_sub(g, "step2")
+            f["step2"] = False
+            if _wh_blank(v) or v is False:
+                pass
+            elif v is True:
+                f["step2"] = True
+            else:
+                bad("step2")
+        forms[grp] = f
+    v = ny.get("otherStateTax")
+    forms["other"] = {"invalid": False, "value": None}
+    if not _wh_blank(v):
+        if isinstance(v, str) and v in ("no", "yes"):
+            forms["other"]["value"] = v
+        else:
+            forms["other"]["invalid"] = True
+            warn("%s next-year otherStateTax is not valid; that form is not used." % tag)
+    out["forms"] = forms
+    return out
+
+
+def _np_split(D_, E, a):
+    """16.7.4 with the weights of 20.5.3: salary in cents of X' (next year's pay), or a from extraShareA."""
+    if len(E) == 1:
+        return {E[0]["i"]: D_}
+    if a is None:
+        w = [E[0]["S"], E[1]["S"]]
+        if w[0] == 0 and w[1] == 0:
+            w = [1, 1]
+    else:
+        w = [a, 10000 - a]
+    W_ = w[0] + w[1]
+    small = 0 if w[0] <= w[1] else 1
+    d_small = (2 * D_ * w[small] + W_) // (2 * W_)
+    return {E[small]["i"]: d_small, E[1 - small]["i"]: D_ - d_small}
+
+
+def _np_wages(p):
+    """20.5.1: per-paycheck wage bases over P_i paychecks."""
+    P = p["P"]
+    g = round_half_up(p["S"], P)
+    k, h, f, s, d = (round_half_up(p[x], P) for x in ("k", "h", "f", "s", "d"))
+    return {"fed": max(0, g - k - h - f - s - d), "nj": max(0, g - k), "hfsd": h + f + s + d}
+
+
+def _np_form_for(p, home, j):
+    """20.4.3 check 4: (form key, missing?) for an R/O person and tax j."""
+    req, opt, _ = _wh_roles(p, home, j)
+    F = p["forms"]
+    if opt:
+        return "other", F["other"]["value"] is None
+    if j == "fed":
+        return "w4", F["w4"]["status"] is None
+    if j in ("ny", "nyc", "yonkers"):
+        return "it2104", F["it2104"]["status"] is None
+    return "njw4", F["njw4"]["rate"] is None and F["njw4"]["filingBox"] is None
+
+
+def _np_exact_block(year, home, j, ro):
+    """20.4.3: first failing check over the R/O people in spouse order. Checks 3 and 4 run as 4 then 3
+    (worked case 20.11 case 14: paychecks 10 and no NJ-W4 gives FORMS_MISSING for nj)."""
+    for p in ro:
+        i = p["i"]
+        if "paycheck" not in PARAMS[year]:
+            return "NO_TABLES", None
+        if p["P"] is None:
+            return "PAYCHECKS_MISSING", i
+        form, missing = _np_form_for(p, home, j)
+        if missing:
+            return "FORMS_MISSING", i
+        if p["P"] not in NP_TABLE_N:
+            return "PAYCHECKS_NOT_COVERED", i
+        if p["forms"][form]["invalid"]:
+            return "FORM_ENTRY_INVALID", i
+        req, opt, _ = _wh_roles(p, home, j)
+        if opt and p["forms"]["other"]["value"] == "yes":
+            return "OTHER_STATE_TAX_TAKEN_OUT", i
+        if j == "yonkers" and p["ykw"]:
+            N = NP_TABLE_N[p["P"]]
+            v = round_half_up(_np_wages(p)["fed"] * p["forms"]["it2104"]["yonkersPercent"], 10000)
+            if v < PARAMS[year]["paycheck"]["yonkers"]["nonresidentLines"][N][-1][0]:
+                return "YONKERS_LOW_PAY", i
+    return None, None
+
+
+def _np_readings(year, home, j, p):
+    """20.5.1: the readings (cents per paycheck) for an R/O person on the exact route."""
+    req, opt, _ = _wh_roles(p, home, j)
+    if opt:
+        return [0]
+    N = NP_TABLE_N[p["P"]]
+    wg = _np_wages(p)
+    w = wg["fed"]
+    if j == "fed":
+        f = p["forms"]["w4"]
+        args = (year, w, N, f["status"], f["step2"], f["step3"], f["step4a"], f["step4b"], f["step4c"])
+        return [fed_paycheck(*args, round_to_dollar=False), fed_paycheck(*args, round_to_dollar=True)]
+    if j == "nj":
+        f = p["forms"]["njw4"]
+        rt = f["rate"] or ("A" if f["filingBox"] in (1, 3) else "B")
+        r = [nj_paycheck(wg["nj"], N, rt, f["line4"], f["line5"], year=year)["total"]]
+        if wg["hfsd"] > 0:
+            r.append(nj_paycheck(max(0, wg["nj"] - wg["hfsd"]), N, rt, f["line4"], f["line5"], year=year)["total"])
+        return r
+    f = p["forms"]["it2104"]
+    st = "married" if f["status"] == "married" else "single"
+    tbs = [None, "married"] if f["status"] == "higherSingle" else [None]
+    if j == "ny":
+        pct = f["nyPercent"] if home == "NJ" else 10000
+        return [nys_paycheck(year, w, N, st, f["line1"], f["line3"], pct, tb)["total"] for tb in tbs]
+    if j == "nyc":
+        return [nyc_paycheck(year, w, N, st, f["line2"], f["line4"], tb)["total"] for tb in tbs]
+    if p["ykw"]:
+        return [yonkers_nonresident_paycheck(w, N, f["yonkersPercent"], year=year)]
+    return [yonkers_resident_paycheck(year, w, N, st, f["line1"], f["line5"], tb)["total"] for tb in tbs]
+
+
+def _np_tax(year, home, j, ppl, T, prior, a, xs, es):
+    """One TaxNext (20.4.3 to 20.5.5). xs[(i, j)] = x_ij and es[(i, j)] = e_i are filled for 20.5.8."""
+    W = WITHHOLDING[year]
+    working = [p for p in ppl if p["working"]]
+    field = {p["i"]: {"spouse": p["i"], "line": "NONE", "share": 0,
+                      "paychecks": p["P"] if p["working"] and p["P"] is not None else 0,
+                      "add": 0, "current": None, "write": None} for p in ppl}
+    t = {"status": None, "reason": "NONE", "route": "NONE", "exactBlockedBy": None, "exactBlockedSpouse": None,
+         "simpleBlockedBy": None, "tax": T, "projected": None, "balance": None, "balanceAfter": None, "tolerance": 0,
+         "readingGap": 0, "directPayment": 0, "dueDate": None}
+
+    def done():
+        t["people"] = [field[p["i"]] for p in ppl]
+        return t
+
+    ro = [p for p in working if any(_wh_roles(p, home, j)[:2])]
+    if not ro and T == 0:                                # NOT_APPLICABLE: every number 0
+        for fl in field.values():
+            fl["paychecks"] = 0
+        t["status"] = "NOT_APPLICABLE"
+        return done()
+    code, sp = _np_exact_block(year, home, j, ro)
+    simple = "PAY_CHANGED" if any(p["changed"] for p in ppl) else ("PRIOR_WITHHELD_BLANK" if prior is None else None)
+    t.update(exactBlockedBy=code, exactBlockedSpouse=sp, simpleBlockedBy=simple)
+    if code is None:
+        t["route"] = "EXACT"
+        C, gaps = 0, 0
+        for p in ro:
+            r = _np_readings(year, home, j, p)
+            xs[(p["i"], j)] = min(r)
+            C += min(r) * p["P"]
+            gaps += (max(r) - min(r)) * p["P"]
+        t["readingGap"] = -(-gaps // 100)
+    elif simple is None:
+        t["route"] = "SIMPLE"
+        C = prior
+    else:
+        t["status"] = "NO_PLAN"
+        return done()
+    exact = t["route"] == "EXACT"
+    projected = (C + 50) // 100
+    bal = T - projected
+    t.update(projected=projected, balance=bal)
+    E = [p for p in working if _wh_roles(p, home, j)[2] is not None]
+    t["tolerance"] = sum(p["P"] - 1 for p in E if p["P"] is not None)
+    grp, key = NP_LINE_VALUE[j]
+    c = {p["i"]: p["forms"][grp][key] for p in E}
+    if bal > 0:
+        if not E:
+            if j == "yonkers" and any(p["ykw"] for p in working):
+                reason = "ASK_EMPLOYER_YONKERS"
+            elif any(_wh_roles(p, home, j)[1] for p in working):
+                reason = "OUT_OF_STATE_EMPLOYER"
+            else:
+                reason = "NO_JOB_FOR_TAX"
+            t.update(status="PAY_DIRECTLY", reason=reason, directPayment=bal, dueDate=W[WH_DUE_KEY[j]], balanceAfter=0)
+        elif any(p["P"] is None for p in E):
+            t["status"] = "NEED_PAYCHECKS"
+        else:
+            s = _np_split(bal, E, a)
+            total = 0
+            for p in E:
+                fl = field[p["i"]]
+                fl["share"] = s[p["i"]]
+                e = (s[p["i"]] + p["P"] - 1) // p["P"] if s[p["i"]] > 0 else 0
+                es[(p["i"], j)] = e
+                total += e * p["P"]
+                if e > 0:
+                    fl["line"] = NP_LINE[j]
+                    if exact:
+                        fl.update(current=c[p["i"]], write=c[p["i"]] + 100 * e)
+                    else:
+                        fl["add"] = e
+            t.update(status="INCREASE", balanceAfter=bal - total)
+    elif bal < 0:
+        if not exact:
+            t.update(status="OVER_WITHHELD", reason="SIMPLE_VIEW", balanceAfter=bal)
+        else:
+            E2 = [p for p in E if c[p["i"]] > 0]
+            if not E2:
+                t.update(status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", balanceAfter=bal)
+            else:
+                x = _np_split(-bal, E2, a)
+                cut = {}
+                for p in E2:
+                    field[p["i"]]["share"] = x[p["i"]]
+                    cut[p["i"]] = min(c[p["i"]], 100 * (x[p["i"]] // p["P"]))
+                if sum(cut.values()) == 0:
+                    t.update(status="OVER_WITHHELD", reason="UNDER_A_DOLLAR", balanceAfter=bal)
+                else:
+                    for p in E2:
+                        if cut[p["i"]] > 0:
+                            field[p["i"]].update(line=NP_LINE[j], current=c[p["i"]], write=c[p["i"]] - cut[p["i"]])
+                    after = C - sum(cut[p["i"]] * p["P"] for p in E2)
+                    t.update(status="DECREASE", balanceAfter=T - (after + 50) // 100)
+    else:
+        t.update(status="BALANCED", balanceAfter=0)
+    return done()
+
+
+def plan_next_year(year, status, home, people, withholding_plan, return_values):
+    """Spec 20.11 stage: year, filing status, home, the cleaned people (two entries: workState, salary,
+    yonkersWorker, k401, healthPremiums, healthFsa, hsa, dcfsa as yearly dollars, and the raw nextYear),
+    the raw withholdingPlan and per return the values dict. Returns nextYearPlan, or None when not requested."""
+    groups = [[0], [1]] if status == "separate" else [[0]] if status in ("single", "hoh") else [[0, 1]]
+    on_returns = [i for g in groups for i in g]
+    if not any(isinstance(people[i].get("nextYear"), dict) for i in on_returns):
+        return None
+    warnings = []
+
+    def warn(s):
+        if s not in warnings:
+            warnings.append(s)
+
+    P = {}
+    for i in on_returns:
+        q = people[i]
+        ws = q["workState"]
+        ny = q.get("nextYear")
+        p = {"i": i, "ws": ws, "working": ws in ("NY", "NJ"),
+             "ykw": bool(q.get("yonkersWorker")) and ws == "NY" and home != "Yonkers",
+             "S": _np_cents_of(q.get("salary") or 0), "has": isinstance(ny, dict)}
+        for k, src in (("k", "k401"), ("h", "healthPremiums"), ("f", "healthFsa"), ("s", "hsa"), ("d", "dcfsa")):
+            p[k] = _np_cents_of(q.get(src) or 0)
+        p.update(_np_clean(SPOUSE_TAGS[i], ny if p["has"] else None, warn))
+        p["P"] = p["paychecks"]
+        p["changed"] = not (ws == "none" or (p["has"] and p["prior_salary"] is not None and p["prior_salary"] == p["S"]))
+        P[i] = p
+    a = None
+    if status == "joint" and P[0]["working"] and P[1]["working"]:      # 20.4.1 household, NW5 (as 16.4 V8)
+        v = _wh_sub(withholding_plan, "extraShareA")
+        if not _wh_blank(v) and _wh_number(v):
+            share = D(str(v))
+            if share < 0:
+                warn("withholdingPlan.extraShareA must be between 0 and 1; set to 0.")
+                share = D(0)
+            elif share > 1:
+                warn("withholdingPlan.extraShareA must be between 0 and 1; set to 1.")
+                share = D(1)
+            a = int(rhu(share, 4) * 10000)
+    rets, xs, es = [], {}, {}
+    for r, g in enumerate(groups):
+        ppl = [P[i] for i in g]
+        vals = return_values[r]
+        c_ss = vals.get("fed_excess_ss_credit")
+        F = _ss_cents(c_ss) // 100 if _wh_number(c_ss) else 0
+        T = {"fed": int(vals.get("fed_total_tax", 0)) - int(vals.get("fed_addl_medicare_withheld", 0)) - F,
+             "ny": int(vals.get("ny_tax", 0)), "nyc": int(vals.get("nyc_tax", 0)),
+             "yonkers": int(vals.get("yonkers_tax", 0)), "nj": int(vals.get("nj_total_tax", 0))}
+        holder = P[g[0]]                                 # joint and one-person: spouses[0]; separate: spouses[r]
+        ret = {"people": list(g)}
+        for j in WH_TAXES:
+            ret[j] = _np_tax(year, home, j, ppl, T[j], holder["prior"][j], a, xs, es)
+        rets.append(ret)
+    for r, g in enumerate(groups):                       # 20.5.8 large-extra warnings
+        for i in g:
+            p = P[i]
+            e_sum = sum(es.get((i, j), 0) for j in WH_TAXES)
+            if not p["working"] or e_sum <= 0:
+                continue
+            gp = round_half_up(p["S"], p["P"])
+            mine = [j for j in WH_TAXES if any(_wh_roles(p, home, j)[:2])]
+            if all(rets[r][j]["route"] == "EXACT" for j in mine) and \
+                    e_sum * 100 + sum(xs.get((i, j), 0) for j in mine) > gp:
+                warn("%s extra withholding plus what is already withheld is more than each paycheck; an employer cannot "
+                     "withhold more than the pay, so pay the rest directly." % SPOUSE_TAGS[i])
+            elif e_sum * 100 * 100 > HELPER_EXTRA_WARN_PERCENT * gp:
+                warn("%s extra withholding is more than half of each paycheck." % SPOUSE_TAGS[i])
+    taxes = [ret[j] for ret in rets for j in WH_TAXES if ret[j]["status"] != "NOT_APPLICABLE"]
+    if any(t["status"] == "NO_PLAN" for t in taxes):
+        head = {"kind": "INCOMPLETE", "owe": 0, "back": 0, "after": None, "afterBack": 0}
+    else:
+        owe = sum(max(0, t["balance"]) for t in taxes)
+        back = sum(max(0, -t["balance"]) for t in taxes)
+        kind = "OWE" if owe > 0 else "REFUND" if any(-t["balance"] > t["tolerance"] for t in taxes) else "EVEN"
+        after, after_back = None, 0
+        if not any(t["status"] == "NEED_PAYCHECKS" for t in taxes):
+            after_back = sum(max(0, -t["balanceAfter"]) for t in taxes if -t["balanceAfter"] > t["tolerance"])
+            after = "EVEN" if after_back == 0 else "REFUND"
+        head = {"kind": kind, "owe": owe, "back": back, "after": after, "afterBack": after_back}
+    persons = [None, None]
+    for i in on_returns:
+        persons[i] = {"payChanged": P[i]["changed"], "paychecks": P[i]["P"],
+                      "tableN": NP_TABLE_N.get(P[i]["P"]) if P[i]["P"] is not None else None}
+    return {"returns": rets, "persons": persons, "headline": head, "warnings": warnings}
 
 
 def main():

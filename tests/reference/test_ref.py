@@ -4211,8 +4211,9 @@ check("Y27 18.10.10 provisionalItems exact list", ref.PARAMS[2027]["provisionalI
     "Penalty-free amounts: the 2027 penalty forms are not published (New York 90% and $300 per tax, New Jersey 80% and $400)",
     "New York's last 2027 estimated payment date (no date is shown until it is published)",
     "Form W-4 for 2027 is a draft",
-    "IT-2104 for 2027 not published; line numbers from the 2026 form"], True)
-check("Y27 18.10.10 provisionalItems count 22", len(ref.PARAMS[2027]["provisionalItems"]), 22)
+    "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used",
+    "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used"], True)
+check("Y27 18.10.10 provisionalItems count 23 (spec 20.7)", len(ref.PARAMS[2027]["provisionalItems"]), 23)
 check("Y27 18.10.10 no provisionalItems on 2025 or 2026",
       any("provisionalItems" in ref.PARAMS[y] for y in (2025, 2026)), False)
 # 18.10.3: ssMaxTax = ssBase x 6.2% to the cent (192,300 x 0.062 = 11,922.60)
@@ -4546,9 +4547,7 @@ _wb = ref.paycheck_wage_base(400000, k=30000, h=10000, f=5000, s=7500)
 check("19.3 example federal and New York w", (_wb["fed"], _wb["ny"]), (347500, 347500))
 check("19.3 example New Jersey w", _wb["nj"], 370000)
 check("19.3 example 401(k) per paycheck", ref.per_paycheck(780000, 26), 30000)
-check("19.3 example HSA per paycheck", ref.per_paycheck(100000, 26), 4346,
-      xfail="spec 19.3 writes floor(226,000 / 52); 2 x 100,000 + 26 = 200,026, floor(200,026 / 52) = 3,846 (1,000.00 / 26 = 38.46)")
-check("19.3 HSA per paycheck by the rule", ref.per_paycheck(100000, 26), 3846)
+check("19.3 example HSA per paycheck", ref.per_paycheck(100000, 26), 3846)   # corrected example (Simple plan 13)
 
 _fp = ref.fed_paycheck
 check("19 F1", _fp(2027, 230769, 26, "single"), 19046)
@@ -4636,6 +4635,421 @@ check("19 X1", _x19(500000), (26585, 26105, 0))
 check("19 X2", _x19(826923), (48710, 48990, 280))
 check("19 X3", _x19(826923, 2000), (48710, 48990, 0))
 
+
+# =====================================================================================================================
+# Spec 20.11: plan for next year, simple view. Every expected number is copied from the spec text; none is read back.
+# Stage level (ref.plan_next_year) with the 18.14 tax values, then whole households for the same cases.
+# =====================================================================================================================
+NP_RUNS = []          # (name, year, status, home, people, wp, vals, plan) for the 20.10 invariants
+
+
+def np_person(ws, salary, ny=None, prior_salary=None, yk=False, **pre):
+    """A cleaned person for the stage; ny is the nextYear dict (priorSalary defaults to salary)."""
+    p = {"workState": ws, "salary": salary, "yonkersWorker": yk, "k401": 0, "healthPremiums": 0, "healthFsa": 0,
+         "hsa": 0, "dcfsa": 0, "nextYear": None}
+    p.update(pre)
+    if ny is not None:
+        ny = copy.deepcopy(ny)
+        ny.setdefault("priorSalary", salary if prior_salary is None else prior_salary)
+        p["nextYear"] = ny
+    return p
+
+
+def np_vals(fed=0, ny=0, nyc=0, yonkers=0, nj=0):
+    return {"fed_total_tax": fed, "fed_addl_medicare_withheld": 0, "ny_tax": ny, "nyc_tax": nyc, "yonkers_tax": yonkers,
+            "nj_total_tax": nj}
+
+
+def np_run(name, status, home, people, vals, wp=None, year=2027):
+    if len(people) == 1:
+        people = people + [np_person("none", 0)]
+    vals = vals if isinstance(vals, list) else [vals]
+    plan = ref.plan_next_year(year, status, home, people, wp, vals)
+    NP_RUNS.append((name, year, status, home, people, wp, vals, plan))
+    return plan
+
+
+def np_tax(name, plan, r, j, **want):
+    t = plan["returns"][r][j]
+    for k, v in want.items():
+        checkeq("20.11 %s %s %s" % (name, j, k), t[k], v)
+
+
+def np_field(name, plan, r, j, i, **want):
+    fl = [f for f in plan["returns"][r][j]["people"] if f["spouse"] == i][0]
+    for k, v in want.items():
+        checkeq("20.11 %s %s spouse %d %s" % (name, j, i, k), fl[k], v)
+
+
+def np_head(name, plan, **want):
+    for k, v in want.items():
+        checkeq("20.11 %s headline %s" % (name, k), plan["headline"][k], v)
+
+
+def np_na(name, plan, r, *js):
+    for j in js:
+        t = plan["returns"][r][j]
+        checkeq("20.11 %s %s NOT_APPLICABLE" % (name, j),
+                (t["status"], t["route"], t["exactBlockedBy"], t["simpleBlockedBy"], t["projected"], t["balance"],
+                 t["balanceAfter"], [f["line"] for f in t["people"]]),
+                ("NOT_APPLICABLE", "NONE", None, None, None, None, None, ["NONE"] * len(t["people"])))
+
+
+C1_PRIOR = {"fed": 6500, "nj": 2080}
+W4S = {"status": "single"}
+
+# ---------------- case 1: simple route, increase
+_p = np_run("case 1", "single", "NJ", [np_person("NJ", 78000, {"priorWithheld": C1_PRIOR, "paychecks": 26})],
+            np_vals(fed=8055, nj=2780))
+np_tax("case 1", _p, 0, "fed", status="INCREASE", route="SIMPLE", exactBlockedBy="FORMS_MISSING", exactBlockedSpouse=0,
+       simpleBlockedBy=None, projected=6500, balance=1555, balanceAfter=-5, tolerance=25, readingGap=0)
+np_field("case 1", _p, 0, "fed", 0, line="W4_STEP4C", add=60, share=1555, paychecks=26, current=None, write=None)
+np_tax("case 1", _p, 0, "nj", status="INCREASE", route="SIMPLE", projected=2080, balance=700, balanceAfter=-2)
+np_field("case 1", _p, 0, "nj", 0, line="NJW4_LINE5", add=27)
+np_na("case 1", _p, 0, "ny", "nyc", "yonkers")
+np_head("case 1", _p, kind="OWE", owe=2255, back=0, after="EVEN", afterBack=0)
+checkeq("20.11 case 1 persons", _p["persons"], [{"payChanged": False, "paychecks": 26, "tableN": 26}, None])
+checkeq("20.11 case 1 warnings", _p["warnings"], [])
+
+# ---------------- case 2: simple route, refund
+_p = np_run("case 2", "single", "NJ", [np_person("NJ", 91000, {"priorWithheld": {"fed": 13000, "nj": 4160},
+                                                               "paychecks": 26})], np_vals(fed=10915, nj=3608))
+np_tax("case 2", _p, 0, "fed", status="OVER_WITHHELD", reason="SIMPLE_VIEW", route="SIMPLE", balance=-2085,
+       balanceAfter=-2085)
+np_tax("case 2", _p, 0, "nj", status="OVER_WITHHELD", reason="SIMPLE_VIEW", balance=-552, balanceAfter=-552)
+np_field("case 2", _p, 0, "fed", 0, line="NONE", share=0, add=0)
+np_head("case 2", _p, kind="REFUND", owe=0, back=2637, after="REFUND", afterBack=2637)
+
+# ---------------- case 3: exact route, Form W-4 and IT-2104; New Jersey not taken out; 3b "yes"
+C3_NY = {"priorWithheld": {"fed": 3600, "ny": 1900, "nj": 0}, "paychecks": 12, "w4": W4S,
+         "it2104": {"status": "single"}, "otherStateTax": "no"}
+_p = np_run("case 3", "single", "NJ", [np_person("NY", 48000, C3_NY)], np_vals(fed=3995, ny=2002, nj=102))
+np_tax("case 3", _p, 0, "fed", status="INCREASE", route="EXACT", exactBlockedBy=None, projected=3512, balance=483,
+       balanceAfter=-9, readingGap=4, tolerance=11)
+np_field("case 3", _p, 0, "fed", 0, line="W4_STEP4C", current=0, write=4100, add=0, share=483)
+np_tax("case 3", _p, 0, "ny", status="INCREASE", route="EXACT", projected=1987, balance=15, balanceAfter=-9)
+np_field("case 3", _p, 0, "ny", 0, line="IT2104_LINE3", current=0, write=200)
+np_tax("case 3", _p, 0, "nj", status="PAY_DIRECTLY", reason="OUT_OF_STATE_EMPLOYER", route="EXACT", projected=0,
+       balance=102, directPayment=102, dueDate="2028-01-18", balanceAfter=0)
+np_head("case 3", _p, kind="OWE", owe=600, after="EVEN")
+_c3b = copy.deepcopy(C3_NY)
+_c3b.update(otherStateTax="yes", priorWithheld={"fed": 3600, "ny": 1900, "nj": 60})
+_p = np_run("case 3b", "single", "NJ", [np_person("NY", 48000, _c3b)], np_vals(fed=3995, ny=2002, nj=102))
+np_tax("case 3b", _p, 0, "nj", exactBlockedBy="OTHER_STATE_TAX_TAKEN_OUT", exactBlockedSpouse=0, route="SIMPLE",
+       projected=60, balance=42, status="PAY_DIRECTLY", reason="OUT_OF_STATE_EMPLOYER", directPayment=42)
+np_tax("case 3b", _p, 0, "fed", status="INCREASE", route="EXACT", projected=3512, balance=483, balanceAfter=-9)
+np_tax("case 3b", _p, 0, "ny", status="INCREASE", route="EXACT", projected=1987, balance=15, balanceAfter=-9)
+
+# ---------------- case 4: exact route, decrease on Form W-4 and NJ-W4
+_p = np_run("case 4", "single", "NJ", [np_person("NJ", 91000, {"paychecks": 26, "w4": {"status": "single", "step4c": 100},
+                                                              "njw4": {"filingBox": 1, "line5": 30}})],
+            np_vals(fed=10915, nj=3608))
+np_tax("case 4", _p, 0, "fed", status="DECREASE", route="EXACT", projected=13510, balance=-2595, balanceAfter=-21,
+       tolerance=25, readingGap=11)
+np_field("case 4", _p, 0, "fed", 0, line="W4_STEP4C", current=10000, write=100)
+np_tax("case 4", _p, 0, "nj", status="DECREASE", projected=4837, balance=-1229, balanceAfter=-449)
+np_field("case 4", _p, 0, "nj", 0, line="NJW4_LINE5", current=3000, write=0)
+np_head("case 4", _p, kind="REFUND", back=3824, after="REFUND", afterBack=449)
+
+# ---------------- case 5: a raise with no forms (paychecks blank, then 26)
+for _nm, _pc, _code in (("case 5", None, "PAYCHECKS_MISSING"), ("case 5 paychecks 26", 26, "FORMS_MISSING")):
+    _ny = {"priorWithheld": C1_PRIOR}
+    if _pc is not None:
+        _ny["paychecks"] = _pc
+    _p = np_run(_nm, "single", "NJ", [np_person("NJ", 91000, _ny, prior_salary=78000)], np_vals(fed=10915, nj=3608))
+    for _j in ("fed", "nj"):
+        np_tax(_nm, _p, 0, _j, status="NO_PLAN", route="NONE", exactBlockedBy=_code, exactBlockedSpouse=0,
+               simpleBlockedBy="PAY_CHANGED", projected=None, balance=None, balanceAfter=None)
+    np_head(_nm, _p, kind="INCOMPLETE", owe=0, back=0, after=None, afterBack=0)
+    checkeq("20.11 %s payChanged" % _nm, _p["persons"][0]["payChanged"], True)
+
+# ---------------- case 6: the raise with forms
+C6_NY = {"priorWithheld": C1_PRIOR, "paychecks": 26, "w4": W4S, "njw4": {"filingBox": 1}}
+_p = np_run("case 6", "single", "NJ", [np_person("NJ", 91000, C6_NY, prior_salary=78000)], np_vals(fed=10915, nj=3608))
+np_tax("case 6", _p, 0, "fed", status="INCREASE", route="EXACT", projected=10910, balance=5, balanceAfter=-21,
+       readingGap=11)
+np_field("case 6", _p, 0, "fed", 0, line="W4_STEP4C", current=0, write=100)
+np_tax("case 6", _p, 0, "nj", status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", projected=4057, balance=-449,
+       balanceAfter=-449)
+np_head("case 6", _p, kind="OWE", owe=5, back=449, after="REFUND", afterBack=449)
+
+# ---------------- case 7: a pay cut
+_p = np_run("case 7", "single", "NJ", [np_person("NJ", 68625, {"priorWithheld": C1_PRIOR, "paychecks": 26,
+                                                              "w4": {"status": "single", "step4c": 50},
+                                                              "njw4": {"filingBox": 1, "rate": "B"}},
+                                                  prior_salary=78000)], np_vals(fed=5987, nj=2244))
+np_tax("case 7", _p, 0, "fed", status="DECREASE", projected=7280, balance=-1293, balanceAfter=-19, readingGap=8)
+np_field("case 7", _p, 0, "fed", 0, current=5000, write=100)
+np_tax("case 7", _p, 0, "nj", status="INCREASE", projected=1413, balance=831, balanceAfter=-1)
+np_field("case 7", _p, 0, "nj", 0, current=0, write=3200)
+np_head("case 7", _p, kind="OWE", owe=831, back=1293, after="EVEN")
+
+# ---------------- case 8: New York City, IT-2104 lines 3 and 4
+_p = np_run("case 8", "single", "NYC", [np_person("NY", 120000, {"paychecks": 24, "w4": W4S,
+                                                                "it2104": {"status": "single", "line1": 1, "line2": 1,
+                                                                           "line3": 20}})],
+            np_vals(fed=17290, ny=6069, nyc=3904))
+np_tax("case 8", _p, 0, "fed", status="INCREASE", projected=17280, balance=10, balanceAfter=-14, readingGap=10)
+np_field("case 8", _p, 0, "fed", 0, write=100)
+np_tax("case 8", _p, 0, "ny", status="DECREASE", projected=6574, balance=-505, balanceAfter=-25, tolerance=23)
+np_field("case 8", _p, 0, "ny", 0, line="IT2104_LINE3", current=2000, write=0)
+np_tax("case 8", _p, 0, "nyc", status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", projected=4531, balance=-627)
+np_head("case 8", _p, kind="OWE", owe=10, back=1132, after="REFUND", afterBack=652)
+
+# ---------------- case 9: joint couple, both simple, split by pay
+C9 = [np_person("NY", 104000, {"priorWithheld": {"fed": 14000, "ny": 5720, "nj": 2160}, "paychecks": 26}),
+      np_person("NJ", 72000, {"paychecks": 24})]
+_p = np_run("case 9", "joint", "NJ", C9, np_vals(fed=15899, ny=4946, nj=2802))
+np_tax("case 9", _p, 0, "fed", status="INCREASE", route="SIMPLE", balance=1899, balanceAfter=-37, tolerance=48)
+np_field("case 9", _p, 0, "fed", 0, share=1122, add=44)
+np_field("case 9", _p, 0, "fed", 1, share=777, add=33)
+np_tax("case 9", _p, 0, "ny", status="OVER_WITHHELD", reason="SIMPLE_VIEW", balance=-774)
+np_tax("case 9", _p, 0, "nj", status="INCREASE", balance=642, balanceAfter=-6)
+np_field("case 9", _p, 0, "nj", 0, line="NONE", add=0)
+np_field("case 9", _p, 0, "nj", 1, line="NJW4_LINE5", add=27)
+np_head("case 9", _p, kind="OWE", owe=2541, back=774, after="REFUND", afterBack=774)
+
+# ---------------- case 10: one raise with forms, the other unchanged without forms; 10b with both forms
+C10_S1 = {"priorWithheld": {"fed": 14000, "ny": 5720, "nj": 2160}, "paychecks": 26,
+          "w4": {"status": "joint", "step3": 4600}, "it2104": {"status": "married", "line1": 2}, "otherStateTax": "no"}
+_p = np_run("case 10", "joint", "NJ", [np_person("NY", 104000, C10_S1, prior_salary=100000),
+                                       np_person("NJ", 72000, {"paychecks": 24})], np_vals(fed=15899, ny=4946, nj=2802))
+np_tax("case 10", _p, 0, "fed", status="NO_PLAN", exactBlockedBy="FORMS_MISSING", exactBlockedSpouse=1,
+       simpleBlockedBy="PAY_CHANGED")
+np_tax("case 10", _p, 0, "ny", status="INCREASE", route="EXACT", projected=4886, balance=60, balanceAfter=-18)
+np_field("case 10", _p, 0, "ny", 0, line="IT2104_LINE3", write=300)
+np_tax("case 10", _p, 0, "nj", status="NO_PLAN", exactBlockedBy="FORMS_MISSING", exactBlockedSpouse=1)
+np_head("case 10", _p, kind="INCOMPLETE")
+_p = np_run("case 10b", "joint", "NJ", [np_person("NY", 104000, C10_S1, prior_salary=100000),
+                                        np_person("NJ", 72000, {"paychecks": 24, "w4": {"status": "joint"},
+                                                                "njw4": {"filingBox": 2, "line4": 2}})],
+            np_vals(fed=15899, ny=4946, nj=2802))
+np_tax("case 10b", _p, 0, "fed", status="INCREASE", route="EXACT", projected=7524, balance=8375, balanceAfter=-23,
+       readingGap=12)
+np_field("case 10b", _p, 0, "fed", 0, share=4949, write=19100)
+np_field("case 10b", _p, 0, "fed", 1, share=3426, write=14300)
+np_tax("case 10b", _p, 0, "ny", status="INCREASE", projected=4886, balance=60, balanceAfter=-18)
+np_tax("case 10b", _p, 0, "nj", status="INCREASE", route="EXACT", projected=1440, balance=1362, balanceAfter=-6)
+np_field("case 10b", _p, 0, "nj", 1, write=5700)
+np_head("case 10b", _p, kind="OWE", owe=9797, after="EVEN")
+checkeq("20.11 case 10b no large-extra warning", _p["warnings"], [])
+
+# ---------------- case 11: married filing separately, one simple and one exact
+_p = np_run("case 11", "separate", "NY",
+            [np_person("NY", 72000, {"priorWithheld": {"fed": 6000, "ny": 3600}, "paychecks": 12}),
+             np_person("NJ", 78000, {"paychecks": 52, "w4": W4S, "njw4": {"filingBox": 3}, "otherStateTax": "no"})],
+            [np_vals(fed=6735, ny=3229), np_vals(fed=8055, ny=765, nj=2780)])
+np_tax("case 11 A", _p, 0, "fed", status="INCREASE", route="SIMPLE", balance=735, balanceAfter=-9)
+np_field("case 11 A", _p, 0, "fed", 0, add=62)
+np_tax("case 11 A", _p, 0, "ny", status="OVER_WITHHELD", reason="SIMPLE_VIEW", balance=-371)
+np_tax("case 11 B", _p, 1, "fed", status="INCREASE", route="EXACT", projected=8050, balance=5, balanceAfter=-47,
+       tolerance=51, readingGap=11)
+np_field("case 11 B", _p, 1, "fed", 1, write=100)
+np_tax("case 11 B", _p, 1, "nj", status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", projected=3141, balance=-361)
+np_tax("case 11 B", _p, 1, "ny", status="PAY_DIRECTLY", reason="OUT_OF_STATE_EMPLOYER", projected=0, balance=765,
+       directPayment=765, dueDate=None)
+np_head("case 11", _p, kind="OWE", owe=1505, back=732, after="REFUND", afterBack=732)
+checkeq("20.11 case 11 return people", [r["people"] for r in _p["returns"]], [[0], [1]])
+
+# ---------------- case 12: "Married, but withhold at higher single rate"
+_p = np_run("case 12", "joint", "NJ", [np_person("NY", 130000, {"paychecks": 26, "w4": {"status": "joint"},
+                                                               "it2104": {"status": "higherSingle"},
+                                                               "otherStateTax": "no"}),
+                                       np_person("none", 0, {})], np_vals(fed=11107, ny=5855, nj=0))
+np_tax("case 12", _p, 0, "fed", status="INCREASE", route="EXACT", projected=11102, balance=5, readingGap=3)
+np_field("case 12", _p, 0, "fed", 0, write=100)
+np_tax("case 12", _p, 0, "ny", status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", projected=6871, balance=-1016,
+       readingGap=42)
+np_tax("case 12", _p, 0, "nj", status="BALANCED", route="EXACT", tax=0, projected=0, balance=0, balanceAfter=0)
+np_head("case 12", _p, kind="OWE", owe=5, back=1016)
+check("20.11 case 12 S19 sum of readingGap", sum(_p["returns"][0][j]["readingGap"] for j in ref.WH_TAXES), 45)
+checkeq("20.11 case 12 spouse 2 person", _p["persons"][1], {"payChanged": False, "paychecks": None, "tableN": None})
+
+# ---------------- case 13: 27 paychecks (simple, then exact)
+_p = np_run("case 13 simple", "single", "NJ", [np_person("NJ", 78000, {"priorWithheld": C1_PRIOR, "paychecks": 27})],
+            np_vals(fed=8055, nj=2780))
+np_tax("case 13 simple", _p, 0, "fed", route="SIMPLE", balanceAfter=-11, tolerance=26)
+np_field("case 13 simple", _p, 0, "fed", 0, add=58)
+np_tax("case 13 simple", _p, 0, "nj", balanceAfter=-2)
+np_field("case 13 simple", _p, 0, "nj", 0, add=26)
+_p = np_run("case 13 exact", "single", "NJ", [np_person("NJ", 78000, {"priorWithheld": C1_PRIOR, "paychecks": 27,
+                                                                     "w4": W4S, "njw4": {"filingBox": 1}})],
+            np_vals(fed=8055, nj=2780))
+np_tax("case 13 exact", _p, 0, "fed", status="INCREASE", route="EXACT", projected=7695, balance=360, balanceAfter=-18,
+       readingGap=5)
+np_field("case 13 exact", _p, 0, "fed", 0, write=1400)
+np_tax("case 13 exact", _p, 0, "nj", status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", projected=3058, balance=-278)
+checkeq("20.11 case 13 tableN", _p["persons"][0]["tableN"], 26)
+
+# ---------------- case 14: a count outside the four frequencies
+_p = np_run("case 14", "single", "NJ", [np_person("NJ", 78000, {"priorWithheld": C1_PRIOR, "paychecks": 10, "w4": W4S})],
+            np_vals(fed=8055, nj=2780))
+np_tax("case 14", _p, 0, "fed", exactBlockedBy="PAYCHECKS_NOT_COVERED", exactBlockedSpouse=0, route="SIMPLE",
+       balanceAfter=-5)
+np_field("case 14", _p, 0, "fed", 0, add=156)
+np_tax("case 14", _p, 0, "nj", exactBlockedBy="FORMS_MISSING", route="SIMPLE", balanceAfter=0)
+np_field("case 14", _p, 0, "nj", 0, add=70)
+checkeq("20.11 case 14 tableN", _p["persons"][0]["tableN"], None)
+
+# ---------------- case 15: statuses only
+check("20.11 15a v", ref.round_half_up(2000000, 26), 76923)
+for _nm, _ps, _route in (("15a unchanged", None, "SIMPLE"), ("15a changed", 25000, "NONE")):
+    _p = np_run(_nm, "single", "NJ", [np_person("NY", 20000, {"priorWithheld": {"fed": 1500, "ny": 600, "yonkers": 80},
+                                                             "paychecks": 26, "it2104": {"status": "single"}},
+                                                prior_salary=_ps, yk=True)],
+                np_vals(fed=1500, ny=600, yonkers=80))
+    np_tax(_nm, _p, 0, "yonkers", exactBlockedBy="YONKERS_LOW_PAY", exactBlockedSpouse=0, route=_route,
+           status="BALANCED" if _route == "SIMPLE" else "NO_PLAN")
+_p = np_run("15b", "single", "NJ", [np_person("NJ", 91000, dict(C6_NY, w4={"status": "single", "step4c": "abc"}),
+                                             prior_salary=78000)], np_vals(fed=10915, nj=3608))
+checkeq("20.11 15b warnings", _p["warnings"], ["Spouse 1 next-year w4.step4c is not valid; that form is not used."])
+np_tax("15b", _p, 0, "fed", status="NO_PLAN", exactBlockedBy="FORM_ENTRY_INVALID", exactBlockedSpouse=0)
+np_tax("15b", _p, 0, "nj", status="OVER_WITHHELD", reason="NO_EXTRA_ON_FORM", balance=-449)
+_p = np_run("15c", "single", "NJ", [np_person("NJ", 78000, {"priorWithheld": {"fed": 6500}, "paychecks": 26})],
+            np_vals(fed=8055, nj=2780))
+np_tax("15c", _p, 0, "nj", status="NO_PLAN", exactBlockedBy="FORMS_MISSING", simpleBlockedBy="PRIOR_WITHHELD_BLANK")
+np_head("15c", _p, kind="INCOMPLETE")
+checkeq("20.11 15d stage returns None", ref.plan_next_year(2027, "single", "NJ", [np_person("NJ", 78000),
+                                                                              np_person("none", 0)], None,
+                                                         [np_vals(fed=8055, nj=2780)]), None)
+
+# ---------------- 20.4.1 cleaning: NW1 to NW5 strings
+_p = np_run("clean", "joint", "NJ",
+            [np_person("NY", 50000, {"priorSalary": "x", "priorWithheld": {"fed": -5}, "paychecks": 2.5,
+                                     "it2104": {"status": "single", "nyPercent": 101}, "otherStateTax": "maybe"}),
+             np_person("NJ", 50000, {"paychecks": 0, "njw4": {"filingBox": 6}})], np_vals(fed=5000, ny=1000, nj=1000),
+            wp={"extraShareA": 2})
+checkeq("20.11 cleaning warnings", sorted(_p["warnings"]), sorted([
+    "Spouse 1 next-year priorSalary is not a number; left blank.",
+    "Spouse 1 next-year priorWithheld.fed was negative; set to 0.",
+    "Spouse 1 next-year paychecks must be a whole number from 1 to 366; left blank.",
+    "Spouse 1 next-year it2104.nyPercent is not valid; that form is not used.",
+    "Spouse 1 next-year otherStateTax is not valid; that form is not used.",
+    "Spouse 2 next-year paychecks must be a whole number from 1 to 366; left blank.",
+    "Spouse 2 next-year njw4.filingBox is not valid; that form is not used.",
+    "withholdingPlan.extraShareA must be between 0 and 1; set to 1."]))
+checkeq("20.11 cleaning priorSalary blank is pay changed", _p["persons"][0]["payChanged"], True)
+
+# ---------------- whole households (2027, the 18.14 returns): the stage numbers come out of compute()
+NP_HH = {}
+
+
+def np_hh(name, status, home, spouses, deps=(), **kw):
+    inp = {"year": 2027, "filingStatus": status, "home": home, "spouses": spouses,
+           "dependents": [{"age": a} for a in deps]}
+    inp.update(kw)
+    r = ref.compute(copy.deepcopy(inp))
+    NP_HH[name] = (inp, r)
+    return r
+
+
+def np_sp(ws, salary, ny, prior_salary=None, **kw):
+    s = {"workState": ws, "salary": salary, "nextYear": dict(copy.deepcopy(ny))}
+    s["nextYear"].setdefault("priorSalary", salary if prior_salary is None else prior_salary)
+    s.update(kw)
+    return s
+
+
+_h = np_hh("case 1", "single", "NJ", [np_sp("NJ", 78000, {"priorWithheld": C1_PRIOR, "paychecks": 26})])
+np_tax("hh case 1", _h["nextYearPlan"], 0, "fed", tax=8055, balance=1555, balanceAfter=-5)
+np_tax("hh case 1", _h["nextYearPlan"], 0, "nj", tax=2780, balance=700)
+_h = np_hh("case 3", "single", "NJ", [np_sp("NY", 48000, C3_NY)], interest=4000)
+np_tax("hh case 3", _h["nextYearPlan"], 0, "fed", tax=3995, balance=483)
+np_tax("hh case 3", _h["nextYearPlan"], 0, "ny", tax=2002, balance=15)
+np_tax("hh case 3", _h["nextYearPlan"], 0, "nj", tax=102, directPayment=102)
+_h = np_hh("case 6", "single", "NJ", [np_sp("NJ", 91000, C6_NY, prior_salary=78000)])
+np_head("hh case 6", _h["nextYearPlan"], kind="OWE", owe=5, back=449, after="REFUND", afterBack=449)
+_h = np_hh("case 8", "single", "NYC", [np_sp("NY", 120000, {"paychecks": 24, "w4": W4S,
+                                                           "it2104": {"status": "single", "line1": 1, "line2": 1,
+                                                                      "line3": 20}})])
+np_head("hh case 8", _h["nextYearPlan"], kind="OWE", owe=10, back=1132, after="REFUND", afterBack=652)
+_h = np_hh("case 9", "joint", "NJ", [np_sp("NY", 104000, {"priorWithheld": {"fed": 14000, "ny": 5720, "nj": 2160},
+                                                         "paychecks": 26}), np_sp("NJ", 72000, {"paychecks": 24})],
+           deps=(9, 9))
+np_head("hh case 9", _h["nextYearPlan"], kind="OWE", owe=2541, back=774, after="REFUND", afterBack=774)
+_h = np_hh("case 11", "separate", "NY",
+           [np_sp("NY", 72000, {"priorWithheld": {"fed": 6000, "ny": 3600}, "paychecks": 12}),
+            np_sp("NJ", 78000, {"paychecks": 52, "w4": W4S, "njw4": {"filingBox": 3}, "otherStateTax": "no"})])
+np_head("hh case 11", _h["nextYearPlan"], kind="OWE", owe=1505, back=732, after="REFUND", afterBack=732)
+_h = np_hh("case 12", "joint", "NJ", [np_sp("NY", 130000, {"paychecks": 26, "w4": {"status": "joint"},
+                                                          "it2104": {"status": "higherSingle"}, "otherStateTax": "no"}),
+                                      np_sp("none", 0, {})])
+np_head("hh case 12", _h["nextYearPlan"], kind="OWE", owe=5, back=1016)
+
+# ---------------- 20.10 NY1 and NY2: no nextYear, no key; every other output identical with and without it
+for _nm, (_inp, _r) in NP_HH.items():
+    _bare = copy.deepcopy(_inp)
+    for _s in _bare["spouses"]:
+        _s.pop("nextYear", None)
+    _r0 = ref.compute(_bare)
+    check("20.10 NY1 %s no key without nextYear" % _nm, "nextYearPlan" in _r0, False)
+    _r1 = dict(_r)
+    _r1.pop("nextYearPlan")
+    checkeq("20.10 NY2 %s other outputs unchanged" % _nm, json.dumps(_r1, default=str, sort_keys=True),
+            json.dumps(_r0, default=str, sort_keys=True))
+_r0 = ref.compute({"year": 2027, "filingStatus": "single", "home": "NJ", "spouses": [{"workState": "NJ", "salary": 78000}]})
+check("20.11 15d / NY1 whole household", "nextYearPlan" in _r0, False)
+
+# ---------------- 20.10 NY3 to NY7 and NY9 on every stage run above; NY6 by writing the lines and running again
+for (_nm, _y, _st, _hm, _ppl, _wp, _vals, _p) in list(NP_RUNS):
+    for _r, _ret in enumerate(_p["returns"]):
+        for _j in ref.WH_TAXES:
+            _t = _ret[_j]
+            if _t["route"] == "SIMPLE":
+                check("20.10 NY3 %s %s simple not when exact" % (_nm, _j), _t["exactBlockedBy"] is not None, True)
+                check("20.10 NY3 %s %s simple needs unchanged pay" % (_nm, _j),
+                      all(not _p["persons"][i]["payChanged"] for i in _ret["people"]), True)
+                _hold = _ppl[_ret["people"][0]]["nextYear"]["priorWithheld"][_j]
+                check("20.10 NY9 %s %s" % (_nm, _j), _t["projected"], (int(D(str(_hold)) * 100) + 50) // 100)
+            if _t["status"] == "INCREASE":
+                check("20.10 NY4 %s %s" % (_nm, _j), -_t["tolerance"] <= _t["balanceAfter"] <= 0
+                      and sum(f["share"] for f in _t["people"]) == _t["balance"], True)
+            if _t["status"] == "DECREASE":
+                check("20.10 NY5 %s %s" % (_nm, _j), _t["balance"] < _t["balanceAfter"] <= 0 and all(
+                    f["write"] is None or 0 <= f["write"] <= f["current"] for f in _t["people"]), True)
+            if _t["route"] == "EXACT" and _t["status"] in ("INCREASE", "DECREASE"):
+                _ppl2 = copy.deepcopy(_ppl)
+                _grp, _key = ref.NP_LINE_VALUE[_j]
+                for _f in _t["people"]:
+                    if _f["write"] is not None:
+                        _ppl2[_f["spouse"]]["nextYear"].setdefault(_grp, {})[_key] = D(_f["write"]) / 100
+                _p2 = ref.plan_next_year(_y, _st, _hm, _ppl2, _wp, _vals)
+                checkeq("20.10 NY6 %s %s" % (_nm, _j), (_p2["returns"][_r][_j]["balance"], _p2["returns"][_r][_j]["route"]),
+                        (_t["balanceAfter"], "EXACT"))
+
+# ---------------- 20.10 NY8: joint swap (case 9, case 10b) and separate independence (case 11)
+for _nm in ("case 9", "case 10b"):
+    _run = [x for x in NP_RUNS if x[0] == _nm][0]
+    _p = _run[7]
+    _sw = copy.deepcopy([_run[4][1], _run[4][0]])       # the household prior sits on spouses[0]: it moves with the swap
+    _sw[0]["nextYear"]["priorWithheld"] = _sw[1]["nextYear"].pop("priorWithheld", None)
+    _ps = ref.plan_next_year(2027, "joint", "NJ", _sw, None, _run[6])
+    for _j in ref.WH_TAXES:
+        _a, _b = _p["returns"][0][_j], _ps["returns"][0][_j]
+        _keys = ("status", "reason", "route", "simpleBlockedBy", "tax", "projected", "balance", "balanceAfter",
+                 "tolerance", "readingGap", "directPayment", "dueDate")
+        checkeq("20.10 NY8 %s %s tax-level" % (_nm, _j), [_a[k] for k in _keys], [_b[k] for k in _keys])
+        _strip = lambda f: {k: v for k, v in f.items() if k != "spouse"}
+        checkeq("20.10 NY8 %s %s fields swap" % (_nm, _j), [_strip(f) for f in _a["people"]],
+                [_strip(f) for f in reversed(_b["people"])])
+    checkeq("20.10 NY8 %s headline" % _nm, _p["headline"], _ps["headline"])
+_run = [x for x in NP_RUNS if x[0] == "case 11"][0]
+_alt = copy.deepcopy(_run[4])
+_alt[0]["nextYear"]["paychecks"] = 24
+_alt[0]["nextYear"]["priorWithheld"]["fed"] = 100
+_pa = ref.plan_next_year(2027, "separate", "NY", _alt, None, _run[6])
+checkeq("20.10 NY8 case 11 return B depends only on Spouse 2", _pa["returns"][1], _run[7]["returns"][1])
+
+
+# ---------------- 20.10 NY7: exact projection from the section 19 functions, called directly
+_fp7 = lambda w, n, **k: min(ref.fed_paycheck(2027, w, n, "single", **k), ref.fed_paycheck(2027, w, n, "single", round_to_dollar=True, **k))
+for _nm, _x, _P in (("case 3", _fp7(400000, 12), 12), ("case 4", _fp7(350000, 26, step4c=10000), 26),
+                    ("case 8", _fp7(500000, 24), 24), ("case 13 exact", _fp7(288889, 26), 27)):
+    _t = [x for x in NP_RUNS if x[0] == _nm][0][7]["returns"][0]["fed"]
+    check("20.10 NY7 %s fed" % _nm, _t["projected"], (_x * _P + 50) // 100)
+_t = [x for x in NP_RUNS if x[0] == "case 8"][0][7]["returns"][0]
+check("20.10 NY7 case 8 ny", _t["ny"]["projected"], (ref.nys_paycheck(2027, 500000, 24, "single", 1, 2000)["total"] * 24 + 50) // 100)
+check("20.10 NY7 case 8 nyc", _t["nyc"]["projected"], (ref.nyc_paycheck(2027, 500000, 24, "single", 1)["total"] * 24 + 50) // 100)
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
