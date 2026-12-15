@@ -1,41 +1,42 @@
 # 34. Tax year 2027: which figures and withholding forms are published (federal, New York State, New York City, Yonkers, New Jersey)
 
-Prepared 2026-12-14 for the withholding helper (W-4 helper): can it plan withholding for tax year 2027 now, so new Form W-4, IT-2104 and NJ-W4 can be handed in before January? Every document below was fetched on 2026-12-14 into a fresh folder. PDFs were read from their text (pypdf 7.3.1, plain extraction); HTML pages were stripped of tags. In quotes, line-break hyphens are removed and em and en dashes are written as hyphens; nothing else is changed. No number here comes from memory, a blog, or a calculator. Arithmetic done here (sums, products, derived worksheet constants) is marked "derived" and shows its inputs.
+Prepared 2026-12-14 for the withholding helper (W-4 helper): can it plan withholding for tax year 2027 now, so new Form W-4, IT-2104 and NJ-W4 can be handed in before January? Round 2 (same day, section 9) read the statute text behind every "not verified" row and re-checked the New York quotes against raw bill text; the verdict, counts and section 7 statuses below are the Round 2 result. Every document below was fetched on 2026-12-14 into a fresh folder. PDFs were read from their text (pypdf 7.3.1, plain extraction); HTML pages were stripped of tags. In quotes, line-break hyphens are removed and em and en dashes are written as hyphens; nothing else is changed. No number here comes from memory, a blog, or a calculator. Arithmetic done here (sums, products, derived worksheet constants) is marked "derived" and shows its inputs.
 
 Two fetch limits, stated once:
 
 - ssa.gov refused every request (HTTP 403 for https://www.ssa.gov/oact/cola/cbb.html, https://www.ssa.gov/news/en/cola/factsheets/2027.html, https://www.ssa.gov/news/en/press/releases/2026-10-14.html, https://www.ssa.gov/news/press/factsheets/colafacts2027.pdf). The Social Security Administration's own notice in the Federal Register (Y10) was fetched instead; it is the agency's official publication of the same determination.
-- nysenate.gov refused direct download (HTTP 403 for https://www.nysenate.gov/legislation/laws/TAX/601). Its New York statute pages (Y20 to Y26) were read through a page-to-text fetch tool that returns an extract written by a small model, not the raw page. Every bracket base and recapture amount from those pages was re-checked by arithmetic here (section 4.2) and all agree, and the 2026 clause read the same way matches the 2026 schedule already in `PARAMS` exactly. Still, those quotes are one step removed from the page: before any of them goes into code, copy them again from the page by hand.
+- nysenate.gov refused direct download (HTTP 403 for https://www.nysenate.gov/legislation/laws/TAX/601). Its New York statute pages (Y20 to Y26) were read in round 1 through a page-to-text fetch tool that returns an extract written by a small model, not the raw page. Round 2 re-checked the tax law 601 schedules and recapture tables and the Empire State child credit character for character against the raw text of the enacted 2025 budget bill (Y55), and read the 2026 child and dependent care credit in the raw text of the enacted 2026 budget bill (Y54): all confirmed, none corrected (section 9.3). The other round 1 New York quotes (sections 614, 616, 606(d), 1304, Workers' Compensation Law 209) could not be re-fetched raw and are still one step removed from the page.
 
 ## Verdict
 
-**No. Tax year 2027 cannot be added now with every figure sourced.** Federal income tax and payroll figures are almost all final (the IRS inflation revenue procedure for 2027 and the Social Security wage base are out), New York's 2027 rate schedules are in law and New York's 2027 withholding tables are posted, and New Jersey's 2027 payroll contribution rates and wage bases are posted. What is missing:
+**No. Tax year 2027 still cannot be added with every figure sourced, but the gap is now narrow.** Every federal figure is final, fixed by statute, or waiting only on a 2027 form that prints a number derivable today. New York State's rates, recapture tables, Empire State child credit and new care credit are confirmed from raw enacted bill text. New Jersey's rates, exemptions, child credit (enhanced amounts written into law for 2026, 2027 and 2028), earned income credit and care credit are confirmed from the Legislature's own statute file. What is still missing:
 
-1. **Federal, not yet published:** the 2027 Form 1040 instructions (Tax Table and its $100,000 limit and $50 bands, the printed Tax Computation Worksheet, the Earned Income Credit Table), the 2027 Schedule A worksheet rate used for the itemized-deduction limit (5.4% in 2026), the 2027 Form 6251 (the 28% subtraction amount, derivable), the 2027 Form 2210 (penalty safe harbour 90%, $1,000 floor) and the 2027 Form 1040-ES (last estimated payment date: January 15, 2028 is a Saturday, so the printed date will differ). The 2027 Form W-4 is a draft (created 12/9/26); Publication 15-T for 2027 is final.
-2. **Federal, not verified (the statute text was not fetched and no 2027 IRS document states it):** child tax credit age limit 17 and the $1,000 / 5% phase-out step, the refundable child credit's $2,500 earned-income floor, 15% rate and the Part II-B threshold, the credit for other dependents ($500; shown only on the draft W-4), the care credit's child age 13, the HSA catch-up $1,000, and the rule that the alternative minimum tax ignores the itemized-deduction limit.
-3. **New York State, not yet published:** the 2027 IT-201 and IT-203 instructions (tax table limit $65,000, household credit tables, itemized deduction mechanics, IT-216 and IT-112-R line rules), the 2027 Form IT-2104 and IT-2104-I (the posted form is the 2026 edition), and the 2027 IT-2105 (safe harbour 90%, $300 floor, last due date). Not verified: the household credit (Tax Law 606(b)); Tax Law 606 was amended five times in 2026 and those changes were not read in full.
-4. **New York City and Yonkers, not yet published or verified:** New York City household, school, earned income and care credit tables for 2027 and the 2027 elimination-credit thresholds (these move with inflation). The Yonkers surcharge rate of 16.75% is shown only in the 2027 withholding publication, not in a 2027 return document.
-5. **New Jersey, not verified:** the 2027 rate schedules, exemptions, child tax credit tiers, earned income credit rate and care credit tiers. The Division of Taxation's list of 2026 tax laws shows no income tax rate change (Y34), but the statute itself was not fetched (njleg.state.nj.us is not on the allowed list) and the 2027 NJ-1040 instructions are not published. The 2027 NJ-2210 (80% safe harbour, $400 floor) is not published.
+1. **Federal, not yet published:** the 2027 Form 1040 instructions (Tax Table limit and bands, the Earned Income Credit Table band), the 2027 Schedule A worksheet rate for the itemized-deduction limit (5.4% in 2026), and how the 2027 Schedule A handles the separate filer's SALT halving. Derivable today from final figures and statute: the Tax Computation Worksheet, the Form 6251 28% subtraction, the Schedule 8812 Part II-B amount (3 x $1,800 = $5,400), the maximum Social Security tax ($11,922.60) and the last estimated payment date (January 18, 2028). The penalty safe harbour (90%) and $1,000 floor are in IRC 6654 and do not change.
+2. **New York State, not yet published:** the 2027 IT-201 and IT-203 instructions (tax table limit, itemized deduction mechanics, IT-112-R decimals), the 2027 IT-2104, and the 2027 IT-2105 (safe harbour 90%, $300 floor, last due date). **Not verified:** the household credit (Tax Law 606(b)). The 2026 budget bill does not amend 606(b), but the statute page itself could not be fetched raw and four other 2026 revisions of section 606 were not traced to their chapters.
+3. **New York City, not verified or not published:** household, school, earned income and care credit tables and the elimination-credit investment limit (the statute pages, Tax Law 1310 and the city's Administrative Code, could not be fetched raw), and the 2027 elimination thresholds (indexed each year). The care credit's under-4 age rule and its new link to the state's 606(c-2) credit are confirmed (Y54 Part A section 4). Yonkers: the 16.75% surcharge is authorized by state law for taxable years before 2028 (Y56, chapter 159 of 2025) and is the rate the 2027 withholding method uses (Y31).
+4. **New Jersey, not yet published:** the 2027 NJ-1040 instructions (Tax Table limit and band, decimals) and the 2027 NJ-2210 (80%, $400).
+
+Round 1 figures that changed: none of the figures changed. One round 1 statement was incomplete: the Division of Taxation's 2026 law list (Y39) does not mention P.L.2026, c.26, which amended the New Jersey child tax credit statute; the statute as now compiled sets the higher amounts "In taxable years 2026, 2027, and 2028" (section 9.4). What c.26 changed relative to the earlier text was not read (the chapter law itself was not fetched).
 
 When these normally appear, from dates printed on documents fetched for this file or earlier research: the 2026 Form 1040 instructions were a draft dated Nov 24, 2026 (research 33, E8), so the 2027 ones should not be expected before late 2027; the 2026 Form 2210 draft says "Created 4/16/26" (Y17), so a 2027 draft is likely around spring 2027; the New York IT-2104 for 2026 is the posted edition in December 2026 (Y27), so the 2027 edition has not followed the 2027 withholding tables, which were posted first. The exact publication dates for 2027 are not known from any fetched document.
 
-**What this means for planning 2027 withholding now.** Everything the federal side of the helper needs to project a 2027 return for a wage household is final or derivable from final figures (brackets, standard deduction, child credit, capital gain thresholds, minimum tax, SALT cap, Social Security base), and Publication 15-T 2027 (the employer method) is final. New York's 2027 rates and recapture amounts are in law and New Jersey's payroll figures are posted. The gaps that would change a plan are the New Jersey tax figures (not verified), the New York household and New York City credit tables (low incomes only), and the three 2027 penalty-rule documents. A 2027 plan made today has to say which figures are carried from 2026 unverified.
+**What this means for planning 2027 withholding now.** Everything the federal side of the helper needs to project a 2027 return for a wage household is final or derivable from final figures (brackets, standard deduction, child credit, capital gain thresholds, minimum tax, SALT cap, Social Security base), and Publication 15-T 2027 (the employer method) is final. New York's 2027 rates and recapture amounts are in law and New Jersey's payroll and income tax figures are in law or posted. The gaps that would change a plan are the New York household credit and New York City credit tables (low incomes only), the New York State and New York City tax table mechanics, and the New York and New Jersey 2027 penalty-rule forms. A 2027 plan made today has to say which figures are carried from 2026 (the list at the end of section 9).
 
 ## Counts (the table in section 7)
 
-Section 7 has 138 rows, one per figure or group of figures from one source (a figure that differs by filing status gets one row per status group).
+Section 7 has 138 rows, one per figure or group of figures from one source (a figure that differs by filing status gets one row per status group). Round 1 counts in brackets.
 
 | Status | Rows |
 |---|---|
-| final (published by the agency for 2027, or a 2027 amount in law) | 61 |
-| draft (only in a 2027 draft document) | 9 |
-| unchanged by law (statute read on 2026-12-14 has no 2027 change) | 21 |
-| not published (the 2027 document that holds it does not exist yet; 6 of these are derivable from final figures) | 26 |
-| not verified (no 2027 source fetched; statute not fetched) | 21 |
+| final (published by the agency for 2027, or a 2027 amount in law) | 62 (61) |
+| draft (only in a 2027 draft document) | 0 (9) |
+| unchanged by law (statute read on 2026-12-14 has no 2027 change) | 44 (21) |
+| not published (the 2027 document that holds it does not exist yet; 8 of these are derivable from final figures and statute) | 26 (26) |
+| not verified (no 2027 source and the statute could not be fetched) | 6 (21) |
 
 ## 1. Sources fetched on 2026-12-14
 
-Ids Y1 to Y43 are this file's source ids. None is in `docs/sources.md` yet.
+Ids Y1 to Y60 are this file's source ids (Y44 to Y60 added in round 2, table below). None is in `docs/sources.md` yet.
 
 | Id | Document | URL | Edition shown |
 |---|---|---|---|
@@ -83,7 +84,33 @@ Ids Y1 to Y43 are this file's source ids. None is in `docs/sources.md` yet.
 | Y42 | NJ-WT, New Jersey Income Tax Withholding Instructions | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | "September 2025" |
 | Y43 | NJ Division of Taxation, Child Tax Credit page; Child and Dependent Care Credit page | https://www.nj.gov/treasury/taxation/individuals/childtaxcredit.shtml ; https://www.nj.gov/treasury/taxation/depcarecred.shtml | both "Last Updated: Monday, 12/07/26" |
 
-Tried and not usable: the four ssa.gov URLs above (HTTP 403); https://www.tax.ny.gov/forms/current-forms/it/it2104.htm (404); https://www.nj.gov/treasury/taxation/childtaxcredit.shtml, eitc.shtml, childdependentcare.shtml (404; the child credit and care pages moved to Y43; no New Jersey earned income credit page was found).
+Round 2 sources (fetched 2026-12-14; HTML stripped of tags, PDFs read with pypdf 7.3.1, line-number gutters and underscore runs that mark new text in New York bills removed from quotes):
+
+| Id | Document | URL | Edition shown |
+|---|---|---|---|
+| Y44 | 26 U.S.C. 24 (child tax credit), Office of the Law Revision Counsel | https://uscode.house.gov/us/usc/t26/s24/ | "Text contains those laws in effect through Public Law 119-154 (December 2, 2026)" (same line on Y45 to Y52) |
+| Y45 | 26 U.S.C. 21 (dependent care credit) | https://uscode.house.gov/us/usc/t26/s21/ | as Y44 |
+| Y46 | 26 U.S.C. 223 (health savings accounts) | https://uscode.house.gov/us/usc/t26/s223/ | as Y44 |
+| Y47 | 26 U.S.C. 56 (minimum tax adjustments) and 26 U.S.C. 68 (itemized deduction limit) | https://uscode.house.gov/us/usc/t26/s56/ ; https://uscode.house.gov/us/usc/t26/s68/ | as Y44 |
+| Y48 | 26 U.S.C. 32 (earned income credit) | https://uscode.house.gov/us/usc/t26/s32/ | as Y44 |
+| Y49 | 26 U.S.C. 3101 and 3102 (employee Social Security and Medicare tax, withholding) | https://uscode.house.gov/us/usc/t26/s3101/ ; https://uscode.house.gov/us/usc/t26/s3102/ | as Y44 |
+| Y50 | 26 U.S.C. 6654 (estimated tax penalty) | https://uscode.house.gov/us/usc/t26/s6654/ | as Y44 |
+| Y51 | 26 U.S.C. 7503 (weekend and holiday rule) | https://uscode.house.gov/us/usc/t26/s7503/ | as Y44 |
+| Y52 | D.C. Code 28-2701 (District holidays), Council of the District of Columbia | https://code.dccouncil.gov/us/dc/council/code/sections/28-2701 | current page |
+| Y53 | 5 U.S.C. 6103 (federal legal public holidays; for comparison only, IRC 7503 refers to District of Columbia holidays) | https://uscode.house.gov/us/usc/t5/s6103/ | as Y44 |
+| Y54 | New York S.9009-C / A.10009-C, 2026 revenue budget bill, enacted print | https://assembly.state.ny.us/2026budget/2026_bills/enacted/A10009c.pdf ; status https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=A10009&term=2025&Actions=Y | "S. 9009--C A. 10009--C", "LBD12674-05-6", 117 pages; status page "05/28/2026 SIGNED CHAP.59" (chapter 59 of the laws of 2026) |
+| Y55 | New York S.3009-C / A.3009-C, 2025 revenue budget bill, enacted print | https://assembly.state.ny.us/2025budget/bills2025/enacted/A3009C.pdf ; status https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=A03009&term=2025&Actions=Y | "S. 3009--C A. 3009--C"; status page "05/09/2025 signed chap.59" (chapter 59 of the laws of 2025) |
+| Y56 | New York S436 / A5318 (Yonkers surcharge authorization), bill page with text and actions | https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=S00436&term=2025&Summary=Y&Actions=Y&Text=Y ; text also https://legislation.nysenate.gov/pdf/bills/2025/S436 | "SUBSTITUTED BY A5318"; "06/26/2025 signed chap.159" |
+| Y57 | NY Department of Taxation and Finance, TSB-M-14(4)I, "Increase in the Rate of the Yonkers Resident Income Tax Surcharge" | https://www.tax.ny.gov/pdf/memos/income/m14_4i.pdf | "June 27, 2014" |
+| Y58 | New Jersey Legislature, statutes in plain text (STATUTES-TEXT.zip, file STATUTES.TXT) | https://pub.njleg.gov/statutes/STATUTES-TEXT.zip (directory https://pub.njleg.gov/statutes/) | directory date "12/12/2026"; file header "(UPDATED THROUGH P.L.2026, c.90, and J.R.2)" |
+| Y59 | New Jersey Legislature bill history service, S3311 and A5121 (2026 session) | https://www.njleg.state.nj.us/api/billDetail/billHistory/S3311/2026 ; https://www.njleg.state.nj.us/api/billDetail/billHistory/A5121/2026 | JSON, read 2026-12-14 |
+| Y60 | nysenate.gov Tax Law 606 page, read through the page-to-text fetch tool (locator only, not quoted as law) | https://www.nysenate.gov/legislation/laws/TAX/606 | revision list "2026-10-23 (currently viewing), 2026-09-04, 2026-06-05, 2026-05-29, 2026-01-09, 2025-07-11, ..." |
+
+Y39 was re-fetched in round 2: "Last Updated: Wednesday, 12/02/26"; its "2026 Tax Law Summaries" still list only P.L. 2025, c.264 and P.L. 2025, c.215.
+
+Tried in round 2 and not usable: uscode.house.gov legacy links `view.xhtml?req=granuleid:USC-prelim-title26-section24...` (HTTP 404; the site says it "is currently operating in a temporary format"; the `/us/usc/t26/s<n>/` paths above work); nysenate.gov law pages (HTTP 403 again); the Senate's Open Legislation service https://legislation.nysenate.gov/api/3/laws/TAX/601 (HTTP 401, needs a key); the Legislative Bill Drafting Commission's laws site public.leginfo.state.ny.us (https timed out; http loads but each section needs a browser session and returns the navigation page); the New Jersey statutes search gateway lis.njleg.state.nj.us (query returned "Unresolved Link"; the plain-text statute file Y58 was used instead); the Yonkers city code on ecode360.com (HTTP 403); the New York City Administrative Code on codelibrary.amlegal.com (HTTP 403 browser check).
+
+Tried and not usable in round 1: the four ssa.gov URLs above (HTTP 403); https://www.tax.ny.gov/forms/current-forms/it/it2104.htm (404); https://www.nj.gov/treasury/taxation/childtaxcredit.shtml, eitc.shtml, childdependentcare.shtml (404; the child credit and care pages moved to Y43; no New Jersey earned income credit page was found).
 
 ## 2. Federal
 
@@ -209,7 +236,7 @@ Y34 (the Department's summary): "The personal income tax rates for certain brack
 2. Social Security wage base 2027: $192,300 (Y10, SSA's Federal Register notice); Medicare 1.45%, no base (Y9 draft); Additional Medicare 0.9% over $200,000 withholding, $250,000 / $125,000 / $200,000 on the return (Y14, Y9).
 3. 2027 Form W-4: draft (created 12/9/26). Publication 15-T 2027: final (Dec 2, 2026). Changes in 2.5: Step 3 renamed "Credits", a new Credits Worksheet feeds Step 3, Step 4(a) mentions self-employment; Steps 2, 4(b), 4(c) and the Deductions Worksheet line numbers are the same.
 4. New York 2027: rates and recapture in law (601(a)(1)(B)(viii), (b)(viii), (c)(viii), (d-6)); standard deduction and dependent exemption unchanged by law; Empire State child credit set by law for 2026 and 2027; NYS-50-T-NYS, -NYC, -Y (1/27) published as web pages; IT-2104 2027 not published.
-5. New Jersey 2027: rates not verified (no change found in the Division's 2026 law list; statute not fetched); payroll rates and bases published; NJ-W4 and NJ-WT unchanged; NJ-1040-ES 2027 published.
+5. New Jersey 2027: rates, exemptions, earned income credit and care credit unchanged by law, child tax credit amounts written into law for 2027 (round 2, section 9.4); payroll rates and bases published; NJ-W4 and NJ-WT unchanged; NJ-1040-ES 2027 published.
 
 ## 7. Every `PARAMS` figure: 2026 value, 2027 value, status
 
@@ -222,30 +249,30 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 | tableLimit (Tax Table up to) | 100,000 | not known | not published (2027 Form 1040 instructions) | none |
 | ctcPerChild | 2,200 | 2,300 | final | Y1 3.05 |
 | actcMaxPerChild | 1,700 | 1,800 | final | Y1 3.05 |
-| ctcAgeLimit | 17 | 17 on the draft W-4 | draft | Y6 Step 3(a) |
-| odcPerDependent | 500 | 500 on the draft W-4 | draft | Y6 Step 3(b) |
-| ctcPhaseoutStep, ctcPhaseoutRate | 1,000, 0.05 | not known | not verified | none |
-| actcEarnedFloor, actcEarnedRate | 2,500, 0.15 | not known | not verified | none |
-| actcPartIIBThreshold | 5,100 | not known | not verified | none |
+| ctcAgeLimit | 17 | 17 | unchanged by law (round 1: draft) | Y44 24(c)(1); Y6 Step 3(a) |
+| odcPerDependent | 500 | 500 | unchanged by law (round 1: draft) | Y44 24(h)(4)(A), not indexed by 24(i); Y6 Step 3(b) |
+| ctcPhaseoutStep, ctcPhaseoutRate | 1,000, 0.05 | 1,000, 0.05 ($50 per $1,000) | unchanged by law (round 1: not verified) | Y44 24(b)(1) |
+| actcEarnedFloor, actcEarnedRate | 2,500, 0.15 | 2,500, 0.15 | unchanged by law (round 1: not verified) | Y44 24(d)(1)(B)(i), 24(h)(6) |
+| actcPartIIBThreshold | 5,100 | derivable: 5,400 (3 x 1,800) | not published (derivable; 2027 Schedule 8812) (round 1: not verified) | Y44 24(d)(1)(B)(ii); Y1 3.05 |
 | saltPhaseRate | 0.30 | 0.30 | unchanged by law | Y11 sec. 70120 |
 | charityPctLimit | 0.60 | 0.60 | unchanged by law | Y11 sec. 70425(b) |
 | charityFloorRate | 0.005 | 0.005 | unchanged by law | Y11 sec. 70425 |
 | itemizedLimitation.rate (worksheet) | 0.054 | not known (statute 2/37; draft W-4 uses 94%) | not published (2027 Schedule A instructions) | Y11 sec. 70111 |
 | care basePoints, s1Start, s1Width, s1MaxPoints | 50, 15,000, 2,000, 15 | same | unchanged by law | Y11 sec. 70405 |
-| care expenseCap1, expenseCap2 | 3,000, 6,000 | 3,000, 6,000 on the draft W-4 | draft | Y6 line 12b |
-| care childAgeLimit | 13 | not known | not verified | none |
+| care expenseCap1, expenseCap2 | 3,000, 6,000 | 3,000, 6,000 | unchanged by law (round 1: draft) | Y45 21(c); Y6 line 12b |
+| care childAgeLimit | 13 | 13 | unchanged by law (round 1: not verified) | Y45 21(b)(1)(A) |
 | dcfsaLimit | 7,500 | 7,500 | unchanged by law | Y11 sec. 70404 |
-| eic creditPct | .0765, .34, .40, .45 | same on the draft W-4 | draft | Y6 line 3d |
-| eic phaseoutPct | .0765, .1598, .2106, .2106 | same on the draft W-4 | draft | Y6 line 3k |
+| eic creditPct | .0765, .34, .40, .45 | same | unchanged by law (round 1: draft) | Y48 32(b)(1); Y6 line 3d |
+| eic phaseoutPct | .0765, .1598, .2106, .2106 | same | unchanged by law (round 1: draft) | Y48 32(b)(1); Y6 line 3k |
 | eic maxCredit (0, 1, 2, 3+ children) | 664, 4,427, 7,316, 8,231 | 685, 4,573, 7,552, 8,496 | final | Y1 3.06 |
 | eic earnedAmount | 8,680, 13,020, 18,290, 18,290 | 8,960, 13,450, 18,880, 18,880 | final | Y1 3.06 |
 | eic investmentLimit | 12,200 | 12,600 | final | Y1 3.06(2) |
 | eic band (EIC Table) | 50 | not known | not published | none |
 | amt.phaseoutRate | 0.50 | 0.50 | unchanged by law | Y11 sec. 70107(c) |
-| amtRemovesItemizedLimitation | true | not known | not verified | none |
+| amtRemovesItemizedLimitation | true | true | unchanged by law (round 1: not verified) | Y47 56(b)(1)(E) |
 | niitRate | 0.038 | 0.038 | unchanged by law | Y12, Y13 |
 | addlMedicareRate | 0.009 | 0.009 | unchanged by law | Y14 |
-| addlMedicareWithholdThreshold | 200,000 | 200,000 | draft | Y9 p. 29 |
+| addlMedicareWithholdThreshold | 200,000 | 200,000 | unchanged by law (round 1: draft) | Y49 3102(f)(1); Y9 p. 29 |
 
 ### 7.2 `fed.byStatus`
 
@@ -262,7 +289,7 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 | stdDeduction, joint | 32,200 | 33,200 | final | Y1 3.15 |
 | stdDeduction, single and separate | 16,100 | 16,600 | final | Y1 3.15 |
 | stdDeduction, head of household | 24,150 | 24,925 | final | Y1 3.15 |
-| ctcPhaseoutThreshold, joint / others | 400,000 / 200,000 | 400,000 / 200,000 on the draft W-4 | draft | Y6 Step 3; Y11 sec. 70104(a) |
+| ctcPhaseoutThreshold, joint / others | 400,000 / 200,000 | 400,000 / 200,000 | unchanged by law (round 1: draft) | Y44 24(h)(3); Y6 Step 3; Y11 sec. 70104(a) |
 | saltCap, every status | 40,400 | 40,804 (draft W-4 prints it) | final | Y11 sec. 70120; Y6 line 6b |
 | saltThreshold, joint / single / head of household | 505,000 | 510,050 | final | Y11 sec. 70120; Y6 line 6b |
 | saltThreshold, separate | 252,500 | 255,025 | final | Y11 sec. 70120 (half); Y6 line 6b |
@@ -274,9 +301,9 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 | itemizedLimitation.threshold, head of household | 640,600 | 661,350 | final | same, Y1 Table 2 |
 | itemizedLimitation.threshold, separate | 384,350 | 396,825 | final | same, Y1 Table 4 |
 | care s2Start / s2Width, joint / others | 150,000 / 4,000; 75,000 / 2,000 | same | unchanged by law | Y11 sec. 70405 |
-| careCreditAllowed, form2441Line5, form2441Line19 | flags | not known | not verified | none |
+| careCreditAllowed, form2441Line5, form2441Line19 | flags | same flags (joint return required; married: lesser of the two earned incomes) | unchanged by law (round 1: not verified) | Y45 21(e)(2), 21(e)(4), 21(d)(1)(B) |
 | dcfsaExclusion, joint, single, head of household / separate | 7,500 / 3,750 | 7,500 / 3,750 | unchanged by law | Y11 sec. 70404 |
-| eicAllowed (separate false) | flags | not known | not verified | none |
+| eicAllowed (separate false) | flags | same flags | unchanged by law (round 1: not verified) | Y48 32(d)(1), 32(d)(2)(B) |
 | eic phaseoutStart, joint | 18,140, 31,160 x3 | 18,730, 32,170, 32,170, 32,170 | final | Y1 3.06 |
 | eic phaseoutEnd, joint | 26,820, 58,863, 65,899, 70,244 | 27,684, 60,787, 68,029, 72,512 | final | Y1 3.06 |
 | eic phaseoutStart, others | 10,860, 23,890 x3 | 11,210, 24,660, 24,660, 24,660 | final | Y1 3.06 |
@@ -297,10 +324,10 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 
 | Figure | 2026 in PARAMS | 2027 | Status | Source |
 |---|---|---|---|---|
-| ssRate | 0.062 | 0.062 | draft | Y9 p. 29 |
+| ssRate | 0.062 | 0.062 | unchanged by law (round 1: draft) | Y49 3101(a); Y9 p. 29 |
 | ssBase | 184,500 | 192,300 | final | Y10 |
 | ssMaxTax | 11,439.00 | derivable: 11,922.60 | not published (derivable) | Y10 x Y9 |
-| medicareRate | 0.0145 | 0.0145 | draft | Y9 pp. 3, 29 |
+| medicareRate | 0.0145 | 0.0145 | unchanged by law (round 1: draft) | Y49 3101(b)(1); Y9 pp. 3, 29 |
 | nyDblRate, nyDblAnnualMax | 0.005, 31.20 | 0.005, 60 cents a week | unchanged by law | Y25, Y26 |
 | nyPflRate | 0.00432 | 0.00452 | final | Y35, Y36 |
 | nyPflMax | 411.91 | 451.81 | final | Y35, Y36 |
@@ -314,7 +341,7 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 | limits.dcfsa | 7,500 | 7,500 | unchanged by law | Y11 sec. 70404 |
 | hsa.selfOnly | 4,400 | 4,500 | final | Y5 3.01(1) |
 | hsa.family | 8,750 | 9,000 | final | Y5 3.01(1) |
-| hsa.catchUp | 1,000 | not known | not verified | none |
+| hsa.catchUp | 1,000 | 1,000 | unchanged by law (round 1: not verified) | Y46 223(b)(3)(B), not in the 223(g) indexing list |
 | healthFsaLimit | 3,400 | 3,500 | final | Y1 3.16 |
 
 ### 7.4 `ny`
@@ -322,29 +349,29 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 | Figure | 2026 in PARAMS | 2027 | Status | Source |
 |---|---|---|---|---|
 | tableTiLimit | 65,000 | not known | not published (2027 IT-201-I) | none |
-| worksheetAgi, phaseInWidth, ws6Agi, ws6Rate | 107,650, 50,000, 25,000,000, 0.109 | same | final | Y20 (d-6) |
+| worksheetAgi, phaseInWidth, ws6Agi, ws6Rate | 107,650, 50,000, 25,000,000, 0.109 | same | final (confirmed raw) | Y55 Part B sec. 8, 601(d-6); Y20 |
 | dependentExemption | 1,000 | 1,000 | unchanged by law | Y23 |
 | eicRate | 0.30 | 0.30 | unchanged by law | Y21 606(d) |
-| care (606(c-2) caps, percentages, high-income reduction) | as in PARAMS | no 2027-specific text found | not verified (section read in part) | Y21 |
+| care (606(c-2) caps, percentages, high-income reduction) | as in PARAMS | same ("For taxable years beginning on or after January first, two thousand twenty-six", no end year, no indexing) | unchanged by law (round 1: not verified) | Y54 Part A sec. 2 |
 | itemized peaseRate, peaseMaxShare | 0.03, 0.80 | not known | not published (2027 IT-196) | none |
 | giftsFollowFederalFloorOption | true | not known | not published | none |
-| escc youngChild, olderChild, ages | 1,000 (to 3), 500 (4 to 16) | same | final | Y21 606(c-1)(1-a)(B); Y34 |
-| escc rate, agiStep | 0.0165, 1,000 | same | final | Y21 606(c-1)(1-a)(C) |
-| escc threshold joint / single and head of household / separate | 110,000 / 75,000 / 55,000 | same | final | Y21 606(c-1)(1-a)(C) |
+| escc youngChild, olderChild, ages | 1,000 (to 3), 500 (4 to 16) | same | final (confirmed raw) | Y55 Part C sec. 2, 606(c-1)(1-a)(B); Y21; Y34 |
+| escc rate, agiStep | 0.0165, 1,000 | same | final (confirmed raw) | Y55 Part C sec. 2, 606(c-1)(1-a)(C) |
+| escc threshold joint / single and head of household / separate | 110,000 / 75,000 / 55,000 | same | final (confirmed raw) | Y55 Part C sec. 2, 606(c-1)(1-a)(C) |
 | it112rDecimals | 4 | not known | not published (2027 IT-112-R) | none |
-| schedule, joint | 3.90% ... (601(a)(1)(B)(vii)) | 3.80% to 17,150; 652 + 4.30%; 929 + 5.05%; 1,146 + 5.30%; 8,229 + 5.80%; 17,605 + 6.85%; 143,107 + 9.65%; 417,616 + 10.30%; 2,477,616 + 10.90% | final | Y20 (a)(1)(B)(viii) |
-| schedule, single and separate | 3.90% ... | 3.80% to 8,500; 323; 461; 572; 4,110; 11,926; 70,983; 449,499; 2,509,499 (rates as joint) | final | Y20 (c)(viii) |
-| schedule, head of household | 3.90% ... | 3.80% to 12,800; 486; 695; 859; 5,457; 14,833; 107,113; 433,626; 2,493,626 | final | Y20 (b)(viii) |
+| schedule, joint | 3.90% ... (601(a)(1)(B)(vii)) | 3.80% to 17,150; 652 + 4.30%; 929 + 5.05%; 1,146 + 5.30%; 8,229 + 5.80%; 17,605 + 6.85%; 143,107 + 9.65%; 417,616 + 10.30%; 2,477,616 + 10.90% | final (confirmed raw) | Y55 Part B sec. 2, 601(a)(1)(B)(viii); Y20 |
+| schedule, single and separate | 3.90% ... | 3.80% to 8,500; 323; 461; 572; 4,110; 11,926; 70,983; 449,499; 2,509,499 (rates as joint) | final (confirmed raw) | Y55 Part B sec. 6, 601(c)(1)(B)(viii); Y20 |
+| schedule, head of household | 3.90% ... | 3.80% to 12,800; 486; 695; 859; 5,457; 14,833; 107,113; 433,626; 2,493,626 | final (confirmed raw) | Y55 Part B sec. 4, 601(b)(1)(B)(viii); Y20 |
 | tableUsesPublishedBases, wsFirstNumber | flags | not known | not published (2027 IT-201-I) | none |
-| ws1 flatRate, joint / single and head of household | 0.054 / 0.059 | 0.053 / 0.058 | final | Y20 (d-6)(1)(iv), (2)(iv), (3)(iv) |
-| ws1 start, stop, tiMax | 107,650, 157,650, 161,550 / 215,400 / 269,300 | same | final | Y20 (d-6) |
-| wsHigh, joint (rb / ib) | 333/807, 1,140/3,071, 4,211/60,350, 64,561/32,500 | 333/808, 1,141/3,393, 4,534/60,350, 64,884/32,500 | final | Y20 (d-6)(1) |
-| wsHigh, single and separate | 567/2,047, 2,614/30,172, 32,786/32,500 | 568/2,261, 2,829/30,172, 33,001/32,500 | final | Y20 (d-6)(3) |
-| wsHigh, head of household | 787/2,559, 3,346/45,260, 48,606/32,500 | 787/2,827, 3,614/45,260, 48,874/32,500 | final | Y20 (d-6)(2) |
+| ws1 flatRate, joint / single and head of household | 0.054 / 0.059 | 0.053 / 0.058 | final (confirmed raw) | Y55 601(d-6)(1)(A)(iv), (2)(A)(iv), (3)(A)(iv) |
+| ws1 start, stop, tiMax | 107,650, 157,650, 161,550 / 215,400 / 269,300 | same | final (confirmed raw) | Y55 601(d-6) |
+| wsHigh, joint (rb / ib) | 333/807, 1,140/3,071, 4,211/60,350, 64,561/32,500 | 333/808, 1,141/3,393, 4,534/60,350, 64,884/32,500 | final (confirmed raw) | Y55 601(d-6)(1)(A)(i) |
+| wsHigh, single and separate | 567/2,047, 2,614/30,172, 32,786/32,500 | 568/2,261, 2,829/30,172, 33,001/32,500 | final (confirmed raw) | Y55 601(d-6)(3)(A)(i) |
+| wsHigh, head of household | 787/2,559, 3,346/45,260, 48,606/32,500 | 787/2,827, 3,614/45,260, 48,874/32,500 | final (confirmed raw) | Y55 601(d-6)(2)(A)(i) |
 | stdDeduction joint / single and separate / head of household | 16,050 / 8,000 / 11,200 | same | unchanged by law | Y22 |
-| householdCredit (tables, every status) | 2025 tables | not known | not verified | none |
+| householdCredit (tables, every status) | 2025 tables | not known | not verified (606(b) not fetched raw; Y54 does not amend it) | Y54, Y60 |
 | itemized peaseThreshold, ws3Threshold (every status) | as in PARAMS | not known | not published (2027 IT-196) | none |
-| it216Allowed, it216Line7 | flags | not known | not verified | Y21 (read in part) |
+| it216Allowed, it216Line7 | flags | same flags (606(c-2): separate filers only under IRC 21(e)(4); line 7 unused) | unchanged by law (round 1: not verified) | Y54 Part A sec. 2, 606(c-2)(2)(A) |
 
 ### 7.5 `nyc`, `yonkers`
 
@@ -352,13 +379,13 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 |---|---|---|---|---|
 | nyc schedule (all statuses) | 2.7% / 3.3% / 3.35% / 3.4% | same | unchanged by law | Y24 1304(a)(1)(A) |
 | nyc tableLimit, tableFirstBands, tableBand | 65,000, [0, 18, 25, 50, 100], 50 | not known | not published (2027 IT-201-I) | none |
-| nyc school credit (fixed amounts, rates, AGI limits) | as in PARAMS | not known | not verified | none |
-| nyc eicRampRate, eicRates | as in PARAMS | not known | not verified | none |
-| nyc careChildAgeLimit, careTable | 4, 2025 table | not known | not verified | none |
-| nyc elimInvestmentLimit, elimWidth | 10,000, 5,000 | not known | not verified | none |
+| nyc school credit (fixed amounts, rates, AGI limits) | as in PARAMS | not known | not verified (Tax Law 1310 not fetched raw; Y54 does not amend it) | Y54 |
+| nyc eicRampRate, eicRates | as in PARAMS | not known | not verified (Tax Law 1310(f) not fetched raw; Y54 does not amend it) | Y54 |
+| nyc careChildAgeLimit, careTable | 4, 2025 table | age 4 confirmed; base is now the state credit under 606(c) and (c-2); table not seen | not verified (table) | Y54 Part A sec. 4 |
+| nyc elimInvestmentLimit, elimWidth | 10,000, 5,000 | not known | not verified (Tax Law 1310 not fetched raw) | none |
 | nyc elimThresholds (joint, single) | indexed 2026 values | not known | not published (indexed each year) | none |
-| nyc householdCredit | 2025 tables | not known | not verified | none |
-| yonkers surchargeRate | 0.1675 | 0.1675 in the 2027 withholding method | final (withholding publication only) | Y31 |
+| nyc householdCredit | 2025 tables | not known | not verified (Tax Law 1310 not fetched raw) | none |
+| yonkers surchargeRate | 0.1675 | 0.1675 | final (2027 withholding method; state authorization runs through 2027; rate set by city local law, text not fetched) | Y31; Y56 Tax Law 1321(a); Y57 |
 | yonkers earningsRate | 0.005 | 0.005 | final | Y31 |
 | yonkers exclusion bands | 10,000 / 3,000; 20,000 / 2,000; 30,000 / 1,000 | same | final | Y31 |
 
@@ -366,12 +393,12 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 
 | Figure | 2026 in PARAMS | 2027 | Status | Source |
 |---|---|---|---|---|
-| schedules (Table A and B, every status) | 2025 tables | not known | not verified (no change in Y39; statute not fetched) | Y39 |
+| schedules (Table A and B, every status) | 2025 tables | same ("for taxable years beginning on or after January 1, 2020") | unchanged by law (round 1: not verified) | Y58 N.J.S.54A:2-1 a.(7), b.(7) |
 | tableLimit, tableBand | 100,000, 50 | not known | not published (2027 NJ-1040 instructions) | none |
-| personalExemption, dependentExemption, collegeExemption, collegeAgeLimit | 1,000, 1,500, 1,000, 22 | not known | not verified | none |
-| ctcMaxAge, ctcTiers | 5; 1,250 / 1,000 / 750 / 500 / 250 | not known | not verified (Y43 has 2026 only) | Y43 |
-| eitcRate | 0.40 | not known | not verified | none |
-| careTiers | 2025 tiers | not known | not verified (Y43 has "2021-2025" only) | Y43 |
+| personalExemption, dependentExemption, collegeExemption, collegeAgeLimit | 1,000, 1,500, 1,000, 22 | same | unchanged by law (round 1: not verified) | Y58 N.J.S.54A:3-1, 54A:3-1.1 |
+| ctcMaxAge, ctcTiers | 5; 1,250 / 1,000 / 750 / 500 / 250 | 5; 1,250 / 1,000 / 750 / 500 / 250 | final (2027 amounts in law) (round 1: not verified) | Y58 C.54A:4-17.1 a. |
+| eitcRate | 0.40 | 0.40 | unchanged by law (round 1: not verified) | Y58 C.54A:4-7 a.(2)(l) |
+| careTiers | 2025 tiers | same | unchanged by law (round 1: not verified) | Y58 C.54A:4-17 a. |
 | cojDecimals, nrIncomePctDecimals | 7, 4 | not known | not published (2027 forms) | none |
 
 ### 7.7 `withholding`
@@ -381,19 +408,154 @@ Status words: **final** (agency's 2027 publication or a 2027 amount in law), **d
 | periodsPerYear (weekly 52, biweekly 26, semimonthly 24, monthly 12) | same | same | final | Y8 Table 3 |
 | maxChecksLeft (53, 27, 24, 12) | same | same (2027 begins on a Friday; 53 Fridays fit the 53 cap) | unchanged (calendar rule, research 32 CHECK 6) | `cal 2027` |
 | safeHarbourProvisional | true | true until the three 2027 penalty forms appear | not published (the flag follows the three forms) | none |
-| fedSafeHarbourPercent, fedNoPenaltyBelow | 90, 1,000 | not known | not published (2027 Form 2210, 1040-ES) | Y15, Y16, Y17 |
-| fedLastDueDate | 2027-01-15 | not known (January 15, 2028 is a Saturday) | not published (2027 Form 1040-ES) | Y15, Y16 |
+| fedSafeHarbourPercent, fedNoPenaltyBelow | 90, 1,000 | 90, 1,000 | unchanged by law (round 1: not published) | Y50 6654(d)(1)(B)(i), 6654(e)(1) |
+| fedLastDueDate | 2027-01-15 | derivable: 2028-01-18 | not published (derivable; 2027 Form 1040-ES) | Y50 6654(c)(2); Y51; Y52; `cal 1 2028` |
 | nySafeHarbourPercent, nyNoPenaltyBelowPerTax | 90, 300 | not known | not published (2027 IT-2105) | Y33 |
 | nyLastDueDate | 2027-01-15 | not known | not published (2027 IT-2105) | Y33 |
 | njSafeHarbourPercent, njNoPenaltyBelow | 80, 400 | not known | not published (2027 NJ-2210) | none |
 | njLastDueDate | 2027-01-15 | 2028-01-18 | final | Y40 voucher 4 "JANUARY 18, 2028" |
 
-Row tally (each row above counted once, 138 rows): final 61, draft 9, unchanged by law 21 (one of them, maxChecksLeft, is a calendar rule, not a statute), not published 26, not verified 21.
+Row tally (each row above counted once, 138 rows): final 62, draft 0, unchanged by law 44 (one of them, maxChecksLeft, is a calendar rule, not a statute), not published 26 (8 derivable), not verified 6. Round 1: final 61, draft 9, unchanged by law 21, not published 26, not verified 21.
 
 ## 8. Open questions
 
-1. What did the five 2026 revisions of NY Tax Law 606 change? Read the full section (and the 2026 session laws) before trusting the household credit, care credit and IT-216 rules for 2027.
-2. What did the 2026-06-12 revision of Tax Law 1304 change besides the tables for years after 2029?
-3. New Jersey: fetch N.J.S.A. 54A:2-1, 54A:3-1 and the credit sections from an official source the project accepts, or wait for the 2027 NJ-1040 instructions. Confirm that neither S3311 nor A5121 was enacted.
-4. Federal: fetch IRC 24, 21(b)/(c), 223(b)(3) and 56(b)(1)(E) text (or wait for the 2027 Schedule 8812, Form 2441, Form 8889 and Form 6251) for the rows marked not verified.
-5. Re-copy the New York statute quotes (Y20 to Y26) directly from the pages; the fetch tool's extracts were checked by arithmetic but not compared character by character.
+1. New York household credit (Tax Law 606(b)): read the statute raw. nysenate.gov returns HTTP 403 to a plain client, the Senate's Open Legislation service needs a key, and the drafting commission's site needs a browser session. With a key, https://legislation.nysenate.gov/api/3/laws/TAX/606 would serve it. Also trace the 2026-01-09, 2026-06-05, 2026-09-04 and 2026-10-23 revisions of section 606 (Y60) to their chapters.
+2. New York City credits (Tax Law 1310, cited by research 19, and Administrative Code 11-1706): same access problem; the 2027 IT-201 instructions will print the tables.
+3. New York City elimination thresholds for 2027: read the indexing rule (research 19 A2f and its source S8) raw and fetch the consumer price index figures it names (research 19 A2f used 2025 x 1.0265312 for 2026).
+4. The New York quotes for sections 614, 616, 606(d), 1304 and Workers' Compensation Law 209 (Y21 to Y25) are still the fetch tool's extract; re-read them raw when the access in item 1 works. What the 2026-06-12 revision of section 1304 changed is still not known.
+5. New Jersey: the statute file Y58 is "UPDATED THROUGH P.L.2026, c.90". Before building 2027, check that no later 2026 chapter amends N.J.S.54A:2-1, 54A:3-1, C.54A:4-7, C.54A:4-17 or C.54A:4-17.1.
+
+## 9. Round 2 (2026-12-14)
+
+Quotes in this section are copied from the raw text of Y44 to Y59 (curly apostrophes and quotation marks written straight; New York bill line numbers and the underscores that mark new matter removed). No figure from round 1 turned out wrong.
+
+### 9.1 Rows whose status changed
+
+| Row (section 7) | Round 1 | Round 2 | Why |
+|---|---|---|---|
+| ctcAgeLimit | draft | unchanged by law | IRC 24(c)(1) (9.2) |
+| odcPerDependent | draft | unchanged by law | IRC 24(h)(4)(A); not in the 24(i) indexing list |
+| ctcPhaseoutStep, ctcPhaseoutRate | not verified | unchanged by law | IRC 24(b)(1) |
+| actcEarnedFloor, actcEarnedRate | not verified | unchanged by law | IRC 24(d)(1)(B)(i), 24(h)(6) |
+| actcPartIIBThreshold | not verified | not published (derivable 5,400) | rule fixed by IRC 24(d)(1)(B)(ii); the dollar amount is the 2027 Schedule 8812's |
+| care expenseCap1, expenseCap2 | draft | unchanged by law | IRC 21(c) |
+| care childAgeLimit | not verified | unchanged by law | IRC 21(b)(1)(A) |
+| eic creditPct, eic phaseoutPct (2 rows) | draft | unchanged by law | IRC 32(b)(1) |
+| amtRemovesItemizedLimitation | not verified | unchanged by law | IRC 56(b)(1)(E) |
+| addlMedicareWithholdThreshold | draft | unchanged by law | IRC 3102(f)(1) |
+| ctcPhaseoutThreshold | draft | unchanged by law | IRC 24(h)(3) |
+| careCreditAllowed, form2441Line5, form2441Line19 | not verified | unchanged by law | IRC 21(e)(2), 21(e)(4), 21(d)(1)(B) |
+| eicAllowed | not verified | unchanged by law | IRC 32(d) |
+| ssRate, medicareRate (2 rows) | draft | unchanged by law | IRC 3101(a), 3101(b)(1) |
+| hsa.catchUp | not verified | unchanged by law | IRC 223(b)(3)(B); 223(g) does not index it |
+| ny care (606(c-2)) | not verified | unchanged by law | 2026 budget bill Part A (Y54), 9.3 |
+| it216Allowed, it216Line7 | not verified | unchanged by law | 606(c-2)(2)(A) (Y54) |
+| nj schedules | not verified | unchanged by law | N.J.S.54A:2-1 (Y58), 9.4 |
+| nj exemptions | not verified | unchanged by law | N.J.S.54A:3-1, 54A:3-1.1 (Y58) |
+| nj ctcMaxAge, ctcTiers | not verified | final | C.54A:4-17.1 sets the 2027 amounts (Y58) |
+| nj eitcRate | not verified | unchanged by law | C.54A:4-7 (Y58) |
+| nj careTiers | not verified | unchanged by law | C.54A:4-17 (Y58) |
+| fedSafeHarbourPercent, fedNoPenaltyBelow | not published | unchanged by law | IRC 6654(d)(1)(B)(i), 6654(e)(1) |
+
+Rows still not verified (6): New York household credit; New York City school credit, earned income credit, care credit table, elimination-credit investment limit and width, household credit. What was tried is in section 1 ("Tried in round 2") and section 8.
+
+New York rows re-checked character for character and confirmed, status unchanged ("final (confirmed raw)" in 7.4): the three 2027 rate schedules, ws1 flat rates and limits, the three wsHigh tables, worksheetAgi / phaseInWidth / ws6Agi / ws6Rate, and the three Empire State child credit rows. Not re-checked raw (statuses kept from round 1): New York standard deduction (614), dependent exemption (616), earned income credit rate (606(d)), New York City rate schedule (1304), disability contribution (Workers' Compensation Law 209).
+
+### 9.2 Federal statute text (Y44 to Y53)
+
+Every page says "Text contains those laws in effect through Public Law 119-154 (December 2, 2026)".
+
+- 24(b)(1): "The amount of the credit allowable under subsection (a) shall be reduced (but not below zero) by $50 for each $1,000 (or fraction thereof) by which the taxpayer's modified adjusted gross income exceeds the threshold amount."
+- 24(c)(1): "The term "qualifying child" means a qualifying child of the taxpayer (as defined in section 152(c)) who has not attained age 17."
+- 24(d)(1)(B): "(i) 15 percent of so much of the taxpayer's earned income (within the meaning of section 32) which is taken into account in computing taxable income for the taxable year as exceeds $3,000, or (ii) in the case of a taxpayer with 3 or more qualifying children, the excess (if any) of- (I) the taxpayer's social security taxes for the taxable year, over (II) the credit allowed under section 32 for the taxable year."
+- 24(h)(1): "In the case of a taxable year beginning after December 31, 2017, this section shall be applied as provided in paragraphs (2) through (7)." 24(h)(3): "the threshold amount shall be $400,000 in the case of a joint return ($200,000 in any other case)." 24(h)(4)(A): "shall be increased by $500 for each dependent of the taxpayer (as defined in section 152) other than a qualifying child described in subsection (c)." 24(h)(6): "Subsection (d)(1)(B)(i) shall be applied by substituting "$2,500" for "$3,000"."
+- 24(i) indexes only "the $1,400 amount in subsection (h)(5)" and "the $2,200 amount in subsection (h)(2)".
+- Part II-B, derived: Schedule 8812 asks "On line 16b, is the amount $5,100 or more?" (research 01 sec 3, 2025 form), where line 16b is the number of qualifying children times the refundable maximum; 5,100 = 3 x 1,700, the statute's "3 or more qualifying children". For 2027: 3 x 1,800 (Y1 3.05) = 5,400. The 2027 Schedule 8812 that prints it is not published.
+- 21(b)(1)(A): "a dependent of the taxpayer (as defined in section 152(a)(1)) who has not attained age 13,". 21(c): "(1) $3,000 if there is 1 qualifying individual with respect to the taxpayer for such taxable year, or (2) $6,000 if there are 2 or more qualifying individuals". Section 21 has no inflation adjustment clause (searched "Inflation" and "cost-of-living": no hit). 21(d)(1)(B): "in the case of an individual who is married at the close of such year, the lesser of such individual's earned income or the earned income of his spouse for such year." 21(e)(2): "If the taxpayer is married at the close of the taxable year, the credit shall be allowed under subsection (a) only if the taxpayer and his spouse file a joint return for the taxable year." 21(e)(4) is the living-apart exception.
+- 223(b)(3)(B) table: "2009 and thereafter $1,000." 223(g)(1): "Each dollar amount in subsections (b)(2), (c)(2)(A), and in the case of taxable years beginning after 2026, (c)(1)(E)(ii)(II) shall be increased"; (b)(3) is not listed.
+- 56(b): "In determining the amount of the alternative minimum taxable income of any taxpayer (other than a corporation), the following treatment shall apply"; 56(b)(1)(E): "Section 68 not applicable Section 68 shall not apply." 68(a) reads as quoted from Y11 in 2.3 ("reduced by 2/37 of the lesser of").
+- 32(b)(1) table: "1 qualifying child 34 15.98"; "2 qualifying children 40 21.06"; "3 or more qualifying children 45 21.06"; "No qualifying children 7.65 7.65". 32(d)(1): "In the case of an individual who is married, this section shall apply only if a joint return is filed for the taxable year under section 6013." 32(d)(2)(B) treats a separated spouse living apart as unmarried; the calculator's separate status assumes the couple lived together, as in 2026.
+- 3101(a): "a tax equal to 6.2 percent of the wages". 3101(b)(1): "a tax equal to 1.45 percent of the wages". 3102(f)(1): "subsection (a) shall only apply to the extent to which the taxpayer receives wages from the employer in excess of $200,000".
+- 6654(d)(1)(B)(i): "90 percent of the tax shown on the return for the taxable year (or, if no return is filed, 90 percent of the tax for such year)". 6654(e)(1): "No addition to tax shall be imposed under subsection (a) for any taxable year if the tax shown on the return for such taxable year (or, if no return is filed, the tax), reduced by the credit allowable under section 31, is less than $1,000." 6654(c)(2) table: "4th January 15 of the following taxable year."
+- Last 2027 installment, derived: 7503: "When the last day prescribed under authority of the internal revenue laws for performing any act falls on Saturday, Sunday, or a legal holiday, the performance of such act shall be considered timely if it is performed on the next succeeding day which is not a Saturday, Sunday, or a legal holiday. ... the term "legal holiday" means a legal holiday in the District of Columbia". D.C. Code 28-2701 (Y52): "Dr. Martin Luther King, Jr.'s Birthday, the third Monday in January". `cal 1 2028`: January 15 is a Saturday, 16 a Sunday, 17 the third Monday (3, 10, 17). So the date is Tuesday, January 18, 2028. The 2027 Form 1040-ES that prints it is not published.
+
+### 9.3 New York (Y54 to Y57)
+
+**2026 budget bill (Y54, chapter 59 of 2026, signed 05/28/2026).** Sections of Tax Law 606 it amends: (c)(1), new (c-2) (Part A); (n), (n-2) (farm credits); (eee) (real property credit); new (uuu) "for tax year two thousand twenty-six". The text contains no amendment of 606(b), (c-1) or (d), and the strings "section 601", "section 1304" and "section 1310" do not occur. The nysenate.gov revision list for 606 (Y60, locator only) shows 2026 revisions dated 2026-01-09, 2026-05-29, 2026-06-05, 2026-09-04 and 2026-10-23; 2026-05-29 follows this bill's signing. The other four were not traced.
+
+- 606(c)(1) as amended: "For taxable years beginning before January first, two thousand twenty-six, a taxpayer shall be allowed a credit as provided herein equal to the applicable percentage of the credit allowable under section twenty-one".
+- 606(c-2)(1): "For taxable years beginning on or after January first, two thousand twenty-six, an eligible taxpayer shall be allowed a credit". (2)(A)(ii): "is not a resident married individual filing a separate return unless such individual meets the conditions in paragraph four of subdivision (e) of section twenty-one of the internal revenue code." (2)(B): "under the age of thirteen at the close of the taxable year". (2)(D)(iii): "a. three thousand dollars, in the case of an eligible taxpayer with one qualifying individual; b. six thousand dollars, ... two qualifying individuals; c. seven thousand five hundred dollars, ... three qualifying individuals; d. eight thousand five hundred dollars, ... four qualifying individuals; and e. nine thousand dollars, in the case of an eligible taxpayer with five or more qualifying individuals." Expenses may not exceed "in the case of a married eligible taxpayer filing a joint return, the lesser of the earned income of each spouse determined separately." (2)(E): "(i) fifty-five percent in the case of an eligible taxpayer with a New York adjusted gross income ... of fifteen thousand dollars or less; or (ii) fifty-five percent reduced by twenty-five hundred thousandths of a percentage point for each dollar of an eligible taxpayer's New York adjusted gross income ... in excess of fifteen thousand dollars. Provided, however, that the applicable percentage for an eligible taxpayer shall not be reduced below four percent." (3): "the credit allowed under this subsection shall be reduced by twenty dollars for each one thousand dollars by which the eligible taxpayer's New York adjusted gross income ... exceeds seven hundred fifty thousand dollars." No end year and no indexing. These match `PARAMS[2026].ny.care` (caps 3,000 to 9,000, 0.55, 15,000, 0.0000025 per dollar, floor 0.04, 750,000, 20 per 1,000, age 13).
+- Administrative Code 11-1706(e)(1) opening (Part A sec. 4): "a taxpayer shall be allowed a credit as provided herein equal to the applicable percentage of the credit allowed under subsections (c) and (c-2) of section six hundred six of the tax law with respect to qualifying individuals ... who have not attained the age of four as of the end of the taxable year. The applicable percentage shall be determined as follows:". The table that follows is not in the bill.
+
+**2025 budget bill (Y55, chapter 59 of 2025, signed 05/09/2025), compared character for character with section 4.2.** Part B sec. 2, 601(a)(1)(B)(viii): "For taxable years beginning after two thousand twenty-six and before two thousand thirty-three the following rates shall apply:" then "Not over $17,150 3.80% of the New York taxable income"; "Over $17,150 but not over $23,600 $652 plus 4.30% of excess over $17,150"; "Over $23,600 but not over $27,900 $929 plus 5.05% of excess over $23,600"; "Over $27,900 but not over $161,550 $1,146 plus 5.30% of excess over $27,900"; "Over $161,550 but not over $323,200 $8,229 plus 5.80% of excess over $161,550"; "Over $323,200 but not over $2,155,350 $17,605 plus 6.85% of excess over $323,200"; "Over $2,155,350 but not over $5,000,000 $143,107 plus 9.65% of excess over $2,155,350"; "Over $5,000,000 but not over $25,000,000 $417,616 plus 10.30% of excess over $5,000,000"; "Over $25,000,000 $2,477,616 plus 10.90% of excess over $25,000,000" (the PDF prints the two-line cells side by side; the cells are joined here in reading order). Part B sec. 4, (b)(viii): 12,800 / 3.80%; $486 / 4.30%; over 17,650 $695 / 5.05%; over 20,900 $859 / 5.30%; over 107,650 $5,457 / 5.80%; over 269,300 $14,833 / 6.85%; over 1,616,450 $107,113 / 9.65%; over 5,000,000 $433,626 / 10.30%; over 25,000,000 $2,493,626 / 10.90%. Part B sec. 6, (c)(viii): 8,500 / 3.80%; $323 / 4.30%; over 11,700 $461 / 5.05%; over 13,900 $572 / 5.30%; over 80,650 $4,110 / 5.80%; over 215,400 $11,926 / 6.85%; over 1,077,550 $70,983 / 9.65%; over 5,000,000 $449,499 / 10.30%; over 25,000,000 $2,509,499 / 10.90%. (d-6): "for taxable years beginning on or after two thousand twenty-seven and before two thousand thirty-three"; joint table "$27,900 $161,550 $0 $333"; "$161,550 $323,200 $333 $808"; "$323,200 $2,155,350 $1,141 $3,393"; "$2,155,350 $5,000,000 $4,534 $60,350"; "$5,000,000 $25,000,000 $64,884 $32,500"; head of household "$107,650 $269,300 $0 $787"; "$269,300 $1,616,450 $787 $2,827"; "$1,616,450 $5,000,000 $3,614 $45,260"; "$5,000,000 $25,000,000 $48,874 $32,500"; single and separate "$80,650 $215,400 $0 $568"; "$215,400 $1,077,550 $568 $2,261"; "$1,077,550 $5,000,000 $2,829 $30,172"; "$5,000,000 $25,000,000 $33,001 $32,500"; low-income rates "5.30 percent" (joint, under $27,900), "5.80 percent" (head of household under $107,650; single under $80,650); top "10.90 percent" over "twenty-five million dollars"; phase-in "the lesser of fifty thousand dollars or the applicable amount" over "fifty thousand dollars". Every figure matches section 4.2; nothing corrected. One detail not in section 4.2: in (d-6)(3) the first band's applicable amount is "New York adjusted gross income minus $107,650", the same start as `ws1.start`.
+- Part C sec. 2, 606(c-1)(1-a)(B): "For taxable years beginning on and after January first, two thousand twenty-six, and before January first, two thousand twenty-eight, a resident taxpayer shall be allowed a credit as provided herein, equal to the sum of: (i) one thousand dollars times the number of qualifying children of the taxpayer aged three or younger, and (ii) five hundred dollars times the number of qualifying children of the taxpayer who have attained age four and not yet attained age seventeen." (C): "reduced (but not below zero) by sixteen dollars and fifty cents for each one thousand dollars by which the taxpayer's federal adjusted gross income exceeds the threshold amount", thresholds as in section 4.3. Matches round 1.
+- Citation note: Y29 attributes the rate cut to "Chapter 59 of the Laws of 2025 (Part A)"; the enacted bill's title puts it in "Part B" ("providing for a middle-class tax cut and extending the temporary personal income tax high income surcharge (Part B)"); Part A is the inflation refund credit. The figures are unaffected.
+
+**Yonkers.** Y56, Tax Law 1321(a) as amended by chapter 159 of 2025: "for taxable years beginning after nineteen hundred eighty-three and before two thousand [twenty-six] twenty-eight, a city income tax surcharge on residents of such city at a rate not to exceed nineteen and one-quarter percent of the net state tax" (brackets mark the old words). Y57: "Effective for tax year 2014, the rate of the Yonkers resident income tax surcharge has increased from 15% to 16.75% of the net state tax." The city's local law itself was not fetched (ecode360.com HTTP 403); the 2027 rate of 16.75% rests on Y31 and Y57.
+
+### 9.4 New Jersey (Y58, Y59)
+
+Y58 header: "NEW JERSEY GENERAL AND PERMANENT STATUTES (UPDATED THROUGH P.L.2026, c.90, and J.R.2)".
+
+- 54A:2-1 a. (joint, head of household, surviving spouse), "(7) for taxable years beginning on or after January 1, 2020": "Not over $20,000.00 1.400% of taxable income"; "Over $20,000.00 but not over $50,000.00 $280.00 plus 1.750% of the excess over $20,000.00"; "Over $50,000.00 but not over $70,000.00 $805.00 plus 2.450%"; "Over $70,000.00 but not over $80,000.00 $1,295.50 plus 3.500%"; "Over $80,000.00 but not over $150,000.00 $1,645.00 plus 5.525%"; "Over $150,000.00 but not over $500,000.00 $5,512.50 plus 6.370%"; "Over $500,000.00 but not over $1,000,000.00 $27,807.50 plus 8.970%"; "Over $1,000,000.00 $72,657.50 plus 10.750% of the excess over $1,000,000.00". b. (separate, unmarried, estates), "(7) for taxable years beginning on or after January 1, 2020": "Not over $20,000.00 1.400%"; over 20,000 "$280.00 plus 1.750%"; over 35,000 "$542.50 plus 3.500%"; over 40,000 "$717.50 plus 5.525%"; over 75,000 "$2,651.25 plus 6.370%"; over 500,000 "$29,723.75 plus 8.970%"; "Over $1,000,000.00 $74,573.75 plus 10.750%". History: "amended ... 2018, c.45, s.10; 2020, c.94, s.1." Derived check against the subtraction form in `PARAMS`: joint 0.0175 x 20,000 - 280 = 70; 0.0245 x 50,000 - 805 = 420; 0.035 x 70,000 - 1,295.50 = 1,154.50; 0.05525 x 80,000 - 1,645 = 2,775; 0.0637 x 150,000 - 5,512.50 = 4,042.50; 0.0897 x 500,000 - 27,807.50 = 17,042.50; 0.1075 x 1,000,000 - 72,657.50 = 34,842.50; single 70; 0.035 x 35,000 - 542.50 = 682.50; 0.05525 x 40,000 - 717.50 = 1,492.50; 0.0637 x 75,000 - 2,651.25 = 2,126.25; 0.0897 x 500,000 - 29,723.75 = 15,126.25; 0.1075 x 1,000,000 - 74,573.75 = 32,926.25. All equal the `PARAMS` subtraction amounts.
+- 54A:3-1: "(a) ... a personal exemption of $1,000.00"; "(b) 1. For the taxpayer's spouse, or domestic partner ... who does not file separately - $1,000.00"; "2. For each dependent who qualifies as a dependent of the taxpayer during the taxable year for federal income tax purposes - $1,500.00". History ends "2019, c.146." 54A:3-1.1: "$1,000.00 for each dependent under the age of 22 years who is attending an accredited post-secondary institution of higher education on a full time basis".
+- C.54A:4-17.1: "for each child who has not attained the age of six years as of the close of the taxable year"; "In taxable years 2026, 2027, and 2028, the credit shall be in the following amounts: ... $30,000 or under $1,250; over $30,000 but not over $40,000 $1,000; over $40,000 but not over $50,000 $750; over $50,000 but not over $60,000 $500; over $60,000 but not over $80,000 $250". History: "L.2022, c.24; amended 2023, c.72; 2026, c.26." P.L.2026, c.26 is not in the Division's 2026 law list (Y39, re-fetched, "Last Updated: Wednesday, 12/02/26").
+- C.54A:4-7 a.(2): "(l) 40% for taxable years beginning on or after January 1, 2020." History ends "2021, c.130."
+- C.54A:4-17 a.: "Not over $30,000 50% of federal credit; over $30,000 but not over $60,000 40% ...; over $60,000 but not over $90,000 30% ...; over $90,000 but not over $120,000 20% ...; over $120,000 but not over $150,000 10% of federal credit." History: "L.2018, c.45, s.5; amended 2021, c.308."
+- Y59: S3311 "2/5/2026", "Introduced in the Senate, Referred to Senate Budget and Appropriations Committee" (only entry); A5121 "5/18/2026", "Introduced, Referred to Assembly State and Local Government Committee" (only entry). Neither is law.
+- Not traced this round: the NJ-2210's 80% and $400 tests. N.J.S.54A:9-6(d)(1)(C) has "80% of the tax for the taxable year" only for the annualized installment method, so the form row stays not published.
+
+### 9.5 Rows not published: carry-over value and whether law fixes 2027
+
+| Row | If built today | Law fixes 2027? |
+|---|---|---|
+| fed tableLimit | carry 100,000 | no (Form 1040 instructions) |
+| fed itemizedLimitation.rate | carry 0.054 | the rule yes (IRC 68(a), 2/37), the worksheet rate no |
+| fed eic band | carry 50 | no (EIC Table) |
+| fed tcw joint, single, head of household, separate (4 rows) | not carried | yes: derived in 7.2 from Y1 brackets |
+| fed saltHalveAfterWorksheet | carry flags | no (Schedule A instructions) |
+| fed amt.sub28 | not carried | yes: 2% x 252,500 = 5,050; 2% x 126,250 = 2,525 |
+| fed actcPartIIBThreshold | not carried | yes: 3 x 1,800 = 5,400 (9.2) |
+| payroll ssMaxTax | not carried | yes: 192,300 x 6.2% = 11,922.60 |
+| ny tableTiLimit | carry 65,000 | no (IT-201 instructions) |
+| ny itemized peaseRate, peaseMaxShare | carry 0.03, 0.80 (themselves the 2025 values) | not read (the New York itemized deduction statute was not fetched) |
+| ny giftsFollowFederalFloorOption | carry true | not read |
+| ny it112rDecimals | carry 4 | no (form) |
+| ny tableUsesPublishedBases, wsFirstNumber | carry flags | no (instructions layout) |
+| ny itemized peaseThreshold, ws3Threshold | carry 2026 values | not read |
+| nyc tableLimit, tableFirstBands, tableBand | carry 65,000, [0, 18, 25, 50, 100], 50 | no (instructions) |
+| nyc elimThresholds | carry 2026 values, known to be stale (indexed upward each year) | yes by an index rule, not derived this round (8.3) |
+| nj tableLimit, tableBand | carry 100,000, 50 | no (instructions) |
+| nj cojDecimals, nrIncomePctDecimals | carry 7, 4 | no (forms) |
+| withholding safeHarbourProvisional | keep true | no (follows the forms) |
+| withholding fedLastDueDate | not carried | yes: 2028-01-18 (9.2) |
+| withholding nySafeHarbourPercent, nyNoPenaltyBelowPerTax | carry 90, 300 | not read (the New York estimated tax penalty statute was not fetched) |
+| withholding nyLastDueDate | carry nothing usable: 2027-01-15 is the 2026 year's date | not read; January 15, 2028 is a Saturday |
+| withholding njSafeHarbourPercent, njNoPenaltyBelow | carry 80, 400 | not traced (9.4) |
+
+### Carried over from 2026 if built today
+
+1. fed tableLimit: 100,000.
+2. fed itemizedLimitation.rate: 0.054.
+3. fed eic band: 50.
+4. fed saltHalveAfterWorksheet: separate true, others false.
+5. ny tableTiLimit: 65,000.
+6. ny itemized peaseRate, peaseMaxShare: 0.03, 0.80.
+7. ny giftsFollowFederalFloorOption: true.
+8. ny it112rDecimals: 4.
+9. ny tableUsesPublishedBases, wsFirstNumber: 2026 flags.
+10. ny itemized peaseThreshold, ws3Threshold: 2026 values per status.
+11. ny householdCredit: the 2025 tables (not verified).
+12. nyc tableLimit, tableFirstBands, tableBand: 65,000, [0, 18, 25, 50, 100], 50.
+13. nyc school credit amounts, rates and limits: 2026 values (not verified).
+14. nyc eicRampRate, eicRates: 2026 values (not verified).
+15. nyc careTable: the 2025 table (not verified; age 4 confirmed).
+16. nyc elimInvestmentLimit, elimWidth: 10,000, 5,000 (not verified).
+17. nyc elimThresholds: 2026 values (stale; indexed each year).
+18. nyc householdCredit: the 2025 tables (not verified).
+19. nj tableLimit, tableBand: 100,000, 50.
+20. nj cojDecimals, nrIncomePctDecimals: 7, 4.
+21. withholding safeHarbourProvisional: true.
+22. withholding nySafeHarbourPercent, nyNoPenaltyBelowPerTax: 90, 300.
+23. withholding nyLastDueDate: no 2027 value; the 2026 date does not carry.
+24. withholding njSafeHarbourPercent, njNoPenaltyBelow: 80, 400.

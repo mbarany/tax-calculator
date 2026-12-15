@@ -40,6 +40,7 @@ Most files cover tax years 2025 and 2026. Some also quote 2024 editions; the cal
 | `31-review-of-withholding-research.md` | 28 KB | 2025, 2026 | Independent review of 29 and 30: what was wrong (New York penalty test is combined; no extra allowances), unsupported (cross-state form lines, Yonkers line 5, Step 3 wording, Additional Medicare), missing topics M1 to M6, both worked examples redone, "could not verify" items retried, which form line accepts which entry, 1,024 table cells confirmed |
 | `32-hand-worked-withholding-plans.md` | 48 KB | 2025, 2026 | Official text for the last checks (penalty-form tax and payments, last due dates, 27 or 53 paydays, cents on form lines, extra above the paycheck; source ids P1 to P20) and 13 households worked by hand as fixed tests, compared with the spec's own cases |
 | `33-extra-social-security-and-payroll-tax-with-two-employers.md` | 53 KB | 2025, 2026 | Credit for excess Social Security withheld by two or more employers (Schedule 3 line 11, $10,918.20 and $11,439.00, per spouse), one employer over-withholding (employer or Form 843), too little withheld (employer owes; box 12 codes A, B, M, N and Form 8919 not covered), refundable payment and Form 2210 withholding, Medicare and Form 8959; New Jersey NJ-2450 (NJ-1040 lines 59 to 61, NJ-1040NR 53 to 55, maxima); New York (nothing on the return); 17 worked examples; source ids E1 to E50 |
+| `34-tax-year-2027-figures-and-forms.md` | 89 KB | 2027 | Which tax year 2027 figures and withholding forms are published (federal, New York State, New York City, Yonkers, New Jersey) and the 2027 status of every `PARAMS` value (final, unchanged by law, not published with carry-over or derivation, not verified); federal statute text (IRC 21, 24, 32, 56, 68, 223, 3101, 3102, 6654, 7503), New York 2025 and 2026 budget bills read raw, New Jersey statutes file; source ids Y1 to Y60 |
 | `06-oracle-sample-2025.csv`, `06-oracle-sample-2026.csv` | 3 KB, 2 KB | 2025, 2026 | Sample outside-tool outputs for made-up households (no personal data) |
 
 ## Headings per file
@@ -139,6 +140,9 @@ Result in brief; 1. Wrong (1.1 New York test combined, 1.2 no extra allowances);
 
 ### 33-extra-social-security-and-payroll-tax-with-two-employers.md
 Answer in brief; 1. Sources fetched (E1 to E50, and what was not published); 2. Federal (A1 the credit, A2 one employer took too much, A3 too little and uncollected tax, A4 refundable and line flow, A5 Medicare and Form 8959, A6 Form 2210); 3. New Jersey (B1 the credit, B2 maxima, B3 refundable and penalty, B4 one employer); 4. New York (C1 not on the return, C2 disability, C3 Paid Family Leave); 5. Worked examples (F1 to F10, N1 to N6); 6. Open questions Q1 to Q11; 7. Not found; 8. What the page must say
+
+### 34-tax-year-2027-figures-and-forms.md
+Verdict; Counts; 1. Sources fetched (Y1 to Y60, tried and not usable); 2. Federal (2.1 revenue procedure, 2.2 retirement and health accounts, 2.3 statutory figures, 2.4 Social Security and Medicare, 2.5 withholding); 3. Social Security and Medicare; 4. New York State, New York City, Yonkers; 5. New Jersey; 6. Answers; 7. Every `PARAMS` figure: 2026 value, 2027 value, status; 8. Open questions; 9. Round 2 (9.1 rows whose status changed, 9.2 federal statute text, 9.3 New York, 9.4 New Jersey, 9.5 not published rows, Carried over from 2026 if built today)
 
 ## Not here
 
