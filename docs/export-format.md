@@ -132,6 +132,12 @@ Added with the W-4 helper (format 1, added fields only). The pay stub entries ar
 
 The page sends a pay stub only for someone who works, and only the taxes that can apply to that person's job and home; entries for other taxes stay in the file and are restored when they apply again. `withholdingPlan.extraShareA` is sent only for a joint return with two people working and some pay stub entry.
 
+Since the plan for next year (`docs/spec.md` section 18), the same entries feed two calculations. The "Catch up for the rest of the year" fold sends `checksLeft`, `checksBeforeChange` and `withheldToDate` for the selected year, and a person gets a pay stub there only when one of those holds an entry. The plan for the next year sends `frequency`, `payPerCheck` and `withheldPerCheck`, with the next year's paychecks per year and nothing withheld so far. Added with it (format 1, added fields only; a file without them imports exactly as before, and a page from before them skips them as unknown fields and lists them):
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.nextYear.checksBeforeChange` / `spouse.nextYear.checksBeforeChange` | whole number | Paychecks next year paid before the new form starts | empty (0) |
+
 ### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
 
 Added with the "Less common situations" section (format 1, added fields only). Each person's own in every filing status (unlike `withheld`, which is the household total). A file without them imports exactly as before. A page from before them skips them as unknown fields and lists them.

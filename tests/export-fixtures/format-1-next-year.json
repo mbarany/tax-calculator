@@ -1,0 +1,24 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-14",
+  "years": {
+    "2025": {
+      "filing": "single",
+      "you": { "work": "NJ", "salary": 85000,
+        "paystub": { "frequency": "biweekly", "withheldPerCheck": { "fed": 420, "nj": 110 } },
+        "nextYear": { "checksBeforeChange": 1 } },
+      "withheld": { "fed": 10000, "nj": 2600 }
+    },
+    "2026": {
+      "you": { "work": "NY", "salary": 130000,
+        "paystub": { "frequency": "biweekly", "checksLeft": 2, "withheldToDate": { "fed": 15600, "ny": 6100 }, "withheldPerCheck": { "fed": 650, "ny": 260 } },
+        "nextYear": { "checksBeforeChange": 1 } },
+      "spouse": { "work": "NJ", "salary": 70000,
+        "paystub": { "frequency": "semimonthly", "payPerCheck": 2900, "withheldPerCheck": { "fed": 260, "nj": 75 } },
+        "nextYear": { "checksBeforeChange": 2 } },
+      "dependents": { "age6to12": 1 },
+      "withheld": { "fed": 22000, "ny": 6800, "nj": 1700 }
+    }
+  }
+}
