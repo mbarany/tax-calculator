@@ -4184,6 +4184,58 @@ test('old saved data and old files: pay stub entries load into the closed catch-
   assert.strictEqual(p.el('s0-ps-next').value, '2');
   assert.strictEqual(JSON.parse(p.ui.exportText(2026, '2026-12-15')).years['2026'].you.nextYear.checksBeforeChange, 2);
 });
+test('saved how often paid alone (S22a): no warning, no count, no pay stub, same result as none; one more box brings the warning back', () => {
+  // The owner's report: a couple whose only saved pay stub entry is "Twice a month", saved while it was the plan's first question.
+  const fields = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 'wh-fed': '24,000', 'wh-ny': '7,500', 'wh-nj': '2,500' };
+  const withFreq = Object.assign({}, fields, { 's0-ps-freq': 'semimonthly', 's1-ps-freq': 'semimonthly' });
+  const saved = f => memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify({ version: 3, year: 2026, tab: 'next', open: {}, results: {}, years: { 2026: f } }) });
+  const storage = saved(withFreq);
+  const p = loadPage(null, { storage }), run = p.recalc();
+  const none = loadPage(null, { storage: saved(fields) }), base = none.recalc();
+  const w4Checks = r => plain(r.checks).filter(c => /^w4-/.test(c.kind) || /^s[01]-ps-/.test(String(c.field)));
+  assert.strictEqual(p.el('s0-ps-freq').value, 'semimonthly');
+  assert.strictEqual(p.el('s1-ps-freq').value, 'semimonthly');
+  assert.deepStrictEqual(w4Checks(run), [], 'no pay stub warning');
+  assert.ok(!run.checks.some(c => /three entries/.test(c.text)), 'no "needs three entries" warning');
+  assert.strictEqual(p.el('w4-catchup-sum').textContent, 'Optional: fix the rest of 2026 too', 'no count in the title');
+  for (const s of run.input.spouses) assert.ok(!('paystub' in s), 'no pay stub sent');
+  assert.ok(!('withholdingPlan' in run.input) && !('withholdingPlan' in run.result));
+  assert.deepStrictEqual(plain(run.input), plain(base.input), 'same input as with no saved pay stub data');
+  assert.deepStrictEqual(plain(run.result), plain(base.result), 'same result');
+  assert.deepStrictEqual(plain(run.checks), plain(base.checks), 'same checks');
+  assert.strictEqual(p.el('w4-plan').innerHTML, none.el('w4-plan').innerHTML, 'same catch-up area');
+  // Kept as before: saved, exported, imported.
+  p.ui.saveState();
+  assert.strictEqual(JSON.parse(storage.getItem('nj-ny-tax-calculator')).years['2026']['s1-ps-freq'], 'semimonthly', 'still saved');
+  const file = JSON.parse(p.ui.exportText(2026, '2026-12-15'));
+  assert.strictEqual(file.years['2026'].you.paystub.frequency, 'semimonthly');
+  assert.strictEqual(file.years['2026'].spouse.paystub.frequency, 'semimonthly');
+  const q = loadPage(null, { storage: memoryStorage() });
+  q.ui.applyImport(q.ui.planImport(JSON.stringify(file)), {}); q.ui.switchYear(2026);
+  const qr = q.recalc();
+  assert.strictEqual(q.el('s0-ps-freq').value, 'semimonthly', 'imported');
+  assert.strictEqual(q.el('s1-ps-freq').value, 'semimonthly', 'imported');
+  assert.deepStrictEqual(w4Checks(qr), [], 'still no warning after import');
+  assert.strictEqual(JSON.parse(q.ui.exportText(2026, '2026-12-15')).years['2026'].spouse.paystub.frequency, 'semimonthly', 'exported again');
+  // One more box for you: the section is started, the saved frequency is sent, and the real warning is back.
+  p.type('s0-ps-td-fed', '18,000');
+  const more = p.recalc();
+  assert.strictEqual(more.input.spouses[0].paystub.frequency, 'semimonthly', 'the saved frequency is used');
+  assert.ok(!('paystub' in more.input.spouses[1]), 'your spouse has not started');
+  const needs = more.checks.find(c => c.kind === 'w4-needs');
+  assert.ok(needs && needs.field === 's0-ps-left', JSON.stringify(more.checks));
+  assert.strictEqual(needs.text, 'Your pay stub needs three entries before the plan can be worked out: how often paid, paychecks left and pay per paycheck.');
+  assert.strictEqual(p.el('w4-catchup-sum').textContent, 'Optional: fix the rest of 2026 too (2 boxes filled in)', 'your two boxes, not your spouse\'s lone choice');
+  p.type('s1-ps-left', '3');
+  const both = p.recalc();
+  assert.strictEqual(both.input.spouses[1].paystub.frequency, 'semimonthly');
+  assert.strictEqual(p.el('w4-catchup-sum').textContent, 'Optional: fix the rest of 2026 too (4 boxes filled in)');
+  // Clearing the other box again: back to nothing sent.
+  p.type('s0-ps-td-fed', ''); p.type('s1-ps-left', '');
+  const back = p.recalc();
+  assert.deepStrictEqual(plain(back.input), plain(base.input));
+  assert.deepStrictEqual(w4Checks(back), []);
+});
 test('export: the old next-year box is still written as nextYear.checksBeforeChange, read back, and never sent', () => {
   const r = nextPage(CASE0);
   const text = r.p.ui.exportText(2026, '2026-12-14'), file = JSON.parse(text);

@@ -1216,6 +1216,35 @@ function checkHsa(dom, input, eng, label) {
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
       });
     }
+    // 20.8.5 S22a: how often paid alone never starts the catch-up, typed or restored; one more box does.
+    await test('catch-up: how often paid alone sends nothing and warns nothing, after reload too; one more box brings the warning', async () => {
+      const before = page.problems.length;
+      await page.load();
+      await page.chooseYear(2026);
+      for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NJ']]) await page.choose(id, v);
+      for (const [id, v] of [['s0-salary', '150000'], ['s1-salary', '90000'], ['wh-fed', '24000']]) await page.type(id, v);
+      await page.blur(); await page.settle();
+      const base = await page.pageInput();
+      for (const id of ['s0-ps-freq', 's1-ps-freq']) await page.choose(id, 'semimonthly');
+      await page.blur(); await page.settle();
+      const bodyText = () => page.evalJs('document.body.textContent');
+      const sum = () => page.evalJs("document.getElementById('w4-catchup-sum').textContent");
+      for (const reload of [false, true]) {
+        if (reload) await page.load({ keep: true });
+        assert.strictEqual(await page.evalJs("document.getElementById('s1-ps-freq').value"), 'semimonthly', 'kept');
+        assert.deepStrictEqual(await page.pageInput(), base, 'nothing sent' + (reload ? ' after reload' : ''));
+        assert.strictEqual(await sum(), 'Optional: fix the rest of 2026 too');
+        assert.ok(!(await bodyText()).includes('needs three entries'), 'no warning');
+      }
+      await page.type('s0-ps-td-fed', '18000');
+      await page.blur(); await page.settle();
+      const sent = await page.pageInput();
+      assert.strictEqual(sent.spouses[0].paystub.frequency, 'semimonthly');
+      assert.ok(!sent.spouses[1].paystub, 'your spouse has not started');
+      assert.strictEqual(await sum(), 'Optional: fix the rest of 2026 too (2 boxes filled in)');
+      assert.ok((await bodyText()).includes('Your pay stub needs three entries before the plan can be worked out'), 'the real warning');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+    });
 
     console.log(`Plan for next year (${NX_SCENARIOS.length} households)`);
     // docs/spec.md section 20, typed as a user would: the household, then the step "Plan for next year", its two questions,
