@@ -358,6 +358,9 @@
   .w4-person.w4-one { margin-top: 4px; padding-top: 0; border-top: 0; }
   .w4-basics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; }
   @media (min-width: 600px) { .w4-basics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .w4-pc-head { margin: 0 0 6px; font-weight: 600; font-size: 0.9rem; }
+  .w4-pcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  @media (min-width: 600px) { .w4-pcs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .w4-next-title { margin: 4px 0 2px; font-size: 1.05rem; }
   .w4-next-title .w4-tag { margin-left: 2px; }
   .w4-provisional { margin-top: 0; }
@@ -719,15 +722,17 @@
   // ---------- form construction ----------
 
   function fieldMsg(id) { return '<span class="field-msg" id="' + id + '-msg" role="status"></span>'; }
-  function moneyField(id, label, hint) {
+  // name: an accessible name for a short visible label that needs its context (W-4 helper boxes).
+  function ariaName(name) { return name ? ' aria-label="' + name + '"' : ''; }
+  function moneyField(id, label, hint, name) {
     var hintId = id + '-hint', described = (hint ? hintId + ' ' : '') + id + '-msg';
     return '<div class="field"><label for="' + id + '">' + label + '</label>' +
       (hint ? '<span class="hint" id="' + hintId + '">' + hint + '</span>' : '') +
-      '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + id + '"' +
+      '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + id + '"' + ariaName(name) +
       ' aria-describedby="' + described + '"></span>' + fieldMsg(id) + '</div>';
   }
-  function selectField(id, label, options) {
-    return '<div class="field"><label for="' + id + '">' + label + '</label><select id="' + id + '" aria-describedby="' + id + '-msg">' +
+  function selectField(id, label, options, name) {
+    return '<div class="field"><label for="' + id + '">' + label + '</label><select id="' + id + '"' + ariaName(name) + ' aria-describedby="' + id + '-msg">' +
       options.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' + fieldMsg(id) + '</div>';
   }
   // A percentage box (filing separately only). Blank means half each.
@@ -964,11 +969,13 @@
   function w4PersonHtml(i) {
     var p = 's' + i + '-ps-', whose = i === 0 ? 'your' : 'your spouse\'s';
     return '<fieldset class="w4-person" id="w4-p' + i + '"><legend id="w4-legend' + i + '">' + PEOPLE[i] + '</legend>' +
-      '<p class="hint" id="' + p + 'none" hidden></p><div id="' + p + 'boxes" class="w4-basics">' +
-      selectField(p + 'freq', i === 0 ? 'How often are you paid?' : 'How often is your spouse paid?', [['', 'Pick one']].concat(W4_FREQUENCIES)) +
+      '<p class="hint" id="' + p + 'none" hidden></p><div id="' + p + 'boxes">' +
+      '<div class="w4-basics">' + selectField(p + 'freq', 'How often paid', [['', 'Pick one']].concat(W4_FREQUENCIES),
+        i === 0 ? 'How often are you paid?' : 'How often is your spouse paid?') + '</div>' +
+      '<p class="w4-pc-head" id="' + p + 'pc-head">Income tax on ' + whose + ' latest paycheck</p><div class="w4-pcs">' +
       W4_TAXES.map(function (k) {
-        return '<div class="w4-pc" id="' + p + k + '-row">' + moneyField(p + 'pc-' + k, W4_TAX_NAMES[k] + ' income tax on ' + whose + ' latest paycheck') + '</div>';
-      }).join('') + '</div></fieldset>';
+        return '<div class="w4-pc" id="' + p + k + '-row">' + moneyField(p + 'pc-' + k, W4_TAX_NAMES[k], '', W4_TAX_NAMES[k] + ' income tax on ' + whose + ' latest paycheck') + '</div>';
+      }).join('') + '</div></div></fieldset>';
   }
   // The plan's fold for one person: pay per paycheck (blank: from the yearly salary) and next year's paychecks before the new form.
   function w4FinePersonHtml(i) {
@@ -4380,7 +4387,8 @@
   function w4TaxHtml(r, k, t, rp, input, notes) {
     var key = r + '.' + k, rows = [], status = t.status, name = W4_TAX_NAMES[k] + ' income tax';
     var tag = !w4Next ? W4_STATUS_TEXT[status] : status === 'MISSING_INPUT' ? 'Needs your latest paycheck' : /^DECREASE/.test(status) ? W4_STATUS_TEXT.OVER_WITHHELD : W4_STATUS_TEXT[status];
-    var head = '<h4>' + name + ' <span class="w4-tag">' + tag + '</span></h4>';
+    // The plan for next year drops the tag: each block's one line already says what to do (Next year 25).
+    var head = '<h4>' + name + (w4Next ? '' : ' <span class="w4-tag">' + tag + '</span>') + '</h4>';
     var people = rp.people.map(function (i, n) { return { i: i, pp: t.people[n], key: key + '.s' + i }; });
     if (status === 'MISSING_INPUT') {
       var links = [];
@@ -4402,14 +4410,23 @@
     var howName = (notes.returnName ? notes.returnName + ', ' : '') + name;
     if (status === 'BALANCED') return block('<p>Nothing to change.</p>');
     if (status === 'INCREASE') {
+      var counts = [];
       people.forEach(function (x) {
         if (!(x.pp.extra_per_check > 0)) return;
-        rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT[x.pp.line] + ', add ' + w4Num(x.key + '.extra_per_check', fmtMoney(x.pp.extra_per_check)) +
-          ' per paycheck to what is there now, for ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks.');
+        var checks = w4Num(x.key + '.checks', String(x.pp.checks));
+        // Spec 18.11 P3: next year's line is for the whole year, so the count moves to "How this is figured".
+        if (w4Next) {
+          rows.push(w4Who(input, x.i) + ': ' + W4_LINE_TEXT[x.pp.line] + ': add ' + w4Num(x.key + '.extra_per_check', fmtMoney(x.pp.extra_per_check)) +
+            ' per paycheck to what is there now.');
+          counts.push((isOnePerson(input) || people.length === 1 ? '' : x.i === 0 ? 'you ' : 'your spouse ') + checks);
+        } else {
+          rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT[x.pp.line] + ', add ' + w4Num(x.key + '.extra_per_check', fmtMoney(x.pp.extra_per_check)) +
+            ' per paycheck to what is there now, for ' + checks + ' paychecks.');
+        }
         if (x.pp.line !== 'W4_STEP4C') notes.agreement = true;
       });
       if (!w4Next) notes.january = true;
-      return block(list(rows), after);
+      return block(list(rows), after + (counts.length ? ' Paychecks with the extra: ' + counts.join(', ') + '.' : ''));
     }
     if (status === 'PAY_DIRECTLY_TOO_LATE' || status === 'PAY_DIRECTLY_NO_LINE') {
       notes.payDirect = true;
@@ -4427,11 +4444,10 @@
       // Spec 18.11 P15: no Step 3 amount for next year; each person's share of the decrease as an amount too much taken out.
       people.forEach(function (x) {
         if (!(x.pp.share > 0)) return;
-        rows.push('Federal: about ' + w4Num(x.key + '.share', fmtMoney(x.pp.share)) + ' more than needed will be taken out of ' +
-          (x.i === 0 || isOnePerson(input) ? 'your' : 'your spouse\'s') + ' paychecks in ' + w4Next.year + '. You get it back when you file.');
+        rows.push(w4Who(input, x.i) + ': about ' + w4Num(x.key + '.share', fmtMoney(x.pp.share)) + ' more than needed will be taken out in ' + w4Next.year + '.');
       });
       notes.step3NotShown = true;
-      return block(list(rows), after);
+      return block(list(rows) + (rows.length ? '<p>You get it back when you file.</p>' : ''), after);
     }
     if (status === 'DECREASE_STEP3' || status === 'DECREASE_STEP3_CAPPED') {
       people.forEach(function (x) {
@@ -4620,6 +4636,7 @@
   function w4NextLimitsHtml(nx) {
     var P = nx.params || {}, medi = P.fed && P.fed.addlMedicareWithholdThreshold, rate = P.fed && P.fed.addlMedicareRate;
     var items = [
+      'A child who moves into an older age group in ' + nx.year + ' is not counted that way.',
       'Extra Social Security from two employers next year is not counted, so the plan may take out a little more than needed.',
       'With two employers, each withholds the extra ' + (rate ? fmtPct(rate, 1) + ' ' : '') + 'Medicare only above ' +
         (medi ? fmtMoney(medi) : 'its threshold') + ' of its own pay, so the plan may count more as withheld than your stubs show.',
@@ -4652,9 +4669,8 @@
   function w4NextBodyHtml(input, nx) {
     var Y1 = nx.year;
     if (!nx.available) return '<p class="w4-unavailable" id="w4-next-unavailable">A plan for ' + Y1 + ' is not available in this version.</p>';
-    var assume = '<ul class="w4-assume" id="w4-assume"><li>Assumes your pay, family and deductions in ' + Y1 + ' are what you entered for ' + input.year + '. ' +
-      'A child who moves into an older age group in ' + Y1 + ' is not counted that way.</li><li>Assumes each paycheck in ' + Y1 + ' takes out what your latest one did, ' +
-      'until your new forms start. Employers change their tables in January, so check again after your first paycheck in ' + Y1 + '.</li></ul>';
+    var assume = '<ul class="w4-assume" id="w4-assume"><li>Assumes ' + Y1 + ' looks like what you entered for ' + input.year + '.</li>' +
+      '<li>Assumes each paycheck takes out what your latest one did. Check again after your first ' + Y1 + ' paycheck.</li></ul>';
     var limits = w4NextLimitsHtml(nx), plan = nx.plan, x = nx.input;
     if (!plan) return '<div class="w4-out" data-w4-state="empty">' + assume + limits + '</div>';
     var notes = {}, multi = plan.returns.length > 1, body, lines, how;
@@ -4675,6 +4691,7 @@
     if (notes.provisional) how.push('The ' + Y1 + ' federal and New York penalty forms are not out yet, so this uses the rules published so far.');
     var count = plan.returns.some(function (rp) { return rp.status === 'READY'; }) ? w4NextCountLine(nx) : null;
     if (count) how.push(count);
+    how.push('Employers change their tables in January.');
     return '<div class="w4-out" data-w4-state="plan">' + assume + body +
       (lines.length ? '<ul class="w4-notes">' + lines.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>' : '') +
       (how.length ? '<details class="w4-limits w4-how" id="w4-next-how" data-open-key="w4-next-how"' + (openDetails['w4-next-how'] ? ' open' : '') + '>' +

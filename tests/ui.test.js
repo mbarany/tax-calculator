@@ -3845,7 +3845,9 @@ test('plan for next year: cases 1 to 9 of 18.14 give the section\'s plan and the
   assert.deepStrictEqual([r.plan.returns[0].penalty_free.fed, r.plan.returns[0].penalty_free.nj], [556, 144]);
   assert.strictEqual(r.shown['0.fed.s0.extra_per_check'], '$60');
   assert.strictEqual(r.shown['0.fed.s0.checks'], '26');
-  assert.ok(/add \$60 per paycheck to what is there now, for 26 paychecks\./.test(r.text), r.text);
+  assert.ok(r.text.includes('You: Form W-4, Step 4(c): add $60 per paycheck to what is there now.') && !/for 26 paychecks/.test(r.text), r.text);
+  assert.ok(/Paychecks with the extra: <b data-w4n="0\.fed\.s0\.checks">26<\/b>\./.test(r.html.slice(r.html.indexOf('id="w4-next-how"'))), 'the count is in How this is figured');
+  assert.ok(!/class="w4-tag"/.test(r.html), 'no status tag next year: the line says what to do');
   assert.ok(r.text.includes('Counts 26 paychecks in 2027. If you get one more (27 every two weeks or 53 weekly), you get a little back.'), 'P8');
   assert.ok(r.text.includes('on track to be taken out in 2027 $6,500'), 'P12');
   assert.ok(!/In January/.test(r.text) && !/Assumes each remaining paycheck/.test(r.text) && !r.html.includes('w4-copy'), 'P11: no January note, no copy button');
@@ -3854,8 +3856,9 @@ test('plan for next year: cases 1 to 9 of 18.14 give the section\'s plan and the
   const fed = r.plan.returns[0].fed;
   assert.strictEqual(fed.status, 'DECREASE_STEP3');
   assert.deepStrictEqual([fed.people[0].share, fed.people[1].share], [2541, 1760]);
-  assert.ok(r.text.includes('Federal: about $2,541 more than needed will be taken out of your paychecks in 2027. You get it back when you file.'), 'P15 you');
-  assert.ok(r.text.includes('Federal: about $1,760 more than needed will be taken out of your spouse\'s paychecks in 2027. You get it back when you file.'), 'P15 spouse');
+  assert.ok(r.text.includes('You: about $2,541 more than needed will be taken out in 2027.'), 'P15 you');
+  assert.ok(r.text.includes('Your spouse: about $1,760 more than needed will be taken out in 2027.'), 'P15 spouse');
+  assert.strictEqual((r.text.match(/You get it back when you file\./g) || []).length, 1, 'P15: said once');
   assert.ok(r.text.includes('How to lower federal withholding with Step 3 of Form W-4 is not shown for 2027: the 2027 form is a draft and the IRS has not published its 2027 instructions for it.'));
   assert.ok(!/step3_add/.test(r.html) && !/Step 3 of Form W-4, add/.test(r.text) && !/If your W-4 is from before/.test(r.text), 'no Step 3 amount');
   assert.deepStrictEqual([r.plan.returns[0].ny.status, pp(r.plan, 0, 'ny', 0).over_per_check], ['OVER_WITHHELD', 29]);
@@ -3891,12 +3894,12 @@ test('plan for next year: cases 1 to 9 of 18.14 give the section\'s plan and the
   // Case 6 and 6b: decreases.
   r = c(6);
   assert.deepStrictEqual([r.plan.returns[0].fed.status, pp(r.plan, 0, 'fed', 0).share, r.plan.returns[0].fed.balance_after], ['DECREASE_STEP3', 2085, 0]);
-  assert.ok(r.text.includes('Federal: about $2,085 more than needed will be taken out of your paychecks in 2027.'));
+  assert.ok(r.text.includes('You: about $2,085 more than needed will be taken out in 2027. You get it back when you file.'));
   assert.strictEqual(pp(r.plan, 0, 'nj', 0).over_per_check, 21);
   r = c('6b');
   assert.deepStrictEqual([r.plan.returns[0].fed.status, r.plan.returns[0].fed.balance_after, pp(r.plan, 0, 'fed', 1).share], ['DECREASE_STEP3_CAPPED', -4701, 0]);
   assert.strictEqual((r.text.match(/more than needed will be taken out/g) || []).length, 1, 'only a person with a share above 0');
-  assert.ok(!/your spouse's paychecks in 2027/.test(r.text));
+  assert.ok(!/Your spouse: about/.test(r.text));
   assert.deepStrictEqual([pp(r.plan, 0, 'nj', 0).extra_per_check, r.plan.returns[0].nj.extra_total], [2, 52]);
   // Case 7: 27 paydays; the plan counts 26.
   r = c(7);
@@ -3926,8 +3929,12 @@ test('plan for next year: P2 lines, the provisional mark and its closed list of 
   const listed = [...r.head.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => unescape(m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'')));
   assert.deepStrictEqual(listed, items, 'verbatim, in order');
   assert.ok(r.head.endsWith('<p>These use the 2026 amounts until the 2027 ones are published.</p></details>'));
-  for (const line of ['Assumes your pay, family and deductions in 2027 are what you entered for 2026. A child who moves into an older age group in 2027 is not counted that way.',
-    'Assumes each paycheck in 2027 takes out what your latest one did, until your new forms start. Employers change their tables in January, so check again after your first paycheck in 2027.']) {
+  assert.ok(r.html.includes('<ul class="w4-assume" id="w4-assume"><li>Assumes 2027 looks like what you entered for 2026.</li>' +
+    '<li>Assumes each paycheck takes out what your latest one did. Check again after your first 2027 paycheck.</li></ul>'), 'P2: two lines, nothing else');
+  assert.ok(r.html.slice(r.html.indexOf('id="w4-next-limits"')).includes('<li>A child who moves into an older age group in 2027 is not counted that way.</li>'), 'age groups: in the not-covered fold');
+  assert.ok(r.html.slice(r.html.indexOf('id="w4-next-how"'), r.html.indexOf('id="w4-next-limits"')).includes('<li>Employers change their tables in January.</li>'), 'tables: in How this is figured');
+  for (const line of ['Assumes 2027 looks like what you entered for 2026.',
+    'Assumes each paycheck takes out what your latest one did. Check again after your first 2027 paycheck.']) {
     assert.ok(r.text.includes(line), line);
     assert.ok(nextPage({ 's0-work': 'NJ', 's0-salary': '50,000' }).text.includes(line), 'shown with no entry too');
   }
@@ -3935,12 +3942,41 @@ test('plan for next year: P2 lines, the provisional mark and its closed list of 
   // The penalty-free provisional sentence names 2027.
   assert.ok(r.text.includes('The 2027 federal and New York penalty forms are not out yet, so this uses the rules published so far.'), 'P4 penalty sentence');
 });
+test('plan for next year: short box labels with a full accessible name per person (P1, Next year 25)', () => {
+  const r = nextPage(CASE0), form = r.p.el('sections').innerHTML;
+  for (const [i, whose] of [[0, 'your'], [1, 'your spouse\'s']]) {
+    const p = 's' + i + '-ps-';
+    assert.ok(form.includes('<label for="' + p + 'freq">How often paid</label><select id="' + p + 'freq" aria-label="' +
+      (i ? 'How often is your spouse paid?' : 'How often are you paid?') + '"'), 'how often ' + i);
+    assert.ok(form.includes('<p class="w4-pc-head" id="' + p + 'pc-head">Income tax on ' + whose + ' latest paycheck</p>'), 'line over the boxes ' + i);
+    for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) {
+      const name = { fed: 'Federal', ny: 'New York State', nyc: 'New York City', yonkers: 'Yonkers', nj: 'New Jersey' }[k];
+      assert.ok(form.includes('<label for="' + p + 'pc-' + k + '">' + name + '</label>'), 'short label ' + p + k);
+      assert.ok(form.includes('id="' + p + 'pc-' + k + '" aria-label="' + name + ' income tax on ' + whose + ' latest paycheck"'), 'accessible name ' + p + k);
+    }
+  }
+});
+test('plan for next year: the page builder\'s five readings (Next year 26)', () => {
+  // 1. The Step 3 note names the draft only while the plan year lists unpublished items (see also the 2025 page test below).
+  let r = nextPage(CASE0);
+  assert.ok(r.text.includes('is not shown for 2027: the 2027 form is a draft'));
+  // 2. Two schedules: the count sentence names each person's count.
+  assert.ok(r.text.includes('Counts 26 paychecks in 2027 for you and 24 for your spouse.'));
+  // 3. "Who takes the extra" goes to next year only with a next-year stub.
+  const noStub = nextPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '104,000', 's1-salary': '72,000' }, { share: 'you' });
+  assert.ok(!('withholdingPlan' in plain(noStub.nx.input)), 'no next-year stub: no share');
+  // 5. The spouse's clamp message names the spouse.
+  r = nextPage(Object.assign({}, CASE0, { 's1-ps-next': '30' }));
+  const pw5 = r.p.recalc().checks.filter(x => x.kind === 'w4-plan-count');
+  assert.deepStrictEqual(plain(pw5.map(x => [x.field, x.text])), [['s1-ps-next', 'Your spouse: paychecks before the new form starts can be at most 24; 24 was used.']]);
+  // 4 is the catch-up January note test: the 16.14 wording when no plan can be worked out.
+});
 test('plan for next year: tax year 2025 plans 2026 with no provisional mark; no plan year or a failing calculation shows P5', () => {
   let r = nextPage(Object.assign({}, CASE0), { year: 2025 });
   assert.strictEqual(r.nx.year, 2026);
   assert.strictEqual(r.nx.input.year, 2026);
   assert.strictEqual(r.head, '<h3 class="w4-next-title" id="w4-next-title">Plan for 2026</h3>', 'PARAMS[2026] lists nothing provisional');
-  assert.ok(r.text.includes('Assumes your pay, family and deductions in 2026 are what you entered for 2025.'));
+  assert.ok(r.text.includes('Assumes 2026 looks like what you entered for 2025.'));
   assert.ok(r.text.includes('How to lower federal withholding with Step 3 of Form W-4 is not shown for 2026.'), 'no draft reason for a published form');
   assert.ok(!/draft/.test(r.text));
   assert.strictEqual(r.p.el('s0-ps-next-label').textContent, 'Paychecks in 2026 paid before your new form starts');
