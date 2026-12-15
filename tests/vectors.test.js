@@ -4487,19 +4487,26 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
 {
   const same = (name, actual, expected) => check(name, JSON.stringify(actual), JSON.stringify(expected));
   const TAXES = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
-  const stage = (filingStatus, home, people, returns, withholdingPlan) =>
-    I.planNextYear({ year: 2027, filingStatus, home, people, returns, withholdingPlan });
+  const stageY = (year, filingStatus, home, people, returns, withholdingPlan) =>
+    I.planNextYear({ year, filingStatus, home, people, returns, withholdingPlan });
+  const stage = (filingStatus, home, people, returns, withholdingPlan) => stageY(2027, filingStatus, home, people, returns, withholdingPlan);
   const person = (workState, salary, nextYear, extra) => Object.assign({ workState, salary, yonkersWorker: false, k401: 0,
     healthPremiums: 0, healthFsa: 0, hsa: 0, dcfsa: 0, nextYear }, extra || {});
   // tax(name, t, { key: value }) checks each named TaxNext key; fields(name, t, [ {FieldNext keys} ]) each person.
   const tax = (name, t, exp) => { for (const k of Object.keys(exp)) same(`${name} ${k}`, t[k], exp[k]); };
   const field = (name, t, i, exp) => { for (const k of Object.keys(exp)) same(`${name} person ${i} ${k}`, t.people[i][k], exp[k]); };
   const head = (name, plan, exp) => same(`${name} headline`, plan.headline, exp);
-  const notApplicable = (name, ro, js) => js.forEach(j => tax(`${name} ${j}`, ro[j], { status: 'NOT_APPLICABLE', route: 'NONE',
-    exactBlockedBy: null, simpleBlockedBy: null, projected: null, balance: null, balanceAfter: null }));
+  // 20.4.3 (Simple plan 14): every row of a NOT_APPLICABLE tax shows paychecks 0, whatever Question 2 holds.
+  const notApplicable = (name, ro, js) => js.forEach(j => {
+    tax(`${name} ${j}`, ro[j], { status: 'NOT_APPLICABLE', route: 'NONE',
+      exactBlockedBy: null, simpleBlockedBy: null, projected: null, balance: null, balanceAfter: null });
+    same(`${name} ${j} rows`, ro[j].people.map(f => [f.line, f.share, f.paychecks, f.add, f.current, f.write]),
+      ro[j].people.map(() => ['NONE', 0, 0, 0, null, null]));
+  });
   const all = [];   // every plan, with how to rebuild it, for the invariants below
   const keep = (plan, args) => { all.push({ plan, args }); return plan; };
-  const run20 = (fs, home, people, returns, wp) => keep(stage(fs, home, people, returns, wp), [fs, home, people, returns, wp]);
+  const run20 = (fs, home, people, returns, wp) => keep(stage(fs, home, people, returns, wp), [fs, home, people, returns, wp, 2027]);
+  const run20Y = (year, fs, home, people, returns, wp) => keep(stageY(year, fs, home, people, returns, wp), [fs, home, people, returns, wp, year]);
 
   // Case 1: simple route, increase.
   const c1ny = (extra) => Object.assign({ priorSalary: 78000, priorWithheld: { fed: 6500, nj: 2080 }, paychecks: 26 }, extra || {});
@@ -4570,6 +4577,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     tax('20 case 4 nj', r.nj, { status: 'DECREASE', route: 'EXACT', projected: 4837, balance: -1229, balanceAfter: -449 });
     field('20 case 4 nj', r.nj, 0, { line: 'NJW4_LINE5', current: 3000, write: 0 });
     head('20 case 4', p, { kind: 'REFUND', owe: 0, back: 3824, after: 'REFUND', afterBack: 449 });
+    notApplicable('20 case 4', r, ['ny', 'nyc', 'yonkers']);
   }
 
   // Case 5: a raise with no forms.
@@ -4639,6 +4647,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     field('20 case 9 nj', r.nj, 0, { line: 'NONE', add: 0 });
     field('20 case 9 nj', r.nj, 1, { line: 'NJW4_LINE5', add: 27 });
     head('20 case 9', p, { kind: 'OWE', owe: 2541, back: 774, after: 'REFUND', afterBack: 774 });
+    notApplicable('20 case 9', r, ['nyc', 'yonkers']);
   }
 
   // Case 10 and 10b: joint, one raise with forms, the other unchanged.
@@ -4749,6 +4758,63 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     check('20 stage not requested', stage('single', 'NJ', [person('NJ', 78000, undefined)], c1vals), null);
   }
 
+  // Case 16: a federal cut to $0 where the dollar reading is the smaller (plan year 2026).
+  {
+    const p = run20Y(2026, 'single', 'NJ', [person('NJ', 17978.20, { priorSalary: 17978.20, paychecks: 26,
+      w4: { status: 'single', step4c: 3.23 }, njw4: { filingBox: 1 } }, { dcfsa: 5000 })], [{ fed_total_tax: -502, nj_total_tax: 0 }]);
+    const r = p.returns[0];
+    tax('20 case 16 fed', r.fed, { status: 'DECREASE', reason: 'NONE', route: 'EXACT', exactBlockedBy: null, tax: -502, projected: 78,
+      balance: -580, balanceAfter: -502, tolerance: 25, readingGap: 6 });
+    field('20 case 16 fed', r.fed, 0, { line: 'W4_STEP4C', share: 580, paychecks: 26, add: 0, current: 323, write: 0 });
+    same('20 case 16 fed readings with 3.23', [I.fedPaycheck(2026, 49916, 26, 'single', false, 0, 0, 0, 323, false),
+      I.fedPaycheck(2026, 49916, 26, 'single', false, 0, 0, 0, 323, true)], [323, 300]);
+    same('20 case 16 fed readings with 0', [I.fedPaycheck(2026, 49916, 26, 'single', false, 0, 0, 0, 0, false),
+      I.fedPaycheck(2026, 49916, 26, 'single', false, 0, 0, 0, 0, true)], [0, 0]);
+  }
+
+  // Case 17: a federal cut to $0 of an amount with cents (NY6).
+  const c17people = (step4c) => [person('NJ', 91000, { priorSalary: 91000, paychecks: 26, w4: { status: 'single', step2: true, step4c },
+    njw4: { filingBox: 1, line5: 30 } })];
+  {
+    const p = run20('single', 'NJ', c17people(407.78), c6vals);
+    const r = p.returns[0];
+    tax('20 case 17 fed', r.fed, { status: 'DECREASE', reason: 'NONE', route: 'EXACT', tax: 10915, projected: 26624, balance: -15709,
+      balanceAfter: -5101, tolerance: 25, readingGap: 6 });
+    field('20 case 17 fed', r.fed, 0, { line: 'W4_STEP4C', share: 15709, paychecks: 26, current: 40778, write: 0 });
+    tax('20 case 17 nj', r.nj, { status: 'DECREASE', route: 'EXACT', projected: 4837, balance: -1229, balanceAfter: -449 });
+    field('20 case 17 nj', r.nj, 0, { line: 'NJW4_LINE5', current: 3000, write: 0 });
+    notApplicable('20 case 17', r, ['ny', 'nyc', 'yonkers']);
+    head('20 case 17', p, { kind: 'REFUND', owe: 0, back: 16938, after: 'REFUND', afterBack: 5550 });
+    const again = stage('single', 'NJ', c17people(0), c6vals).returns[0].fed;
+    tax('20 case 17 rerun with Step 4(c) 0', again, { route: 'EXACT', projected: 16016, balance: -5101 });
+    same('20 case 17 fed readings', [40778, 0].map(c => [false, true].map(d => I.fedPaycheck(2027, 350000, 26, 'single', true, 0, 0, 0, c, d))),
+      [[102422, 102400], [61644, 61600]]);
+  }
+
+  // Case 18 and 18b: a choice that is present but not a listed value.
+  {
+    const nw4 = 'Spouse 1 next-year w4.status is not valid; that form is not used.';
+    const p = run20('single', 'NJ', [person('NJ', 78000, c1ny({ paychecks: 26, w4: { status: 'Single' } }))], c1vals);
+    const r = p.returns[0];
+    same('20 case 18 warnings', p.warnings, [nw4]);
+    tax('20 case 18 fed', r.fed, { status: 'INCREASE', route: 'SIMPLE', exactBlockedBy: 'FORM_ENTRY_INVALID', exactBlockedSpouse: 0,
+      simpleBlockedBy: null, tax: 8055, projected: 6500, balance: 1555, balanceAfter: -5, tolerance: 25, readingGap: 0 });
+    field('20 case 18 fed', r.fed, 0, { line: 'W4_STEP4C', share: 1555, paychecks: 26, add: 60, current: null, write: null });
+    tax('20 case 18 nj', r.nj, { status: 'INCREASE', route: 'SIMPLE', exactBlockedBy: 'FORMS_MISSING', exactBlockedSpouse: 0,
+      projected: 2080, balance: 700, balanceAfter: -2 });
+    field('20 case 18 nj', r.nj, 0, { line: 'NJW4_LINE5', add: 27 });
+    notApplicable('20 case 18', r, ['ny', 'nyc', 'yonkers']);
+    head('20 case 18', p, { kind: 'OWE', owe: 2255, back: 0, after: 'EVEN', afterBack: 0 });
+    const b = run20('single', 'NJ', [person('NJ', 78000, c1ny({ paychecks: 10, w4: { status: 'Single' } }))], c1vals);
+    same('20 case 18b warnings', b.warnings, [nw4]);
+    tax('20 case 18b fed', b.returns[0].fed, { status: 'INCREASE', route: 'SIMPLE', exactBlockedBy: 'PAYCHECKS_NOT_COVERED',
+      exactBlockedSpouse: 0, balanceAfter: -5 });
+    field('20 case 18b fed', b.returns[0].fed, 0, { add: 156, paychecks: 10 });
+    tax('20 case 18b nj', b.returns[0].nj, { route: 'SIMPLE', exactBlockedBy: 'FORMS_MISSING', exactBlockedSpouse: 0, balanceAfter: 0 });
+    field('20 case 18b nj', b.returns[0].nj, 0, { add: 70 });
+    notApplicable('20 case 18b', b.returns[0], ['ny', 'nyc', 'yonkers']);
+  }
+
   // NY1, NY2: the plan never moves other outputs (whole households, every status).
   {
     const base = { year: 2027, home: 'NJ', interest: 4000, withholdingPlan: { extraShareA: 0.3 } };
@@ -4778,8 +4844,10 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       }
       if (t.status === 'DECREASE') {
         check(`${nm} NY5 bound`, t.balance < t.balanceAfter && t.balanceAfter <= 0, true);
-        t.people.forEach(f => { if (f.write !== null) check(`${nm} NY5 write`, f.write >= 0 && f.write <= f.current, true); });
+        check(`${nm} NY5 some field`, t.people.some(f => f.write !== null), true);
+        t.people.forEach(f => { if (f.write !== null) check(`${nm} NY5 write`, f.write >= 0 && f.write < f.current, true); });
       }
+      if (t.status === 'OVER_WITHHELD') check(`${nm} OVER_WITHHELD balanceAfter`, t.balanceAfter, t.balance);
       if (t.route === 'SIMPLE') {
         const first = args[2][ro.people[0]].nextYear.priorWithheld[j];
         check(`${nm} NY9`, t.projected, Math.floor(Math.round(first * 100) / 100 + 0.5));
@@ -4791,9 +4859,10 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
           const ny = people[f.spouse].nextYear, [g, k] = LINE[j];
           ny[g] = Object.assign({}, ny[g], { [k]: f.write / 100 });
         });
-        const again = stage(args[0], args[1], people, args[3], args[4]).returns[r][j];
+        const again = stageY(args[5], args[0], args[1], people, args[3], args[4]).returns[r][j];
         check(`${nm} NY6 balance`, again.balance, t.balanceAfter);
-        check(`${nm} NY6 route`, again.route, t.route);
+        check(`${nm} NY6 route`, again.route, 'EXACT');
+        check(`${nm} NY6 tax`, again.tax, t.tax);
       }
     }));
   });

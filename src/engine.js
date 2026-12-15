@@ -3842,7 +3842,7 @@
     function exactBlock(p, j, role) {
       if (!PC) return 'NO_TABLES';
       if (p.ny === null || p.P === null) return 'PAYCHECKS_MISSING';
-      // Check 4 before check 3: spec 20.11 case 14 gives nj FORMS_MISSING at 10 paychecks.
+      // Spec 20.4.3 table order, checks 3 to 7 (case 14: nj FORMS_MISSING at 10 paychecks).
       var form = formFor(p, j, role);
       if (formMissing(p, form)) return 'FORMS_MISSING';
       if (p.N === null) return 'PAYCHECKS_NOT_COVERED';
@@ -3851,10 +3851,17 @@
       if (j === 'yonkers' && p.yonkersWorker && yonkersV(p) < yonkersLastEdge(p.N)) return 'YONKERS_LOW_PAY';
       return null;
     }
-    // 20.5.1: the readings per paycheck (cents, BigInt) for an R/O person on the exact route.
-    function readings(p, j, role) {
+    // 20.5.1: the readings per paycheck (cents, BigInt) for an R/O person on the exact route;
+    // lineCents, when given, replaces the person's change line for j (x_ij(v)).
+    function readings(p, j, role, lineCents) {
       if (role.kind === 'O') return [B0];
       var c = p.ny, N = p.N, w = p.wFed, out = [];
+      if (lineCents !== undefined) {
+        var lk = NEXT_LINE_KEYS[j];
+        c = Object.assign({}, c);
+        c[lk[0]] = Object.assign({}, c[lk[0]]);
+        c[lk[0]][lk[1]] = lineCents;
+      }
       function b(x) { return big(x); }
       if (j === 'fed') {
         var W = c.w4;
@@ -3919,7 +3926,11 @@
         var roles = {};
         work.forEach(function (p) { roles[p.index] = helperRole(p, j, H); });
         var RO = work.filter(function (p) { return roles[p.index].kind !== null; });
-        if (!RO.length && T === B0) { t.status = 'NOT_APPLICABLE'; finish(); return; }
+        if (!RO.length && T === B0) {
+          t.status = 'NOT_APPLICABLE';
+          ppl.forEach(function (i) { fields[i].paychecks = 0; });                                   // 20.4.3, Simple plan 14
+          finish(); return;
+        }
 
         // 20.4.3 routes.
         for (var q = 0; q < RO.length; q++) {
@@ -3988,21 +3999,28 @@
         if (!exact) { t.reason = 'SIMPLE_VIEW'; finish(); return; }
         var E2 = E.filter(function (p) { return cur(p) > B0; });
         if (!E2.length) { t.reason = 'NO_EXTRA_ON_FORM'; finish(); return; }
-        var xs = nextSplit(-balance, E2, weights(E2)), cutTotal = B0, cuts = {};
+        // 20.5.4 steps 1 to 4 (Simple plan 17): the drop is recomputed by calling section 19 again, never subtracted.
+        var xs = nextSplit(-balance, E2, weights(E2)), dropTotal = B0, cuts = {};
         E2.forEach(function (p) {
-          var Pb = big(p.P), cut = bmin(cur(p), B100 * floorDiv(xs[p.index], Pb));
+          var Pb = big(p.P), c0 = cur(p), cut = bmin(c0, B100 * floorDiv(xs[p.index], Pb)), D = B0;
           fields[p.index].share = Number(xs[p.index]);
+          if (cut > B0) {
+            var role = roles[p.index];
+            D = readings(p, j, role).reduce(bmin) - readings(p, j, role, c0 - cut).reduce(bmin);
+            if (D === B0) cut = B0;
+          }
           cuts[p.index] = cut;
-          cutTotal += cut * Pb;
+          dropTotal += D * Pb;
         });
-        if (cutTotal === B0) { t.reason = 'UNDER_A_DOLLAR'; finish(); return; }
+        var after = T - floorDiv(C - dropTotal + B50, B100);                                         // C' >= 0
+        if (after === balance) { t.reason = 'UNDER_A_DOLLAR'; finish(); return; }
         t.status = 'DECREASE';
         E2.forEach(function (p) {
           if (cuts[p.index] === B0) return;
           var fl = fields[p.index], c0 = cur(p);
           fl.line = roles[p.index].line; fl.current = Number(c0); fl.write = Number(c0 - cuts[p.index]);
         });
-        t.balanceAfter = Number(T - floorDiv(C - cutTotal + B50, B100));
+        t.balanceAfter = Number(after);
         finish();
       });
       return out;
