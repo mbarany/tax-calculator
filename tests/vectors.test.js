@@ -4371,6 +4371,118 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   check('browser global', typeof globalThis.TaxEngine.computeTaxes, 'function');
 }
 
+// ============================================================ employer withholding per paycheck (spec 19.12)
+{
+  const fedP = I.fedPaycheck, nys = I.nysPaycheck, nyc = I.nycPaycheck, ykR = I.yonkersResidentPaycheck;
+  const ykN = I.yonkersNonresidentPaycheck, nj = I.njPaycheck, njNY = I.njAtNewYorkEmployer;
+  // 19.3 wage base example and spreading
+  const wb = I.paycheckWithholdingWages(400000, 30000, 10000, 5000, 7500, 0);
+  check('19.3 federal w', wb.fed, 347500);
+  check('19.3 New York w', wb.ny, 347500);
+  check('19.3 New Jersey w', wb.nj, 370000);
+  check('19.3 401(k) 7,800 over 26', I.paycheckShare(780000, 26), 30000);
+  check('19.3 HSA 1,000 over 26', I.paycheckShare(100000, 26), 3846);
+  check('19.3 HSA 1,000 over 26 as printed', I.paycheckShare(100000, 26), 4346,
+    'spec 19.3 prints floor(226,000 / 52) = 4,346; by 19.2 it is floor((2 x 100,000 + 26) / 52) = floor(200,026 / 52) = 3,846 (100,000 / 26 = 3,846.15)');
+  // 19.12.1 federal: (year, w, N, status, box, step3, step4a, step4b, step4c, roundToDollar)
+  check('F1', fedP(2027, 230769, 26, 'single', false, 0, 0, 0, 0, false), 19046);
+  check('F2', fedP(2027, 500000, 24, 'joint', false, 460000, 0, 0, 5000, false), 27100);
+  check('F3', fedP(2027, 1500000, 12, 'joint', true, 0, 0, 1000000, 0, false), 243125);
+  check('F4', fedP(2026, 30000, 52, 'hoh', false, 0, 0, 0, 0, false), 0);
+  check('F5', fedP(2026, 100000, 52, 'hoh', true, 0, 200000, 0, 0, false), 10912);
+  check('F6', fedP(2027, 4000000, 26, 'single', true, 0, 0, 0, 0, false), 1380744);
+  check('F6 round to dollar', fedP(2027, 4000000, 26, 'single', true, 0, 0, 0, 0, true), 1380700);
+  check('F7', fedP(2027, 100000, 26, 'single', false, 440000, 0, 0, 2000, false), 2000);
+  check('F8', fedP(2026, 230769, 26, 'single', false, 0, 0, 0, 0, false), 19308);
+  // 19.12.2 New York State: (year, w, N, status, allowances, line3, nyPercent)
+  check('N1', nys(2027, 500000, 24, 'single', 1, 0, 10000).total, 25391);
+  check('N1b', nys(2026, 500000, 24, 'single', 1, 0, 10000).total, 25850);
+  const n2 = nys(2027, 300000, 26, 'married', 2, 1500, 10000);
+  check('N2 base', n2.base, 13236);
+  check('N2 total', n2.total, 14736);
+  check('N3', nys(2027, 14000, 52, 'single', 0, 0, 10000).total, 0);
+  check('N4', nys(2027, 400000, 26, 'single', 1, 0, 4000).total, 6132);
+  check('N5', nys(2027, 4500000, 26, 'single', 0, 0, 10000).total, 467276);
+  check('N6', nys(2026, 1250000, 12, 'single', 3, 0, 10000).total, 69265);
+  check('N7', nys(2027, 4524795, 24, 'single', 1, 0, 10000).total, 469184);
+  check('N8', nys(2027, 4175000, 26, 'single', 1, 0, 10000).total, 302886);
+  check('N9', nys(2027, 4176720, 26, 'single', 1, 0, 10000).total, 433092);
+  const n10 = nys(2026, 300000, 26, 'married', 2, 1500, 10000);
+  check('N10 base', n10.base, 13498);
+  check('N10 total', n10.total, 14998);
+  // 19.12.3 New York City: (year, w, N, status, allowances, line4)
+  check('C1', nyc(2027, 500000, 24, 'single', 1, 0).total, 18880);
+  check('C2', nyc(2027, 5000000, 12, 'married', 3, 0).total, 206873);
+  check('C3', nyc(2027, 15000, 26, 'single', 0, 0).total, 0);
+  const c4 = nyc(2027, 120000, 52, 'married', 2, 1000);
+  check('C4 base', c4.base, 3891);
+  check('C4 total', c4.total, 4891);
+  check('C5 2026', nyc(2026, 300000, 26, 'single', 0, 0).total, 10724);
+  check('C5 2027', nyc(2027, 300000, 26, 'single', 0, 0).total, 10724);
+  check('C6', nyc(2027, 10000000, 12, 'single', 0, 0).total, 420612);
+  // 19.12.4 Yonkers resident: (year, w, N, status, allowances, line5)
+  const y1 = ykR(2027, 500000, 24, 'single', 1, 0);
+  check('Y1 stateBase', y1.stateBase, 25391);
+  check('Y1', y1.total, 4253);
+  const y2 = ykR(2027, 5000000, 12, 'married', 3, 0);
+  check('Y2 stateBase', y2.stateBase, 362201);
+  check('Y2', y2.total, 60669);
+  const y3 = ykR(2027, 14000, 52, 'single', 0, 500);
+  check('Y3 base', y3.base, 0);
+  check('Y3', y3.total, 500);
+  const y4 = ykR(2026, 300000, 26, 'single', 0, 0);
+  check('Y4 stateBase', y4.stateBase, 14028);
+  check('Y4', y4.total, 2350);
+  const y4b = ykR(2027, 300000, 26, 'single', 0, 0);
+  check('Y4b stateBase', y4b.stateBase, 13756);
+  check('Y4b', y4b.total, 2304);
+  check('Y5', ykR(2027, 4500000, 26, 'single', 0, 0).total, 78269);
+  const y6 = ykR(2027, 250000, 26, 'married', 1, 750);
+  check('Y6 stateBase (IT-2104 line 3 not in it)', y6.stateBase, 10790);
+  check('Y6', y6.total, 2557);
+  // 19.12.5 Yonkers nonresident: (w, N, yonkersPercent), the same in 2026 and 2027
+  [2026, 2027].forEach(y => {
+    check(`R1 ${y}`, ykN(7500, 52, 10000, y), 0);
+    check(`R2 ${y}`, ykN(20000, 52, 10000, y), 81);
+    check(`R3 ${y}`, ykN(40000, 24, 10000, y), 138);
+    check(`R4 ${y}`, ykN(100000, 26, 10000, y), 481);
+    check(`R5 ${y}`, ykN(1000000, 12, 10000, y), 5000);
+    check(`R6 ${y}`, ykN(300000, 26, 5000, y), 750);
+    check(`R7 ${y}`, ykN(15399, 26, 10000, y), 0);
+    check(`R8 ${y}`, ykN(15400, 26, 10000, y), 20);
+  });
+  check('R2 year omitted', ykN(20000, 52, 10000), 81);
+  // 19.12.6 New Jersey: (w, N, rate, allowances, line5), the same in 2026 and 2027
+  [2026, 2027].forEach(y => {
+    check(`J1 ${y}`, nj(230769, 26, 'A', 0, 0, y).total, 7795);
+    check(`J2 ${y}`, nj(461538, 26, 'B', 2, 0, y).total, 15916);
+    const j3 = nj(60000, 26, 'A', 16, 1000, y);
+    check(`J3 base ${y}`, j3.base, 0);
+    check(`J3 ${y}`, j3.total, 1000);
+    check(`J4 ${y}`, nj(500000, 24, 'C', 1, 0, y).total, 19559);
+    check(`J5 ${y}`, nj(800000, 12, 'D', 3, 0, y).total, 28818);
+    const j6 = nj(150000, 52, 'E', 0, 2500, y);
+    check(`J6 base ${y}`, j6.base, 5951);
+    check(`J6 ${y}`, j6.total, 8451);
+    check(`J7 ${y}`, nj(4000000, 26, 'B', 2, 0, y).total, 325342);
+    check(`J8 ${y}`, nj(76900, 26, 'A', 0, 0, y).total, 1154);
+    check(`J9 ${y}`, nj(76901, 26, 'A', 0, 0, y).total, 1200);
+  });
+  check('J1 year omitted', nj(230769, 26, 'A', 0, 0).total, 7795);
+  // 19.12.7 New Jersey resident at a New York employer (2027, single, 0 allowances, Rate A, biweekly)
+  const x1ny = nys(2027, 500000, 26, 'single', 0, 0, 10000), x1nj = nj(500000, 26, 'A', 0, 0, 2027);
+  check('X1 nysBase', x1ny.base, 26585);
+  check('X1 njBase', x1nj.base, 26105);
+  check('X1', njNY(x1nj.base, x1ny.base, x1ny.total), 0);
+  const x2ny = nys(2027, 826923, 26, 'single', 0, 0, 10000), x2nj = nj(826923, 26, 'A', 0, 0, 2027);
+  check('X2 nysBase', x2ny.base, 48710);
+  check('X2 njBase', x2nj.base, 48990);
+  check('X2', njNY(x2nj.base, x2ny.base, x2ny.total), 280);
+  const x3ny = nys(2027, 826923, 26, 'single', 0, 2000, 10000);
+  check('X3 nysTotal', x3ny.total, 50710);
+  check('X3', njNY(x2nj.base, x3ny.base, x3ny.total), 0);
+}
+
 // ============================================================ report
 const disputed = failures.filter(f => f.disputed), real = failures.filter(f => !f.disputed);
 for (const f of real) console.log(`FAIL  ${f.name}: got ${f.actual}, expected ${f.expected}`);

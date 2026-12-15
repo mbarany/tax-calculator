@@ -1323,6 +1323,94 @@
       ]
     }
   };
+  // ---------------------------------------------------------------------------
+  // EMPLOYER WITHHOLDING PER PAYCHECK (docs/spec.md section 19): PARAMS[year].paycheck.
+  // All amounts in cents. Rates: federal whole percent, New York ten-thousandths,
+  // New Jersey thousandths (spec 19.2). Rows are [lower edge, base amount, rate] unless noted.
+  // Sources: research/35, source ids K1 to K24 (spec 19.11).
+  // ---------------------------------------------------------------------------
+  (function () {
+    var PER_PERIOD_TABLES_IDENTICAL_2026_2027 = {
+      // R35 K14 (2026), K11 and K12 (2027): Tables B and C, per pay period, identical in both years (spec 19.11.2).
+      nysTableB: { single: { 52: 14230, 26: 28460, 24: 30835, 12: 61670 }, married: { 52: 15290, 26: 30580, 24: 33125, 12: 66250 } },
+      nycTableB: { single: { 52: 9615, 26: 19230, 24: 20835, 12: 41670 }, married: { 52: 10575, 26: 21150, 24: 22915, 12: 45830 } },
+      tableC: { 52: 1925, 26: 3850, 24: 4165, 12: 8330 },
+      // R35 K14 (2026), K12 (2027): city Method 2 lines [column 1, column 4, column 5], single and married alike (spec 19.11.4).
+      nycMethod2: {12: [[0, 205, 0], [66700, 280, 1367], [72500, 325, 1533], [125000, 395, 3233], [208300, 415, 6525], [500000, 425, 18633]],
+        24: [[0, 205, 0], [33300, 280, 683], [36200, 325, 767], [62500, 395, 1617], [104200, 415, 3263], [250000, 425, 9317]],
+        26: [[0, 205, 0], [30800, 280, 631], [33400, 325, 708], [57700, 395, 1492], [96200, 415, 3012], [230800, 425, 8600]],
+        52: [[0, 205, 0], [15400, 280, 315], [16700, 325, 354], [28800, 395, 746], [48100, 415, 1506], [115400, 425, 4300]]},
+      // R35 K14, K11: Method 3 rates [at least, rate], the first from the status threshold (spec 19.11 row method3Rates).
+      nysMethod3Threshold: { single: 107755000, married: 215535000 },
+      nysMethod3Rates: [[0, 1045], [500000000, 1110], [2500000000, 1170]],
+      // R35 K14 (2026), K13 (2027): Yonkers resident surcharge 16.75%; nonresident 0.50% and Method 7
+      // lines [at least, exemption amount], null = "no tax" (spec 19.11.5).
+      yonkers: { residentRate: 1675, nonresidentRate: 5, nonresidentLines: {12: [[0, null], [33300, 25000], [83300, 16700], [166700, 8300], [250000, 0]],
+        24: [[0, null], [16700, 12500], [41700, 8300], [83300, 4200], [125000, 0]],
+        26: [[0, null], [15400, 11500], [38500, 7700], [76900, 3800], [115400, 0]],
+        52: [[0, null], [7700, 5800], [19200, 3800], [38500, 1900], [57700, 0]]} },
+      // R35 K22 page 24, K23 (tables of October 1, 2020; no 2027 edition, carried over): NJ allowance
+      // per pay period and Rate A to E rows [Over, base amount, rate] (spec 19.11.6).
+      nj: { allowance: { 52: 1920, 26: 3840, 24: 4160, 12: 8330 }, rates: {A: {12: [[0, 0, 15], [166700, 2500, 20], [291700, 5000, 39], [333300, 6600, 61], [625000, 24400, 70], [4166700, 272300, 99], [8333300, 684800, 118]],
+        24: [[0, 0, 15], [83300, 1300, 20], [145800, 2500, 39], [166700, 3300, 61], [312500, 12200, 70], [2083300, 136200, 99], [4166700, 342400, 118]],
+        26: [[0, 0, 15], [76900, 1200, 20], [134600, 2300, 39], [153800, 3100, 61], [288500, 11300, 70], [1923100, 125700, 99], [3846200, 316100, 118]],
+        52: [[0, 0, 15], [38500, 577, 20], [67300, 1154, 39], [76900, 1529, 61], [144200, 5635, 70], [961500, 62846, 99], [1923100, 158038, 118]]}, B: {12: [[0, 0, 15], [166700, 2500, 20], [416700, 7500, 27], [583300, 12000, 39], [666700, 15300, 61], [1250000, 50800, 70], [4166700, 255000, 99], [8333300, 667500, 118]],
+        24: [[0, 0, 15], [83300, 1250, 20], [208300, 3750, 27], [291700, 5999, 39], [333300, 7625, 61], [625000, 25419, 70], [2083300, 127500, 99], [4166700, 333800, 118]],
+        26: [[0, 0, 15], [76900, 1200, 20], [192300, 3500, 27], [269200, 5500, 39], [307700, 7000, 61], [576900, 23500, 70], [1923100, 117700, 99], [3846200, 308100, 118]],
+        52: [[0, 0, 15], [38500, 577, 20], [96200, 1731, 27], [134600, 2769, 39], [153800, 3519, 61], [288500, 11731, 70], [961500, 58846, 99], [1923100, 154038, 118]]}, C: {12: [[0, 0, 15], [166700, 2500, 23], [333300, 6333, 28], [416700, 8667, 35], [500000, 11583, 56], [1250000, 53585, 66], [4166700, 246083, 99], [8333300, 658583, 118]],
+        24: [[0, 0, 15], [83300, 1250, 23], [166700, 3167, 28], [208300, 4333, 35], [250000, 5792, 56], [625000, 26792, 66], [2083300, 123042, 99], [4166700, 329292, 118]],
+        26: [[0, 0, 15], [76900, 1154, 23], [153800, 2923, 28], [192300, 4000, 35], [230800, 5346, 56], [576900, 24731, 66], [1923100, 113577, 99], [3846200, 303962, 118]],
+        52: [[0, 0, 15], [38500, 577, 23], [76900, 1462, 28], [96200, 2000, 35], [115400, 2673, 56], [288500, 12365, 66], [961500, 56788, 99], [1923100, 151981, 118]]}, D: {12: [[0, 0, 15], [166700, 2500, 27], [333300, 7000, 34], [416700, 9833, 43], [500000, 13417, 56], [1250000, 55417, 65], [4166700, 245000, 99], [8333300, 657500, 118]],
+        24: [[0, 0, 15], [83300, 1250, 27], [166700, 3500, 34], [208300, 4917, 43], [250000, 6708, 56], [625000, 27708, 65], [2083300, 122500, 99], [4166700, 328750, 118]],
+        26: [[0, 0, 15], [76900, 1154, 27], [153800, 3231, 34], [192300, 4538, 43], [230800, 6192, 56], [576900, 25577, 65], [1923100, 113077, 99], [3846200, 303462, 118]],
+        52: [[0, 0, 15], [38500, 577, 27], [76900, 1615, 34], [96200, 2269, 43], [115400, 3096, 56], [288500, 12788, 65], [961500, 56538, 99], [1923100, 151731, 118]]}, E: {12: [[0, 0, 15], [166700, 2500, 20], [291700, 5000, 58], [833300, 36400, 65], [4166700, 253100, 99], [8333300, 665600, 118]],
+        24: [[0, 0, 15], [83300, 1300, 20], [145800, 2500, 58], [416700, 18200, 65], [2083300, 126500, 99], [4166700, 332800, 118]],
+        26: [[0, 0, 15], [76900, 1200, 20], [134600, 2300, 58], [384600, 16800, 65], [1923100, 116800, 99], [3846200, 307200, 118]],
+        52: [[0, 0, 15], [38500, 577, 20], [67300, 1154, 58], [192300, 8404, 65], [961500, 58404, 99], [1923100, 153596, 118]]}} }
+    };
+    function paycheckGroup(line1g, fedTables, nysMethod2, nysMethod3Start) {
+      var S = PER_PERIOD_TABLES_IDENTICAL_2026_2027;
+      return {
+        fed: { line1g: line1g, tables: fedTables },
+        nys: { tableB: S.nysTableB, tableC: S.tableC, method2: nysMethod2, method3Start: nysMethod3Start,
+               method3Threshold: S.nysMethod3Threshold, method3Rates: S.nysMethod3Rates },
+        nyc: { tableB: S.nycTableB, tableC: S.tableC, method2: S.nycMethod2 },
+        yonkers: S.yonkers,
+        nj: S.nj
+      };
+    }
+    // 2026: R35 K3 page 10 (line 1g) and page 12 (Worksheet 1A tables, rows [at least, tentative amount, rate]);
+    // R35 K14 pages 17, 19 (State Method 2 lines [column 1, column 4, column 5] and the Method 3 start).
+    PARAMS[2026].paycheck = paycheckGroup(
+      { joint: 1290000, single: 860000, hoh: 860000 },
+      {joint: {standard: [[0, 0, 0], [1930000, 0, 10], [4410000, 248000, 12], [12010000, 1160000, 22], [23070000, 3593200, 24], [42285000, 8204800, 32], [53175000, 11689600, 35], [78800000, 20658350, 37]],
+        checkbox: [[0, 0, 0], [1610000, 0, 10], [2850000, 124000, 12], [6650000, 580000, 22], [12180000, 1796600, 24], [21787500, 4102400, 32], [27232500, 5844800, 35], [40045000, 10329175, 37]]}, single: {standard: [[0, 0, 0], [750000, 0, 10], [1990000, 124000, 12], [5790000, 580000, 22], [11320000, 1796600, 24], [20927500, 4102400, 32], [26372500, 5844800, 35], [64810000, 19297925, 37]],
+        checkbox: [[0, 0, 0], [805000, 0, 10], [1425000, 62000, 12], [3325000, 290000, 22], [6090000, 898300, 24], [10893800, 2051200, 32], [13616300, 2922400, 35], [32835000, 9648963, 37]]}, hoh: {standard: [[0, 0, 0], [1555000, 0, 10], [3325000, 177000, 12], [8300000, 774000, 22], [12125000, 1615500, 24], [21730000, 3920700, 32], [27175000, 5663100, 35], [65615000, 19117100, 37]],
+        checkbox: [[0, 0, 0], [1207500, 0, 10], [2092500, 88500, 12], [4580000, 387000, 22], [6492500, 807750, 24], [11295000, 1960350, 32], [14017500, 2831550, 35], [33237500, 9558550, 37]]}},
+      {single: {12: [[0, 390, 0], [70800, 440, 2767], [97500, 515, 3933], [115800, 540, 4883], [672100, 590, 34917], [806700, 703, 42858], [897100, 753, 49217], [1313800, 640, 80608], [1795000, 1144, 111408], [2211700, 735, 159092]],
+        24: [[0, 390, 0], [35400, 440, 1383], [48800, 515, 1967], [57900, 540, 2442], [336000, 590, 17458], [403300, 703, 21429], [448500, 753, 24608], [656900, 640, 40304], [897500, 1144, 55704], [1105800, 735, 79546]],
+        26: [[0, 390, 0], [32700, 440, 1277], [45000, 515, 1815], [53500, 540, 2254], [310200, 590, 16115], [372300, 703, 19781], [414000, 753, 22715], [606300, 640, 37204], [828500, 1144, 51419], [1020800, 735, 73427]],
+        52: [[0, 390, 0], [16300, 440, 638], [22500, 515, 908], [26700, 540, 1127], [155100, 590, 8058], [186200, 703, 9890], [207000, 753, 11358], [303200, 640, 18602], [414200, 1144, 25710], [510400, 735, 36713]]}, married: {12: [[0, 390, 0], [70800, 440, 2767], [97500, 515, 3933], [115800, 540, 4883], [672100, 590, 34917], [806700, 657, 42858], [897100, 707, 48792], [1313800, 801, 78233], [1762900, 640, 114233], [2693300, 1349, 173783], [3110000, 735, 230000], [8979600, 765, 661408]],
+        24: [[0, 390, 0], [35400, 440, 1383], [48800, 515, 1967], [57900, 540, 2442], [336000, 590, 17458], [403300, 657, 21429], [448500, 707, 24396], [656900, 801, 39117], [881500, 640, 57117], [1346700, 1349, 86892], [1555000, 735, 115000], [4489800, 765, 330704]],
+        26: [[0, 390, 0], [32700, 440, 1277], [45000, 515, 1815], [53500, 540, 2254], [310200, 590, 16115], [372300, 657, 19781], [414000, 707, 22519], [606300, 801, 36108], [813700, 640, 52723], [1243100, 1349, 80208], [1435400, 735, 106154], [4144400, 765, 305265]],
+        52: [[0, 390, 0], [16300, 440, 638], [22500, 515, 908], [26700, 540, 1127], [155100, 590, 8058], [186200, 657, 9890], [207000, 707, 11260], [303200, 801, 18054], [406800, 640, 26362], [621500, 1349, 40104], [717700, 735, 53077], [2072200, 765, 152633]]}},
+      {single: {12: 8979600, 24: 4489800, 26: 4144400, 52: 2072200}, married: {12: 17961300, 24: 8980600, 26: 8289800, 52: 4144900}});
+    // 2027: R35 K1 page 10 and page 12 (final path, equal to draft K2); R35 K11 (State Method 2 and Method 3 start).
+    PARAMS[2027].paycheck = paycheckGroup(
+      { joint: 1290000, single: 860000, hoh: 860000 },
+      {joint: {standard: [[0, 0, 0], [2030000, 0, 10], [4590000, 256000, 12], [12435000, 1197400, 22], [23855000, 3709800, 24], [43695000, 8471400, 32], [54940000, 12069800, 35], [81395000, 21329050, 37]],
+        checkbox: [[0, 0, 0], [1660000, 0, 10], [2940000, 128000, 12], [6862500, 598700, 22], [12572500, 1854900, 24], [22492500, 4235700, 32], [28115000, 6034900, 35], [41342500, 10664525, 37]]}, single: {standard: [[0, 0, 0], [800000, 0, 10], [2080000, 128000, 12], [6002500, 598700, 22], [11712500, 1854900, 24], [21632500, 4235700, 32], [27255000, 6034900, 35], [66937500, 19923775, 37]],
+        checkbox: [[0, 0, 0], [830000, 0, 10], [1470000, 64000, 12], [3431300, 299350, 22], [6286300, 927450, 24], [11246300, 2117850, 32], [14057500, 3017450, 35], [33898800, 9961888, 37]]}, hoh: {standard: [[0, 0, 0], [1632500, 0, 10], [3457500, 182500, 12], [8597500, 799300, 22], [12542500, 1667200, 24], [22462500, 4048000, 32], [28087500, 5848000, 35], [67767500, 19736000, 37]],
+        checkbox: [[0, 0, 0], [1246300, 0, 10], [2158800, 91250, 12], [4728800, 399650, 22], [6701300, 833600, 24], [11661300, 2024000, 32], [14473800, 2924000, 35], [34313800, 9868000, 37]]}},
+      {single: {12: [[0, 380, 0], [70800, 430, 2692], [97500, 505, 3842], [115800, 530, 4767], [672100, 580, 34242], [806700, 694, 42050], [897100, 744, 48325], [1313800, 630, 79308], [1795000, 1187, 109625], [2211700, 735, 159092]],
+        24: [[0, 380, 0], [35400, 430, 1346], [48800, 505, 1921], [57900, 530, 2383], [336000, 580, 17121], [403300, 694, 21025], [448500, 744, 24163], [656900, 630, 39654], [897500, 1187, 54813], [1105800, 735, 79546]],
+        26: [[0, 380, 0], [32700, 430, 1242], [45000, 505, 1773], [53500, 530, 2200], [310200, 580, 15804], [372300, 694, 19408], [414000, 744, 22304], [606300, 630, 36604], [828500, 1187, 50596], [1020800, 735, 73427]],
+        52: [[0, 380, 0], [16300, 430, 621], [22500, 505, 887], [26700, 530, 1100], [155100, 580, 7902], [186200, 694, 9704], [207000, 744, 11152], [303200, 630, 18302], [414200, 1187, 25298], [510400, 735, 36713]]}, married: {12: [[0, 380, 0], [70800, 430, 2692], [97500, 505, 3842], [115800, 530, 4767], [672100, 580, 34242], [806700, 647, 42050], [897100, 697, 47900], [1313800, 792, 76925], [1762900, 630, 112475], [2693300, 1414, 171092], [3110000, 735, 229992], [8979600, 765, 661408]],
+        24: [[0, 380, 0], [35400, 430, 1346], [48800, 505, 1921], [57900, 530, 2383], [336000, 580, 17121], [403300, 647, 21025], [448500, 697, 23950], [656900, 792, 38463], [881500, 630, 56238], [1346700, 1414, 85546], [1555000, 735, 114996], [4489800, 765, 330704]],
+        26: [[0, 380, 0], [32700, 430, 1242], [45000, 505, 1773], [53500, 530, 2200], [310200, 580, 15804], [372300, 647, 19408], [414000, 697, 22108], [606300, 792, 35504], [813700, 630, 51912], [1243100, 1414, 78965], [1435400, 735, 106150], [4144400, 765, 305265]],
+        52: [[0, 380, 0], [16300, 430, 621], [22500, 505, 887], [26700, 530, 1100], [155100, 580, 7902], [186200, 647, 9704], [207000, 697, 11054], [303200, 792, 17752], [406800, 630, 25956], [621500, 1414, 39483], [717700, 735, 53075], [2072200, 765, 152633]]}},
+      {single: {12: 8979600, 24: 4489800, 26: 4144400, 52: 2072200}, married: {12: 17961300, 24: 8980600, 26: 8289800, 52: 4144900}});
+  })();
   (function () {
     var Y25 = PARAMS[2025], Y26 = PARAMS[2026];
     // R16 sec 2.2, 2.3: single and separate share one schedule, one tax table column and worksheets 7 to 11.
@@ -3628,6 +3716,128 @@
     return res;
   }
 
+  // ---------------------------------------------------------------------------
+  // EMPLOYER WITHHOLDING PER PAYCHECK (docs/spec.md section 19). Exact integer cents
+  // (BigInt inside, Number out). Inputs are clean integers (spec 19.2); nothing reads these yet (19.14).
+  // ---------------------------------------------------------------------------
+  function pcBig(x) { return BigInt(x); }
+  function pcNum(x) { return Number(x); }
+  // Spec 19.2 roundHalfUp(n, d) = floor((2n + d) / 2d), n >= 0, d > 0.
+  function pcRound(n, d) { return (BigInt(2) * n + d) / (BigInt(2) * d); }
+  function pcMax0(x) { return x > BigInt(0) ? x : BigInt(0); }
+  // Last row whose lower edge is at most the amount (federal, New York, Yonkers nonresident), spec 19.2.
+  function pcRowAtMost(rows, amount) {
+    var hit = rows[0];
+    for (var i = 1; i < rows.length; i++) if (pcBig(rows[i][0]) <= amount) hit = rows[i];
+    return hit;
+  }
+  // Last row whose "Over" edge is below the amount (New Jersey), spec 19.2.
+  function pcRowBelow(rows, amount) {
+    var hit = rows[0];
+    for (var i = 1; i < rows.length; i++) if (pcBig(rows[i][0]) < amount) hit = rows[i];
+    return hit;
+  }
+  function pcParams(year) {
+    var P = PARAMS[year] && PARAMS[year].paycheck;
+    if (!P) throw new Error('No employer withholding figures for ' + year);
+    return P;
+  }
+  // Yonkers nonresident and New Jersey take no year in spec 19.8, 19.9 ("the same for 2026 and 2027"):
+  // an omitted year means the latest year that has paycheck figures.
+  function pcLatestYear() {
+    var ys = Object.keys(PARAMS).filter(function (y) { return PARAMS[y].paycheck; }).map(Number);
+    return Math.max.apply(null, ys);
+  }
+
+  // Spec 19.3: withholding wages per tax from one paycheck's gross pay and pre-tax deductions.
+  function paycheckWithholdingWages(g, k, h, f, s, d) {
+    var fed = pcMax0(pcBig(g) - pcBig(k) - pcBig(h) - pcBig(f) - pcBig(s) - pcBig(d || 0));
+    var nj = pcMax0(pcBig(g) - pcBig(k));
+    return { fed: pcNum(fed), ny: pcNum(fed), nj: pcNum(nj) };
+  }
+  // Spec 19.3: a yearly amount spread over N paychecks, roundHalfUp(a, N).
+  function paycheckShare(a, N) { return pcNum(pcRound(pcBig(a), pcBig(N))); }
+
+  // Spec 19.4: Pub 15-T Worksheet 1A.
+  function fedPaycheck(year, w, N, status, box, step3, step4a, step4b, step4c, roundToDollar) {
+    var F = pcParams(year).fed, n = pcBig(N), H = BigInt(100);
+    var line1e = pcBig(w) * n + pcBig(step4a || 0);
+    var line1g = box ? BigInt(0) : pcBig(F.line1g[status]);
+    var line1i = pcMax0(line1e - (pcBig(step4b || 0) + line1g));
+    var row = pcRowAtMost(F.tables[status][box ? 'checkbox' : 'standard'], line1i);
+    var G = pcBig(row[1]) * H + (line1i - pcBig(row[0])) * pcBig(row[2]);
+    var X = pcMax0(G - pcBig(step3 || 0) * H) + pcBig(step4c || 0) * H * n;
+    if (roundToDollar) return pcNum(pcRound(X, BigInt(10000) * n) * H);
+    return pcNum(pcRound(X, H * n));
+  }
+
+  // Spec 19.5 steps 2, 3 and 5 (shared with the city, 19.6): Method 2 on net wages.
+  function nyMethod2(v, N, tableB, tableC, lines, allowances) {
+    var net = v - (pcBig(tableB[N]) + pcBig(allowances || 0) * pcBig(tableC[N]));
+    if (net <= BigInt(0)) return { net: net, base: BigInt(0) };
+    var row = pcRowAtMost(lines, net);
+    return { net: net, base: pcBig(row[2]) + pcRound((net - pcBig(row[0])) * pcBig(row[1]), BigInt(10000)) };
+  }
+  function nysBaseBig(year, w, N, status, allowances, nyPercent) {
+    var S = pcParams(year).nys, n = pcBig(N), T10K = BigInt(10000);
+    var pct = nyPercent === undefined || nyPercent === null ? T10K : pcBig(nyPercent);
+    var v = pcRound(pcBig(w) * pct, T10K);
+    var m2 = nyMethod2(v, N, S.tableB[status], S.tableC, S.method2[status][N], allowances);
+    var net = m2.net;
+    if (net <= BigInt(0)) return BigInt(0);
+    var T = pcBig(S.method3Threshold[status]);
+    if (net >= pcBig(S.method3Start[status][N]) || net * n >= T) {
+      var A = net * n > T ? net * n : T;
+      var r = pcBig(pcRowAtMost(S.method3Rates, A)[1]);
+      return pcRound(A * r, T10K * n);
+    }
+    return m2.base;
+  }
+  // Spec 19.5: New York State, NYS-50-T Methods 2 and 3.
+  function nysPaycheck(year, w, N, status, allowances, line3, nyPercent) {
+    var base = nysBaseBig(year, w, N, status, allowances, nyPercent);
+    return { base: pcNum(base), total: pcNum(base + pcBig(line3 || 0)) };
+  }
+  // Spec 19.6: New York City, Method 2 only, no allocation.
+  function nycPaycheck(year, w, N, status, allowances, line4) {
+    var C = pcParams(year).nyc;
+    var base = nyMethod2(pcBig(w), N, C.tableB[status], C.tableC, C.method2[N], allowances).base;
+    return { base: pcNum(base), total: pcNum(base + pcBig(line4 || 0)) };
+  }
+  // Spec 19.7: Yonkers resident surcharge, 16.75% of the state amount rounded to the cent.
+  function yonkersResidentPaycheck(year, w, N, status, allowances, line5) {
+    var Y = pcParams(year).yonkers;
+    var stateBase = nysBaseBig(year, w, N, status, allowances, 10000);
+    var base = pcRound(stateBase * pcBig(Y.residentRate), BigInt(10000));
+    return { stateBase: pcNum(stateBase), base: pcNum(base), total: pcNum(base + pcBig(line5 || 0)) };
+  }
+  // Spec 19.8: Yonkers nonresident earnings tax, Method 7. `year` is optional (not in the spec signature).
+  function yonkersNonresidentPaycheck(w, N, yonkersPercent, year) {
+    var Y = pcParams(year === undefined ? pcLatestYear() : year).yonkers, T10K = BigInt(10000);
+    var pct = yonkersPercent === undefined || yonkersPercent === null ? T10K : pcBig(yonkersPercent);
+    var v = pcRound(pcBig(w) * pct, T10K);
+    var line = pcRowAtMost(Y.nonresidentLines[N], v);
+    if (line[1] === null) return 0;
+    return pcNum(pcRound((v - pcBig(line[1])) * pcBig(Y.nonresidentRate), BigInt(1000)));
+  }
+  // Spec 19.9: New Jersey percentage method. `year` is optional (not in the spec signature).
+  function njPaycheck(w, N, rate, allowances, line5, year) {
+    var J = pcParams(year === undefined ? pcLatestYear() : year).nj;
+    var x = pcBig(w) - pcBig(allowances || 0) * pcBig(J.allowance[N]);
+    var base = BigInt(0);
+    if (x > BigInt(0)) {
+      var row = pcRowBelow(J.rates[rate][N], x);
+      base = pcBig(row[1]) + pcRound((x - pcBig(row[0])) * pcBig(row[2]), BigInt(1000));
+    }
+    return { base: pcNum(base), total: pcNum(base + pcBig(line5 || 0)) };
+  }
+  // Spec 19.10: New Jersey tax a New York employer takes out for a New Jersey resident.
+  function njAtNewYorkEmployer(njBase, nysBase, nysTotal) {
+    var nj = pcBig(njBase);
+    if (pcBig(nysBase) >= nj) return 0;
+    return pcNum(pcMax0(nj - pcBig(nysTotal)));
+  }
+
   var api = {
     computeTaxes: computeTaxes,
     PARAMS: PARAMS,
@@ -3642,7 +3852,11 @@
       yonkersSurchargeOf: yonkersSurchargeOf, yonkersEarnings: yonkersEarnings, nycTax: nycTax, nycEicRate: nycEicRate,
       nycElimination: nycElimination, nyCareTableLookup: nyCareTableLookup,
       computeTaxesWithLimit: computeTaxesWithLimit, ITERATION_LIMIT: ITERATION_LIMIT,
-      planWithholding: planWithholding, HELPER_EXTRA_WARN_PERCENT: HELPER_EXTRA_WARN_PERCENT, reportCents: reportCents
+      planWithholding: planWithholding, HELPER_EXTRA_WARN_PERCENT: HELPER_EXTRA_WARN_PERCENT, reportCents: reportCents,
+      fedPaycheck: fedPaycheck, nysPaycheck: nysPaycheck, nycPaycheck: nycPaycheck,
+      yonkersResidentPaycheck: yonkersResidentPaycheck, yonkersNonresidentPaycheck: yonkersNonresidentPaycheck,
+      njPaycheck: njPaycheck, njAtNewYorkEmployer: njAtNewYorkEmployer,
+      paycheckWithholdingWages: paycheckWithholdingWages, paycheckShare: paycheckShare
     }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
