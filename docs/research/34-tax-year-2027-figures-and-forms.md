@@ -36,7 +36,7 @@ Section 7 has 138 rows, one per figure or group of figures from one source (a fi
 
 ## 1. Sources fetched on 2026-12-14
 
-Ids Y1 to Y60 are this file's source ids (Y44 to Y60 added in round 2, table below). None is in `docs/sources.md` yet.
+Ids Y1 to Y60 are this file's source ids (Y44 to Y60 added in round 2, table below). All are listed in `docs/sources.md` under "Tax year 2027".
 
 | Id | Document | URL | Edition shown |
 |---|---|---|---|
