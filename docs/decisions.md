@@ -22,7 +22,7 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 - **HSA money outside payroll.** New Jersey and New York treatment of employer HSA contributions and of contributions made directly (outside payroll) is not settled by an official source, so neither is modelled (`research/12`).
 - **Paycheck withholding functions: ten open points.** `docs/spec.md` 19.13 lists them, each with the people and pay it affects and the source that would settle it. The largest: whether a New York-only employer withholds New Jersey tax at all (19.10), the single or married Table B for "Married, but withhold at higher single rate", and New Jersey's two cafeteria plan lines. The cent rules are settled by the publications' own examples except federal intermediate lines and Method 3 (at most 1 cent).
 
-- **Plan for next year, simple view: what is not covered.** `docs/spec.md` 20.9 and S26. The exact route needs both spouses' forms for a tax both have when one spouse's pay changes (the joint withheld total cannot be split exactly; Simple plan 6); Yonkers pay below the last Method 7 line, and a New York employer that does take New Jersey tax out, fall back to the simple route only while pay is unchanged. `PARAMS[2027].provisionalItems` item 22 still says the 2027 IT-2104 is not published, while `research/35` item 8 finds it posted; section 18.10 owns that item and it was left as is.
+- **Plan for next year, simple view: what is not covered.** `docs/spec.md` 20.9 and S26. The exact route needs both spouses' forms for a tax both have when one spouse's pay changes (the joint withheld total cannot be split exactly; Simple plan 6); Yonkers pay below the last Method 7 line, and a New York employer that does take New Jersey tax out, fall back to the simple route only while pay is unchanged. Provisional item 22 now names only the 2027 IT-2104-I instructions PDF as unpublished (Simple plan 13).
 
 ## 2026-12-15: Plan for next year, simple view
 
@@ -75,6 +75,30 @@ No source says how much a New York-only employer takes out for New Jersey (19.13
 ### 2026-12-15: Simple plan 12. "Tax already taken out" must be whole-year amounts
 
 The simple route projects next year from it, so the hint now asks for the year-to-date amounts on the last pay stub of the year or the W-2. A part-year amount makes the plan ask for more than needed, which comes back as a refund.
+
+### 2026-12-15: Simple plan 13. Provisional item 22 reworded
+
+`research/35` item 8 finds the 2027 Form IT-2104 posted, so provisional item 22 no longer says the form is not published. It now reads "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used" (spec 18.10.10, 18.9). Both builds change the string. The 19.3 HSA example is corrected to 3,846 cents (both builders flagged the slip); functions that read a year's paycheck figures are always passed the year.
+
+### 2026-12-15: Simple plan 14. A tax that does not apply shows 0 paychecks
+
+The two builds were compared on 31,095 generated households. For a `NOT_APPLICABLE` tax one build put each person's Question 2 count in `people[i].paychecks`, the other 0; 20.4.3 said "every number 0" but 20.6 defined `paychecks` as P_i. Ruling: every number of a tax that does not apply is 0, the `paychecks` of its `people` rows included. Nothing is computed for that tax, so a count there would suggest a plan that does not exist.
+
+### 2026-12-15: Simple plan 15. Only a blank choice is "not chosen"
+
+The builds split on a form choice that is present but not a listed value (`w4.status` "Single", `otherStateTax` "no ", `true`): one reported `FORMS_MISSING`, the other `FORM_ENTRY_INVALID`. Ruling: the person made a choice, and it is not one the form has, so it is invalid (NW4 already fired for it) and the page says to check that form. Only a blank is not chosen. A group that is not an object stays "every entry blank".
+
+### 2026-12-15: Simple plan 16. Check order: forms missing before paychecks not covered; person first
+
+Worked case 14 (paychecks 10, no NJ-W4, New Jersey blocked by `FORMS_MISSING`) needs the forms-missing check before the paychecks-not-covered check, and both builds ran the checks as 1, 2, 4, 3, 5, 6, 7 of the old table. The table is renumbered to that order. With two people, both builds took the first person in spouse order who fails any check, then that person's first failing check; every worked case agrees with it (none has two people who both fail) and the joint swap invariant NY8 was already written for it. 20.4.3 now says so.
+
+### 2026-12-15: Simple plan 17. The effect of an advised change is computed again, not added
+
+Two findings had one cause. (1) In 68 households the federal `balanceAfter` of a decrease differed by $1: 20.5.4 subtracted the cut from the projection, which can go below 0 (case 16: no tax before Step 4(c), Step 4(c) 3.23, the dollar reading withholds 3.00, the cut of 3.23 left -598 cents for the year), and the builds rounded that negative amount differently (floor -496, toward zero -497). No employer's method withholds less than 0: Worksheet 1A lines 1i and 3c stop at 0 and line 4b is their sum with Step 4(c). The right answer is -502, which neither build gave. (2) NY6 (write the advice into the form, run again, get the predicted balance) failed in both builds for about 560 of 7,676 exact-route changes, mostly a Step 4(c) amount with cents cut to 0: under the dollar-rounding reading of 19.4 step 5, withholding does not drop by exactly the cut (case 17: a cut of 407.78 takes 408.00 off). A floor at 0 would fix (1) and not (2).
+
+Ruling: the predicted effect of any advised change is found by calling the section 19 functions again with the new line under each reading and taking the smallest, as the projection itself does (20.5.1 x_ij(v), 20.5.4 steps 2 to 4). The cut rule is unchanged: cut_i = min(c_i, 100 x floor(x_i / P_i)). Proved in 20.5.1 and 20.5.4: the drop is between 100 x floor(cut / 100) and 100 x ceil(cut / 100), so the change never leaves an amount owed and the refund shown is the largest an employer's method can leave; a cut that would move nothing is `OVER_WITHHELD` `UNDER_A_DOLLAR`, so NY5's strict inequality holds. Only federal Step 4(c) cuts with cents can differ from plain subtraction: every New York and New Jersey line is added after all rounding, and whole-dollar changes (every increase, every cut that is not to $0) shift both federal readings exactly. So increases on both routes are unchanged, and no value of worked cases 1 to 15 changes. NY6 now states exact equality with its proof; the simple route is excluded from it because it has no form value to write.
+
+Other differences in `tests/diff/report.md`: every remaining differing key (`headline.afterBack`) follows from the federal `balanceAfter` above. No other silence in section 20 was found.
 
 ## 2026-12-15: Employer withholding per paycheck
 
@@ -672,7 +696,3 @@ HSA removed (NJ treatment then unverified; later reversed, see 2026-12-09). Opti
 ## 2026-12-08: Initial scope
 
 Married filing jointly, both spouses NJ residents and NY nonresidents, W-2 wages plus investment income, payroll taxes, refund or balance per jurisdiction. Follow the forms line by line with half-up whole-dollar rounding and Tax Table emulation. Two independent implementations (JavaScript engine and a Python reference written from research only) compared by differential tests and external oracles.
-
-### Simple plan 13: provisional item 22 reworded
-
-Ruling (orchestrator): `research/35` item 8 finds the 2027 Form IT-2104 posted, so provisional item 22 no longer says the form is not published. It now reads "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used" (spec 18.10.10, 18.9). Both builds change the string. The 19.3 HSA example is corrected to 3,846 cents (both builders flagged the slip); functions that read a year's paycheck figures are always passed the year.
