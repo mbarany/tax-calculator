@@ -2773,6 +2773,31 @@ check("separate warning NY home",
       "Filing separately while living together: no earned income credit and no child and dependent care credit." in _sw["warnings"], True)
 check("NYC provisional warning 2026",
       "New York City 2026 tax is provisional: 2026 forms not yet published." in nyh(2026, "single", "NYC", [("NY", 1000)])["warnings"], True)
+# Ruling Next year 23: the provisional warnings name the tax year computed (spec 14, 8A; Homes 28)
+_NYC27 = "New York City 2027 tax is provisional: 2027 forms not yet published."
+_YK27 = "Yonkers 2027 tax is provisional: 2027 forms not yet published."
+_NYS27 = "Provisional: NY 2027 forms not yet published; NY 2027 computed from enacted law."
+_w = nyh(2027, "joint", "NYC", [("NY", 80000), ("NY", 40000)])["warnings"]
+check("NYC provisional warning 2027", _NYC27 in _w, True)
+check("NYC provisional warning 2027 names no other year", any("2026" in w for w in _w), False)
+check("NYC home 2027: no New York State warning (IT-201)", _NYS27 in _w, False)
+_w = nyh(2027, "single", "Yonkers", [("NY", 60000)])["warnings"]
+check("Yonkers provisional warning 2027", _YK27 in _w, True)
+check("Yonkers provisional warning 2027 once", _w.count(_YK27), 1)
+check("Yonkers home 2027: no city warning", _NYC27 in _w, False)
+check("Yonkers home 2027: no New York State warning (IT-201)", _NYS27 in _w, False)
+_w = nyh(2027, "joint", "NJ", [("NY", 90000), ("NJ", 50000)])["warnings"]
+check("New York State provisional warning 2027 (NJ home, IT-203)", _NYS27 in _w, True)
+check("New York State provisional warning 2027 once", _w.count(_NYS27), 1)
+_w = nyh(2027, "separate", "NJ", [("NY", 90000), ("NY", 50000)])["warnings"]
+check("New York State provisional warning 2027 separate: once per household", _w.count(_NYS27), 1)
+check("NJ home 2027, nobody works in NY: no New York State warning",
+      _NYS27 in nyh(2027, "joint", "NJ", [("NJ", 90000), ("NJ", 50000)])["warnings"], False)
+check("New York State provisional warning 2026 (NJ home, IT-203)",
+      "Provisional: NY 2026 forms not yet published; NY 2026 computed from enacted law." in
+      nyh(2026, "single", "NJ", [("NY", 50000)])["warnings"], True)
+check("No New York State provisional warning 2025",
+      any("Provisional: NY" in w for w in nyh(2025, "single", "NJ", [("NY", 50000)])["warnings"]), False)
 
 
 # ---------------- draft invariants on seeded households (reference against itself) ----------------

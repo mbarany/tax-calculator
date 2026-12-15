@@ -94,6 +94,7 @@ PARAMS = {
                   (D(2155350), D(5000000), D(3887), D(60350)), (D(5000000), D(25000000), D(64237), D(32500))],
         "ny_ws6_rate": D("0.109"),
         "ny_care_credit": True,                   # 08 1c: IT-216 exists for nonresidents in 2025
+        "ny_provisional": False,                  # spec 14 "P" rule: 2025 forms published
         # 04 s6 NJ child tax credit 2025 tiers (line 42 not over X -> per child)
         "nj_ctc": [(D(30000), D(1000)), (D(40000), D(800)), (D(50000), D(600)), (D(60000), D(400)),
                    (D(80000), D(200))],
@@ -144,6 +145,7 @@ PARAMS = {
                   (D(2155350), D(5000000), D(4211), D(60350)), (D(5000000), D(25000000), D(64561), D(32500))],
         "ny_ws6_rate": D("0.109"),
         "ny_care_credit": False,                  # 08 1c: no NY credit for nonresidents in 2026
+        "ny_provisional": True,                   # spec 14 "P" rule, 8A 2026 row
         "nj_ctc": [(D(30000), D(1250)), (D(40000), D(1000)), (D(50000), D(750)), (D(60000), D(500)),
                    (D(80000), D(250))],           # 04 s6 (I-2026 p.44)
     },
@@ -193,6 +195,7 @@ PARAMS = {
                   (D(2155350), D(5000000), D(4534), D(60350)), (D(5000000), D(25000000), D(64884), D(32500))],
         "ny_ws6_rate": D("0.109"),                # 18.10.4 ws6Rate
         "ny_care_credit": False,                  # 18.10.4 it216Allowed as 2026 (606(c-2) resident only)
+        "ny_provisional": True,                   # 18.10.8 ny.provisional
         "nj_ctc": [(D(30000), D(1250)), (D(40000), D(1000)), (D(50000), D(750)), (D(60000), D(500)),
                    (D(80000), D(250))],           # 18.10.6 ctcTiers, Y58 C.54A:4-17.1 a.
         # 18.10.10: shown verbatim by the page; neither build's output reads them
@@ -2622,12 +2625,15 @@ def _home(inp, warnings):
 
 
 def _provisional_warnings(year, home, rets, warnings):
-    """draft section 14: once, when the 2026 part is computed (city: NYC home; Yonkers: Yonkers home or a Yonkers
-    worker). No New York warning: the reference has none for IT-203 today (the page shows the note)."""
+    """draft section 14: once, when the part is computed (city: NYC home; Yonkers: Yonkers home or a Yonkers
+    worker; New York State: an IT-203, spec 8A, none on IT-201, Homes 28). Ruling Next year 23: the text names the
+    tax year computed."""
     if NYC[year]["provisional"] and home == "NYC":
-        warnings.append("New York City 2026 tax is provisional: 2026 forms not yet published.")
+        warnings.append("New York City %d tax is provisional: %d forms not yet published." % (year, year))
     if YONKERS[year]["provisional"] and (home == "Yonkers" or any(R.yk_people for R in rets)):
-        warnings.append("Yonkers 2026 tax is provisional: 2026 forms not yet published.")
+        warnings.append("Yonkers %d tax is provisional: %d forms not yet published." % (year, year))
+    if PARAMS[year]["ny_provisional"] and home == "NJ" and any(R.has_ny for R in rets):
+        warnings.append("Provisional: NY %d forms not yet published; NY %d computed from enacted law." % (year, year))
 
 
 # ---------------------------------------------------------------------------
