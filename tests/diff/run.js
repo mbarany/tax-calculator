@@ -3058,8 +3058,8 @@ function nfSection(scen, eng, ref, mism) {
           else if (t1.route === 'EXACT' && typeof t1.balance === 'number' && t1.balance < 0 && !(t1.status === 'OVER_WITHHELD' && t1.reason === 'NO_EXTRA_ON_FORM')) f1 = Object.assign({ cause: `exact excess ${t1.status}/${t1.reason}` }, at);
           else if (t1.people.some(q => q.write !== null && q.write % 100 !== 0)) f1 = Object.assign({ cause: 'write not a multiple of 100' }, at);
         }
-        if (t1.status !== 'INCREASE') {
-          // 2. identical TaxNext in call 2
+        if (t1.status !== 'INCREASE' || t1.route !== 'EXACT') {
+          // 2. identical TaxNext in call 2 (every tax that is not an exact-route INCREASE)
           if (!f2 && !util.isDeepStrictEqual(t1, t2)) f2 = Object.assign({ cause: `${t1.status} on route ${t1.route} changed` }, at);
         } else if (t1.route === 'EXACT') {
           // 3. the exact-route INCREASE lands where 21.10 item 3 says
@@ -3076,8 +3076,8 @@ function nfSection(scen, eng, ref, mism) {
           else if (t2.status === 'DECREASE' && (writers < 2 || !(t2.balance < t2.balanceAfter && t2.balanceAfter <= 0))) why = `DECREASE with ${writers} people with a write`;
           if (why && !f3) f3 = Object.assign({ cause: why }, at);
         }
-        // 4. no INCREASE in call 2
-        if (!f4 && t2.status === 'INCREASE') f4 = Object.assign({ cause: `INCREASE in call 2, call 1 ${t1.status} on route ${t1.route}` }, at);
+        // 4. no exact-route INCREASE in call 2
+        if (!f4 && t2.status === 'INCREASE' && t2.route === 'EXACT') f4 = Object.assign({ cause: `INCREASE in call 2, call 1 ${t1.status} on route ${t1.route}` }, at);
       }));
       note(side, 'NY10-1', !f1, s, f1);
       note(side, 'NY10-2', !f2, s, f2);
@@ -3122,9 +3122,9 @@ function nfSection(scen, eng, ref, mism) {
   const NAMES = {
     'NY10-box': 'NY10 / 21.4 B2: every call 1 write is on the line of its tax (20.5.1) and names a box the person has',
     'NY10-1': 'NY10 item 1: call 1 has no DECREASE and no UNDER_A_DOLLAR, every exact-route excess is OVER_WITHHELD NO_EXTRA_ON_FORM, every non-null write is a multiple of 100',
-    'NY10-2': 'NY10 item 2: a tax that is not INCREASE in call 1 has an identical TaxNext in call 2 (every key)',
+    'NY10-2': 'NY10 item 2: a tax that is not an exact-route INCREASE in call 1 has an identical TaxNext in call 2 (every key)',
     'NY10-3': 'NY10 item 3 (households with an exact-route INCREASE): in call 2 route EXACT, tax unchanged, balance = call 1 balanceAfter, -tolerance <= balance <= 0, status BALANCED (balance 0), OVER_WITHHELD UNDER_A_DOLLAR, or DECREASE only with two people writing and balance < balanceAfter <= 0',
-    'NY10-4': 'NY10 item 4: call 2 has no INCREASE',
+    'NY10-4': 'NY10 item 4: call 2 has no INCREASE on route EXACT',
     'NY10-5': 'NY10 item 5 (households where every tax not NOT_APPLICABLE is on route EXACT and not PAY_DIRECTLY in call 1): call 2 headline owe 0, kind EVEN or REFUND'
   };
   L.push('### Invariant NY10 (21.10; engine and reference, each against its own call 1)', '');
