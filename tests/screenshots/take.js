@@ -41,7 +41,8 @@ const HOUSEHOLD = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '185,000', 's
   'dep-u6': '1', 'dep-6-12': '1', 'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '16,000',
   'donations': '6,000', 'interest': '2,400', 'wh-fed': '38,000', 'wh-ny': '9,800', 'wh-nj': '2,100', 's0-hsa': '4,300', 's1-hsa': '4,250' };
 // The pay stubs for the W-4 helper screenshot: both short on federal, New York and New Jersey. Pay per paycheck is left
-// blank (it comes from the yearly salary); one box in the Fine-tune fold is typed.
+// blank (it comes from the yearly salary); the plan for next year uses how often paid and the latest paycheck, the closed
+// catch-up section the rest (one box in its Fine-tune fold is typed).
 const W4_STUBS = { 's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-td-fed': '15,500', 's0-ps-pc-fed': '780',
   's0-ps-td-ny': '6,000', 's0-ps-pc-ny': '280', 's1-ps-freq': 'semimonthly', 's1-ps-left': '6', 's1-ps-before': '1',
   's1-ps-td-fed': '4,800', 's1-ps-pc-fed': '240', 's1-ps-td-nj': '2,500', 's1-ps-pc-nj': '120' };
@@ -122,7 +123,9 @@ const W4_SINGLE = { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '120,000', 
       await w4Shot(`w4-helper-${W}.png`);
       await js(`document.getElementById('w4-fine').open = true, 1`);
       await w4Shot(`w4-helper-fine-tune-${W}.png`);
-      await js(`document.getElementById('w4-fine').open = false, 1`);
+      await js(`document.getElementById('w4-fine').open = false, document.getElementById('w4-catchup').open = true, 1`);
+      await w4Shot(`w4-helper-catch-up-${W}.png`);
+      await js(`document.getElementById('w4-catchup').open = false, 1`);
       // A single person, the fold closed, then open.
       await fill(W4_SINGLE);
       await js(`(() => { const r = document.getElementById('fs-single'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
@@ -130,7 +133,9 @@ const W4_SINGLE = { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '120,000', 
       await w4Shot(`w4-helper-single-${W}.png`);
       await js(`document.getElementById('w4-fine').open = true, 1`);
       await w4Shot(`w4-helper-single-fine-tune-${W}.png`);
-      await js(`(() => { document.getElementById('w4-fine').open = false; const r = document.getElementById('fs-joint'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+      await js(`document.getElementById('w4-fine').open = false, document.getElementById('w4-catchup').open = true, 1`);
+      await w4Shot(`w4-helper-single-catch-up-${W}.png`);
+      await js(`(() => { document.getElementById('w4-catchup').open = false; const r = document.getElementById('fs-joint'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
       // Less common situations opened with extra Social Security for both people, down to the federal line with the credit.
       await fill({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '200,000', 'wh-fed': '60,000', 'wh-ny': '14,000', 'wh-nj': '9,000',
         's0-ssw': '13,640.55', 's1-ssw': '12,000' });

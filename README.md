@@ -12,9 +12,10 @@ It estimates federal income tax, payroll taxes, and the state and local taxes th
   New Jersey job, and the credit New York gives for it.
 - A job in Yonkers, for someone who does not live there: the Yonkers tax on that pay.
 
-If you enter what is on your latest pay stub, it also tells you what to change for the rest of the year so you owe
-nothing when you file: how much extra to have taken out of each paycheck and on which line of your federal W-4, New York
-IT-2104 or New Jersey NJ-W4, or how much to pay directly and by when if no form can fix it in time. It also shows the
+If you enter how often you are paid and the income tax on your latest paycheck, it also tells you what to put on your
+withholding forms now so next year ends owing nothing: how much extra to have taken out of each paycheck and on which
+line of your federal W-4, New York IT-2104 or New Jersey NJ-W4, or how much to pay directly. A closed "Catch up for the
+rest of the year" section does the same for the rest of the selected year from the totals so far, and shows the
 smallest extra that avoids an underpayment penalty.
 
 Use it here: https://mbarany.github.io/tax-calculator/
@@ -36,9 +37,9 @@ On a phone:
 
 <img src="tests/screenshots/tab-1-about-390.png" alt="About you tab on a phone" width="260"> <img src="tests/screenshots/tab-2-income-390.png" alt="Income tab on a phone" width="260"> <img src="tests/screenshots/tab-6-full-breakdown-390.png" alt="Full breakdown on a phone" width="260">
 
-The W-4 helper on the Taxes already paid tab: what to change on each withholding form, from each person's latest pay stub. Pay per paycheck comes from the yearly salary unless typed under the closed "Fine-tune" fold.
+The W-4 helper on the Taxes already paid tab: the plan for next year, from how often each person is paid and the income tax on their latest paycheck. Pay per paycheck comes from the yearly salary unless typed under the closed "Fine-tune" fold. The catch-up for the rest of the year sits in its own closed section below.
 
-<img src="tests/screenshots/w4-helper-1280.png" alt="W-4 helper with a plan for a couple" width="640">
+<img src="tests/screenshots/w4-helper-1280.png" alt="W-4 helper with a plan for next year for a couple" width="640">
 
 Less common situations on the same tab: Social Security taken out by more than one employer, and the extra that comes back on the federal line.
 

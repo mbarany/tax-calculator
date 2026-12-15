@@ -355,6 +355,7 @@
   /* W-4 helper: each person's pay stub, then the plan. */
   #sec-w4 .sec-title { white-space: normal; }
   .w4-person { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .w4-person.w4-one { margin-top: 4px; padding-top: 0; border-top: 0; }
   .w4-basics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; }
   @media (min-width: 600px) { .w4-basics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   .w4-next-title { margin: 4px 0 2px; font-size: 1.05rem; }
@@ -1492,6 +1493,7 @@
       // A name over each person's boxes only for a couple; one person's labels already say "you".
       var legend = $('w4-legend' + i);
       if (legend) { legend.textContent = i === 0 ? 'You' : 'Your spouse'; legend.className = one ? 'sr' : ''; }
+      if (box) box.className = 'w4-person' + (one ? ' w4-one' : '');
       var roles = working ? w4Roles(input, i) : {};
       W4_TAXES.forEach(function (k) {
         var row = $(p + k + '-row'), cu = $(p + k + '-td-row');
@@ -1501,6 +1503,7 @@
       var cuPerson = $('w4-cu-p' + i), cuLegend = $('w4-cu-legend' + i);
       if (cuPerson) cuPerson.hidden = !working;
       if (cuLegend) { cuLegend.textContent = i === 0 ? 'You' : 'Your spouse'; cuLegend.className = people.length < 2 ? 'sr' : ''; }
+      if (cuPerson) cuPerson.className = 'w4-person' + (people.length < 2 ? ' w4-one' : '');
       [['w4-fine-p', 'w4-fine-who'], ['w4-cu-fine-p', 'w4-cu-fine-who']].forEach(function (ids) {
         var finePerson = $(ids[0] + i), who = $(ids[1] + i);
         if (finePerson) finePerson.hidden = !working;
