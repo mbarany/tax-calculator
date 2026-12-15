@@ -672,3 +672,7 @@ HSA removed (NJ treatment then unverified; later reversed, see 2026-12-09). Opti
 ## 2026-12-08: Initial scope
 
 Married filing jointly, both spouses NJ residents and NY nonresidents, W-2 wages plus investment income, payroll taxes, refund or balance per jurisdiction. Follow the forms line by line with half-up whole-dollar rounding and Tax Table emulation. Two independent implementations (JavaScript engine and a Python reference written from research only) compared by differential tests and external oracles.
+
+### Simple plan 13: provisional item 22 reworded
+
+Ruling (orchestrator): `research/35` item 8 finds the 2027 Form IT-2104 posted, so provisional item 22 no longer says the form is not published. It now reads "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used" (spec 18.10.10, 18.9). Both builds change the string. The 19.3 HSA example is corrected to 3,846 cents (both builders flagged the slip); functions that read a year's paycheck figures are always passed the year.
