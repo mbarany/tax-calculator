@@ -1,0 +1,371 @@
+{
+  "about": "Expected results for format-1-new-forms.json (new forms worked out by the page, docs/spec.md section 21). Recorded from the page; the plan numbers come from the engine.",
+  "fixtures": {
+    "format-1-new-forms.json": {
+      "2026": {
+        "input": {
+          "year": 2026,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 150000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": 24000,
+                "ny": 7500,
+                "nj": 2500
+              }
+            },
+            {
+              "workState": "NJ",
+              "salary": 90000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "withheld": {
+                "fed": null,
+                "ny": null,
+                "nj": null
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          }
+        },
+        "results": {
+          "fed_wages": 240000,
+          "fed_agi": 240000,
+          "fed_std_deduction": 32200,
+          "fed_salt_deduction": 11012,
+          "fed_itemized_total": 11012,
+          "fed_taxable_income": 207800,
+          "fed_regular_tax": 35140,
+          "fed_total_tax": 35140,
+          "fed_withheld": 24000,
+          "fed_balance": 11140,
+          "ss_a": 9300,
+          "medicare_a": 2175,
+          "nj_ui_a": 0,
+          "nj_tdi_a": 0,
+          "nj_fli_a": 0,
+          "payroll_total": 19371
+        },
+        "confirmedNotes": 0,
+        "nextYearInput": {
+          "year": 2027,
+          "spouses": [
+            {
+              "workState": "NY",
+              "salary": 150000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "nextYear": {
+                "priorSalary": 150000,
+                "priorWithheld": {
+                  "fed": 24000,
+                  "ny": 7500,
+                  "nj": 2500
+                },
+                "paychecks": 26,
+                "w4": {
+                  "status": "joint",
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 325
+                },
+                "it2104": {
+                  "status": "married",
+                  "line1": 0,
+                  "line3": 80,
+                  "nyPercent": 80
+                },
+                "otherStateTax": "no"
+              }
+            },
+            {
+              "workState": "NJ",
+              "salary": 90000,
+              "k401": 0,
+              "healthPremiums": 0,
+              "healthFsa": 0,
+              "hsa": 0,
+              "age55": false,
+              "nextYear": {
+                "priorSalary": 90000,
+                "paychecks": 24,
+                "w4": {
+                  "status": "joint",
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 212
+                },
+                "njw4": {
+                  "filingBox": 2,
+                  "line4": 0,
+                  "line5": 72
+                }
+              }
+            }
+          ],
+          "hsaCoverage": "family",
+          "dcfsa": {
+            "amount": 0,
+            "spouse": 0
+          },
+          "dependents": [],
+          "childcare": 0,
+          "interest": 0,
+          "ordDividends": 0,
+          "qualDividends": 0,
+          "stGains": 0,
+          "ltGains": 0,
+          "donations": 0,
+          "propertyTax": 0,
+          "mortgageInterest": 0,
+          "options": {
+            "ny2026CharityUsesFederalFloor": false,
+            "niitStateTaxAllocation": "prorate"
+          }
+        },
+        "nextYearPlan": {
+          "returns": [
+            {
+              "people": [
+                0,
+                1
+              ],
+              "fed": {
+                "status": "OVER_WITHHELD",
+                "reason": "UNDER_A_DOLLAR",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 34579,
+                "projected": 34610,
+                "balance": -31,
+                "balanceAfter": -31,
+                "tolerance": 48,
+                "readingGap": 19,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 19,
+                    "paychecks": 26,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 12,
+                    "paychecks": 24,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "ny": {
+                "status": "OVER_WITHHELD",
+                "reason": "UNDER_A_DOLLAR",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 8118,
+                "projected": 8135,
+                "balance": -17,
+                "balanceAfter": -17,
+                "tolerance": 25,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 17,
+                    "paychecks": 26,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 24,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "nyc": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "yonkers": {
+                "status": "NOT_APPLICABLE",
+                "reason": "NONE",
+                "route": "NONE",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 0,
+                "projected": null,
+                "balance": null,
+                "balanceAfter": null,
+                "tolerance": 0,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 0,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              },
+              "nj": {
+                "status": "BALANCED",
+                "reason": "NONE",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
+                "simpleBlockedBy": null,
+                "tax": 4169,
+                "projected": 4169,
+                "balance": 0,
+                "balanceAfter": 0,
+                "tolerance": 23,
+                "readingGap": 0,
+                "directPayment": 0,
+                "dueDate": null,
+                "people": [
+                  {
+                    "spouse": 0,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 26,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  },
+                  {
+                    "spouse": 1,
+                    "line": "NONE",
+                    "share": 0,
+                    "paychecks": 24,
+                    "add": 0,
+                    "current": null,
+                    "write": null
+                  }
+                ]
+              }
+            }
+          ],
+          "persons": [
+            {
+              "payChanged": false,
+              "paychecks": 26,
+              "tableN": 26
+            },
+            {
+              "payChanged": false,
+              "paychecks": 24,
+              "tableN": 24
+            }
+          ],
+          "headline": {
+            "kind": "EVEN",
+            "owe": 0,
+            "back": 48,
+            "after": "EVEN",
+            "afterBack": 0
+          },
+          "warnings": []
+        }
+      }
+    }
+  }
+}

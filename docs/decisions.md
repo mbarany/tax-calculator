@@ -71,6 +71,10 @@ Owner ruling. The button replaces every box it fills and the page keeps no copy,
 
 Owner ruling. The boxes are not refilled by themselves (21.4 B7). Pay and paycheck changes need nothing: the result already lists the plan's new amount in place of the box value (21.6 R6). A changed filing status is different: the status boxes then hold the plain entries of the old status, which the plan cannot correct. So in "new" mode, when a status box that still has its "suggested" tag no longer matches the plain entry for the current filing status, the page shows above the result: "Your filing status changed. Press "Work it out for me" again." A box without its tag was chosen by the person, so it is left alone. Spec 21.6 R12.
 
+### 2026-12-15: New forms 11. A second press keeps the separate-filing IT-2104 status the person picked
+
+B1 as first written replaced every box, so for married filing separately a second press emptied the IT-2104 status the person had just picked (R10 asks for it), and the New York extra line could never be filled by the button: each press blanked the status that the New York write needs. B1 now keeps that one box when the person picked it (it has no tag), and empties it only while it still carries the tag of an earlier press (a joint "Married" left over after the status changed). Found while building the end-to-end test for a separate household.
+
 ## 2026-12-15: Plan for next year, simple view
 
 `docs/spec.md` section 20 replaces the page rules of 18.11 with a plan that asks two questions per person (pay next year, paychecks next year) and uses what the page already has: the income tax taken out this year (simple route, only while pay is unchanged) or the current form entries run through section 19 (exact route). The owner approved the layout and wording of the mock `w4-helper-simple-mock.html`; its numbers are samples.
