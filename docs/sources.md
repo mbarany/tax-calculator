@@ -4,11 +4,11 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 
 - Ids are the short ids used in the research files and in `src/engine.js` comments (for example `RP25-32`, `I2441-26D`). A trailing `D` means an IRS draft. "Other ids" lists other spellings of the same document used in `src/engine.js`, `tests/` or other research files.
 - "Research" is the research file number (`docs/research/NN-*.md`) that quotes or cites the document.
-- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21, 23, 24, 25 and 28 on 2026-12-10, files 29 and 31 on 2026-12-12, file 32 on 2026-12-13, file 33 on 2026-12-14. Files 26, 27 and 30 cite documents already fetched for earlier files. Ids W1 to W14, N1 to N13 and J1 to J7 are the source ids of research file 29, P1 to P20 those of file 32, E1 to E50 those of file 33 (file 33 gives each E id its id in this table). A row with both dates was fetched again for a later file.
+- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21, 23, 24, 25 and 28 on 2026-12-10, files 29 and 31 on 2026-12-12, file 32 on 2026-12-13, files 33 and 34 on 2026-12-14. Files 26, 27 and 30 cite documents already fetched for earlier files. Ids W1 to W14, N1 to N13 and J1 to J7 are the source ids of research file 29, P1 to P20 those of file 32, E1 to E50 those of file 33 (file 33 gives each E id its id in this table). A row with both dates was fetched again for a later file.
 - Some IRS `irs-pdf` URLs serve whichever edition is newest. When a newer year replaced the one a row is for, the row points at the `irs-prior` copy (for example `F1040-25`, `F8960-25`, `P596-25`).
 - Tax year: the year the document is for. "current text" is a statute or rule read as in force on the fetch date. "current" is a web page without a year. "n/a" is a bill or law cited for its history, not for a number.
 - Only government documents are listed. Third-party calculators surveyed in research files 06 and 21 are not sources of any number.
-- Documents cited only for tax year 2024 are left out (the calculator covers 2025 and 2026). The three 2027 rows are cited only to record that the 2027 edition had replaced the 2026 one at that URL. Some research files still quote 2024 editions next to 2025 and 2026 ones.
+- Documents cited only for tax year 2024 are left out (the calculator covers 2025 and 2026, and 2027 for the plan for next year only). The 2027 documents of research 34 have their own section below; the three 2027 rows in the main table (research 29 and 31) are cited only to record that the 2027 edition had replaced the 2026 one at that URL. Some research files still quote 2024 editions next to 2025 and 2026 ones.
 
 ## Documents
 
@@ -312,6 +312,73 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | IW2-25 |  | IRS | General Instructions for Forms W-2 and W-3 (2025) | 2025 | https://www.irs.gov/pub/irs-prior/iw2w3--2025.pdf | 33 | 2026-12-14 |
 | WCB-DBER |  | NY Workers' Compensation Board | Disability benefits, employers' rights and responsibilities (two jobs, 60 cents a week combined) | current | https://www.wcb.ny.gov/content/main/DisabilityBenefits/employers-rights-responsibilities.jsp | 33 | 2026-12-14 |
 | PFL-PT |  | NY Paid Family Leave (WCB) | Information for Part-Time Employees fact sheet (multiple jobs) | current | https://www.wcb.ny.gov/content/main/forms/PFLDocs/PFL-PartTime-Employees-Fact-Sheet.pdf | 33 | 2026-12-14 |
+
+## Tax year 2027 (research 34)
+
+Ids Y1 to Y60 are the ids of `docs/research/34-tax-year-2027-figures-and-forms.md` (section 1), cited as `R34 Yn` in the `PARAMS[2027]` comments of `src/engine.js`. All fetched on 2026-12-14; Y44 to Y60 in the file's round 2. Some are listed only to record that no 2027 edition was posted (Y15 to Y19, Y28, Y32, Y33); `docs/spec.md` 18.10 says which figures rest on each.
+
+| Id | Other ids | Issued by | Title | Tax year | URL | Research | Fetched |
+|---|---|---|---|---|---|---|---|
+| Y1 |  | IRS | Rev. Proc. 2026-35 (2027 inflation adjustments) | 2027 | https://www.irs.gov/pub/irs-drop/rp-26-35.pdf | 34 | 2026-12-14 |
+| Y2 |  | IRS | IRS news release IR-2026-133 | 2027 | https://www.irs.gov/newsroom/irs-releases-tax-inflation-adjustments-for-tax-year-2027-taxpayers-continue-to-benefit-from-the-working-families-tax-cuts | 34 | 2026-12-14 |
+| Y3 |  | IRS | Notice 2026-66 (2027 retirement plan limits) | 2027 | https://www.irs.gov/pub/irs-drop/n-26-66.pdf | 34 | 2026-12-14 |
+| Y4 |  | IRS | IRS news release IR-2026-136 | 2027 | https://www.irs.gov/newsroom/401k-limit-increases-to-25500-for-2027-ira-limit-remains-7500 | 34 | 2026-12-14 |
+| Y5 |  | IRS | Rev. Proc. 2026-24 (2027 HSA limits) | 2027 | https://www.irs.gov/pub/irs-drop/rp-26-24.pdf | 34 | 2026-12-14 |
+| Y6 |  | IRS | Form W-4 (2027), early release draft | 2027 | https://www.irs.gov/pub/irs-dft/fw4--dft.pdf | 34 | 2026-12-14 |
+| Y7 |  | IRS | Form W-4 (2026), final (comparison) | 2026 | https://www.irs.gov/pub/irs-pdf/fw4.pdf | 34 | 2026-12-14 |
+| Y8 |  | IRS | Publication 15-T (2027), final | 2027 | https://www.irs.gov/pub/irs-pdf/p15t.pdf | 34 | 2026-12-14 |
+| Y9 |  | IRS | Publication 15 (2027), early release draft | 2027 | https://www.irs.gov/pub/irs-dft/p15--dft.pdf | 34 | 2026-12-14 |
+| Y10 |  | Social Security Administration (Federal Register) | SSA, "Cost-of-Living Increase and Other Determinations for 2027", 91 FR 67380, FR Doc 2026-21796 | 2027 | https://www.federalregister.gov/documents/full_text/text/2026/10/26/2026-21796.txt | 34 | 2026-12-14 |
+| Y11 |  | US Congress | Public Law 119-21 (enrolled text) | n/a | https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.htm | 34 | 2026-12-14 |
+| Y12 |  | IRS | IRS Topic no. 559, Net investment income tax | current | https://www.irs.gov/taxtopics/tc559 | 34 | 2026-12-14 |
+| Y13 |  | IRS | IRS Questions and answers on the net investment income tax | current | https://www.irs.gov/newsroom/questions-and-answers-on-the-net-investment-income-tax | 34 | 2026-12-14 |
+| Y14 |  | IRS | IRS Questions and answers for the Additional Medicare Tax | current | https://www.irs.gov/businesses/small-businesses-self-employed/questions-and-answers-for-the-additional-medicare-tax | 34 | 2026-12-14 |
+| Y15 |  | IRS | Form 1040-ES, current file | 2026 | https://www.irs.gov/pub/irs-pdf/f1040es.pdf | 34 | 2026-12-14 |
+| Y16 |  | IRS | Form 1040-ES, draft slot | 2018 | https://www.irs.gov/pub/irs-dft/f1040es--dft.pdf | 34 | 2026-12-14 |
+| Y17 |  | IRS | Form 2210, draft slot | 2026 | https://www.irs.gov/pub/irs-dft/f2210--dft.pdf | 34 | 2026-12-14 |
+| Y18 |  | IRS | Publication 505, draft slot | 2026 | https://www.irs.gov/pub/irs-dft/p505--dft.pdf | 34 | 2026-12-14 |
+| Y19 |  | IRS | Instructions for Forms W-2 and W-3, draft slot | 2026 | https://www.irs.gov/pub/irs-dft/iw2w3--dft.pdf | 34 | 2026-12-14 |
+| Y20 |  | NY Senate (laws database) | NY Tax Law section 601 (rates, recapture) | current text | https://www.nysenate.gov/legislation/laws/TAX/601 | 34 | 2026-12-14 |
+| Y21 |  | NY Senate (laws database) | NY Tax Law section 606 (credits) | current text | https://www.nysenate.gov/legislation/laws/TAX/606 | 34 | 2026-12-14 |
+| Y22 |  | NY Senate (laws database) | NY Tax Law section 614 (standard deduction) | current text | https://www.nysenate.gov/legislation/laws/TAX/614 | 34 | 2026-12-14 |
+| Y23 |  | NY Senate (laws database) | NY Tax Law section 616 (dependent exemption) | current text | https://www.nysenate.gov/legislation/laws/TAX/616 | 34 | 2026-12-14 |
+| Y24 |  | NY Senate (laws database) | NY Tax Law section 1304 (New York City rates) | current text | https://www.nysenate.gov/legislation/laws/TAX/1304 | 34 | 2026-12-14 |
+| Y25 |  | NY Senate (laws database) | NY Workers' Compensation Law section 209 | current text | https://www.nysenate.gov/legislation/laws/WKC/209 | 34 | 2026-12-14 |
+| Y26 |  | NY Senate | NY Senate bill S172B (disability contribution) | n/a | https://www.nysenate.gov/legislation/bills/2025/S172B | 34 | 2026-12-14 |
+| Y27 |  | NY Dept. of Taxation and Finance | NY withholding forms index | current | https://www.tax.ny.gov/forms/withholding_cur_forms.htm | 34 | 2026-12-14 |
+| Y28 |  | NY Dept. of Taxation and Finance | NY IT-2104, current fill-in, and IT-2104-I web page | 2026 | https://www.tax.ny.gov/pdf/current_forms/it/it2104_fill_in.pdf<br>https://www.tax.ny.gov/forms/current-forms/it/it2104i.htm | 34 | 2026-12-14 |
+| Y29 |  | NY Dept. of Taxation and Finance | NYS-50-T-NYS (1/27), web edition | 2027 | https://www.tax.ny.gov/forms/publications/wt/nys50-t-nys.htm | 34 | 2026-12-14 |
+| Y30 |  | NY Dept. of Taxation and Finance | NYS-50-T-NYC (1/27), web edition | 2027 | https://www.tax.ny.gov/forms/publications/wt/nys50-t-nyc.htm | 34 | 2026-12-14 |
+| Y31 |  | NY Dept. of Taxation and Finance | NYS-50-T-Y (1/27), web edition | 2027 | https://www.tax.ny.gov/forms/publications/wt/nys50-t-y.htm | 34 | 2026-12-14 |
+| Y32 |  | NY Dept. of Taxation and Finance | NYS-50-T PDFs (still the 1/26 editions) | 2026 | https://www.tax.ny.gov/pdf/publications/withholding/nys50_t_nys.pdf (also nys50_t_nyc.pdf, nys50_t_y.pdf) | 34 | 2026-12-14 |
+| Y33 |  | NY Dept. of Taxation and Finance | NY IT-2105 and IT-2105-I, current files | 2026 | https://www.tax.ny.gov/pdf/current_forms/it/it2105_fill_in.pdf<br>https://www.tax.ny.gov/pdf/current_forms/it/it2105i.pdf | 34 | 2026-12-14 |
+| Y34 |  | NY Dept. of Taxation and Finance | NY Tax Department, recent legislation (FY 2027 tax expenditure report) | current | https://www.tax.ny.gov/data/stats/ter/fiscal-year27/recent-legislation.htm | 34 | 2026-12-14 |
+| Y35 |  | NY Dept. of Financial Services | NY DFS, Decision on PFL premium rate for coverage beginning January 1, 2027 | 2027 | https://www.dfs.ny.gov/apps-and-licensing/health-insurers/pfl-rate-decision-2027-page | 34 | 2026-12-14 |
+| Y36 |  | NY Workers' Compensation Board | NY WCB, Employee Notice of PFL Deduction for 2027; WCB press release | 2027 | https://www.wcb.ny.gov/content/main/forms/PFLDocs/pfl-pay-deduction-notice-2027.pdf<br>https://www.wcb.ny.gov/content/main/PressRe/paid-family-leave-2027.jsp | 34 | 2026-12-14 |
+| Y37 |  | NJ Dept. of Labor | NJ Department of Labor, Division of Employer Accounts, rate information | 2026, 2027 | https://www.nj.gov/labor/ea/employer-services/rate-info/ | 34 | 2026-12-14 |
+| Y38 |  | NJ Dept. of Labor (NJ Register) | NJ Register, 58 N.J.R. 1978(a), rule proposal (2027 wage bases) | 2027 | https://nj.gov/labor/assets/PDFs/Legal%20Notices/Notices%20of%20Proposal/58%20N.J.R.%201978_a_.pdf | 34 | 2026-12-14 |
+| Y39 |  | NJ Division of Taxation | NJ Division of Taxation, Tax Law Summaries | current | https://www.nj.gov/treasury/taxation/newlegislation.shtml | 34 | 2026-12-14 |
+| Y40 |  | NJ Division of Taxation | NJ-1040-ES (2027) | 2027 | https://www.nj.gov/treasury/taxation/pdf/current/1040es.pdf | 34 | 2026-12-14 |
+| Y41 |  | NJ Division of Taxation | NJ-W4 | current | https://www.nj.gov/treasury/taxation/pdf/current/njw4.pdf | 34 | 2026-12-14 |
+| Y42 |  | NJ Division of Taxation | NJ-WT, New Jersey Income Tax Withholding Instructions | current | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | 34 | 2026-12-14 |
+| Y43 |  | NJ Division of Taxation | NJ Division of Taxation, Child Tax Credit page; Child and Dependent Care Credit page | current | https://www.nj.gov/treasury/taxation/individuals/childtaxcredit.shtml<br>https://www.nj.gov/treasury/taxation/depcarecred.shtml | 34 | 2026-12-14 |
+| Y44 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 24 (child tax credit), Office of the Law Revision Counsel | current text | https://uscode.house.gov/us/usc/t26/s24/ | 34 | 2026-12-14 |
+| Y45 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 21 (dependent care credit) | current text | https://uscode.house.gov/us/usc/t26/s21/ | 34 | 2026-12-14 |
+| Y46 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 223 (health savings accounts) | current text | https://uscode.house.gov/us/usc/t26/s223/ | 34 | 2026-12-14 |
+| Y47 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 56 (minimum tax adjustments) and 26 U.S.C. 68 (itemized deduction limit) | current text | https://uscode.house.gov/us/usc/t26/s56/<br>https://uscode.house.gov/us/usc/t26/s68/ | 34 | 2026-12-14 |
+| Y48 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 32 (earned income credit) | current text | https://uscode.house.gov/us/usc/t26/s32/ | 34 | 2026-12-14 |
+| Y49 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 3101 and 3102 (employee Social Security and Medicare tax, withholding) | current text | https://uscode.house.gov/us/usc/t26/s3101/<br>https://uscode.house.gov/us/usc/t26/s3102/ | 34 | 2026-12-14 |
+| Y50 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 6654 (estimated tax penalty) | current text | https://uscode.house.gov/us/usc/t26/s6654/ | 34 | 2026-12-14 |
+| Y51 |  | Office of the Law Revision Counsel (US House) | 26 U.S.C. 7503 (weekend and holiday rule) | current text | https://uscode.house.gov/us/usc/t26/s7503/ | 34 | 2026-12-14 |
+| Y52 |  | Council of the District of Columbia | D.C. Code 28-2701 (District holidays), Council of the District of Columbia | current text | https://code.dccouncil.gov/us/dc/council/code/sections/28-2701 | 34 | 2026-12-14 |
+| Y53 |  | Office of the Law Revision Counsel (US House) | 5 U.S.C. 6103 (federal legal public holidays; for comparison only, IRC 7503 refers to District of Columbia holidays) | current text | https://uscode.house.gov/us/usc/t5/s6103/ | 34 | 2026-12-14 |
+| Y54 |  | NY Legislature | New York S.9009-C / A.10009-C, 2026 revenue budget bill, enacted print | n/a | https://assembly.state.ny.us/2026budget/2026_bills/enacted/A10009c.pdf<br>status https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=A10009&term=2025&Actions=Y | 34 | 2026-12-14 |
+| Y55 |  | NY Legislature | New York S.3009-C / A.3009-C, 2025 revenue budget bill, enacted print | n/a | https://assembly.state.ny.us/2025budget/bills2025/enacted/A3009C.pdf<br>status https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=A03009&term=2025&Actions=Y | 34 | 2026-12-14 |
+| Y56 |  | NY Legislature | New York S436 / A5318 (Yonkers surcharge authorization), bill page with text and actions | n/a | https://nyassembly.gov/leg/?default_fld=&leg_video=&bn=S00436&term=2025&Summary=Y&Actions=Y&Text=Y<br>text also https://legislation.nysenate.gov/pdf/bills/2025/S436 | 34 | 2026-12-14 |
+| Y57 |  | NY Dept. of Taxation and Finance | NY Department of Taxation and Finance, TSB-M-14(4)I, "Increase in the Rate of the Yonkers Resident Income Tax Surcharge" | n/a | https://www.tax.ny.gov/pdf/memos/income/m14_4i.pdf | 34 | 2026-12-14 |
+| Y58 |  | NJ Legislature | New Jersey Legislature, statutes in plain text (STATUTES-TEXT.zip, file STATUTES.TXT) | current text | https://pub.njleg.gov/statutes/STATUTES-TEXT.zip (directory https://pub.njleg.gov/statutes/) | 34 | 2026-12-14 |
+| Y59 |  | NJ Legislature | New Jersey Legislature bill history service, S3311 and A5121 (2026 session) | n/a | https://www.njleg.state.nj.us/api/billDetail/billHistory/S3311/2026<br>https://www.njleg.state.nj.us/api/billDetail/billHistory/A5121/2026 | 34 | 2026-12-14 |
+| Y60 |  | NY Senate (laws database) | nysenate.gov Tax Law 606 page, read through the page-to-text fetch tool (locator only, not quoted as law) | current | https://www.nysenate.gov/legislation/laws/TAX/606 | 34 | 2026-12-14 |
 
 ## Checked and not published on 2026-12-09, 2026-12-10, 2026-12-12, 2026-12-13 and 2026-12-14
 

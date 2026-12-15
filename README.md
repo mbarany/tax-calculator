@@ -3,7 +3,9 @@
 
 A single-page tax estimate for people who live all year in New Jersey, New York State, New York City or Yonkers,
 and work in New York, in New Jersey, at a job in Yonkers, or do not work. It covers filing jointly, single, as head of
-household or married filing separately, for tax years 2025 and 2026.
+household or married filing separately, for tax years 2025 and 2026. The withholding plan for next year also uses
+tax year 2027, which you cannot pick on the page; the 2027 amounts not yet published are carried over from 2026 and
+listed on the page as provisional.
 
 It estimates federal income tax, payroll taxes, and the state and local taxes that go with where you live and work:
 

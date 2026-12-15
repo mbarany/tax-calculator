@@ -1,6 +1,6 @@
 # Roadmap: wider coverage
 
-**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4, `docs/spec.md` section 16) and the optional box for extra Social Security taken out by two or more employers (phase 5, `docs/spec.md` section 17) are done in the rules, the engine, the Python reference and the page. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
+**Status.** Filing statuses (phase 1) and homes in New York State, New York City and Yonkers, with Yonkers jobs (phases 2 and 3), are done in `docs/spec.md`, the engine, the Python reference and the page. The withholding helper (phase 4, `docs/spec.md` section 16) and the optional box for extra Social Security taken out by two or more employers (phase 5, `docs/spec.md` section 17) are done in the rules, the engine, the Python reference and the page. So is the W-4 helper's plan for next year (phase 6, `docs/spec.md` section 18): the helper's main view plans the year after the selected one from two entries per person, with tax year 2027 added to both builds for it only (24 of its figures carried over from 2026 and listed on the page as provisional) and the catch-up for the rest of the selected year in a closed fold. The calculator covers only what `docs/spec.md` describes. The ideas at the end of this page are not built.
 
 ## Coverage
 
@@ -28,6 +28,7 @@ Each rests on research with quoted official sources (see `CLAUDE.md` hard rules)
 | Federal and state loop | One rule for every home and status (`docs/spec.md` section 1, rules L1 to L8) | done |
 | Extra Social Security from two or more employers | One optional box per person; the federal credit for Social Security taken out above the year's maximum, refundable, lowering only the federal balance (`docs/spec.md` section 17). What it leaves out is under Ideas not built | done |
 | Withholding helper (the W-4 helper) | From optional pay stub entries, per tax and person: what to add on Form W-4, IT-2104 or NJ-W4, or what to pay directly and by when, so the year ends owing nothing; plus the least extra that avoids the underpayment penalty (`docs/spec.md` section 16) | done |
+| Plan for next year (W-4 helper main view) | Section 16 run on the whole next year in a second calculation: how often paid and the income tax on the latest paycheck per person, what to add on each form for next year, pay directly, or how much too much is taken out; 2027 figures from `research/34` (`docs/spec.md` section 18; decisions Next year 1 to 26) | done |
 
 ## Code structure
 
