@@ -4338,12 +4338,13 @@ test('new forms NP3 and case N1: the button writes the plain entries and the cal
   const n = nextRead(p), b = nfBoxes(p, 0);
   assert.deepStrictEqual([b['w4-status'], b['w4-step2'], b['w4-step3'], b['w4-step4a'], b['w4-step4b'], b['w4-step4c']], ['single', '', '0', '0', '0', '41']);
   assert.deepStrictEqual([b['it-status'], b['it-line1'], b['it-line3']], ['single', '0', '2']);
-  assert.deepStrictEqual([b['it-line2'], b['nj-line5'], b.other, b.paychecks, b.pay], ['7', '9', 'no', '12', ''], 'hidden and personal boxes untouched');
+  assert.deepStrictEqual([b['it-line2'], b['nj-line5'], b.paychecks, b.pay], ['7', '9', '12', ''], 'hidden and personal boxes untouched');
+  assert.strictEqual(b.other, 'no', 'New forms 17: the $0 under Tax already taken out proves "No", which replaces the answer and tags it');
   assert.strictEqual(b['it-nypct'], '100', 'New forms 12: the empty IT-2104.1 Part 1 box gets 100');
   assert.strictEqual(p.ui.nxNewMode(), true);
   assert.strictEqual(p.el('nx-mode').value, 'new');
   assert.strictEqual(p.el('nx-forms').open, true, 'B1 opens "Your forms"');
-  assert.deepStrictEqual(plain(p.ui.nxSuggested()), ['s0-nx-it-line1', 's0-nx-it-line3', 's0-nx-it-nypct', 's0-nx-it-status', 's0-nx-w4-status', 's0-nx-w4-step2', 's0-nx-w4-step3', 's0-nx-w4-step4a',
+  assert.deepStrictEqual(plain(p.ui.nxSuggested()), ['s0-nx-it-line1', 's0-nx-it-line3', 's0-nx-it-nypct', 's0-nx-it-status', 's0-nx-other', 's0-nx-w4-status', 's0-nx-w4-step2', 's0-nx-w4-step3', 's0-nx-w4-step4a',
     's0-nx-w4-step4b', 's0-nx-w4-step4c']);
   for (const id of p.ui.nxSuggested()) assert.strictEqual(p.el(id + '-sugg').hidden, false, id + ' tagged');
   assert.strictEqual(p.el('nx-clear').hidden, false);
@@ -4355,7 +4356,8 @@ test('new forms NP3 and case N1: the button writes the plain entries and the cal
   // The worked case's page text, word for word (21.11 N1).
   assert.ok(n.text.startsWith('With these new forms you would still owe about $102 for 2027, which has to be paid directly. Pay it as shown below and you come out about even. ' +
     'Hand in new forms with these entries: You Form W-4 (federal) Step 1(c), filing status: Single or Married filing separately · Step 2(c), only two jobs: not checked · Step 3, dependents and other credits: empty · ' +
-    'Step 4(a), other income: empty · Step 4(b), deductions: empty · Step 4(c), extra withholding: $41 per paycheck Form IT-2104 (New York) Status: Single or Head of household · Line 1, allowances: 0 · Line 3, extra state amount: $2 per paycheck '), n.text);
+    'Step 4(a), other income: empty · Step 4(b), deductions: empty · Step 4(c), extra withholding: $41 per paycheck Step 3 is empty because no dependents are entered on this page. ' +
+    'Form IT-2104 (New York) Status: Single or Head of household · Line 1, allowances: 0 · Line 3, extra state amount: $2 per paycheck '), n.text);
   assert.deepStrictEqual(n.shown, { pay: '$102' });
   const plan = nxEngine(n);
   assert.deepStrictEqual(plain(n.plan), plain(plan), 'call 2 is the engine\'s');
@@ -4375,10 +4377,10 @@ test('new forms case N2: New Jersey already over; R9 in "new" mode, the refund h
   assert.deepStrictEqual([b['w4-status'], b['w4-step4c'], b['nj-box'], b['nj-rate'], b['nj-line4'], b['nj-line5']], ['single', '1', '1', '', '0', '0']);
   assert.ok(n.text.startsWith('With these new forms you would get about $449 of New Jersey tax back for 2027. Hand in new forms with these entries: You ' +
     'Form W-4 (federal) Step 1(c), filing status: Single or Married filing separately · Step 2(c), only two jobs: not checked · Step 3, dependents and other credits: empty · Step 4(a), other income: empty · Step 4(b), deductions: empty · Step 4(c), extra withholding: $1 per paycheck ' +
-    'Form NJ-W4 (New Jersey) Line 2, filing status: box 1, Single · Line 3, rate letter: no letter · Line 4, allowances: 0 · Line 5, extra amount: empty '), n.text);
+    'Step 3 is empty because no dependents are entered on this page. Form NJ-W4 (New Jersey) Line 2, filing status: box 1, Single · Line 3, rate letter: no letter · Line 4, allowances: 0 · Line 5, extra amount: empty '), n.text);
   assert.deepStrictEqual(n.shown, { afterBack: '$449' });
   assert.ok(n.text.includes('New Jersey: the new form already takes out about $449 more than needed, which comes back when you file. Copying your current forms instead, ' +
-    'or claiming credits or allowances on the new form, is your own choice, which the page cannot work out for you.'), n.text);
+    'or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'), n.text);
   assert.ok(!n.text.includes('your form has no extra amount to lower'));
   // "More": M3 and M4 for a New Jersey worker; no M1 (no Form IT-2104) and no M2 (one person).
   assert.ok(n.moreText.includes('Your new Form NJ-W4 claims 0 allowances on line 4.') && n.moreText.includes('A new form replaces the one your employer has.'), n.moreText);
@@ -4403,8 +4405,9 @@ test('new forms R5: every value form in full words; cents only when the box has 
   assert.ok(nextRead(ny.p).text.includes('Before the page can finish your new forms: New York State: fill in your Form IT-2104 under "Your forms" above.'), nextRead(ny.p).text);
 });
 test('new forms NP4: an edit keeps "new" and drops only that tag; Clear empties exactly the filled boxes, drops every tag, sets "current"', () => {
-  const r = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-it-nypct': '80', 's0-nx-it-line2': '3' })), p = r.p;
+  const r = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-it-line2': '3' })), p = r.p;
   NF_PRESS(p);
+  p.type('s0-nx-it-nypct', '80');   // a percentage typed after the press (F3)
   const tagged = plain(p.ui.nxSuggested());
   p.type('s0-nx-w4-step4c', '60');
   assert.strictEqual(p.ui.nxNewMode(), true, 'F3');
@@ -4425,7 +4428,7 @@ test('new forms NP4: an edit keeps "new" and drops only that tag; Clear empties 
     for (const k of NF_FILL) if (p.ui.w4NextNow().input && r.p.el('s' + i + '-nx-' + k + '-field').hidden === false) assert.strictEqual(b[k], '', 's' + i + ' ' + k + ' emptied');
     assert.deepStrictEqual([b.paychecks, b.other || ''], [i === 0 ? '26' : '24', i === 0 ? 'no' : ''], 'questions and the other-state answer stay');
   }
-  assert.deepStrictEqual([p.el('s0-nx-it-nypct').value, p.el('s0-nx-it-line2').value], ['80', '3'], 'the percentage and a hidden box stay');
+  assert.deepStrictEqual([p.el('s0-nx-it-nypct').value, p.el('s0-nx-it-line2').value], ['', '3'], 'New forms 17: Clear empties the percentage, even untagged; a hidden box stays');
   assert.deepStrictEqual([p.ui.nxNewMode(), plain(p.ui.nxSuggested()), p.el('nx-clear').hidden], [false, [], true]);
   assert.ok(nextRead(p).text.startsWith('To see your plan for 2027, fill in:') || nextRead(p).text.startsWith('If you change nothing'), 'back to the "current" wording');
 });
@@ -4462,7 +4465,9 @@ test('new forms B9: in "current" mode with copied entries the page asks first; K
   }
 });
 test('new forms R12: a tagged status box that no longer fits the filing status asks for a new press; pay and paychecks need nothing', () => {
-  const r = nextPage(NF_COUPLE), p = r.p, LINE = 'Your filing status changed. Press "Work it out for me" again.';
+  // New Jersey taken out at $0, so the other-state answer stays "No" on a separate return too (21.4 B10 case 1, New forms 17).
+  const NF_COUPLE0 = Object.assign({}, NF_COUPLE, { 'wh-nj': '0' });
+  const r = nextPage(NF_COUPLE0), p = r.p, LINE = 'Your filing status changed. Press "Work it out for me" again.';
   NF_PRESS(p);
   assert.ok(!nextRead(p).text.includes(LINE));
   // A raise: no line; the result lists the plan's new amount in place of the box value (R6).
@@ -4483,7 +4488,7 @@ test('new forms R12: a tagged status box that no longer fits the filing status a
   assert.ok(nextRead(p).text.includes(LINE), 'the IT-2104 status still carries its tag');
   p.type('s0-nx-it-status', p.el('s0-nx-it-status').value);
   assert.ok(!nextRead(p).text.includes(LINE));
-  const kept = nextPage(NF_COUPLE); NF_PRESS(kept.p); kept.p.type('filing-status', 'separate'); kept.p.ui.flushSplit();
+  const kept = nextPage(NF_COUPLE0); NF_PRESS(kept.p); kept.p.type('filing-status', 'separate'); kept.p.ui.flushSplit();
   kept.p.type('s0-nx-it-status', 'single'); NF_PRESS(kept.p);
   assert.deepStrictEqual([kept.p.el('s0-nx-it-status').value, kept.p.ui.nxSuggested().includes('s0-nx-it-status')], ['single', false], 'B1: a status the person picked stays');
   assert.ok(nextRead(kept.p).text.includes('Hand in new forms with these entries:'), nextRead(kept.p).text);
@@ -4532,8 +4537,10 @@ test('new forms R1 and R10: what stops the page, by code; B6 a blank paycheck co
   assert.ok(nextRead(bad.p).text.includes('Check your Form W-4; one entry is not valid.'), nextRead(bad.p).text);
 });
 test('new forms R7, R8 and the notes in "More": the default couple at a New Jersey home with an IT-2104.1 percentage', () => {
-  const r = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-it-nypct': '80' })), p = r.p;
+  const r = nextPage(NF_COUPLE), p = r.p;
   NF_PRESS(p);
+  const fresh = nextRead(p).plan;
+  p.type('s0-nx-it-nypct', '80');   // typed after the press: the press itself always writes 100 (New forms 17)
   const n = nextRead(p), plan = nxEngine(n);
   assert.deepStrictEqual(plain(n.plan), plain(plan));
   assert.ok(['fed', 'ny', 'nj'].every(k => plan.returns[0][k].route === 'EXACT'));
@@ -4542,8 +4549,9 @@ test('new forms R7, R8 and the notes in "More": the default couple at a New Jers
   assert.ok(n.text.includes('Hand in every form listed, for both of you: the entries are worked out together.'));
   assert.ok(n.text.includes('How to lower federal withholding with Step 3 of Form W-4 is not shown for 2027'), 'the P15 note stays beside the new Step 3 name (New forms 14)');
   assert.ok(['NEW_EVEN', 'NEW_REFUND'].includes(/data-kind="([A-Z_]+)"/.exec(n.html)[1]));
-  // NY10 item 5: with no tax paid directly, the plan never owes.
-  if (!['fed', 'ny', 'nj'].some(k => plan.returns[0][k].status === 'PAY_DIRECTLY')) assert.ok(plan.headline.owe === 0 && plan.headline.kind !== 'OWE', JSON.stringify(plan.headline));
+  // NY10 item 5, right after the press: with no tax paid directly, the plan never owes. (The 80 typed after it lowers New York
+  // withholding, so the plan may owe again, R3.)
+  if (!['fed', 'ny', 'nj'].some(k => fresh.returns[0][k].status === 'PAY_DIRECTLY')) assert.ok(fresh.headline.owe === 0 && fresh.headline.kind !== 'OWE', JSON.stringify(fresh.headline));
   // The order of the four notes, after the notes 20.8.4 moves to "More" (21.7).
   const m = ['only by agreement with you', 'Your new Forms W-4 leave the Step 2(c) box unchecked.', 'Your new Form NJ-W4 claims 0 allowances on line 4.',
     'A new form replaces the one your employer has.'].map(s => n.moreText.indexOf(s));
@@ -4559,7 +4567,7 @@ test('new forms R7, R8 and the notes in "More": the default couple at a New Jers
   // No abbreviations or em dashes in what the button adds.
   assert.ok(!/—|\be\.g\.|\bi\.e\.|\betc\b/.test(n.text + n.moreText));
 });
-test('new forms 12: an empty IT-2104.1 percent box gets 100 and a tag; a typed value stays; the plan is identical; Clear; export and import', () => {
+test('new forms 12 and 17: every shown IT-2104.1 percent box gets 100 and a tag, a typed value included; the plan is identical; Clear empties it; export and import', () => {
   const NOT_NEEDED = 'Form IT-2104.1: not needed. All pay from this job counts as New York pay on this page.';
   const r = nextPage(NF_COUPLE), p = r.p;
   const before = { x: plain(r.run.input), x1: plain(r.nx.input), plan: plain(r.plan) };
@@ -4580,18 +4588,27 @@ test('new forms 12: an empty IT-2104.1 percent box gets 100 and a tag; a typed v
   assert.deepStrictEqual(plain(emptied.nx.input), blank, 'next-year input differs only by the key');
   assert.ok(emptied.text.includes(NOT_NEEDED), 'an empty box also reads as 100');
   assert.deepStrictEqual(plain(n.run.input), before.x, "this year's input never changes");
-  // A second press refills a tagged box; a typed value (no tag) is kept, listed as the person's own entry, and survives Clear.
+  // New forms 17: a value typed after the press is listed as the person's own entry; the next press writes 100 again and tags it.
   p.el('s0-nx-it-nypct').value = '100'; NF_PRESS(p);
   p.type('s0-nx-it-nypct', '75');
   assert.ok(!p.ui.nxSuggested().includes('s0-nx-it-nypct'), 'an edit drops the tag');
-  NF_PRESS(p);
-  assert.deepStrictEqual([p.el('s0-nx-it-nypct').value, p.ui.nxSuggested().includes('s0-nx-it-nypct')], ['75', false], 'typed value kept');
   const typed = nextRead(p);
   assert.ok(typed.text.includes('Form IT-2104.1, Part 1: 75% (your own entry). This page still counts all pay from this job as New York income, so the extra amount may be more than you need.'), typed.text);
   assert.ok(!typed.text.includes('not needed'));
+  NF_PRESS(p);
+  assert.deepStrictEqual([p.el('s0-nx-it-nypct').value, p.ui.nxSuggested().includes('s0-nx-it-nypct')], ['100', true], 'a typed value is replaced by 100 and tagged');
+  // A typed 0 (the owner's report): replaced by 100, so the plan no longer puts the whole New York tax on Line 3.
+  p.type('s0-nx-it-nypct', '0'); const zero = nextRead(p);
+  NF_PRESS(p);
+  const after0 = nextRead(p);
+  assert.deepStrictEqual([p.el('s0-nx-it-nypct').value, after0.text.includes(NOT_NEEDED)], ['100', true]);
+  assert.deepStrictEqual(plain(after0.plan), plain(n.plan), 'the same plan as a press on an empty box');
+  assert.notDeepStrictEqual(plain(zero.plan), plain(after0.plan), 'the typed 0 had changed the plan');
+  // Clear empties the percent box whatever its tag (21.4 B5).
+  p.type('s0-nx-it-nypct', '75');
   NF_CLEAR(p);
-  assert.strictEqual(p.el('s0-nx-it-nypct').value, '75', 'Clear keeps the person\'s value');
-  NF_PRESS(p); p.el('s0-nx-it-nypct').value = ''; NF_PRESS(p);
+  assert.deepStrictEqual([p.el('s0-nx-it-nypct').value, p.ui.nxNewMode()], ['', false], 'Clear empties an untagged percentage too');
+  NF_PRESS(p);
   assert.strictEqual(p.el('s0-nx-it-nypct').value, '100');
   NF_CLEAR(p);
   assert.deepStrictEqual([p.el('s0-nx-it-nypct').value, p.ui.nxNewMode()], ['', false], 'Clear empties a tagged box');
@@ -4604,9 +4621,9 @@ test('new forms 12: an empty IT-2104.1 percent box gets 100 and a tag; a typed v
   t.ui.applyImport(t.ui.planImport(text), {}); t.ui.switchYear(2026); t.recalc();
   assert.deepStrictEqual([t.el('s0-nx-it-nypct').value, t.ui.nxSuggested().includes('s0-nx-it-nypct'), t.ui.exportText(2026, '2026-12-15')], ['100', false, text]);
   assert.deepStrictEqual(plain(t.ui.w4NextNow().plan), plain(nextRead(e.p).plan));
-  // After the reload the 100 has no tag, so Clear keeps it (21.4 B5) and the plan is the same as an empty box.
+  // After the reload the 100 has no tag; Clear does not read tags for the percent boxes, so it empties it (21.4 B5, New forms 17).
   t.el('inputs').dispatch('click', { closest: sel => (sel === '[data-nx-clear]' ? {} : null) });
-  assert.strictEqual(t.el('s0-nx-it-nypct').value, '100');
+  assert.strictEqual(t.el('s0-nx-it-nypct').value, '');
 });
 test('new forms 12: Part 3 for a Yonkers worker, both parts at a New Jersey home, and a mix of 100 and a typed value', () => {
   const yk = (extra) => {
@@ -4666,10 +4683,19 @@ test('new forms 13: the other-state answer from this year\'s amount, only where 
   // (3) an empty amount.
   const blank = ans(Object.assign({}, NF_N1, { 's0-nx-other': '', 'wh-nj': '' }), { status: 'single' });
   assert.strictEqual(blank.p.el('s0-nx-other').value, '');
-  // An answer the person chose is never changed, and gets no basis line.
+  // New forms 17: a proved answer replaces the person's own and is tagged, with its basis line.
   const chose = ans(Object.assign({}, NF_N1, { 's0-nx-other': 'yes', 'wh-nj': '0' }), { status: 'single' });
-  assert.deepStrictEqual([chose.p.el('s0-nx-other').value, tagged(chose.p, 's0-nx-other')], ['yes', false]);
-  assert.ok(!chose.r.text.includes('taken out by your New York employer'));
+  assert.deepStrictEqual([chose.p.el('s0-nx-other').value, tagged(chose.p, 's0-nx-other')], ['no', true]);
+  assert.ok(chose.r.text.includes('New Jersey tax taken out by your New York employer: none, from the $0 you entered under Tax already taken out.'), chose.r.text);
+  const choseYes = ans(Object.assign({}, NF_N1, { 's0-nx-other': 'no', 'wh-nj': '1,250' }), { status: 'single' });
+  assert.deepStrictEqual([choseYes.p.el('s0-nx-other').value, tagged(choseYes.p, 's0-nx-other')], ['yes', true], 'case (2) replaces a chosen "No"');
+  // Case (3): nothing proved, so the person's own answer is kept, untagged, with no basis line.
+  const keep = ans(Object.assign({}, NF_N1, { 's0-nx-other': 'yes', 'wh-nj': '' }), { status: 'single' });
+  assert.deepStrictEqual([keep.p.el('s0-nx-other').value, tagged(keep.p, 's0-nx-other')], ['yes', false]);
+  assert.ok(!keep.r.text.includes('taken out by your New York employer'));
+  // Case (3) on a later press: an answer still tagged from the earlier press is emptied.
+  chose.p.type('wh-nj', ''); NF_PRESS(chose.p);
+  assert.deepStrictEqual([chose.p.el('s0-nx-other').value, tagged(chose.p, 's0-nx-other')], ['', false], 'a tagged answer is emptied when nothing proves it');
   // An edit drops the tag and the basis line; Clear empties a tagged answer only.
   both.p.type('s0-nx-other', 'yes');
   assert.ok(!tagged(both.p, 's0-nx-other') && !nextRead(both.p).text.includes('by your New York employer: none'));
@@ -4689,7 +4715,7 @@ test('new forms 13: the other-state answer from this year\'s amount, only where 
   NF_PRESS(q.p);
   assert.strictEqual(dq.open, false);
 });
-test('new forms 14: every form box is named by its number and plain words, the same in the list; Step 3 says why it is empty', () => {
+test('new forms 14 and 16: every form box is named by its number and plain words, the same in the list; Step 3 says why it is empty only when a rule makes it so', () => {
   const r = nextPage(Object.assign({}, NF_COUPLE, { 'dep-6-12': '2' })), p = r.p;
   const label = id => unescape(p.el('sections') ? '' : '');
   const next = panelHtml(p, 'next');
@@ -4702,14 +4728,18 @@ test('new forms 14: every form box is named by its number and plain words, the s
   assert.deepStrictEqual(shown('s1-nx-nj-line5'), ['Line 5', 'extra amount']);
   NF_PRESS(p);
   const n = nextRead(p);
-  const WHY = 'Step 3 is empty on purpose: the federal tax this plan covers already counts the credits for the dependents you entered on this page, and Step 4(c) is worked out against that tax, so an empty Step 3 does not make 2027 come out wrong.';
-  assert.strictEqual(n.text.split(WHY).length, 3, 'once under each person\'s Form W-4');
-  assert.ok(n.text.indexOf(WHY) > n.text.indexOf('Step 4(c), extra withholding: ') && n.text.indexOf(WHY) < n.text.indexOf('Form IT-2104 (New York)'), n.text);
-  // No dependents, or a Step 3 amount: no sentence.
+  // New forms 16 replaced "Step 3 is empty on purpose": two children age 9 give $4,600 on the higher-paid person's form, none on the other.
+  assert.ok(!n.text.includes('on purpose') && !n.text.includes('Step 3 is empty because'), n.text);
+  assert.ok(n.text.includes('Step 3, dependents and other credits: $4,600 ·'), n.text);
+  assert.ok(n.text.includes('Step 3, dependents and other credits: empty (it goes on only one form in a household, the higher-paid job) ·'), n.text);
+  const NONE = 'Step 3 is empty because no dependents are entered on this page.';
   const none = nextPage(NF_COUPLE); NF_PRESS(none.p);
-  assert.ok(!nextRead(none.p).text.includes('Step 3 is empty on purpose'));
-  p.type('s0-nx-w4-step3', '2,000');
-  assert.strictEqual(nextRead(p).text.split(WHY).length, 2, 'only the spouse with an empty Step 3');
+  const nt = nextRead(none.p).text;
+  assert.strictEqual(nt.split(NONE).length, 2, 'once, under the Form W-4 of the person who carries Step 3');
+  assert.ok(nt.indexOf(NONE) > nt.indexOf('Step 4(c), extra withholding: ') && nt.indexOf(NONE) < nt.indexOf('Form IT-2104 (New York)'), nt);
+  // A Step 3 the person emptied with dependents under the limit: no rule makes it empty, so no sentence.
+  p.type('s0-nx-w4-step3', '');
+  assert.ok(!nextRead(p).text.includes('Step 3 is empty because'), nextRead(p).text);
   assert.ok(!/—/.test(n.text));
 });
 test('new forms 15: one fixed amount per paycheck in "More" for a state or local tax with one person on its form line', () => {
@@ -4754,10 +4784,13 @@ test('new forms B8: no button when the plan is not available', () => {
 });
 test('new forms 21.8: the mode is saved per year, exported as you.nextYear.formsMode only when "new", imported back to the same bytes; tags are not saved', () => {
   const storage = memoryStorage();
-  const r = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-it-nypct': '80' }), { storage }), p = r.p;
+  const r = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-it-nypct': '80' }), { storage }), p = r.p, d = nfDialog(p);
   const current = JSON.parse(p.ui.exportText(2026, '2026-12-15'));
   assert.ok(!('formsMode' in current.years['2026'].you.nextYear), 'not written while "current"');
   NF_PRESS(p);
+  assert.strictEqual(d.open, true, 'New forms 17: a typed percentage counts as a copied entry, so the page asks first');
+  p.el('nx-replace-go').dispatch('click');
+  p.type('s0-nx-it-nypct', '80');
   const saved = JSON.parse(storage.getItem(p.ui.STORAGE_KEY));
   assert.deepStrictEqual([saved.version, saved.years['2026']['nx-mode']], [3, 'new']);
   const text = p.ui.exportText(2026, '2026-12-15'), file = JSON.parse(text);
@@ -4818,10 +4851,191 @@ test('fixtures: format-1-new-forms.json imports in "new" mode with the button\'s
   assert.strictEqual(t.ui.nxNewMode(), true);
   assert.ok(n.text.includes('Hand in new forms with these entries:'), n.text);
   assert.strictEqual(t.ui.exportText('all', data.exported), text);
-  // Pressing again gives the same boxes (B1 starts over; 21.10's closing note).
+  // Pressing again writes 100 over the file's 80 (New forms 17) and works the extra amounts out again; from there a press gives the
+  // same boxes (B1 starts over; 21.10's closing note).
   const before = [nfBoxes(t, 0), nfBoxes(t, 1)];
+  assert.strictEqual(before[0]['it-nypct'], '80');
   NF_PRESS(t);
-  assert.deepStrictEqual([nfBoxes(t, 0), nfBoxes(t, 1)], before);
+  const pressed = [nfBoxes(t, 0), nfBoxes(t, 1)];
+  assert.strictEqual(pressed[0]['it-nypct'], '100');
+  for (const k of Object.keys(before[0])) if (!['it-nypct', 'it-line3'].includes(k)) assert.strictEqual(pressed[0][k], before[0][k], 'you ' + k);
+  assert.deepStrictEqual(pressed[1], before[1]);
+  NF_PRESS(t);
+  assert.deepStrictEqual([nfBoxes(t, 0), nfBoxes(t, 1)], pressed);
+});
+
+// docs/spec.md 21.3.1 (New forms 16): Form W-4 Step 3 from the dependents on each return. Every expected amount is worked here from
+// PARAMS[Y + 1].paycheck.fed.w4Step3 and the engine's own next-year fed_agi, never copied from the page.
+function nfStep3Want(p, nx, i, opts = {}) {
+  const x = nx.input, G = p.engine.PARAMS[x.year].paycheck.fed.w4Step3, res = p.engine.computeTaxes(plain(x));
+  const status = x.filingStatus || 'joint', r = status === 'separate' ? i : 0;
+  const deps = status === 'separate' ? x.dependents.filter(d => d.claimedBy === r) : x.dependents;
+  const nc = deps.filter(d => d.age < G.childAgeLimit).length, no = deps.length - nc;
+  const agi = status === 'separate' ? res.returns[r].values.fed_agi : res.values.fed_agi, limit = G.incomeLimit[status];
+  return { nc, no, agi, limit, amount: opts.carry === false ? 0 : (agi * 100 <= limit ? nc * G.perChild + no * G.perOtherDependent : 0), G };
+}
+const NF_STEP3_NOTE_TAIL = 'The form also lets you add other credits to Step 3. The page leaves them out: Step 4(c) is worked out against your tax after every credit, so 2027 still comes out even.';
+test('new forms 16: Step 3 for a joint couple with children and other dependents goes on the higher-paid job; the other form says why it is empty', () => {
+  // Two children 6 to 12 (age 9), one aged 14, one aged 17 (not under 17: an other dependent) and one adult.
+  const DEPS = { 'dep-6-12': '2', 'dep-13-16': '1', 'dep-17-18': '1', 'dep-adult': '1' };
+  const r = nextPage(Object.assign({}, NF_COUPLE, DEPS)), p = r.p;
+  NF_PRESS(p);
+  const n = nextRead(p), w = nfStep3Want(p, n.nx, 0);
+  assert.deepStrictEqual([w.nc, w.no, w.agi * 100 <= w.limit, w.G.perChild, w.G.perOtherDependent], [3, 2, true, 230000, 50000]);
+  assert.strictEqual(w.amount, 3 * 230000 + 2 * 50000);
+  assert.deepStrictEqual([p.el('s0-nx-w4-step3').value, p.el('s1-nx-w4-step3').value], ['7,900', '0'], 'the higher-paid person carries it; the other form 0');
+  assert.ok(p.ui.nxSuggested().includes('s0-nx-w4-step3') && p.ui.nxSuggested().includes('s1-nx-w4-step3') && !p.el('s0-nx-w4-step3-sugg').hidden, 'B4: tagged');
+  assert.deepStrictEqual([n.nx.input.spouses[0].nextYear.w4.step3, n.nx.input.spouses[1].nextYear.w4.step3], [7900, 0], 'sent as typed');
+  assert.deepStrictEqual(plain(n.nx.step3.byPerson[0]), { carry: true, amount: 790000, nc: 3, no: 2, deps: 5, agi: w.agi, limit: 40000000 });
+  assert.ok(n.text.includes('Step 3, dependents and other credits: $7,900 · Step 4(a)'), n.text);
+  assert.ok(n.text.includes('Step 3, dependents and other credits: empty (it goes on only one form in a household, the higher-paid job) · Step 4(a)'), n.text);
+  assert.ok(!n.text.includes('Step 3 is empty because'), n.text);
+  // The plan is the engine's on the boxes as they stand (call 2), and the exact route still comes out even.
+  assert.deepStrictEqual(plain(n.plan), plain(nxEngine(n)));
+  assert.ok(['NEW_EVEN', 'NEW_REFUND'].includes(/data-kind="([A-Z_]+)"/.exec(n.html)[1]));
+  // M5 in "More".
+  assert.ok(n.moreText.includes('Form W-4 Step 3 for you: 3 children under 17 at $2,300 each and 2 other dependents at $500 each, from the dependents entered on this page, ' +
+    'as Step 3 of the 2027 form counts them. The form gives these amounts only when total income is $400,000 or less; this page expects ' + money(w.agi) + '. ' +
+    'It goes on your form, the higher-paid job, and the other form leaves Step 3 empty. ' + NF_STEP3_NOTE_TAIL), n.moreText);
+  assert.strictEqual(n.moreText.split('Form W-4 Step 3 for').length, 2, 'one note: one form carries it');
+  // R9 says "other credits".
+  assert.ok(!/claiming credits/.test(n.text + n.moreText));
+  // Next year's pay decides the higher-paid job: the spouse's raise above yours moves Step 3 to the spouse's form.
+  const moved = nextPage(Object.assign({}, NF_COUPLE, DEPS, { 's1-nx-pay': '200,000' })).p;
+  NF_PRESS(moved);
+  const m = nextRead(moved);
+  assert.deepStrictEqual([moved.el('s0-nx-w4-step3').value, moved.el('s1-nx-w4-step3').value], ['0', '7,900']);
+  assert.ok(m.moreText.includes('Form W-4 Step 3 for your spouse: 3 children under 17') && m.moreText.includes('It goes on your spouse\'s form, the higher-paid job'), m.moreText);
+  // Equal pay: "You".
+  const tie = nextPage(Object.assign({}, NF_COUPLE, DEPS, { 's1-nx-pay': '150,000' })).p;
+  NF_PRESS(tie);
+  assert.deepStrictEqual([tie.el('s0-nx-w4-step3').value, tie.el('s1-nx-w4-step3').value], ['7,900', '0']);
+  // One person with forms in a joint household carries it.
+  const one = nextPage(Object.assign({}, NF_COUPLE, DEPS, { 's1-work': 'none', 's1-salary': '' })).p;
+  NF_PRESS(one);
+  const o = nextRead(one);
+  assert.strictEqual(one.el('s0-nx-w4-step3').value, '7,900');
+  assert.ok(!o.text.includes('it goes on only one form') && !o.moreText.includes('the higher-paid job'), o.moreText);
+});
+test('new forms 16: Step 3 above the income limit, at and around it, with no dependents, and for head of household', () => {
+  // Joint, salaries 330,000 and 270,000 (worked case N4) with one child age 9: income above $400,000, so both forms 0.
+  const big = nextPage({ 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '330,000', 's1-salary': '270,000', 'wh-fed': '130,000', 'wh-nj': '30,000',
+    's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 'dep-6-12': '1' }).p;
+  NF_PRESS(big);
+  const b = nextRead(big), w = nfStep3Want(big, b.nx, 0);
+  assert.ok(w.agi * 100 > w.limit && w.nc === 1, JSON.stringify(w));
+  assert.deepStrictEqual([big.el('s0-nx-w4-step3').value, big.el('s1-nx-w4-step3').value], ['0', '0']);
+  const WHY = 'Step 3 is empty because the form fills it in only when total income is $400,000 or less, and this page expects ' + money(w.agi) + ' for 2027.';
+  assert.ok(b.text.includes('Step 3, dependents and other credits: empty · Step 4(a)') && b.text.includes(WHY), b.text);
+  assert.strictEqual(b.text.split(WHY).length, 2, 'only under the form that carries Step 3');
+  assert.ok(b.text.includes('Step 3, dependents and other credits: empty (it goes on only one form in a household, the higher-paid job)'));
+  assert.ok(b.moreText.includes('Form W-4 Step 3 for you: 1 child under 17 at $2,300 each and 0 other dependents at $500 each') &&
+    b.moreText.includes('only when total income is $400,000 or less; this page expects ' + money(w.agi) + '.'), b.moreText);
+  // The limit itself: at the limit the amounts are given, one dollar above they are not (21.3.1 step 5).
+  const G = big.engine.PARAMS[2027], x = plain(b.nx.input);
+  const at = agi => big.ui.nxStep3Plan(x, { values: { fed_agi: agi } }, G).byPerson[0].amount;
+  assert.deepStrictEqual([at(400000), at(400001), at(399999)], [230000, 0, 230000]);
+  // Head of household: the filer, at the $200,000 limit; a 17-year-old counts as an other dependent.
+  const hoh = nextPage(Object.assign({}, NF_N2, { 'dep-u6': '1', 'dep-17-18': '1' }), { status: 'hoh' }).p;
+  NF_PRESS(hoh);
+  const h = nextRead(hoh), hw = nfStep3Want(hoh, h.nx, 0);
+  assert.deepStrictEqual([hw.nc, hw.no, hw.limit, hw.amount], [1, 1, 20000000, 280000]);
+  assert.deepStrictEqual([hoh.el('s0-nx-w4-status').value, hoh.el('s0-nx-w4-step3').value], ['hoh', '2,800']);
+  assert.ok(h.text.includes('Step 3, dependents and other credits: $2,800 ·') && !h.text.includes('it goes on only one form'), h.text);
+  assert.ok(h.moreText.includes('Form W-4 Step 3 for you: 1 child under 17 at $2,300 each and 1 other dependent at $500 each') &&
+    h.moreText.includes('only when total income is $200,000 or less') && !h.moreText.includes('the higher-paid job') && h.moreText.includes(NF_STEP3_NOTE_TAIL), h.moreText);
+  // Single above $200,000 with a child: 0 and the limit sentence names $200,000.
+  const rich = nextPage({ 's0-work': 'NJ', 's0-salary': '260,000', 'wh-fed': '60,000', 'wh-nj': '14,000', 's0-nx-paychecks': '26', 'dep-u6': '1' }, { status: 'single' }).p;
+  NF_PRESS(rich);
+  const rw = nfStep3Want(rich, nextRead(rich).nx, 0);
+  assert.ok(rw.agi * 100 > 20000000);
+  assert.strictEqual(rich.el('s0-nx-w4-step3').value, '0');
+  assert.ok(nextRead(rich).text.includes('Step 3 is empty because the form fills it in only when total income is $200,000 or less, and this page expects ' + money(rw.agi) + ' for 2027.'));
+  // No dependents: 0, sentence (1), no M5 note.
+  const none = nextPage(NF_N2, { status: 'single' }).p;
+  NF_PRESS(none);
+  const z = nextRead(none);
+  assert.strictEqual(none.el('s0-nx-w4-step3').value, '0');
+  assert.ok(z.text.includes('Step 3 is empty because no dependents are entered on this page.') && !z.moreText.includes('Form W-4 Step 3 for'), z.text);
+  // The plan for 2026 (2025 selected) uses the 2026 form's $2,200.
+  const y25 = nextPage(Object.assign({}, NF_N2, { 'dep-6-12': '2' }), { status: 'single', year: 2025 }).p;
+  NF_PRESS(y25);
+  assert.strictEqual(y25.el('s0-nx-w4-step3').value, '4,400');
+});
+test('new forms 16: married filing separately, each person\'s own return by who claims the dependents', () => {
+  const SEP = Object.assign({}, NF_COUPLE, { 'dep-6-12': '2', 'dep-adult': '1', 'sp-wh-fed': '9,000', 'sp-wh-nj': '2,500', 'wh-nj': '0' });
+  const run = claims => {
+    const p = nextPage(Object.assign({}, SEP, claims), { status: 'separate' }).p;
+    NF_PRESS(p);
+    p.type('s0-nx-it-status', 'single');   // 21.3 leaves it for the person; a second press keeps the pick (B1)
+    NF_PRESS(p);
+    return { p, n: nextRead(p) };
+  };
+  // The children claimed by the spouse, the adult by you: each form carries its own return's amount.
+  const a = run({ 'claim-dep-6-12': '1', 'claim-dep-adult': '0' });
+  assert.deepStrictEqual(plain(a.n.nx.input.dependents.map(d => [d.age, d.claimedBy])), [[9, 1], [9, 1], [30, 0]]);
+  const w0 = nfStep3Want(a.p, a.n.nx, 0), w1 = nfStep3Want(a.p, a.n.nx, 1);
+  assert.deepStrictEqual([w0.nc, w0.no, w1.nc, w1.no, w0.limit, w1.limit], [0, 1, 2, 0, 20000000, 20000000]);
+  assert.deepStrictEqual([w0.amount, w1.amount], [50000, 460000], JSON.stringify([w0, w1]));
+  assert.deepStrictEqual([a.p.el('s0-nx-w4-step3').value, a.p.el('s1-nx-w4-step3').value], ['500', '4,600']);
+  assert.ok(a.n.moreText.includes('Form W-4 Step 3 for you: 0 children under 17 at $2,300 each and 1 other dependent at $500 each') &&
+    a.n.moreText.includes('Form W-4 Step 3 for your spouse: 2 children under 17 at $2,300 each and 0 other dependents at $500 each') &&
+    !a.n.moreText.includes('the higher-paid job'), a.n.moreText);
+  assert.ok(!a.n.text.includes('it goes on only one form'), a.n.text);
+  // Everyone claimed by the spouse: your Step 3 is 0 and says no dependent is claimed on your return.
+  const b = run({ 'claim-dep-6-12': '1', 'claim-dep-adult': '1' });
+  assert.deepStrictEqual([b.p.el('s0-nx-w4-step3').value, b.p.el('s1-nx-w4-step3').value], ['0', '5,100']);
+  assert.ok(b.n.text.includes('Step 3 is empty because no dependents entered on this page are claimed on your return.'), b.n.text);
+  // Automatic split: the page reads the claimant each dependent is sent with.
+  const c = run({});
+  const sent = c.n.nx.input.dependents.map(d => d.claimedBy);
+  assert.ok(sent.every(v => v === 0 || v === 1), JSON.stringify(sent));
+  for (const i of [0, 1]) assert.strictEqual(c.p.el('s' + i + '-nx-w4-step3').value, (v => v ? Number(v / 100).toLocaleString('en-US') : '0')(nfStep3Want(c.p, c.n.nx, i).amount), 'automatic ' + i);
+  // A dependent sent with no claimant goes to the engine's default claimant, read off its federal credit count.
+  const x = plain(c.n.nx.input); x.dependents.forEach(d => delete d.claimedBy);
+  const res = c.p.engine.computeTaxes(plain(x)), s = c.p.ui.nxStep3Plan(x, res, c.p.engine.PARAMS[2027]);
+  const counts = [0, 1].map(r => res.detail.returns[r].federal.schedule8812[4] + res.detail.returns[r].federal.schedule8812[6]);
+  assert.deepStrictEqual([s.byPerson[0].deps, s.byPerson[1].deps], counts);
+});
+test('new forms 16 and 17: a press replaces a typed Step 3 and a typed percentage; Clear empties both; export then import keeps the amount', () => {
+  const DEPS = { 'dep-6-12': '2' };
+  // "current" mode: a typed Step 3 or percentage asks first (B9); Replace writes the rule's amount and 100.
+  const r = nextPage(Object.assign({}, NF_COUPLE, DEPS, { 's0-nx-w4-step3': '1,000', 's0-nx-it-nypct': '0' })), p = r.p, d = nfDialog(p);
+  NF_PRESS(p);
+  assert.strictEqual(d.open, true);
+  p.el('nx-replace-go').dispatch('click');
+  assert.deepStrictEqual([p.el('s0-nx-w4-step3').value, p.el('s0-nx-it-nypct').value], ['4,600', '100']);
+  // Only a percentage typed: still asks (it is replaced too); only an other-state answer: never asks.
+  const pct = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-it-nypct': '0' })).p, dp = nfDialog(pct);
+  NF_PRESS(pct);
+  assert.strictEqual(dp.open, true, 'a typed 0 counts');
+  dp.dispatch('cancel');
+  assert.deepStrictEqual([pct.el('s0-nx-it-nypct').value, pct.ui.nxNewMode()], ['0', false], 'Keep mine keeps it');
+  // "new" mode: a typed Step 3 is replaced without asking.
+  p.type('s0-nx-w4-step3', '9,999'); p.type('s1-nx-w4-step3', '300');
+  assert.ok(!p.ui.nxSuggested().includes('s0-nx-w4-step3'));
+  NF_PRESS(p);
+  assert.deepStrictEqual([d.open, p.el('s0-nx-w4-step3').value, p.el('s1-nx-w4-step3').value, p.ui.nxSuggested().includes('s0-nx-w4-step3')], [false, '4,600', '0', true]);
+  // A Step 3 that no longer fits keeps the plan right (B7): Step 4(c)'s write is worked out with Step 3 as the box holds it.
+  p.type('s0-nx-w4-step3', '9,999');
+  const kept = nextRead(p);
+  assert.ok(kept.text.includes('Step 3, dependents and other credits: $9,999 ·'), kept.text);
+  assert.deepStrictEqual(plain(kept.plan), plain(nxEngine(kept)));
+  // Export then import: Step 3 is saved as w4.step3, like a typed amount.
+  NF_PRESS(p);
+  const text = p.ui.exportText(2026, '2026-12-15'), file = JSON.parse(text);
+  assert.deepStrictEqual([file.years['2026'].you.nextYear.w4.step3, file.years['2026'].spouse.nextYear.w4.step3, file.years['2026'].you.nextYear.it2104.nyPercent], [4600, 0, 100]);
+  const t = loadPage(null, { storage: memoryStorage() });
+  t.ui.applyImport(t.ui.planImport(text), {}); t.ui.switchYear(2026); t.recalc();
+  assert.deepStrictEqual([t.el('s0-nx-w4-step3').value, t.ui.nxSuggested().length, t.ui.exportText(2026, '2026-12-15')], ['4,600', 0, text]);
+  assert.deepStrictEqual(plain(t.ui.w4NextNow().plan), plain(nextRead(p).plan));
+  assert.ok(nextRead(t).moreText.includes('Form W-4 Step 3 for you: 2 children under 17'), 'M5 reads the dependents, not tags, so it shows after a reload');
+  // Clear empties Step 3 and the percentage with every other box it fills.
+  NF_CLEAR(p);
+  assert.deepStrictEqual([p.el('s0-nx-w4-step3').value, p.el('s1-nx-w4-step3').value, p.el('s0-nx-it-nypct').value, p.ui.nxNewMode()], ['', '', '', false]);
+  // The plan's provisional list names the draft Step 3 amounts (item 24).
+  const head = nextRead(p).headText;
+  assert.ok(head.includes('Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form'), head);
 });
 
 console.log('Public page');

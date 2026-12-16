@@ -4048,7 +4048,8 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     'New York\'s last 2027 estimated payment date (no date is shown until it is published)',
     'Form W-4 for 2027 is a draft',
     'IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used',
-    'New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used'
+    'New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used',
+    'Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form'
   ]);
   check('2025 has no provisionalItems', P[2025].provisionalItems, undefined);
   check('2026 has no provisionalItems', P[2026].provisionalItems, undefined);
@@ -4904,6 +4905,21 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       'withholdingPlan.extraShareA must be between 0 and 1; set to 1.']);
     check('20.7 samePayTakesOutLess 2027', P[2027].paycheck.samePayTakesOutLess, true);
     check('20.7 samePayTakesOutLess 2026', P[2026].paycheck.samePayTakesOutLess, null);
+    // 21.3.2 (New forms 16): Form W-4 Step 3 as each edition prints it, in cents (research/37 Q2 page 1 for 2026, Q1 page 2 for the 2027 draft).
+    const STEP3_LIMIT = { joint: 40000000, single: 20000000, hoh: 20000000, separate: 20000000 };
+    same('21.3.2 w4Step3 2026', P[2026].paycheck.fed.w4Step3, { perChild: 220000, perOtherDependent: 50000, childAgeLimit: 17, incomeLimit: STEP3_LIMIT });
+    same('21.3.2 w4Step3 2027', P[2027].paycheck.fed.w4Step3, { perChild: 230000, perOtherDependent: 50000, childAgeLimit: 17, incomeLimit: STEP3_LIMIT });
+    check('21.3.2 no w4Step3 for 2025 (no paycheck group)', P[2025].paycheck, undefined);
+    check('21.3.2 the two years do not share one object', P[2026].paycheck.fed.w4Step3 === P[2027].paycheck.fed.w4Step3, false);
+    // Data only: no output reads it. The same household gives the same result with the group removed.
+    {
+      const hh = { year: 2027, filingStatus: 'joint', spouses: [{ salary: 104000, workState: 'NJ', nextYear: { paychecks: 26, w4: { status: 'joint', step3: 4600 } } },
+        { salary: 72000, workState: 'NJ', nextYear: { paychecks: 24, w4: { status: 'joint' } } }], dependents: [{ age: 9 }, { age: 9 }] };
+      const withGroup = JSON.stringify(E.computeTaxes(JSON.parse(JSON.stringify(hh))));
+      const saved = P[2027].paycheck.fed.w4Step3; delete P[2027].paycheck.fed.w4Step3;
+      try { check('21.3.2 no function reads w4Step3', JSON.stringify(E.computeTaxes(JSON.parse(JSON.stringify(hh)))), withGroup); }
+      finally { P[2027].paycheck.fed.w4Step3 = saved; }
+    }
   }
 }
 

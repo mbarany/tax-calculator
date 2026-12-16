@@ -1321,7 +1321,9 @@
         'Form W-4 for 2027 is a draft',
         'IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used',
         // Spec 20.7 (K23; research/35 A3): section 19.11 New Jersey tables carried over.
-        'New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used'
+        'New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used',
+        // Spec 21.3.1 (New forms 16; research/37 Q1 = K4, the early release draft): paycheck.fed.w4Step3.
+        'Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form'
       ]
     }
   };
@@ -1416,6 +1418,21 @@
     // to 5 (B1.4, B2.4); 2026: null, no research compares 2026 with 2025 paychecks.
     PARAMS[2026].paycheck.samePayTakesOutLess = null;
     PARAMS[2027].paycheck.samePayTakesOutLess = true;
+    // Spec 21.3.2 (New forms 16): Form W-4 Step 3 as the form prints it, in cents. Data only: the page and the comparison
+    // harness read it, no function here does. Both editions: "If your total income will be $200,000 or less ($400,000 or less
+    // if married filing jointly)", "qualifying children under age 17", "other dependents by $500".
+    PARAMS[2026].paycheck.fed.w4Step3 = {
+      perChild: 220000,                                    // R37 Q2 (K5) page 1 "Multiply the number of qualifying children under age 17 by $2,200"
+      perOtherDependent: 50000,                            // R37 Q2 page 1 "Multiply the number of other dependents by $500"
+      childAgeLimit: 17,                                   // R37 Q2 page 1 "under age 17"; page 2 "under age 17 as of December 31"
+      incomeLimit: { joint: 40000000, single: 20000000, hoh: 20000000, separate: 20000000 }   // R37 Q2 page 1 income condition
+    };
+    PARAMS[2027].paycheck.fed.w4Step3 = {
+      perChild: 230000,                                    // R37 Q1 (K4, draft; provisional item 24) page 2 "by $2,300"
+      perOtherDependent: 50000,                            // R37 Q1 page 2 "Multiply the number of other dependents by $500"
+      childAgeLimit: 17,                                   // R37 Q1 page 2 "under age 17"; page 4 "under age 17 as of December 31"
+      incomeLimit: { joint: 40000000, single: 20000000, hoh: 20000000, separate: 20000000 }   // R37 Q1 page 2 income condition
+    };
   })();
   (function () {
     var Y25 = PARAMS[2025], Y26 = PARAMS[2026];

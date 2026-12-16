@@ -226,6 +226,9 @@ PARAMS = {
             # item 22 reworded (decisions Simple plan 13); item 23 added (spec 20.7)
             "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used",
             "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used",
+            # item 24 added (spec 21.3.1, New forms 16; research 37 Q1)
+            "Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from "
+            "the draft form",
         ],
     },
 }
@@ -3375,12 +3378,25 @@ _NJ_TEXT = {
 }
 
 
+# 21.3.2 Form W-4 Step 3 as the form prints it, cents (research 37 answer a). Data only: no function here reads it.
+# 2026: Q2 (K5) p.1 "Multiply the number of qualifying children under age 17 by $2,200", "other dependents by $500",
+# "If your total income will be $200,000 or less ($400,000 or less if married filing jointly)".
+# 2027: Q1 (K4) p.2, the draft form, the same words with "by $2,300"; provisional item 24.
+_W4_STEP3 = {
+    2026: {"perChild": 220000, "perOtherDependent": 50000, "childAgeLimit": 17,
+           "incomeLimit": {"joint": 40000000, "single": 20000000, "hoh": 20000000, "separate": 20000000}},
+    2027: {"perChild": 230000, "perOtherDependent": 50000, "childAgeLimit": 17,
+           "incomeLimit": {"joint": 40000000, "single": 20000000, "hoh": 20000000, "separate": 20000000}},
+}
+
+
 def _paycheck_params(year):
     nys = {k: _ny_table(t) for k, t in _NYS_TEXT[year].items()}
     return {
         # 19.11 fed.line1g: K3 p.10 (2026), K1 p.10 (2027), the same
         "fed": {"line1g": {"joint": 1290000, "single": 860000, "hoh": 860000},
-                "tables": {k: _fed_table(t) for k, t in _FED_TEXT[year].items()}},
+                "tables": {k: _fed_table(t) for k, t in _FED_TEXT[year].items()},
+                "w4Step3": _W4_STEP3[year]},
         "nys": {
             # 19.11.2 Tables B and C, the same 2026 (K14) and 2027 (K11)
             "tableB": {("single", 52): 14230, ("married", 52): 15290, ("single", 26): 28460, ("married", 26): 30580,

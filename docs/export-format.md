@@ -150,7 +150,7 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 | `you.nextYear.paychecks` / `spouse.nextYear.paychecks` | whole number, 1 to 366 | How many paychecks the person gets in the next year | empty |
 | `you.nextYear.w4.status` / `spouse.nextYear.w4.status` | `"single"`, `"joint"` or `"hoh"` | Form W-4 Step 1(c): "Single or Married filing separately", "Married filing jointly or Qualifying surviving spouse", "Head of household" | empty |
 | `you.nextYear.w4.step2` / `spouse.nextYear.w4.step2` | `true` or `false` | Form W-4 Step 2(c) box checked | empty (not checked) |
-| `you.nextYear.w4.step3` / `spouse.nextYear.w4.step3` | money | Form W-4 Step 3 as it is now | empty |
+| `you.nextYear.w4.step3` / `spouse.nextYear.w4.step3` | money | Form W-4 Step 3 as it is now. "Work it out for me" writes the amount the form gives for the dependents (`docs/spec.md` 21.3.1), saved like a typed amount | empty |
 | `you.nextYear.w4.step4a` / `spouse.nextYear.w4.step4a` | money | Form W-4 Step 4(a) as it is now | empty |
 | `you.nextYear.w4.step4b` / `spouse.nextYear.w4.step4b` | money | Form W-4 Step 4(b) as it is now | empty |
 | `you.nextYear.w4.step4c` / `spouse.nextYear.w4.step4c` | money | Form W-4 Step 4(c) as it is now | empty |
@@ -160,8 +160,8 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 | `you.nextYear.it2104.line3` / `spouse.nextYear.it2104.line3` | money | Form IT-2104 line 3 (New York State amount) | empty |
 | `you.nextYear.it2104.line4` / `spouse.nextYear.it2104.line4` | money | Form IT-2104 line 4 (New York City amount) | empty |
 | `you.nextYear.it2104.line5` / `spouse.nextYear.it2104.line5` | money | Form IT-2104 line 5 (Yonkers amount) | empty |
-| `you.nextYear.it2104.nyPercent` / `spouse.nextYear.it2104.nyPercent` | number, 0 to 100 | Form IT-2104.1 Part 1: percent of the work in New York State. "Work it out for me" writes 100 into an empty box, which the calculation reads the same as empty | empty (all) |
-| `you.nextYear.it2104.yonkersPercent` / `spouse.nextYear.it2104.yonkersPercent` | number, 0 to 100 | Form IT-2104.1 Part 3: percent of the work in Yonkers. "Work it out for me" writes 100 into an empty box, which the calculation reads the same as empty | empty (all) |
+| `you.nextYear.it2104.nyPercent` / `spouse.nextYear.it2104.nyPercent` | number, 0 to 100 | Form IT-2104.1 Part 1: percent of the work in New York State. "Work it out for me" writes 100 into the box, whatever it held, which the calculation reads the same as empty | empty (all) |
+| `you.nextYear.it2104.yonkersPercent` / `spouse.nextYear.it2104.yonkersPercent` | number, 0 to 100 | Form IT-2104.1 Part 3: percent of the work in Yonkers. "Work it out for me" writes 100 into the box, whatever it held, which the calculation reads the same as empty | empty (all) |
 | `you.nextYear.njw4.filingBox` / `spouse.nextYear.njw4.filingBox` | whole number, 1 to 5 | Form NJ-W4 line 2, the box checked | empty |
 | `you.nextYear.njw4.rate` / `spouse.nextYear.njw4.rate` | `"A"`, `"B"`, `"C"`, `"D"` or `"E"` | Form NJ-W4 line 3 letter | empty (none) |
 | `you.nextYear.njw4.line4` / `spouse.nextYear.njw4.line4` | whole number | Form NJ-W4 line 4 (allowances) | empty |

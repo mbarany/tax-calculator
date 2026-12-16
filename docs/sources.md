@@ -4,7 +4,7 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 
 - Ids are the short ids used in the research files and in `src/engine.js` comments (for example `RP25-32`, `I2441-26D`). A trailing `D` means an IRS draft. "Other ids" lists other spellings of the same document used in `src/engine.js`, `tests/` or other research files.
 - "Research" is the research file number (`docs/research/NN-*.md`) that quotes or cites the document.
-- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21, 23, 24, 25 and 28 on 2026-12-10, files 29 and 31 on 2026-12-12, file 32 on 2026-12-13, files 33 and 34 on 2026-12-14, files 35 and 36 on 2026-12-15. Files 26, 27 and 30 cite documents already fetched for earlier files. Ids W1 to W14, N1 to N13 and J1 to J7 are the source ids of research file 29, P1 to P20 those of file 32, E1 to E50 those of file 33 (file 33 gives each E id its id in this table), K1 to K24 those of file 35 (own section below), M1 to M11 those of file 36 (each the same document as a K row; the K row's "Other ids" names it). A row with both dates was fetched again for a later file.
+- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21, 23, 24, 25 and 28 on 2026-12-10, files 29 and 31 on 2026-12-12, file 32 on 2026-12-13, files 33 and 34 on 2026-12-14, files 35, 36 and 37 on 2026-12-15. Files 26, 27 and 30 cite documents already fetched for earlier files. Ids W1 to W14, N1 to N13 and J1 to J7 are the source ids of research file 29, P1 to P20 those of file 32, E1 to E50 those of file 33 (file 33 gives each E id its id in this table), K1 to K24 those of file 35 (own section below), M1 to M11 those of file 36 (each the same document as a K row; the K row's "Other ids" names it), Q1 to Q3 those of file 37 (Q1 and Q2 are K4 and K5; Q3 has its own row in the research 35 section). A row with both dates was fetched again for a later file.
 - Some IRS `irs-pdf` URLs serve whichever edition is newest. When a newer year replaced the one a row is for, the row points at the `irs-prior` copy (for example `F1040-25`, `F8960-25`, `P596-25`).
 - Tax year: the year the document is for. "current text" is a statute or rule read as in force on the fetch date. "current" is a web page without a year. "n/a" is a bill or law cited for its history, not for a number.
 - Only government documents are listed. Third-party calculators surveyed in research files 06 and 21 are not sources of any number.
@@ -389,8 +389,8 @@ Ids K1 to K24 are the ids of `docs/research/35-employer-withholding-methods-and-
 | K1 | Y8, M3 | IRS | Publication 15-T (2027), at the final path (carries IRS proof marks; numbers equal K2) | 2027 | https://www.irs.gov/pub/irs-pdf/p15t.pdf | 35, 36 | 2026-12-15 |
 | K2 |  | IRS | Publication 15-T (2027), draft slot | 2027 | https://www.irs.gov/pub/irs-dft/p15t--dft.pdf | 35 | 2026-12-15 |
 | K3 |  | IRS | Publication 15-T (2026) | 2026 | https://www.irs.gov/pub/irs-prior/p15t--2026.pdf | 35 | 2026-12-15 |
-| K4 | Y6, M1 | IRS | Form W-4 (2027), early release draft | 2027 | https://www.irs.gov/pub/irs-dft/fw4--dft.pdf | 35, 36 | 2026-12-15 |
-| K5 | Y7, M2 | IRS | Form W-4 (2026), final | 2026 | https://www.irs.gov/pub/irs-pdf/fw4.pdf | 35, 36 | 2026-12-15 |
+| K4 | Y6, M1, Q1 | IRS | Form W-4 (2027), early release draft | 2027 | https://www.irs.gov/pub/irs-dft/fw4--dft.pdf | 35, 36, 37 | 2026-12-15 |
+| K5 | Y7, M2, Q2 | IRS | Form W-4 (2026), final | 2026 | https://www.irs.gov/pub/irs-pdf/fw4.pdf | 35, 36, 37 | 2026-12-15 |
 | K6 | Y9, M4 | IRS | Publication 15 (2027), early release draft | 2027 | https://www.irs.gov/pub/irs-dft/p15--dft.pdf | 35, 36 | 2026-12-15 |
 | K7 |  | IRS | Publication 15 (2026) | 2026 | https://www.irs.gov/pub/irs-pdf/p15.pdf | 35 | 2026-12-15 |
 | K8 | Y18, M5 | IRS | Publication 505 (2026), final path and draft slot (both the 2026 edition) | 2026 | https://www.irs.gov/pub/irs-pdf/p505.pdf<br>https://www.irs.gov/pub/irs-dft/p505--dft.pdf | 35, 36 | 2026-12-15 |
@@ -410,6 +410,7 @@ Ids K1 to K24 are the ids of `docs/research/35-employer-withholding-methods-and-
 | K22 | Y42, M11 | NJ Division of Taxation | NJ-WT (September 2025) | current | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | 35, 36 | 2026-12-15 |
 | K23 |  | NJ Division of Taxation | New Jersey Withholding Rate Tables (on and after October 1, 2020) | current | https://www.nj.gov/treasury/taxation/pdf/withholdingtables.pdf | 35 | 2026-12-15 |
 | K24 |  | NJ Division of Taxation | NJ-165, Employee's Certificate of Nonresidence in New Jersey | current | https://www.nj.gov/treasury/taxation/pdf/current/nj165.pdf | 35 | 2026-12-15 |
+| Q3 | K1 (web edition) | IRS | Publication 15-T (2027), web edition ("For use in 2027"): the Form W-4 "Step 3." paragraph, Worksheet 1A lines 3a to 3c, "Electronic Substitute to Form W-4" | 2027 | https://www.irs.gov/publications/p15t | 37 | 2026-12-15 |
 
 ## Checked and not published on 2026-12-09, 2026-12-10, 2026-12-12, 2026-12-13, 2026-12-14 and 2026-12-15
 
