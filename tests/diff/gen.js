@@ -3156,23 +3156,91 @@ function nnIncome(inp, call0, r) {
   const rt = (call0.returns || []).find(q => q.spouse === r);
   return rt ? rt.values.fed_agi : undefined;
 }
-// Steps 1 to 7. Returns { step3: [dollars per spouse index, or undefined for a person without a Form W-4], info: per return }.
-// call0 may be null when nnStep3NeedsCall0 is false (every amount is then 0 whatever I_r is).
+// Values of return r in a result (separate: the return whose spouse is r).
+function nnValuesOf(inp, res, r) {
+  if (inp.filingStatus !== 'separate') return res.values;
+  const rt = (res.returns || []).find(q => q.spouse === r);
+  return rt ? rt.values : undefined;
+}
+// Steps 1 to 9. Returns { step3: [A_r in dollars per spouse index, or undefined for a person without a Form W-4], info:
+// per return { r, carrier, nc, no, I, L, A (cents), K (cents), M (dollars), U (dollars) } }.
+// call0 may be null when nnStep3NeedsCall0 is false (every amount is then 0 whatever I_r is, and no credit is expected).
 function nnStep3(inp, G, call0) {
   const ppl = nnW4People(inp), step3 = [undefined, undefined], info = [];
   ppl.forEach(i => { step3[i] = 0; });
   nnReturns(inp).forEach(r => {
     const who = nnCarrier(inp, r), deps = nnDependentsOn(inp, r);
     const nc = G ? deps.filter(d => Number(d.age) < G.childAgeLimit).length : 0, no = deps.length - nc;
-    const o = { r, carrier: who, nc, no, I: null, L: G ? G.incomeLimit[inp.filingStatus] : null, A: 0 };
+    const o = { r, carrier: who, nc, no, I: null, L: G ? G.incomeLimit[inp.filingStatus] : null, A: 0, K: 0, M: 0, U: 0 };
     info.push(o);
     if (who === null || !G || !deps.length) return;
     o.I = nnIncome(inp, call0, r);
     if (typeof o.I !== 'number') throw new Error(`nnStep3: no fed_agi for return ${r} in call 0`);
     o.A = nnCents(o.I) <= o.L ? nc * G.perChild + no * G.perOtherDependent : 0;
     step3[who] = o.A / 100;
+    // Step 8: K_r = 100 x (fed_ctc_nonrefundable + fed_actc); step 9: M_r = max(0, withheld - owed Additional Medicare)
+    const v = nnValuesOf(inp, call0, r);
+    const num = k => (v && typeof v[k] === 'number' ? v[k] : NaN);
+    o.K = 100 * (num('fed_ctc_nonrefundable') + num('fed_actc'));
+    o.M = Math.max(0, num('fed_addl_medicare_withheld') - num('fed_addl_medicare'));
+    if (!Number.isInteger(o.K) || !Number.isInteger(o.M)) throw new Error(`nnStep3: credit or Additional Medicare values missing for return ${r} in call 0`);
+    o.U = Math.max(o.A, o.K) / 100;
   });
   return { step3, info };
+}
+// Steps 10 and 11 (Near zero 1): X'_0 is the scenario with every Step 3 at A_r on its carrier (0 on the others); b_r(v)
+// is nextYearPlan.returns[r].fed.balance of the call on X'_0 with the carrier's Step 3 at v. S_r = A_r / 100 unless the
+// carrier's federal tax is on route EXACT at v = A_r / 100 with b_r <= -M_r; then the largest v in [A_r / 100, U_r] with
+// b_r(v) <= -M_r, by halving the interval (b_r is nondecreasing, 21.3.1 step 10). The search is a state machine so
+// run.js can batch the reference's probe calls of many households into one run per round.
+// nnSearchInit(inp, G, call0): inp = the scenario (any Step 3). Returns { x0, step3 (S_r per person once done), info,
+// jobs, error }. Every probe result is kept in job.probes[v] = { balance, route, status, reason } or { error }.
+function nnSearchInit(inp, G, call0) {
+  const base = nnStep3(inp, G, call0);
+  const x0 = nnFillStep3(nnCall0(inp), base.step3);
+  const jobs = base.info.filter(o => o.carrier !== null && G && o.U > o.A / 100)
+    .map(o => ({ o, lo: o.A / 100, hi: o.U, phase: 'first', done: false, probes: {} }));
+  base.info.forEach(o => { o.S = o.carrier === null ? null : o.A / 100; o.how = o.carrier === null ? null : 'printed (U = A)'; });
+  return { x0, step3: base.step3, info: base.info, jobs, error: null, calls: 0 };
+}
+function nnSearchAsk(st) {
+  if (st.error) return [];
+  return st.jobs.filter(j => !j.done).map(j => ({ job: j, v: j.phase === 'first' ? j.lo : j.lo + Math.ceil((j.hi - j.lo) / 2) }));
+}
+function nnProbeInput(st, job, v) {
+  const x = clone(st.x0);
+  x.spouses[job.o.carrier].nextYear.w4.step3 = v;
+  return x;
+}
+function nnProbeRead(res, r) {
+  if (!res || res.error) return { error: res && res.error ? String(res.error).split('\n')[0] : 'no result' };
+  const t = res.nextYearPlan && Array.isArray(res.nextYearPlan.returns) && res.nextYearPlan.returns[r] && res.nextYearPlan.returns[r].fed;
+  if (!t) return { error: 'no nextYearPlan federal tax' };
+  return { balance: t.balance, route: t.route, status: t.status, reason: t.reason };
+}
+function nnSearchTell(st, job, v, res) {
+  const o = job.o, b = job.probes[v] = nnProbeRead(res, o.r);
+  st.calls++;
+  const finish = (S, how) => { job.done = true; o.S = S; o.how = how; st.step3[o.carrier] = S; };
+  if (b.error) { job.done = true; st.error = `probe at ${v} for return ${o.r}: ${b.error}`; return; }
+  if (job.phase === 'first') {
+    if (b.route !== 'EXACT') return finish(o.A / 100, 'printed (route not EXACT)');
+    if (typeof b.balance !== 'number') { job.done = true; st.error = `probe at ${v}: balance ${b.balance}`; return; }
+    if (b.balance > -o.M) return finish(o.A / 100, 'printed (balance above -M)');
+    job.phase = 'search';
+  } else if (typeof b.balance === 'number' && b.balance <= -o.M) job.lo = v;
+  else job.hi = v - 1;
+  if (job.lo === job.hi) finish(job.lo, job.lo === o.U ? 'raised to U' : 'raised below U');
+}
+// Runs every state's search to the end; runBatch(inputs) -> results in the same order (one call per round).
+function nnSearchRun(states, runBatch) {
+  for (;;) {
+    const asks = [];
+    states.forEach(st => nnSearchAsk(st).forEach(a => asks.push([st, a])));
+    if (!asks.length) return;
+    const res = runBatch(asks.map(([st, a]) => nnProbeInput(st, a.job, a.v)));
+    asks.forEach(([st, a], k) => nnSearchTell(st, a.job, a.v, res[k]));
+  }
 }
 // Writes the amounts into each person's Form W-4 Step 3 (a copy of the input is not made here).
 function nnFillStep3(inp, step3) {
@@ -3186,12 +3254,15 @@ function nnCall0(inp) {
   return x;
 }
 const nnG = (P, year) => (P && P[year] && P[year].paycheck && P[year].paycheck.fed ? P[year].paycheck.fed.w4Step3 : undefined);
-// The engine's call 1 input of a scenario built by nnPlain (Step 3 at 0): Step 3 from the engine's PARAMS and its call 0.
+// The engine's call 1 input of a scenario built by nnPlain (Step 3 at 0): Step 3 by 21.3.1 steps 1 to 11 from the
+// engine's PARAMS, its call 0 and its probe calls.
+const nnEngineRun = xs => xs.map(x => { try { return E.computeTaxes(x); } catch (e) { return { error: String(e.message || e) }; } });
 function nnEngineStep3(inp) {
-  if (!nnStep3NeedsCall0(inp)) return nnFillStep3(inp, nnStep3(inp, nnG(E.PARAMS, inp.year), null).step3);
-  let c0;
-  try { c0 = E.computeTaxes(clone(inp)); } catch (e) { return inp; }    // run.js reports a call 0 that threw
-  return nnFillStep3(inp, nnStep3(inp, nnG(E.PARAMS, inp.year), c0).step3);
+  let c0 = null;
+  if (nnStep3NeedsCall0(inp)) { try { c0 = E.computeTaxes(clone(inp)); } catch (e) { return inp; } }    // run.js reports a call 0 that threw
+  const st = nnSearchInit(inp, nnG(E.PARAMS, inp.year), c0);
+  nnSearchRun([st], nnEngineRun);
+  return st.error ? inp : nnFillStep3(inp, st.step3);
 }
 const NN_PAY = { same: 'both', raise: 'raise', cut: 'cut' };
 // One household per IT-2104 choice of a separate filer with a New York job (blank, "single", "married"); one otherwise.
@@ -3260,7 +3331,7 @@ function nnFuzz(R, n) {
   }
   return out;
 }
-// nynew-cases: the worked cases N1 to N3 of 21.11 (20.11 cases 3, 6 and 10b with the plain entries).
+// nynew-cases: the worked cases N1 to N11 of 21.11 (N1 to N3: 20.11 cases 3, 6 and 10b with the plain entries).
 function nnCases() {
   const out = [];
   const H = (status, home, sps, o) => { const inp = base(2027, Object.assign({ spouses: sps }, o || {})); inp.filingStatus = status; inp.home = home; sps.forEach(sp => { delete sp.withheld; }); return inp; };
@@ -3280,6 +3351,22 @@ function nnCases() {
     x.spouses[0].nextYear = { priorSalary: 330000, paychecks: 26, w4: W4('joint'), njw4: { filingBox: 2, line4: 0, line5: 0 } };
     x.spouses[1].nextYear = { priorSalary: 270000, paychecks: 26, w4: W4('joint'), njw4: { filingBox: 2, line4: 0, line5: 0 } };
     out.push({ set: 'nynew-cases', label: 'spec 21.11 case N4', input: x }); }
+  // N5 to N11 (Near zero 1): New Jersey home, New Jersey jobs, plain entries, 2027, pay unchanged
+  const NJ = (st, pay, P, box) => ({ priorSalary: pay, paychecks: P, w4: W4(st), njw4: { filingBox: box, line4: 0, line5: 0 } });
+  const kids = (...ages) => ages.map(a => kid(a));
+  const one = (label, status, pays, deps, P, w4st, box) => {
+    const x = H(status, 'NJ', pays.map(p => (p ? spouse('NJ', p) : spouse('none', 0))), { dependents: deps });
+    pays.forEach((p, i) => { if (p) x.spouses[i].nextYear = NJ(w4st, p, P, box); });
+    out.push({ set: 'nynew-cases', label, input: x });
+  };
+  one('spec 21.11 case N5', 'joint', [424000, 0], kids(9, 9, 9, 9, 9, 9, 9), 26, 'joint', 2);
+  one('spec 21.11 case N6', 'joint', [399000, 0], kids(9, 9, 9, 9, 9, 9, 9), 26, 'joint', 2);
+  one('spec 21.11 case N7', 'joint', [401000, 0], kids(9, 9, 9, 9, 9, 9, 9), 26, 'joint', 2);
+  one('spec 21.11 case N8', 'joint', [401000, 0], kids(9, 9), 26, 'joint', 2);
+  one('spec 21.11 case N9', 'joint', [380000, 30000], kids(9, 9, 9), 26, 'joint', 2);
+  { const d = kids(9, 5, 12); d[0].claimedBy = 0; d[1].claimedBy = 0; d[2].claimedBy = 1;
+    one('spec 21.11 case N10', 'separate', [230000, 60000], d, 26, 'single', 3); }
+  one('spec 21.11 case N11', 'hoh', [40000, 0], kids(9, 9, 9, 9), 26, 'hoh', 4);
   return out;
 }
 // nynew-dep: dependents for Form W-4 Step 3 (21.3.1, 21.10 "Generated households include dependents"). Ages around the
@@ -3352,9 +3439,81 @@ function nnDep(R) {
   }
   return out;
 }
+// nynew-credit: Form W-4 Step 3 above the printed amount (21.3.1 steps 8 to 11, Near zero 1; 21.10 items 6 to 9).
+// Income at each status's limit -$1,000, -$1, at, +$1, +$1,000, +$24,000 and far enough above that the credit is gone,
+// one and two earners; joint couples with Additional Medicare taken out above what is owed (one earner above $200,000
+// with household pay below and above $250,000); credits partly refundable at low pay; income above the limit from
+// investments with low pay (an extra is needed); 0 to 8 dependents of both kinds, New York and New Jersey jobs, every home.
+const NN_CREDIT_PK = ['12', '24', '26', '26', '52', '27', '53'];
+const NN_CREDIT_HOMES = ['NJ', 'NY', 'NJ', 'NY', 'NYC', 'Yonkers'];
+function nnCreditDeps(R, n, mix) {
+  return Array.from({ length: n }, (x, k) => {
+    const child = mix === 'children' ? true : mix === 'others' ? false : k % 2 === 0 || R.chance(0.4);
+    return child ? kid(R.int(0, 16)) : R.chance(0.5) ? kid(R.int(17, 23), true) : kid(R.pick([17, 18, 19, 25, 40, 70]));
+  });
+}
+const nnCreditOf = (deps, per) => deps.reduce((a, d) => a + (d.age < 17 ? per : 500), 0);
+function nnCredit(R) {
+  const out = [];
+  const claim = (deps, how) => deps.forEach((d, k) => { d.claimedBy = how === 'mixed' ? k % 2 : how; });
+  const mixOf = () => R.pick(['children', 'children', 'others', 'both']);
+  const push = (label, o, deps, how, extra) => nnPush(out, R, 'nynew-credit', `${label}${how === null ? '' : ` claimedBy ${how}`}`,
+    Object.assign({ clean: false, route: ['both', 'both'], paychecks: [R.pick(NN_CREDIT_PK), R.pick(NN_CREDIT_PK)] }, o), null,
+    inp => { inp.dependents = clone(deps); if (how !== null) claim(inp.dependents, how); if (extra) extra(inp); });
+  // 1. income at each limit and above it, every status, one and two earners
+  for (const st of NP_STATUSES) for (const d of [-1000, -1, 0, 1, 1000, 24000, 'gone']) for (let k = 0; k < 10; k++) {
+    const year = k === 9 ? 2026 : 2027, per = year === 2026 ? 2200 : 2300;
+    const deps = nnCreditDeps(R, R.int(st === 'hoh' ? 1 : d === 'gone' ? 1 : 0, 8), mixOf());
+    const gone = Math.ceil(nnCreditOf(deps, per) / 50) * 1000 + R.pick([0, 1000]);
+    const T = NN_LIMIT[st] + (d === 'gone' ? gone : d), home = R.pick(NN_CREDIT_HOMES), two = k % 2 === 1;
+    let jobs, sal, how = null;
+    if (st === 'joint') {
+      const a = two ? Math.round(T * R.pick([0.5, 0.3, 0.7, 0.85, 0.95])) : T;
+      jobs = [R.pick(NN_WORK), two ? R.pick(NN_WORK) : 'none']; sal = [a, T - a];
+    } else if (st === 'separate') {
+      const r = k % 4 < 2 ? 0 : 1, other = two ? R.int(20000, 300000) : 0;
+      how = R.pick([0, 1, 'mixed']);
+      jobs = [R.pick(NN_WORK), R.pick(NN_WORK)]; sal = r === 0 ? [T, other] : [other, T];
+      if (!two) jobs[1 - r] = 'none';
+    } else { jobs = [R.pick(NN_WORK), 'none']; sal = [T, 0]; }
+    push(`limit ${year} ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} (limit + ${d}) ${deps.length} dependents ages ${deps.map(x => x.age).join(',')} #${k}`,
+      { year, status: st, home, jobs, salaries: sal }, deps, how);
+  }
+  // 2. Additional Medicare taken out above what is owed: joint, Spouse 1 above $200,000, Spouse 2 none, low or high pay;
+  // other statuses above $200,000 for contrast
+  for (let k = 0; k < 60; k++) {
+    const a = R.chance(0.5) ? R.int(200001, 249999) : R.int(250000, 600000), kind = k % 3;
+    const b = kind === 0 ? 0 : kind === 1 ? R.int(1, Math.max(2, 249999 - a)) : R.int(50000, 300000);
+    const deps = nnCreditDeps(R, R.int(1, 8), mixOf()), home = R.pick(NN_CREDIT_HOMES);
+    const jobs = [R.pick(NN_WORK), kind === 0 ? 'none' : R.pick(NN_WORK)];
+    push(`medicare joint ${home} ${jobs.join('/')} pay ${a}/${b} ${deps.length} dependents #${k}`, { year: 2027, status: 'joint', home, jobs, salaries: [a, b] }, deps, null);
+  }
+  for (const st of ['single', 'hoh', 'separate']) for (let k = 0; k < 8; k++) {
+    const a = R.int(200001, 450000), deps = nnCreditDeps(R, R.int(1, 8), mixOf()), home = R.pick(NN_CREDIT_HOMES);
+    const jobs = [R.pick(NN_WORK), st === 'separate' && k % 2 ? R.pick(NN_WORK) : 'none'];
+    const sal = [a, jobs[1] === 'none' ? 0 : R.int(20000, 300000)];
+    push(`medicare ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} ${deps.length} dependents #${k}`, { year: 2027, status: st, home, jobs, salaries: sal }, deps, st === 'separate' ? 0 : null);
+  }
+  // 3. credits partly refundable: low pay, 3 to 8 dependents (the printed amount kept above K)
+  for (const st of NP_STATUSES) for (let k = 0; k < 12; k++) {
+    const deps = nnCreditDeps(R, R.int(3, 8), R.pick(['children', 'both'])), home = R.pick(NN_CREDIT_HOMES);
+    const jobs = [R.pick(NN_WORK), nxOne(st) || k % 3 === 0 ? 'none' : R.pick(NN_WORK)];
+    const sal = [R.int(8000, 70000), jobs[1] === 'none' ? 0 : R.int(5000, 40000)];
+    push(`refundable ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} ${deps.length} dependents #${k}`, { year: 2027, status: st, home, jobs, salaries: sal }, deps, st === 'separate' ? R.pick([0, 1, 'mixed']) : null);
+  }
+  // 4. income above the limit from investments with low pay (A = 0 and K > 0, the forms need an extra)
+  for (const st of NP_STATUSES) for (let k = 0; k < 4; k++) {
+    const deps = nnCreditDeps(R, R.int(1, 8), mixOf()), home = R.pick(NN_CREDIT_HOMES);
+    const jobs = [R.pick(NN_WORK), nxOne(st) ? 'none' : R.pick(NN_WORK)];
+    const sal = [R.int(20000, 80000), nxOne(st) ? 0 : R.int(10000, 60000)], inv = NN_LIMIT[st] + R.int(1000, 60000);
+    push(`investments ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} interest ${inv} ${deps.length} dependents #${k}`,
+      { year: 2027, status: st, home, jobs, salaries: sal }, deps, st === 'separate' ? 0 : null, inp => { inp.interest = inv; });
+  }
+  return out;
+}
 function nyNewSets() {
   const R = rng(NN_SEED);
-  const all = [].concat(nnCases(), nnGrid(R), nnPair(R, 2400), nnEdge(R, 1200), nnFuzz(R, 3000), nnDep(R));
+  const all = [].concat(nnCases(), nnGrid(R), nnPair(R, 2400), nnEdge(R, 1200), nnFuzz(R, 3000), nnDep(R), nnCredit(rng(NN_SEED + 1)));
   // Form W-4 Step 3 of the plain form from the engine's call 0 (21.3.1, 21.10); run.js rebuilds it for each build
   all.forEach(s => { s.input = nnEngineStep3(s.input); });
   return all;
@@ -3415,7 +3574,7 @@ function generate(opts) {
   return all;
 }
 
-module.exports = { generate, base, spouse, kid, NJ_LOW_T, nnStep3, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnW4People };
+module.exports = { generate, base, spouse, kid, NJ_LOW_T, nnStep3, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnW4People, nnSearchInit, nnSearchRun };
 
 if (require.main === module) {
   // CLI: scenarios.json = JSON array of contract inputs (what ref.py reads on stdin);

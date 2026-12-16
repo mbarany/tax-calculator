@@ -5155,6 +5155,143 @@ _t = [x for x in NP_RUNS if x[0] == "case 8"][0][7]["returns"][0]
 check("20.10 NY7 case 8 ny", _t["ny"]["projected"], (ref.nys_paycheck(2027, 500000, 24, "single", 1, 2000)["total"] * 24 + 50) // 100)
 check("20.10 NY7 case 8 nyc", _t["nyc"]["projected"], (ref.nyc_paycheck(2027, 500000, 24, "single", 1)["total"] * 24 + 50) // 100)
 
+# =====================================================================================================================
+# Spec 21.11 N5 to N11 (Near zero 1): Form W-4 Step 3 by 21.3.1 steps 8 to 11. New Jersey home, New Jersey jobs, plain
+# entries, 2027. Stage level: the 19.4 amounts per paycheck the cases print (reading "a" without dollar rounding, "b"
+# with it); whole households: the next-year values, b_r(v) = nextYearPlan.returns[r].fed.balance at the probe points
+# the cases print, and S_r from the search of steps 10 and 11 run here on the reference. Every expected number is
+# copied from the spec text.
+# =====================================================================================================================
+_NZ_G = ref.PARAMS[2027]["paycheck"]["fed"]["w4Step3"]
+
+
+def nz_input(status, pays, deps, w4st, box, step3):
+    """pays: next-year salary per person (0: not working); deps: [(age, claimedBy or None)]; step3: dollars per person."""
+    sps = []
+    for k, p in enumerate(pays):
+        if not p:
+            sps.append({"workState": "none", "salary": 0})
+            continue
+        sps.append({"workState": "NJ", "salary": p, "nextYear": {
+            "priorSalary": p, "paychecks": 26, "njw4": {"filingBox": box, "line4": 0, "line5": 0},
+            "w4": {"status": w4st, "step2": False, "step3": step3[k], "step4a": 0, "step4b": 0, "step4c": 0}}})
+    dl = []
+    for a, c in deps:
+        d = {"age": a}
+        if c is not None:
+            d["claimedBy"] = c
+        dl.append(d)
+    return {"year": 2027, "filingStatus": status, "home": "NJ", "spouses": sps, "dependents": dl}
+
+
+def nz_vals(res, status, r):
+    if status != "separate":
+        return res["values"]
+    return [x for x in res["returns"] if x["spouse"] == r][0]["values"]
+
+
+def nz_b(status, pays, deps, w4st, box, step3, r):
+    t = ref.compute(nz_input(status, pays, deps, w4st, box, step3))["nextYearPlan"]["returns"][r]["fed"]
+    return t["balance"], t["route"]
+
+
+def nz_search(status, pays, deps, w4st, box):
+    """21.3.1 steps 1 to 11 on the reference: S_r per person (None without a Form W-4) and (A, K, M, U) per return."""
+    c0 = ref.compute(nz_input(status, pays, deps, w4st, box, [0, 0]))
+    rets = [0, 1] if status == "separate" else [0]
+    working = [k for k, p in enumerate(pays) if p]
+    s3 = [0 if p else None for p in pays]
+    info = {}
+    for r in rets:
+        if status == "separate":
+            carrier = r if r in working else None
+            mine = [a for a, c in deps if c == r]
+        else:
+            carrier = (max(working, key=lambda k: (pays[k], -k)) if working else None)
+            mine = [a for a, c in deps]
+        if carrier is None:
+            continue
+        v = nz_vals(c0, status, r)
+        nc = len([a for a in mine if a < _NZ_G["childAgeLimit"]])
+        A = (nc * _NZ_G["perChild"] + (len(mine) - nc) * _NZ_G["perOtherDependent"]) if v["fed_agi"] * 100 <= _NZ_G["incomeLimit"][status] else 0
+        K = 100 * (v["fed_ctc_nonrefundable"] + v["fed_actc"])
+        M = max(0, v["fed_addl_medicare_withheld"] - v["fed_addl_medicare"])
+        U = max(A, K) // 100
+        info[r] = (A // 100, K // 100, M, U, carrier)
+        s3[carrier] = A // 100
+    x0 = list(s3)
+    for r, (A, K, M, U, carrier) in info.items():
+        def b(val):
+            st = list(x0)
+            st[carrier] = val
+            return nz_b(status, pays, deps, w4st, box, st, r)
+        bal, route = b(A)
+        if U <= A or route != "EXACT" or bal > -M:
+            continue
+        lo, hi = A, U
+        while lo < hi:
+            mid = lo + (hi - lo + 1) // 2
+            if b(mid)[0] <= -M:
+                lo = mid
+            else:
+                hi = mid - 1
+        s3[carrier] = lo
+    return s3, info
+
+
+_fp = ref.fed_paycheck
+for _nm, _args, _want in (
+        ("N5 b(0)", (1630769, 26, "joint", 0), (301961, 302000)), ("N5 b(14,900)", (1630769, 26, "joint", 1490000), (244654, 244700)),
+        ("N6 b(16,100)", (1534615, 26, "joint", 1610000), (216961, 217000)),
+        ("N7 b(0)", (1542308, 26, "joint", 0), (280731, 280700)), ("N7 b(16,050)", (1542308, 26, "joint", 1605000), (219000, 219000)),
+        ("N8 b(4,545)", (1542308, 26, "joint", 454500), (263250, 263300)), ("N8 b(4,546)", (1542308, 26, "joint", 454600), (263246, 263200)),
+        ("N9 Spouse 1", (1461538, 26, "joint", 0), (261346, 261300)), ("N9 Spouse 2", (115385, 26, "joint", 0), (0, 0)),
+        ("N10 A b(0)", (884615, 26, "single", 0), (169158, 169200)), ("N10 A b(2,419)", (884615, 26, "single", 241900), (159854, 159900)),
+        ("N10 A b(2,420)", (884615, 26, "single", 242000), (159850, 159800)), ("N10 B b(2,300)", (230769, 26, "single", 230000), (10200, 10200)),
+        ("N11 b(9,200)", (153846, 26, "hoh", 920000), (0, 0))):
+    _w, _n, _st, _s3 = _args
+    check("21.11 %s paycheck a and b" % _nm, (_fp(2027, _w, _n, _st, step3=_s3), _fp(2027, _w, _n, _st, step3=_s3, round_to_dollar=True)), _want)
+
+_K7 = [(9, None)] * 7
+NZ_CASES = (
+    # name, status, pays, deps, W-4 status, NJ-W4 box, values per return, probes [(return, Step 3 per person, balance)], S
+    ("N5", "joint", [424000, 0], _K7, "joint", 2,
+     {0: dict(fed_agi=424000, fed_regular_tax=78510, fed_ctc_nonrefundable=14900, fed_actc=0, fed_addl_medicare=1566,
+              fed_addl_medicare_withheld=2016, fed_total_tax=65176)},
+     [(0, [0, 0], -15350), (0, [14900, 0], -450)], [14900, None]),
+    ("N6", "joint", [399000, 0], _K7, "joint", 2,
+     {0: dict(fed_agi=399000, fed_ctc_nonrefundable=16100, fed_actc=0, fed_addl_medicare=1341, fed_addl_medicare_withheld=1791,
+              fed_total_tax=57751)},
+     [(0, [16100, 0], -450)], [16100, None]),
+    ("N7", "joint", [401000, 0], _K7, "joint", 2,
+     {0: dict(fed_agi=401000, fed_ctc_nonrefundable=16050, fed_actc=0, fed_addl_medicare=1359, fed_addl_medicare_withheld=1809,
+              fed_total_tax=58299)},
+     [(0, [0, 0], -16492), (0, [16050, 0], -450)], [16050, None]),
+    ("N8", "joint", [401000, 0], [(9, None)] * 2, "joint", 2,
+     {0: dict(fed_ctc_nonrefundable=4550, fed_actc=0, fed_total_tax=69799, fed_addl_medicare_withheld=1809, fed_addl_medicare=1359)},
+     [(0, [0, 0], -4992), (0, [4545, 0], -455), (0, [4546, 0], -442)], [4545, None]),
+    ("N9", "joint", [380000, 30000], [(9, None)] * 3, "joint", 2,
+     {0: dict(fed_agi=410000, fed_ctc_nonrefundable=6400, fed_actc=0, fed_addl_medicare=1440, fed_addl_medicare_withheld=1620,
+              fed_total_tax=70190)},
+     [(0, [0, 0], 632)], [0, 0]),
+    ("N10", "separate", [230000, 60000], [(9, 0), (5, 0), (12, 1)], "single", 3,
+     {0: dict(fed_agi=230000, fed_ctc_nonrefundable=3100, fed_actc=0, fed_addl_medicare=945, fed_addl_medicare_withheld=270,
+              fed_total_tax=41826),
+      1: dict(fed_agi=60000, fed_ctc_nonrefundable=2300, fed_total_tax=2655)},
+     [(0, [0, 2300], -2425), (0, [2419, 2300], -6), (0, [2420, 2300], 8), (1, [2419, 2300], 3), (0, [2419, 0], -6)], [2419, 2300]),
+    ("N11", "hoh", [40000, 0], [(9, None)] * 4, "hoh", 4,
+     {0: dict(fed_agi=40000, fed_regular_tax=1508, fed_ctc_nonrefundable=1508, fed_actc=5625, fed_eitc=5260, fed_total_tax=-10885)},
+     [(0, [9200, 0], -10885)], [9200, None]),
+)
+for _nm, _st, _pays, _deps, _w4, _box, _vals, _probes, _S in NZ_CASES:
+    _r0 = ref.compute(nz_input(_st, _pays, _deps, _w4, _box, [0, 0]))
+    for _r, _want in _vals.items():
+        _v = nz_vals(_r0, _st, _r)
+        checkeq("21.11 %s return %d values" % (_nm, _r), {k: _v[k] for k in _want}, _want)
+    for _r, _s3, _bal in _probes:
+        checkeq("21.11 %s b_%d at Step 3 %s" % (_nm, _r, _s3), nz_b(_st, _pays, _deps, _w4, _box, _s3, _r), (_bal, "EXACT"))
+    checkeq("21.11 %s Step 3 by 21.3.1 steps 1 to 11" % _nm, nz_search(_st, _pays, _deps, _w4, _box)[0], _S)
+
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
     print("FAIL  " + f)
