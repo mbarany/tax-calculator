@@ -462,7 +462,11 @@
   @media (min-width: 600px) { .nx-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .nx-grid > .nx-wide { grid-column: span 2; }
   .nx-grid .field { margin-bottom: 10px; }
-  .nx-grid .field label { font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nx-grid > .nx-cell { display: flex; }
+  .nx-grid .field { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .nx-grid .field label { font-size: 0.9rem; flex: 1 0 auto; overflow-wrap: anywhere; }
+  .nx-grid .field label .nx-num { display: block; font-weight: 600; }
+  .nx-grid .field label .nx-words { display: block; font-size: 0.82rem; font-weight: 400; color: var(--muted, inherit); line-height: 1.25; }
   .nx-grid select, .nx-other select { width: 100%; min-width: 0; text-overflow: ellipsis; }
   .nx-other { margin-top: 2px; }
   .nx-other .field { margin-bottom: 4px; }
@@ -776,10 +780,24 @@
     'it-status': { joint: 'married', single: 'single', hoh: 'single', separate: '' },
     'nj-box': { joint: '2', single: '1', separate: '3', hoh: '4' }
   };
-  // Every box the button fills or "Clear" empties (21.4 B1, B2, B5), in S7's order; the IT-2104.1 percentages and the
-  // other-state answer are the person's own facts and never touched.
+  // Every box the button fills and "Clear" empties whatever its tag (21.4 B1, B2, B5), in S7's order.
   var NX_FILL_KEYS = ['w4-status', 'w4-step2', 'w4-step3', 'w4-step4a', 'w4-step4b', 'w4-step4c',
     'it-status', 'it-line1', 'it-line2', 'it-line3', 'it-line4', 'it-line5', 'nj-box', 'nj-rate', 'nj-line4', 'nj-line5'];
+  // 20.8.2 S7 (New forms 14): each form box's name, its line number then plain words true of the 2026 forms and the 2027 drafts.
+  // The same names label the boxes, the "new" mode list (21.6 R5) and the lines of S10.
+  var NX_NAMES = {
+    'w4-status': ['Step 1(c)', 'filing status'], 'w4-step2': ['Step 2(c)', 'only two jobs'], 'w4-step3': ['Step 3', 'dependents and other credits'],
+    'w4-step4a': ['Step 4(a)', 'other income'], 'w4-step4b': ['Step 4(b)', 'deductions'], 'w4-step4c': ['Step 4(c)', 'extra withholding'],
+    'it-status': ['Status', ''], 'it-line1': ['Line 1', 'allowances'], 'it-line2': ['Line 2', 'city allowances'], 'it-line3': ['Line 3', 'extra state amount'],
+    'it-line4': ['Line 4', 'extra city amount'], 'it-line5': ['Line 5', 'extra Yonkers amount'],
+    'it-nypct': ['IT-2104.1 Part 1', 'share of work in New York State'], 'it-ykpct': ['IT-2104.1 Part 3', 'share of work in Yonkers'],
+    'nj-box': ['Line 2', 'filing status'], 'nj-rate': ['Line 3', 'rate letter'], 'nj-line4': ['Line 4', 'allowances'], 'nj-line5': ['Line 5', 'extra amount']
+  };
+  function nxName(key) { var n = NX_NAMES[key]; return n[1] ? n[0] + ', ' + n[1] : n[0]; }
+  // The IT-2104.1 percent boxes and the other-state answer: filled only when empty or still tagged, and emptied by "Clear" only
+  // while tagged, since a value without the tag is the person's own (21.4 B1, B5, B10).
+  var NX_PCT_KEYS = ['it-nypct', 'it-ykpct'];
+  var NX_KEEP_KEYS = NX_PCT_KEYS.concat(['other']);
   // 21.4 B2: the box each FieldNext line names.
   var NX_LINE_KEY = { W4_STEP4C: 'w4-step4c', IT2104_LINE3: 'it-line3', IT2104_LINE4: 'it-line4', IT2104_LINE5: 'it-line5', NJW4_LINE5: 'nj-line5' };
   // Filing status (engine `filingStatus`). Joint is the default and is never sent, so joint input is exactly as before.
@@ -1160,9 +1178,11 @@
   }
   // One box of a form grid: a one-line label (the form's line) and its box. The line's printed words, when the label does not
   // carry them, go in the box as placeholder text and in its title; opt.wide spans two columns.
-  function nxField(i, key, label, kind, opt) {
+  function nxField(i, key, kind, opt) {
     opt = opt || {};
-    var id = 's' + i + '-nx-' + key, sr = '<span class="sr">' + (i === 0 ? 'You' : 'Your spouse') + ', </span>';
+    var id = 's' + i + '-nx-' + key, sr = '<span class="sr">' + (i === 0 ? 'You' : 'Your spouse') + ', </span>', n = NX_NAMES[key];
+    // The number on one line and its words under it (S7): the comma is read aloud and copied, never shown.
+    var label = '<span class="nx-num">' + n[0] + '</span>' + (n[1] ? '<span class="sr">, </span><span class="nx-words">' + n[1] + '</span>' : '');
     var named = opt.words ? sr + label + '<span class="sr">, ' + opt.words + '</span>' : sr + label;
     var attrs = ' id="' + id + '" aria-describedby="' + id + '-msg"' + (opt.words ? ' title="' + opt.words + '"' : '') + (opt.ph ? ' placeholder="' + opt.ph + '"' : '');
     var box = kind === 'money' ? '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input"' + attrs + '></span>'
@@ -1171,7 +1191,7 @@
       : kind === 'pct' ? '<span class="pct"><input type="text" inputmode="decimal" class="pct-input"' + attrs + '><span aria-hidden="true">%</span></span>'
       : '<input type="text" inputmode="numeric" class="whole-input"' + attrs + '>';
     // 21.4 B4: the "suggested" tag sits under the box, so the one-line label keeps its full width on a phone.
-    var tag = NX_FILL_KEYS.indexOf(key) >= 0 ? '<span class="nx-sugg" id="' + id + '-sugg" hidden>suggested</span>' : '';
+    var tag = NX_FILL_KEYS.indexOf(key) >= 0 || NX_PCT_KEYS.indexOf(key) >= 0 ? '<span class="nx-sugg" id="' + id + '-sugg" hidden>suggested</span>' : '';
     return '<div class="nx-cell' + (opt.wide ? ' nx-wide' : '') + '" id="' + id + '-field"><div class="field"><label for="' + id + '">' + named + '</label>' +
       box + tag + fieldMsg(id) + '</div></div>';
   }
@@ -1180,25 +1200,26 @@
     var p = 's' + i + '-nx-';
     return '<fieldset class="nx-person" id="' + p + 'forms"><legend id="' + p + 'forms-who">' + (i === 0 ? 'You' : 'Spouse') + '</legend>' +
       '<div class="nx-form" id="' + p + 'w4"><h4 class="nx-form-name">Form W-4</h4><div class="nx-grid">' +
-        nxField(i, 'w4-status', 'Step 1(c)', 'select', { wide: true }) + nxField(i, 'w4-step2', 'Step 2(c) box', 'select') +
-        nxField(i, 'w4-step3', 'Step 3', 'money') + nxField(i, 'w4-step4a', 'Step 4(a)', 'money') + nxField(i, 'w4-step4b', 'Step 4(b)', 'money') +
-        nxField(i, 'w4-step4c', 'Step 4(c)', 'money') + '</div></div>' +
+        nxField(i, 'w4-status', 'select', { wide: true }) + nxField(i, 'w4-step2', 'select') +
+        nxField(i, 'w4-step3', 'money') + nxField(i, 'w4-step4a', 'money') + nxField(i, 'w4-step4b', 'money') +
+        nxField(i, 'w4-step4c', 'money') + '</div></div>' +
       '<div class="nx-form" id="' + p + 'it"><h4 class="nx-form-name">Form IT-2104</h4><div class="nx-grid">' +
-        nxField(i, 'it-status', 'Status', 'select', { wide: true }) +
-        nxField(i, 'it-line1', 'Line 1', 'whole', { ph: 'Allowances', words: 'Allowances' }) + nxField(i, 'it-line2', 'Line 2', 'whole', { ph: 'Allowances', words: 'Allowances' }) +
-        nxField(i, 'it-line3', 'Line 3', 'money', { ph: 'State amount', words: 'New York State amount' }) + nxField(i, 'it-line4', 'Line 4', 'money', { ph: 'City amount', words: 'New York City amount' }) +
-        nxField(i, 'it-line5', 'Line 5', 'money', { ph: 'Yonkers amount', words: 'Yonkers amount' }) +
-        nxField(i, 'it-nypct', 'IT-2104.1, Part 1', 'pct', { wide: true, ph: '100, all in New York State', words: 'Form IT-2104.1, Part 1: percent of your work in New York State. Blank means all.' }) +
-        nxField(i, 'it-ykpct', 'IT-2104.1, Part 3', 'pct', { wide: true, ph: '100, all in Yonkers', words: 'Form IT-2104.1, Part 3: percent of your work in Yonkers. Blank means all.' }) + '</div></div>' +
+        nxField(i, 'it-status', 'select', { wide: true }) +
+        nxField(i, 'it-line1', 'whole', { ph: 'Allowances', words: 'Allowances' }) + nxField(i, 'it-line2', 'whole', { ph: 'Allowances', words: 'Allowances' }) +
+        nxField(i, 'it-line3', 'money', { ph: 'State amount', words: 'New York State amount' }) + nxField(i, 'it-line4', 'money', { ph: 'City amount', words: 'New York City amount' }) +
+        nxField(i, 'it-line5', 'money', { ph: 'Yonkers amount', words: 'Yonkers amount' }) +
+        nxField(i, 'it-nypct', 'pct', { wide: true, ph: '100, all in New York State', words: 'Form IT-2104.1, Part 1: percent of your work in New York State. Blank means all.' }) +
+        nxField(i, 'it-ykpct', 'pct', { wide: true, ph: '100, all in Yonkers', words: 'Form IT-2104.1, Part 3: percent of your work in Yonkers. Blank means all.' }) + '</div></div>' +
       '<div class="nx-form" id="' + p + 'nj"><h4 class="nx-form-name">Form NJ-W4</h4><div class="nx-grid">' +
-        nxField(i, 'nj-box', 'Line 2', 'select', { wide: true }) + nxField(i, 'nj-rate', 'Line 3 letter', 'select') +
-        nxField(i, 'nj-line4', 'Line 4', 'whole', { ph: 'Allowances', words: 'Allowances' }) +
-        nxField(i, 'nj-line5', 'Line 5', 'money', { ph: 'Extra amount', words: 'Additional amount you want deducted from each pay' }) + '</div></div>' +
+        nxField(i, 'nj-box', 'select', { wide: true }) + nxField(i, 'nj-rate', 'select') +
+        nxField(i, 'nj-line4', 'whole', { ph: 'Allowances', words: 'Allowances' }) +
+        nxField(i, 'nj-line5', 'money', { ph: 'Extra amount', words: 'Additional amount you want deducted from each pay' }) + '</div></div>' +
       '<div class="nx-form nx-other" id="' + p + 'other-block"><div class="nx-cell" id="' + p + 'other-field"><div class="field">' +
         '<label for="' + p + 'other"><span class="sr">' + (i === 0 ? 'You' : 'Your spouse') + ', </span><span id="' + p + 'other-q"></span></label>' +
         '<span class="hint" id="' + p + 'other-hint">Look for it on your pay stub.</span>' +
         '<select id="' + p + 'other" aria-describedby="' + p + 'other-hint ' + p + 'other-msg">' +
-        NX_SELECTS.other.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' + fieldMsg(p + 'other') + '</div></div></div></fieldset>';
+        NX_SELECTS.other.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' +
+        '<span class="nx-sugg" id="' + p + 'other-sugg" hidden>suggested</span>' + fieldMsg(p + 'other') + '</div></div></div></fieldset>';
   }
   function w4Html() {
     return '<div id="nx-head" class="nx-head"></div>' +
@@ -1743,6 +1764,30 @@
     w4People(input).forEach(function (i) { Object.keys(nxPlainEntries(input, i)).forEach(function (k) { out.push('s' + i + '-nx-' + k); }); });
     return out;
   }
+  // The IT-2104.1 percent boxes and other-state answers shown for every working person.
+  function nxKeepIds(input) {
+    var out = [];
+    w4People(input).forEach(function (i) { NX_KEEP_KEYS.forEach(function (k) { if (nxFieldShown(input, i, k)) out.push('s' + i + '-nx-' + k); }); });
+    return out;
+  }
+  // 21.4 B10: { answer: 'no' | 'yes', taxes, j, amount } when this year's "Tax already taken out" settles the other-state
+  // question for person i, else null. W_j is the amount sent as priorWithheld (household box, or the person's own when separate).
+  var nxOtherBasis = {};
+  function nxOtherFromWithheld(input, i) {
+    var roles = w4Roles(input, i), opt = ['ny', 'nyc', 'yonkers', 'nj'].filter(function (k) { return roles[k] === 'O'; });
+    if (!opt.length) return null;
+    var separate = input.filingStatus === 'separate', onReturn = separate ? [i] : w4People(input);
+    var W = function (k) { var w = input.spouses[separate ? i : 0].withheld; var v = w ? w[k] : null; return v === null || v === undefined ? null : Number(v); };
+    if (opt.every(function (k) { return W(k) === 0; })) return { answer: 'no', taxes: opt };
+    for (var n = 0; n < opt.length; n++) {
+      var k = opt[n], v = W(k);
+      if (v === null || !(v > 0)) continue;
+      var others = onReturn.filter(function (m) { return m !== i; });
+      if (others.some(function (m) { var r = w4Roles(input, m)[k]; return r === 'R' || r === 'O'; })) continue;
+      return { answer: 'yes', taxes: opt, j: k, amount: v };
+    }
+    return null;
+  }
   // 21.4 B9: in "current" mode with some of those boxes holding an entry, ask first. Returns true when the boxes were filled.
   function nxPress() {
     if (!nxNewMode() && nxFillIds(gatherBaseInput()).some(w4Filled)) { openNxReplaceDialog(); return false; }
@@ -1761,8 +1806,24 @@
         if (k === 'it-status' && e[k] === '') { if (wasTagged) setField(id, ''); nxMarkValid(id); return; }
         setField(id, e[k]); nxMarkValid(id); tagged[id] = true;
       });
+      // 21.3, B1: an IT-2104.1 percent box the page shows gets 100 when empty or still tagged; the person's own value stays.
+      NX_PCT_KEYS.forEach(function (k) {
+        var id = 's' + i + '-nx-' + k;
+        if (!nxFieldShown(input, i, k) || (nxText(id) !== '' && !nxSuggested[id])) return;
+        setField(id, '100'); nxMarkValid(id); tagged[id] = true;
+      });
+    });
+    // B10: the other-state answer from this year's amount, only where it is certain; a chosen answer (no tag) stays.
+    var basis = {};
+    w4People(input).forEach(function (i) {
+      var id = 's' + i + '-nx-other';
+      if (!nxFieldShown(input, i, 'other') || (nxText(id) !== '' && !nxSuggested[id])) return;
+      var b = nxOtherFromWithheld(input, i);
+      setField(id, b ? b.answer : '');
+      if (b) { tagged[id] = true; basis[id] = b; }
     });
     nxSuggested = tagged;
+    nxOtherBasis = basis;
     setField('nx-mode', 'new');
     var forms = $('nx-forms');
     if (forms && !forms.open) forms.open = true;
@@ -1782,10 +1843,11 @@
     saveState();
     return run;
   }
-  // 21.4 B5.
+  // 21.4 B5: a percent box or other-state answer is emptied only while it carries its tag.
   function nxClearForms() {
-    nxFillIds(gatherBaseInput()).forEach(function (id) { setField(id, ''); nxMarkValid(id); });
-    nxSuggested = {};
+    var input = gatherBaseInput();
+    nxFillIds(input).concat(nxKeepIds(input).filter(function (id) { return !!nxSuggested[id]; })).forEach(function (id) { setField(id, ''); nxMarkValid(id); });
+    nxSuggested = {}; nxOtherBasis = {};
     setField('nx-mode', '');
     var run = recalc();
     saveState();
@@ -2361,7 +2423,7 @@
     COUNT_GROUPS.forEach(function (g) { setField(g.id, typeof f[g.id] === 'string' ? String(parseCount(f[g.id])) : '0'); });
     CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
     W4_TEXT_IDS.forEach(function (id) { setField(id, typeof f[id] === 'string' ? f[id].slice(0, 12) : ''); });
-    nxSuggested = {};   // 21.8: the tags are not saved
+    nxSuggested = {}; nxOtherBasis = {};   // 21.8: the tags are not saved
     syncW4ShareChoice();
     openSsIfEntered();
   }
@@ -4808,6 +4870,8 @@
   var W4_LINE_TEXT = { W4_STEP4C: 'Form W-4, Step 4(c)', W4_STEP3: 'Form W-4, Step 3',
     IT2104_LINE3: 'Form IT-2104, line 3', IT2104_LINE4: 'Form IT-2104, line 4',
     IT2104_LINE5: 'Form IT-2104, line 5', NJW4_LINE5: 'Form NJ-W4, line 5', NONE: 'no form line' };
+  // 16.14 (New forms 14): the Step 3 amount is not what the dependents' credits are worth.
+  var W4_STEP3_NOT_CREDITS = 'The amount to add is not what the credits for your dependents are worth: it goes on top of whatever Step 3 already holds, so that the remaining paychecks take out less.';
   var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var w4Now = null;
   // While the plan for next year is written, w4Next holds its year and its numbers carry data-w4n (the catch-up keeps data-w4).
@@ -4913,7 +4977,8 @@
       var year = input.year;
       var method = '<p class="w4-why">If your W-4 is from before ' + year + ', ' +
         'fill in a new ' + year + ' W-4 the same way and add the amount on Step 3.' +
-        (status === 'DECREASE_STEP3_CAPPED' ? ' This only brings federal withholding to zero; if Step 4(c) has an amount, lower it first.' : '') + '</p>';
+        (status === 'DECREASE_STEP3_CAPPED' ? ' This only brings federal withholding to zero; if Step 4(c) has an amount, lower it first.' : '') + '</p>' +
+        (rows.length ? '<p class="w4-why" id="w4-step3-not-credits">' + W4_STEP3_NOT_CREDITS + '</p>' : '');
       notes.january = true;
       return block(list(rows) + method, after);
     }
@@ -5089,8 +5154,8 @@
 
   var NX_FORM_NAME = { W4_STEP4C: 'Form W-4 (federal)', IT2104_LINE3: 'Form IT-2104 (New York)', IT2104_LINE4: 'Form IT-2104 (New York)',
     IT2104_LINE5: 'Form IT-2104 (New York)', NJW4_LINE5: 'Form NJ-W4 (New Jersey)' };
-  var NX_FIELD_LABEL = { W4_STEP4C: 'Step 4(c), "Extra withholding"', IT2104_LINE3: 'Line 3, "New York State amount"',
-    IT2104_LINE4: 'Line 4, "New York City amount"', IT2104_LINE5: 'Line 5, "Yonkers amount"', NJW4_LINE5: 'Line 5, "Additional amount you want deducted from each pay"' };
+  var NX_FIELD_LABEL = { W4_STEP4C: nxName('w4-step4c'), IT2104_LINE3: nxName('it-line3'), IT2104_LINE4: nxName('it-line4'),
+    IT2104_LINE5: nxName('it-line5'), NJW4_LINE5: nxName('nj-line5') };
   var NX_STATE_NAME = { NY: 'New York', NJ: 'New Jersey' };
   function nxTax(k, mid) { return k === 'fed' ? (mid ? 'federal' : 'Federal') : W4_TAX_NAMES[k]; }
   function nxPerson(x, i) { return i === 1 && !isOnePerson(x) ? 'your spouse' : 'you'; }
@@ -5315,9 +5380,9 @@
   }
   // R4, R5: each form the page shows for a person, every entry in S7's order with its printed label.
   var NX_ENTRY_FORMS = [
-    ['w4', 'Form W-4 (federal)', [['w4-status', 'Step 1(c)'], ['w4-step2', 'Step 2(c)'], ['w4-step3', 'Step 3'], ['w4-step4a', 'Step 4(a)'], ['w4-step4b', 'Step 4(b)'], ['w4-step4c', 'Step 4(c)']]],
-    ['it', 'Form IT-2104 (New York)', [['it-status', 'Status'], ['it-line1', 'Line 1'], ['it-line2', 'Line 2'], ['it-line3', 'Line 3'], ['it-line4', 'Line 4'], ['it-line5', 'Line 5']]],
-    ['nj', 'Form NJ-W4 (New Jersey)', [['nj-box', 'Line 2'], ['nj-rate', 'Line 3'], ['nj-line4', 'Line 4'], ['nj-line5', 'Line 5']]]
+    ['w4', 'Form W-4 (federal)', ['w4-status', 'w4-step2', 'w4-step3', 'w4-step4a', 'w4-step4b', 'w4-step4c']],
+    ['it', 'Form IT-2104 (New York)', ['it-status', 'it-line1', 'it-line2', 'it-line3', 'it-line4', 'it-line5']],
+    ['nj', 'Form NJ-W4 (New Jersey)', ['nj-box', 'nj-rate', 'nj-line4', 'nj-line5']]
   ];
   var NX_EXTRA_KEYS = { 'w4-step4c': true, 'it-line3': true, 'it-line4': true, 'it-line5': true, 'nj-line5': true };
   var NX_ALLOWANCE_KEYS = { 'it-line1': true, 'it-line2': true, 'nj-line4': true };
@@ -5352,16 +5417,53 @@
         }).join(' ') + '</p></div>' : '';
       };
       var forms = NX_ENTRY_FORMS.map(function (F) {
-        return block(F[0], F[1], F[2].filter(function (f) { return nxFieldShown(input, i, f[0]); }).map(function (f) {
-          return entry(p + f[0], f[1] + ': ' + nxEntryValue(f[0], val(p + f[0]), writes[p + f[0]]));
+        return block(F[0], F[1], F[2].filter(function (k) { return nxFieldShown(input, i, k); }).map(function (k) {
+          return entry(p + k, nxName(k) + ': ' + nxEntryValue(k, val(p + k), writes[p + k]));
         }));
       }).join('');
-      // R7: the IT-2104.1 percentages the button never touches, as they are.
-      forms += block('it2104-1', 'Form IT-2104.1', [['it-nypct', 'Part 1'], ['it-ykpct', 'Part 3']].filter(function (x) {
-        return nxFieldShown(input, i, x[0]) && nxText(p + x[0]) !== '';
-      }).map(function (x) { return entry(p + x[0], x[1] + ': ' + cleanPctText(nxText(p + x[0])) + '% (keep it as it is)'); }));
-      return '<div class="nx-todo newforms" data-nx-person="' + i + '"><h3>' + (i === 0 ? 'You' : 'Spouse') + '</h3>' + forms + '</div>';
+      // R14: why Step 3 is empty, under Form W-4.
+      if (nxFieldShown(input, i, 'w4-step3') && nxEntryValue('w4-step3', val(p + 'w4-step3')) === 'empty' && (input.dependents || []).length)
+        forms += '<p class="hint nx-step3-why" data-nx-why="' + p + 'w4-step3">' + escapeHtml(nxStep3Text(nx.year)) + '</p>';
+      forms += nxPctHtml(input, i);
+      return '<div class="nx-todo newforms" data-nx-person="' + i + '"><h3>' + (i === 0 ? 'You' : 'Spouse') + '</h3>' + forms + nxOtherBasisHtml(input, i) + '</div>';
     }).join('');
+  }
+  function nxStep3Text(Y1) {
+    return 'Step 3 is empty on purpose: the federal tax this plan covers already counts the credits for the dependents you entered on this page, ' +
+      'and Step 4(c) is worked out against that tax, so an empty Step 3 does not make ' + Y1 + ' come out wrong.';
+  }
+  // R7: Form IT-2104.1 for a person with a percent box shown. An empty box counts as 100, as the calculation reads it (20.4.1).
+  var NX_PCT_PARTS = [['it-nypct', 'Part 1', 'New York', 'the extra amount'], ['it-ykpct', 'Part 3', 'Yonkers', 'the amount to pay']];
+  function nxPctValue(id) { var t = cleanPctText(nxText(id)); return t === '' ? 100 : isPctText(t) ? Math.round(Number(t) * 100) / 100 : null; }
+  function nxPctLines(input, i) {
+    var p = 's' + i + '-nx-', parts = NX_PCT_PARTS.filter(function (x) { return nxFieldShown(input, i, x[0]); });
+    if (!parts.length) return [];
+    if (parts.every(function (x) { return nxPctValue(p + x[0]) === 100; }))
+      return [[p + 'it2104-1', 'Form IT-2104.1: not needed. All pay from this job counts as ' + parts.map(function (x) { return x[2]; }).join(' pay and as ') + ' pay on this page.']];
+    return parts.map(function (x) {
+      var v = nxPctValue(p + x[0]);
+      return [p + x[0], v === 100 ? 'Form IT-2104.1, ' + x[1] + ': 100%. All pay from this job counts as ' + x[2] + ' pay on this page.'
+        : 'Form IT-2104.1, ' + x[1] + ': ' + cleanPctText(nxText(p + x[0])).replace(/%$/, '') + '% (your own entry). This page still counts all pay from this job as ' +
+          x[2] + ' income, so ' + x[3] + ' may be more than you need.'];
+    });
+  }
+  function nxPctHtml(input, i) {
+    var lines = nxPctLines(input, i);
+    return lines.length ? '<div class="nx-newform" data-nx-form="it2104-1"><p class="nx-entries">' + lines.map(function (e) {
+      return '<span class="nx-entry" data-nx-entry="' + e[0] + '">' + escapeHtml(e[1]) + '</span>'; }).join(' ') + '</p></div>' : '';
+  }
+  // R13: where an other-state answer the button filled came from, while it still carries its tag.
+  function nxOtherBasisText(input, i) {
+    var id = 's' + i + '-nx-other', b = nxOtherBasis[id];
+    if (!b || !nxSuggested[id] || nxText(id) !== b.answer) return '';
+    var nj = b.taxes[0] === 'nj', head = (nj ? 'New Jersey' : 'New York') + ' tax taken out by ' + nxPersons(input, i) + ' ' + (nj ? 'New York' : 'New Jersey') + ' employer: ';
+    if (b.answer === 'no') return head + 'none, from the $0 you entered' + (b.taxes.length > 1 ? ' for ' + b.taxes.map(function (k) { return W4_TAX_NAMES[k]; }).join(' and ') : '') + ' under Tax already taken out.';
+    var name = W4_TAX_NAMES[b.j];
+    return head + 'yes. You entered ' + fmtMoneyCents(b.amount) + ' for ' + name + ' under Tax already taken out, and only this job can have ' + name + ' tax taken out.';
+  }
+  function nxOtherBasisHtml(input, i) {
+    var t = nxOtherBasisText(input, i);
+    return t ? '<p class="hint nx-other-basis" data-nx-basis="s' + i + '-nx-other">' + escapeHtml(t) + '</p>' : '';
   }
   // R1 to R8 and R12.
   function nxNewResultHtml(input, nx) {
@@ -5370,7 +5472,8 @@
     var off = nxTaxes(plan).filter(function (e) { return e.t.route !== 'EXACT'; });
     if (off.length) {
       return out + '<p class="nx-headline" id="nx-headline" data-kind="NEW_INCOMPLETE">Before the page can finish your new forms:</p>' +
-        nxList('nx-list', 'nx-fill', nxUnique(off.map(function (e) { return nxNewBlockedText(nx, e); })));
+        nxList('nx-list', 'nx-fill', nxUnique(off.map(function (e) { return nxNewBlockedText(nx, e); }))) +
+        w4People(input).map(function (i) { return nxOtherBasisHtml(input, i); }).join('');
     }
     var pay = nxTaxes(plan).reduce(function (a, e) { return a + (e.t.status === 'PAY_DIRECTLY' ? e.t.directPayment : 0); }, 0);
     var back = h.after === 'REFUND' ? 'about <b data-nx="afterBack">' + fmtMoney(h.afterBack) + '</b> of ' +

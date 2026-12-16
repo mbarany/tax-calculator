@@ -1907,7 +1907,7 @@ test('no form names, form numbers or boxes in any input label or hint', () => {
   const fStart = rest.indexOf('<details class="nx-fold" id="nx-forms"'), fEnd = rest.indexOf('</details>', fStart);
   assert.ok(fStart > 0 && fEnd > fStart, 'forms fold found');
   const formsText = unescape(rest.slice(fStart, fEnd).replace(/<[^>]*>/g, ' '));
-  for (const a of ['Form W-4', 'Form IT-2104', 'Form NJ-W4', 'Step 2(c) box', 'IT-2104.1, Part 1']) assert.ok(formsText.includes(a), 'spec text: ' + a);
+  for (const a of ['Form W-4', 'Form IT-2104', 'Form NJ-W4', 'Step 2(c) , only two jobs', 'Step 3 , dependents and other credits', 'IT-2104.1 Part 1 , share of work in New York State', 'Line 2 , filing status', 'Line 5 , extra amount']) assert.ok(formsText.replace(/\s+/g, ' ').includes(a), 'spec text (S7 names, New forms 14): ' + a);
   rest = rest.slice(0, fStart) + rest.slice(fEnd);
   const parts = [formHtml, rest];
   const text = unescape(parts.join(' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
@@ -3942,9 +3942,9 @@ test('plan for next year: a couple in the simple view gets one box per form fiel
   assert.deepStrictEqual(r.shown, Object.assign({ owe: '$' + plan.headline.owe.toLocaleString('en-US') }, adds));
   assert.strictEqual(r.text, 'If you change nothing, you would owe about $' + plan.headline.owe.toLocaleString('en-US') + ' for 2027. ' +
     'Make these changes and you come out about even. What to write on each form, per paycheck: ' +
-    'You Form W-4 (federal) Step 4(c), "Extra withholding" what is there now + ' + adds['fed.0'] + ' Form IT-2104 (New York) Line 3, "New York State amount" what is there now + ' + adds['ny.0'] +
-    ' Spouse Form W-4 (federal) Step 4(c), "Extra withholding" what is there now + ' + adds['fed.1'] +
-    ' Form NJ-W4 (New Jersey) Line 5, "Additional amount you want deducted from each pay" what is there now + ' + adds['nj.1'] +
+    'You Form W-4 (federal) Step 4(c), extra withholding what is there now + ' + adds['fed.0'] + ' Form IT-2104 (New York) Line 3, extra state amount what is there now + ' + adds['ny.0'] +
+    ' Spouse Form W-4 (federal) Step 4(c), extra withholding what is there now + ' + adds['fed.1'] +
+    ' Form NJ-W4 (New Jersey) Line 5, extra amount what is there now + ' + adds['nj.1'] +
     ' Based on the tax taken out in 2026. New 2027 tables can take out slightly less at the same pay, so you could owe a little; copy your current forms above for an exact number. ' +
     'Give the new forms to your employer before your first 2027 paycheck.');
   // The longer notes (S17, the rest of S21) are under "More".
@@ -3972,7 +3972,7 @@ test('plan for next year: a couple in the exact view after a raise writes whole 
   const cents = c => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
   assert.strictEqual(r.shown['fed.0'], cents(fed.people[0].write));
   assert.strictEqual(r.shown['fed.1'], cents(fed.people[1].write));
-  assert.ok(r.text.includes('Spouse Form W-4 (federal) Step 4(c), "Extra withholding" write ' + cents(fed.people[1].write)));
+  assert.ok(r.text.includes('Spouse Form W-4 (federal) Step 4(c), extra withholding write ' + cents(fed.people[1].write)));
   assert.ok(r.moreText.includes('Your employer may round cents differently; this can change the year by about $1 for each tax.'));
   const gap = ['fed', 'ny', 'nyc', 'yonkers', 'nj'].reduce((a, k) => a + (plan.returns[0][k].route === 'EXACT' ? plan.returns[0][k].readingGap : 0), 0);
   if (gap > 0) assert.ok(r.moreText.includes('slightly different ways. The plan uses the way that takes out less, so you may get up to about $' + gap + ' back.'), r.moreText);
@@ -4315,7 +4315,12 @@ test('new forms: "Your forms" holds the button, its hint and Clear at the top, t
     assert.ok(cell.indexOf('id="' + id + '"') < cell.indexOf('id="' + id + '-sugg"') && cell.indexOf('id="' + id + '-sugg"') < cell.indexOf('id="' + id + '-msg"'), id);
     assert.ok(!/<label[^>]*>[^]*suggested[^]*<\/label>/.test(cell), id + ': not in the label');
   }
-  for (const k of ['pay', 'paychecks', 'it-nypct', 'it-ykpct', 'other']) assert.ok(!next.includes('id="s0-nx-' + k + '-sugg"'), k + ' is never filled');
+  for (const k of ['pay', 'paychecks']) assert.ok(!next.includes('id="s0-nx-' + k + '-sugg"'), k + ' is never filled');
+  // New forms 12 and 13: the IT-2104.1 percent boxes and the other-state answer can be filled, so they carry a tag under the box too.
+  for (const k of ['it-nypct', 'it-ykpct', 'other']) {
+    const id = 's0-nx-' + k, cell = next.slice(at('id="' + id + '-field"'));
+    assert.ok(cell.indexOf('id="' + id + '"') < cell.indexOf('id="' + id + '-sugg"') && cell.indexOf('id="' + id + '-sugg"') < cell.indexOf('id="' + id + '-msg"'), id + ' tag under the box');
+  }
   // B9's question, with "Keep mine" focused first.
   const dlg = template.slice(template.indexOf('<dialog class="confirm" id="nx-replace-dialog"'), template.indexOf('</dialog>', template.indexOf('id="nx-replace-dialog"')));
   assert.ok(dlg.includes('<h2 id="nx-replace-title">Replace the entries you copied with new forms worked out by the page?</h2>'));
@@ -4329,11 +4334,12 @@ test('new forms NP3 and case N1: the button writes the plain entries and the cal
   const n = nextRead(p), b = nfBoxes(p, 0);
   assert.deepStrictEqual([b['w4-status'], b['w4-step2'], b['w4-step3'], b['w4-step4a'], b['w4-step4b'], b['w4-step4c']], ['single', '', '0', '0', '0', '41']);
   assert.deepStrictEqual([b['it-status'], b['it-line1'], b['it-line3']], ['single', '0', '2']);
-  assert.deepStrictEqual([b['it-line2'], b['nj-line5'], b['it-nypct'], b.other, b.paychecks, b.pay], ['7', '9', '', 'no', '12', ''], 'hidden and personal boxes untouched');
+  assert.deepStrictEqual([b['it-line2'], b['nj-line5'], b.other, b.paychecks, b.pay], ['7', '9', 'no', '12', ''], 'hidden and personal boxes untouched');
+  assert.strictEqual(b['it-nypct'], '100', 'New forms 12: the empty IT-2104.1 Part 1 box gets 100');
   assert.strictEqual(p.ui.nxNewMode(), true);
   assert.strictEqual(p.el('nx-mode').value, 'new');
   assert.strictEqual(p.el('nx-forms').open, true, 'B1 opens "Your forms"');
-  assert.deepStrictEqual(plain(p.ui.nxSuggested()), ['s0-nx-it-line1', 's0-nx-it-line3', 's0-nx-it-status', 's0-nx-w4-status', 's0-nx-w4-step2', 's0-nx-w4-step3', 's0-nx-w4-step4a',
+  assert.deepStrictEqual(plain(p.ui.nxSuggested()), ['s0-nx-it-line1', 's0-nx-it-line3', 's0-nx-it-nypct', 's0-nx-it-status', 's0-nx-w4-status', 's0-nx-w4-step2', 's0-nx-w4-step3', 's0-nx-w4-step4a',
     's0-nx-w4-step4b', 's0-nx-w4-step4c']);
   for (const id of p.ui.nxSuggested()) assert.strictEqual(p.el(id + '-sugg').hidden, false, id + ' tagged');
   assert.strictEqual(p.el('nx-clear').hidden, false);
@@ -4344,8 +4350,8 @@ test('new forms NP3 and case N1: the button writes the plain entries and the cal
   assert.deepStrictEqual([call1.fed.people[0].write, call1.ny.people[0].write, call1.nj.status], [4100, 200, 'PAY_DIRECTLY']);
   // The worked case's page text, word for word (21.11 N1).
   assert.ok(n.text.startsWith('With these new forms you would still owe about $102 for 2027, which has to be paid directly. Pay it as shown below and you come out about even. ' +
-    'Hand in new forms with these entries: You Form W-4 (federal) Step 1(c): Single or Married filing separately · Step 2(c): not checked · Step 3: empty · ' +
-    'Step 4(a): empty · Step 4(b): empty · Step 4(c): $41 per paycheck Form IT-2104 (New York) Status: Single or Head of household · Line 1: 0 · Line 3: $2 per paycheck '), n.text);
+    'Hand in new forms with these entries: You Form W-4 (federal) Step 1(c), filing status: Single or Married filing separately · Step 2(c), only two jobs: not checked · Step 3, dependents and other credits: empty · ' +
+    'Step 4(a), other income: empty · Step 4(b), deductions: empty · Step 4(c), extra withholding: $41 per paycheck Form IT-2104 (New York) Status: Single or Head of household · Line 1, allowances: 0 · Line 3, extra state amount: $2 per paycheck '), n.text);
   assert.deepStrictEqual(n.shown, { pay: '$102' });
   const plan = nxEngine(n);
   assert.deepStrictEqual(plain(n.plan), plain(plan), 'call 2 is the engine\'s');
@@ -4364,8 +4370,8 @@ test('new forms case N2: New Jersey already over; R9 in "new" mode, the refund h
   const n = nextRead(p), b = nfBoxes(p, 0);
   assert.deepStrictEqual([b['w4-status'], b['w4-step4c'], b['nj-box'], b['nj-rate'], b['nj-line4'], b['nj-line5']], ['single', '1', '1', '', '0', '0']);
   assert.ok(n.text.startsWith('With these new forms you would get about $449 of New Jersey tax back for 2027. Hand in new forms with these entries: You ' +
-    'Form W-4 (federal) Step 1(c): Single or Married filing separately · Step 2(c): not checked · Step 3: empty · Step 4(a): empty · Step 4(b): empty · Step 4(c): $1 per paycheck ' +
-    'Form NJ-W4 (New Jersey) Line 2: box 1, Single · Line 3: no letter · Line 4: 0 · Line 5: empty '), n.text);
+    'Form W-4 (federal) Step 1(c), filing status: Single or Married filing separately · Step 2(c), only two jobs: not checked · Step 3, dependents and other credits: empty · Step 4(a), other income: empty · Step 4(b), deductions: empty · Step 4(c), extra withholding: $1 per paycheck ' +
+    'Form NJ-W4 (New Jersey) Line 2, filing status: box 1, Single · Line 3, rate letter: no letter · Line 4, allowances: 0 · Line 5, extra amount: empty '), n.text);
   assert.deepStrictEqual(n.shown, { afterBack: '$449' });
   assert.ok(n.text.includes('New Jersey: the new form already takes out about $449 more than needed, which comes back when you file. Copying your current forms instead, ' +
     'or claiming credits or allowances on the new form, is your own choice, which the page cannot work out for you.'), n.text);
@@ -4380,12 +4386,12 @@ test('new forms R5: every value form in full words; cents only when the box has 
   for (const [box, words] of [['1', 'box 1, Single'], ['2', 'box 2, Married/Civil Union Couple Joint'], ['3', 'box 3, Married/Civil Union Partner Separate'],
     ['4', 'box 4, Head of Household'], ['5', 'box 5, Qualifying Widow(er)/Surviving Civil Union Partner']]) {
     p.type('s0-nx-nj-box', box);
-    assert.ok(nextRead(p).text.includes('Line 2: ' + words + ' ·'), words);
+    assert.ok(nextRead(p).text.includes('Line 2, filing status: ' + words + ' ·'), words);
   }
   p.type('s0-nx-nj-rate', 'B'); p.type('s0-nx-w4-step2', 'true'); p.type('s0-nx-w4-step3', '500.50'); p.type('s0-nx-nj-line4', '2');
   p.type('s0-nx-w4-status', 'hoh');
   const t = nextRead(p).text;
-  assert.ok(t.includes('Step 1(c): Head of household · Step 2(c): checked · Step 3: $500.50 ·') && t.includes('Line 3: B · Line 4: 2 ·'), t);
+  assert.ok(t.includes('Step 1(c), filing status: Head of household · Step 2(c), only two jobs: checked · Step 3, dependents and other credits: $500.50 ·') && t.includes('Line 3, rate letter: B · Line 4, allowances: 2 ·'), t);
   const ny = nextPage(NF_N1, { status: 'single' });
   NF_PRESS(ny.p); ny.p.type('s0-nx-it-status', 'higherSingle');
   assert.ok(nextRead(ny.p).text.includes('Status: Married, but withhold at higher single rate ·'));
@@ -4402,7 +4408,7 @@ test('new forms NP4: an edit keeps "new" and drops only that tag; Clear empties 
   assert.deepStrictEqual([p.el('s0-nx-w4-step4c-sugg').hidden, p.el('s0-nx-w4-step3-sugg').hidden], [true, false]);
   // R6: the plan's write for the lowered box is listed in place of what the box holds.
   const e = nextRead(p), fed = e.plan.returns[0].fed.people.find(f => f.spouse === 0);
-  if (fed.write !== null) assert.ok(e.text.includes('Step 4(c): ' + (fed.write % 100 ? centsMoney(fed.write / 100) : money(fed.write / 100)) + ' per paycheck'), e.text);
+  if (fed.write !== null) assert.ok(e.text.includes('Step 4(c), extra withholding: ' + (fed.write % 100 ? centsMoney(fed.write / 100) : money(fed.write / 100)) + ' per paycheck'), e.text);
   // NP1 and NP2 hold in both modes: the input of both calls depends only on the boxes.
   const xNew = plain(e.nx.input), thisYear = plain(e.run.input);
   p.el('nx-mode').value = ''; p.recalc();
@@ -4459,7 +4465,7 @@ test('new forms R12: a tagged status box that no longer fits the filing status a
   p.type('s0-nx-pay', '170,000');
   const raised = nextRead(p), fed0 = raised.plan.returns[0].fed.people.find(f => f.spouse === 0);
   assert.ok(!raised.text.includes(LINE));
-  assert.ok(fed0.write !== null && raised.text.includes('Step 4(c): ' + money(fed0.write / 100) + ' per paycheck'), raised.text);
+  assert.ok(fed0.write !== null && raised.text.includes('Step 4(c), extra withholding: ' + money(fed0.write / 100) + ' per paycheck'), raised.text);
   assert.notStrictEqual(p.el('s0-nx-w4-step4c').value, String(fed0.write / 100), 'B7: the box is not refilled');
   p.type('s1-nx-paychecks', '12');
   assert.ok(!nextRead(p).text.includes(LINE));
@@ -4527,8 +4533,8 @@ test('new forms R7, R8 and the notes in "More": the default couple at a New Jers
   const n = nextRead(p), plan = nxEngine(n);
   assert.deepStrictEqual(plain(n.plan), plain(plan));
   assert.ok(['fed', 'ny', 'nj'].every(k => plan.returns[0][k].route === 'EXACT'));
-  assert.ok(n.text.includes(' Form IT-2104.1 Part 1: 80% (keep it as it is) Spouse Form W-4 (federal) Step 1(c): Married filing jointly or Qualifying surviving spouse ·'), n.text);
-  assert.ok(n.text.includes('Form NJ-W4 (New Jersey) Line 2: box 2, Married/Civil Union Couple Joint · Line 3: no letter · Line 4: 0 ·'), n.text);
+  assert.ok(n.text.includes(' Form IT-2104.1, Part 1: 80% (your own entry). This page still counts all pay from this job as New York income, so the extra amount may be more than you need. Spouse Form W-4 (federal) Step 1(c), filing status: Married filing jointly or Qualifying surviving spouse ·'), n.text);
+  assert.ok(n.text.includes('Form NJ-W4 (New Jersey) Line 2, filing status: box 2, Married/Civil Union Couple Joint · Line 3, rate letter: no letter · Line 4, allowances: 0 ·'), n.text);
   assert.ok(n.text.includes('Hand in every form listed, for both of you: the entries are worked out together.'));
   assert.ok(['NEW_EVEN', 'NEW_REFUND'].includes(/data-kind="([A-Z_]+)"/.exec(n.html)[1]));
   // NY10 item 5: with no tax paid directly, the plan never owes.
