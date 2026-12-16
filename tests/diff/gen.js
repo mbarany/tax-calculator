@@ -3101,7 +3101,7 @@ function nnPlain(R, inp, itSep, other) {
       t.line3 = 0;
       if (home === 'NYC') t.line4 = 0;
       if (home === 'Yonkers') t.line5 = 0;
-      // IT-2104.1 Part 1 (New Jersey home) and Part 3 (Yonkers job, not a Yonkers home): never touched by the button
+      // IT-2104.1 Part 1 (New Jersey home) and Part 3 (Yonkers job, not a Yonkers home): left blank here; the button fills an empty box with 100, which the plan reads the same as blank (spec 21.3)
       if (home === 'NJ' && R.chance(0.5)) t.nyPercent = NN_PCT(R);
       if (sp.workInYonkers === true && home !== 'Yonkers' && R.chance(0.6)) t.yonkersPercent = NN_PCT(R);
       ny.it2104 = t;
