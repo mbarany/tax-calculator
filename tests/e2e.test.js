@@ -323,18 +323,28 @@ const NF_NJ = (box, i) => Object.fromEntries([['nj-box', box], ['nj-rate', 'no l
 const NF_SCENARIOS = [
   { key: 'joint', name: 'new forms, joint at a New Jersey home, a New York job and a New Jersey job: the button, both calls and every entry', year: 2026, f: NX_COUPLE_F,
     next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, writes: 3,
-    plain: [{ w4: { status: 'joint', step3: 0, step4a: 0, step4b: 0 }, it2104: { status: 'married', line1: 0 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0), NF_IT('Married', 0), NF_W4('Married filing jointly or Qualifying surviving spouse', 1),
-      NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
+    plain: [{ w4: { status: 'joint', step3: 0, step4a: 0, step4b: 0 }, it2104: { status: 'married', line1: 0, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
+    tagged: ['s0-nx-it-nypct'], untagged: ['s0-nx-other'],
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0), NF_IT('Married', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
+      NF_W4('Married filing jointly or Qualifying surviving spouse', 1), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
   { key: 'single', name: 'new forms, single at a New Jersey home with a New Jersey job after a raise: the button, both calls and every entry', year: 2026, status: 'single',
     f: { 's0-work': 'NJ', 's0-salary': '78,000', 'wh-fed': '6,500', 'wh-nj': '2,080' }, next: { 's0-nx-pay': '91,000', 's0-nx-paychecks': '26' }, writes: 1,
     plain: [{ w4: { status: 'single', step3: 0 }, njw4: { filingBox: 1, line4: 0 } }],
     listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_NJ('box 1, Single', 0)) },
   { key: 'separate', name: 'new forms, married filing separately: the New York status is left to the person, then both calls and every entry', year: 2026, status: 'separate', f: NX_COUPLE_F,
     sep: { 'sp-wh-fed': '9,000', 'sp-wh-nj': '2,500' }, next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, pick: { 's0-nx-it-status': 'single' }, writes: 2,
-    plain: [{ w4: { status: 'single', step3: 0 }, it2104: { line1: 0 } }, { w4: { status: 'single', step3: 0 }, njw4: { filingBox: 3, line4: 0 } }],
-    listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_IT('Single or Head of household', 0), NF_W4('Single or Married filing separately', 1),
-      NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) }
+    plain: [{ w4: { status: 'single', step3: 0 }, it2104: { line1: 0, nyPercent: 100 } }, { w4: { status: 'single', step3: 0 }, njw4: { filingBox: 3, line4: 0 } }],
+    listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_IT('Single or Head of household', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
+      NF_W4('Single or Married filing separately', 1), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) },
+  // New forms 12 and 13 typed in: a percent the person typed is kept and listed as their own; the other-state answer comes from the $0 under
+  // Tax already taken out and says so.
+  { key: 'typed', name: 'new forms, single at a New Jersey home with a New York job: a typed IT-2104.1 percent is kept, the other-state answer comes from $0', year: 2026, status: 'single',
+    f: { 's0-work': 'NY', 's0-salary': '48,000', 'interest': '4,000', 'wh-fed': '3,600', 'wh-ny': '1,900', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '12', 's0-nx-it-nypct': '80' }, writes: 2,
+    plain: [{ w4: { status: 'single', step3: 0 }, it2104: { status: 'single', line1: 0, nyPercent: 80 }, otherStateTax: 'no' }],
+    tagged: ['s0-nx-other'], untagged: ['s0-nx-it-nypct'],
+    text: ['New Jersey tax taken out by your New York employer: none, from the $0 you entered under Tax already taken out.'],
+    listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_IT('Single or Head of household', 0),
+      { 's0-nx-it-nypct': '80% (your own entry). This page still counts all pay from this job as New York income, so the extra amount may be more than you need.' }) }
 ];
 // docs/spec.md 20.8.2 S4: position k gives salary + sign(k) x 500 x roundHalfUp(|k|% of salary / 500), shown with commas.
 const NX_PAY_AT = (typed, k) => { const c = Math.round(Number(typed.replace(/,/g, '')) * 100); const step = Math.floor((2 * Math.abs(k) * c + 5e6) / 1e7);
@@ -1304,9 +1314,14 @@ function checkHsa(dom, input, eng, label) {
             const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
               bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5) })`));
             assert.ok(m.sw <= W && !m.bad.length, `${W}px: ${JSON.stringify(m)}`);
-            // The forms to copy: every label on one line and not cut, the boxes of a grid row at one height, no option text cut in its select.
+            // The forms to copy: every label's number on one line, its words under it (S7, New forms 14: they may wrap, never cut or overlap),
+            // the boxes of a grid row at one height, no option text cut in its select.
             const g = JSON.parse(await page.evalJs(`(() => { const d = document.getElementById('nx-forms'), was = d.open; d.open = true;
-              const cut = [...d.querySelectorAll('.nx-grid label')].filter(l => l.offsetParent && (l.scrollWidth > l.clientWidth + 0.5 || l.getBoundingClientRect().height > 26)).map(l => l.htmlFor);
+              const cut = [...d.querySelectorAll('.nx-grid label')].filter(l => { if (!l.offsetParent) return false;
+                const num = l.querySelector('.nx-num'), words = l.querySelector('.nx-words'), box = document.getElementById(l.htmlFor);
+                return l.scrollWidth > l.clientWidth + 0.5 || !num || num.getBoundingClientRect().height > 26 || num.scrollWidth > num.clientWidth + 0.5 ||
+                  (words && (words.scrollWidth > words.clientWidth + 0.5 || words.getBoundingClientRect().top < num.getBoundingClientRect().bottom - 0.5)) ||
+                  l.getBoundingClientRect().bottom > box.getBoundingClientRect().top + 0.5; }).map(l => l.htmlFor);
               const rows = [...d.querySelectorAll('.nx-grid')].filter(x => x.offsetParent).flatMap(grid => {
                 const tops = {}; [...grid.querySelectorAll('label')].filter(l => l.offsetParent).forEach(l => { const box = document.getElementById(l.htmlFor);
                   const k = Math.round(l.getBoundingClientRect().top); (tops[k] = tops[k] || []).push(Math.round(box.getBoundingClientRect().top)); });
@@ -1315,7 +1330,7 @@ function checkHsa(dom, input, eng, label) {
               const wide = [...d.querySelectorAll('select')].filter(s => s.offsetParent).filter(s => { ctx.font = getComputedStyle(s).font;
                 return [...s.options].some(o => ctx.measureText(o.text).width > s.clientWidth - 34); }).map(s => s.id);
               d.open = was; return JSON.stringify({ cut, rows, wide }); })()`));
-            assert.deepStrictEqual(g, { cut: [], rows: [], wide: [] }, `${W}px forms grid`);
+            assert.deepStrictEqual(g, { cut: [], rows: [], wide: [] }, `${W}px forms grid: ${JSON.stringify(g)}`);
           }
         } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         // Saved per year: the same plan after a reload, and exported under nextYear.
@@ -1349,6 +1364,10 @@ function checkHsa(dom, input, eng, label) {
         await page.blur(); await page.settle();
         const thisYear = await page.pageInput();
         await page.click('#nx-go'); await page.settle();
+        // New forms 12 and 13: what the button filled carries a visible tag; what the person gave does not.
+        for (const id of sc.tagged || []) assert.strictEqual(await page.evalJs(`!document.getElementById(${JSON.stringify(id + '-sugg')}).hidden && TaxUI.nxSuggested().includes(${JSON.stringify(id)})`), true, id + ' tagged');
+        for (const id of sc.untagged || []) assert.strictEqual(await page.evalJs(`TaxUI.nxSuggested().includes(${JSON.stringify(id)})`), false, id + ' kept as given');
+        for (const t of sc.text || []) assert.ok((await page.evalJs("document.getElementById('nx-result').textContent")).includes(t), t);
         assert.strictEqual(await page.evalJs("document.getElementById('nx-replace-dialog').open"), false, 'no question: every box was empty');
         assert.strictEqual(await page.evalJs("document.getElementById('nx-forms').open"), true, 'the forms open');
         if (sc.pick) {
@@ -1393,7 +1412,7 @@ function checkHsa(dom, input, eng, label) {
           const c = id in planWrites ? planWrites[id] : writes[id] || 0;   // R6: the plan's write, else what the button wrote
           const text = want === 'WRITE' ? (c ? centsText(c) + ' per paycheck' : 'empty') : want;
           assert.ok(listed[id].visible, id + ' on screen');
-          assert.strictEqual(listed[id].text.replace(/^[^:]+: /, '').replace(/ ·$/, ''), text, id);
+          assert.strictEqual(listed[id].text.replace(/^[^:]+: /, '').replace(/\s·$/, ''), text, id);
         }
         // The headline: paid directly, and what comes back, from the engine.
         const pay = taxes.reduce((a, t) => a + (t.status === 'PAY_DIRECTLY' ? t.directPayment : 0), 0);

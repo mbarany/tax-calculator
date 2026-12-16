@@ -462,11 +462,10 @@
   @media (min-width: 600px) { .nx-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .nx-grid > .nx-wide { grid-column: span 2; }
   .nx-grid .field { margin-bottom: 10px; }
-  .nx-grid > .nx-cell { display: flex; }
-  .nx-grid .field { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-  .nx-grid .field label { font-size: 0.9rem; flex: 1 0 auto; overflow-wrap: anywhere; }
-  .nx-grid .field label .nx-num { display: block; font-weight: 600; }
-  .nx-grid .field label .nx-words { display: block; font-size: 0.82rem; font-weight: 400; color: var(--muted, inherit); line-height: 1.25; }
+  .nx-grid .field label { font-size: 0.9rem; overflow-wrap: anywhere; }
+  .nx-grid .field label .nx-num { display: block; font-weight: 600; white-space: nowrap; }
+  /* Room for two lines of words under every number, so the boxes of a row line up when one name wraps (S7). */
+  .nx-grid .field label .nx-words { display: block; min-height: 2.5em; font-size: 0.82rem; font-weight: 400; color: var(--muted); line-height: 1.25; }
   .nx-grid select, .nx-other select { width: 100%; min-width: 0; text-overflow: ellipsis; }
   .nx-other { margin-top: 2px; }
   .nx-other .field { margin-bottom: 4px; }
@@ -496,6 +495,7 @@
   .nx-go { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; padding: 8px 16px; }
   .nx-clear { font-size: 0.9rem; }
   .nx-do .hint { margin: 6px 0 0; }
+  .nx-other .nx-sugg { display: table; }
   .nx-sugg { display: inline-block; margin-top: 3px; font-size: 0.72rem; font-weight: 600; line-height: 1.3; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
   .nx-cell.is-sugg input, .nx-cell.is-sugg select { border-color: var(--accent); border-style: dashed; }
   .nx-todo.newforms { border-left-color: var(--good); }
@@ -1182,7 +1182,7 @@
     opt = opt || {};
     var id = 's' + i + '-nx-' + key, sr = '<span class="sr">' + (i === 0 ? 'You' : 'Your spouse') + ', </span>', n = NX_NAMES[key];
     // The number on one line and its words under it (S7): the comma is read aloud and copied, never shown.
-    var label = '<span class="nx-num">' + n[0] + '</span>' + (n[1] ? '<span class="sr">, </span><span class="nx-words">' + n[1] + '</span>' : '');
+    var label = '<span class="nx-num">' + n[0] + '</span>' + (n[1] ? '<span class="sr">, </span><span class="nx-words">' + n[1] + '</span>' : '<span class="nx-words" aria-hidden="true"></span>');
     var named = opt.words ? sr + label + '<span class="sr">, ' + opt.words + '</span>' : sr + label;
     var attrs = ' id="' + id + '" aria-describedby="' + id + '-msg"' + (opt.words ? ' title="' + opt.words + '"' : '') + (opt.ph ? ' placeholder="' + opt.ph + '"' : '');
     var box = kind === 'money' ? '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input"' + attrs + '></span>'
@@ -5413,7 +5413,7 @@
       // The dot after an entry stays on its line when the entries wrap on a phone.
       var block = function (key, name, items) {
         return items.length ? '<div class="nx-newform" data-nx-form="' + key + '"><p class="ff-form">' + name + '</p><p class="nx-entries">' + items.map(function (e, n) {
-          return '<span class="nx-entry" data-nx-entry="' + e[0] + '">' + e[1] + (n < items.length - 1 ? ' ·' : '') + '</span>';
+          return '<span class="nx-entry" data-nx-entry="' + e[0] + '">' + e[1] + (n < items.length - 1 ? '\u00a0·' : '') + '</span>';
         }).join(' ') + '</p></div>' : '';
       };
       var forms = NX_ENTRY_FORMS.map(function (F) {
