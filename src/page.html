@@ -5419,14 +5419,17 @@
       var forms = NX_ENTRY_FORMS.map(function (F) {
         return block(F[0], F[1], F[2].filter(function (k) { return nxFieldShown(input, i, k); }).map(function (k) {
           return entry(p + k, nxName(k) + ': ' + nxEntryValue(k, val(p + k), writes[p + k]));
-        }));
+        })) + (F[0] === 'w4' ? nxStep3Why(input, i, nx) : '');
       }).join('');
-      // R14: why Step 3 is empty, under Form W-4.
-      if (nxFieldShown(input, i, 'w4-step3') && nxEntryValue('w4-step3', val(p + 'w4-step3')) === 'empty' && (input.dependents || []).length)
-        forms += '<p class="hint nx-step3-why" data-nx-why="' + p + 'w4-step3">' + escapeHtml(nxStep3Text(nx.year)) + '</p>';
       forms += nxPctHtml(input, i);
       return '<div class="nx-todo newforms" data-nx-person="' + i + '"><h3>' + (i === 0 ? 'You' : 'Spouse') + '</h3>' + forms + nxOtherBasisHtml(input, i) + '</div>';
     }).join('');
+  }
+  // R14: why Step 3 is empty, under that person's Form W-4.
+  function nxStep3Why(input, i, nx) {
+    var id = 's' + i + '-nx-w4-step3';
+    if (!nxFieldShown(input, i, 'w4-step3') || nxEntryValue('w4-step3', val(id)) !== 'empty' || !(input.dependents || []).length) return '';
+    return '<p class="hint nx-step3-why" data-nx-why="' + id + '">' + escapeHtml(nxStep3Text(nx.year)) + '</p>';
   }
   function nxStep3Text(Y1) {
     return 'Step 3 is empty on purpose: the federal tax this plan covers already counts the credits for the dependents you entered on this page, ' +
@@ -6046,7 +6049,7 @@
     w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; }, W4_LINE_TEXT: W4_LINE_TEXT,
     w4WarningInfo: w4WarningInfo, copyW4Totals: copyW4Totals, w4Roles: w4Roles,
     nxPress: nxPress, nxFill: nxFill, nxClearForms: nxClearForms, closeNxReplaceDialog: closeNxReplaceDialog, nxNewMode: nxNewMode,
-    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
+    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
     w4NextInput: w4NextInput, w4NextRun: w4NextRun, nxPayAt: nxPayAt, nxPercentOf: nxPercentOf, nxChangeText: nxChangeText, nxSlideTo: nxSlideTo, w4NextNow: function () { return w4NextNow; }, W4_CATCHUP_FINE_IDS: W4_CATCHUP_FINE_IDS.slice(),
     SS_IDS: SS_IDS.slice(), SS_TEXT: SS_TEXT, fmtMoneyCents: fmtMoneyCents, NOT_COVERED: NOT_COVERED.slice()
   };
