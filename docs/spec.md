@@ -34,7 +34,7 @@ How to read the rules:
 18. Next-year plan (the W-4 helper's main view: a second calculation for the following year with section 16 unchanged; the input it is built from, page, invariants, worked cases, open questions)
 19. Employer withholding per paycheck (pure functions for the federal, New York State, New York City, Yonkers and New Jersey amount an employer takes out of one paycheck, 2026 and 2027: wage base, methods, parameters, worked cases, open points)
 20. Plan for next year, simple view (its own navigation item: two questions per person, the simple route from the tax taken out this year while pay is unchanged, the exact route from the current form entries and section 19; replaces the page rules of 18.11; inputs, routes, outputs, page, open points, invariants, worked cases)
-21. New forms worked out by the page (the "Work it out for me" button: plain new form entries per person, the plan's extra amounts written in, forms mode, result wording, notes, open points, invariant NY10, worked cases; page only, no engine change)
+21. New forms worked out by the page (the "Work it out for me" button: plain new form entries per person, the plan's extra amounts written in, forms mode, result wording, notes, open points, invariant NY10, worked cases; page behavior, with the data group `paycheck.fed.w4Step3` for Form W-4 Step 3, New forms 16)
 
 ## 1. Scope and what is not covered
 

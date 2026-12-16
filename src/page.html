@@ -794,10 +794,9 @@
     'nj-box': ['Line 2', 'filing status'], 'nj-rate': ['Line 3', 'rate letter'], 'nj-line4': ['Line 4', 'allowances'], 'nj-line5': ['Line 5', 'extra amount']
   };
   function nxName(key) { var n = NX_NAMES[key]; return n[1] ? n[0] + ', ' + n[1] : n[0]; }
-  // The IT-2104.1 percent boxes and the other-state answer: filled only when empty or still tagged, and emptied by "Clear" only
-  // while tagged, since a value without the tag is the person's own (21.4 B1, B5, B10).
+  // The IT-2104.1 percent boxes: every press writes 100 and "Clear" empties them (21.4 B1, B5; New forms 17). The other-state
+  // answer follows B10: replaced only by a proved answer, emptied by "Clear" only while tagged.
   var NX_PCT_KEYS = ['it-nypct', 'it-ykpct'];
-  var NX_KEEP_KEYS = NX_PCT_KEYS.concat(['other']);
   // 21.4 B2: the box each FieldNext line names.
   var NX_LINE_KEY = { W4_STEP4C: 'w4-step4c', IT2104_LINE3: 'it-line3', IT2104_LINE4: 'it-line4', IT2104_LINE5: 'it-line5', NJW4_LINE5: 'nj-line5' };
   // Filing status (engine `filingStatus`). Joint is the default and is never sent, so joint input is exactly as before.
@@ -1739,11 +1738,50 @@
   // The second calculation (spec 18.3): only its nextYearPlan is read. available false: no plan year, or the calculation threw (P5).
   var w4NextNow = null;
   function w4NextRun(X) {
-    var year = w4NextYear(X), x = w4NextInput(X), E = root.TaxEngine, plan;
+    var year = w4NextYear(X), x = w4NextInput(X), E = root.TaxEngine, res, plan;
     if (!x) return { year: year, available: false, input: null, plan: null };
-    try { plan = E.computeTaxes(JSON.parse(JSON.stringify(x))).nextYearPlan || null; }
+    try { res = E.computeTaxes(JSON.parse(JSON.stringify(x))); plan = res.nextYearPlan || null; }
     catch (e) { return { year: year, available: false, input: x, plan: null }; }
-    return { year: year, available: true, input: x, plan: plan, params: w4NextParams(X) };
+    var params = w4NextParams(X);
+    return { year: year, available: true, input: x, plan: plan, params: params, step3: nxStep3Plan(x, res, params) };
+  }
+  // 21.3.1 (New forms 16): Form W-4 Step 3 per working person of X' (the next-year input), from the dependents on each return,
+  // next year's fed_agi of that return (res, the next-year result) and PARAMS[Y + 1].paycheck.fed.w4Step3. null: no such group.
+  // Per person i: { carry, amount (cents), nc, no, deps, agi (dollars), limit (cents) }; a person who does not carry it has amount 0.
+  function nxStep3Plan(x, res, P1) {
+    var G = P1 && P1.paycheck && P1.paycheck.fed && P1.paycheck.fed.w4Step3;
+    if (!G || !res) return null;
+    var status = FILING_STATUSES.indexOf(x.filingStatus) >= 0 ? x.filingStatus : 'joint', separate = status === 'separate';
+    var people = w4People(x), deps = x.dependents || [], out = { G: G, status: status, people: people.slice(), byPerson: {} };
+    // Separate: a dependent with no claimedBy goes to the engine's default claimant (section 2), read off the return that counts more
+    // dependents for the federal credits than the ones named for it.
+    var fallback = 0;
+    if (separate && deps.some(function (d) { return d.claimedBy !== 0 && d.claimedBy !== 1; })) {
+      [0, 1].forEach(function (r) {
+        var s = res.detail && res.detail.returns && res.detail.returns[r] && res.detail.returns[r].federal && res.detail.returns[r].federal.schedule8812;
+        var named = deps.filter(function (d) { return d.claimedBy === r; }).length;
+        if (s && Number(s[4]) + Number(s[6]) > named) fallback = r;
+      });
+    }
+    var onReturn = function (r) { return separate ? deps.filter(function (d) { return (d.claimedBy === 0 || d.claimedBy === 1 ? d.claimedBy : fallback) === r; }) : deps; };
+    var agiOf = function (r) {
+      var v = separate ? res.returns && res.returns[r] && res.returns[r].values : res.values;
+      return v ? Number(v.fed_agi) || 0 : 0;
+    };
+    var carriers;
+    if (separate) carriers = people.slice();
+    else if (status !== 'joint' || people.length < 2) carriers = people.length ? [people[0]] : [];
+    else {
+      var pay = function (i) { return Math.round(num(x.spouses[i].salary) * 100); };
+      carriers = [pay(people[1]) > pay(people[0]) ? people[1] : people[0]];   // equal pay: "You"
+    }
+    people.forEach(function (i) {
+      var r = separate ? i : 0, ds = onReturn(r), nc = ds.filter(function (d) { return Number(d.age) < G.childAgeLimit; }).length;
+      var no = ds.length - nc, agi = agiOf(r), limit = G.incomeLimit[status], carry = carriers.indexOf(i) >= 0;
+      var full = Math.round(agi * 100) <= limit ? nc * G.perChild + no * G.perOtherDependent : 0;
+      out.byPerson[i] = { carry: carry, amount: carry ? full : 0, nc: nc, no: no, deps: ds.length, agi: agi, limit: limit };
+    });
+    return out;
   }
   // ---------- New forms worked out by the page (docs/spec.md section 21) ----------
   // Boxes written by the button in this visit (21.4 B4). Not saved (21.8).
@@ -1764,11 +1802,15 @@
     w4People(input).forEach(function (i) { Object.keys(nxPlainEntries(input, i)).forEach(function (k) { out.push('s' + i + '-nx-' + k); }); });
     return out;
   }
-  // The IT-2104.1 percent boxes and other-state answers shown for every working person.
-  function nxKeepIds(input) {
+  // The IT-2104.1 percent boxes shown for every working person: every press writes 100 and Clear empties them (New forms 17).
+  function nxPctIds(input) {
     var out = [];
-    w4People(input).forEach(function (i) { NX_KEEP_KEYS.forEach(function (k) { if (nxFieldShown(input, i, k)) out.push('s' + i + '-nx-' + k); }); });
+    w4People(input).forEach(function (i) { NX_PCT_KEYS.forEach(function (k) { if (nxFieldShown(input, i, k)) out.push('s' + i + '-nx-' + k); }); });
     return out;
+  }
+  // The other-state answers shown for every working person.
+  function nxOtherIds(input) {
+    return w4People(input).filter(function (i) { return nxFieldShown(input, i, 'other'); }).map(function (i) { return 's' + i + '-nx-other'; });
   }
   // 21.4 B10: { answer: 'no' | 'yes', taxes, j, amount } when this year's "Tax already taken out" settles the other-state
   // question for person i, else null. W_j is the amount sent as priorWithheld (household box, or the person's own when separate).
@@ -1788,39 +1830,43 @@
     }
     return null;
   }
-  // 21.4 B9: in "current" mode with some of those boxes holding an entry, ask first. Returns true when the boxes were filled.
+  // 21.4 B9: in "current" mode with some box Clear would empty holding an entry (a percent box counts, an other-state answer
+  // never does), ask first. Returns true when the boxes were filled.
   function nxPress() {
-    if (!nxNewMode() && nxFillIds(gatherBaseInput()).some(w4Filled)) { openNxReplaceDialog(); return false; }
+    var input = gatherBaseInput();
+    if (!nxNewMode() && nxFillIds(input).concat(nxPctIds(input)).some(w4Filled)) { openNxReplaceDialog(); return false; }
     nxFill();
     return true;
   }
   function nxMarkValid(id) { var el = $(id); if (el && el.setAttribute) el.setAttribute('aria-invalid', 'false'); }
   // 21.4 B1 to B3, in one go.
   function nxFill() {
+    flushSplit();   // separate returns: every dependent's claimant settled before Step 3 counts them (21.3.1 step 1)
     var input = gatherBaseInput(), tagged = {};
+    // 21.3.1: Step 3 from a next-year call on the boxes as they stand; by NY2 its fed_agi does not depend on them.
+    var X = gatherInput(), x = w4NextInput(X), step3 = null;
+    if (x) { try { step3 = nxStep3Plan(x, root.TaxEngine.computeTaxes(JSON.parse(JSON.stringify(x))), w4NextParams(X)); } catch (e) { step3 = null; } }
     w4People(input).forEach(function (i) {
       var e = nxPlainEntries(input, i);
+      if (own(e, 'w4-step3') && step3 && step3.byPerson[i] && step3.byPerson[i].amount > 0) e['w4-step3'] = formatMoneyInput(step3.byPerson[i].amount / 100);
       Object.keys(e).forEach(function (k) {
         var id = 's' + i + '-nx-' + k, wasTagged = nxSuggested[id];
         // A status 21.3 leaves for the person to pick gets no tag, and a pick they made stays (B1, B4).
         if (k === 'it-status' && e[k] === '') { if (wasTagged) setField(id, ''); nxMarkValid(id); return; }
         setField(id, e[k]); nxMarkValid(id); tagged[id] = true;
       });
-      // 21.3, B1: an IT-2104.1 percent box the page shows gets 100 when empty or still tagged; the person's own value stays.
-      NX_PCT_KEYS.forEach(function (k) {
-        var id = 's' + i + '-nx-' + k;
-        if (!nxFieldShown(input, i, k) || (nxText(id) !== '' && !nxSuggested[id])) return;
-        setField(id, '100'); nxMarkValid(id); tagged[id] = true;
-      });
     });
-    // B10: the other-state answer from this year's amount, only where it is certain; a chosen answer (no tag) stays.
+    // 21.3, B1 (New forms 17): every IT-2104.1 percent box the page shows gets 100, whatever it held.
+    nxPctIds(input).forEach(function (id) { setField(id, '100'); nxMarkValid(id); tagged[id] = true; });
+    // B10 (New forms 17): an answer this year's amount proves replaces any answer; otherwise the person's own (no tag) stays,
+    // one still tagged from an earlier press is emptied, and an empty one stays empty.
     var basis = {};
     w4People(input).forEach(function (i) {
       var id = 's' + i + '-nx-other';
-      if (!nxFieldShown(input, i, 'other') || (nxText(id) !== '' && !nxSuggested[id])) return;
+      if (!nxFieldShown(input, i, 'other')) return;
       var b = nxOtherFromWithheld(input, i);
-      setField(id, b ? b.answer : '');
-      if (b) { tagged[id] = true; basis[id] = b; }
+      if (b) { setField(id, b.answer); nxMarkValid(id); tagged[id] = true; basis[id] = b; }
+      else if (nxSuggested[id]) setField(id, '');
     });
     nxSuggested = tagged;
     nxOtherBasis = basis;
@@ -1843,10 +1889,11 @@
     saveState();
     return run;
   }
-  // 21.4 B5: a percent box or other-state answer is emptied only while it carries its tag.
+  // 21.4 B5 (New forms 17): every box the button fills, the percent boxes and Step 3 included; an other-state answer only while
+  // it carries its tag (without it, it is the person's own answer that B10 kept).
   function nxClearForms() {
     var input = gatherBaseInput();
-    nxFillIds(input).concat(nxKeepIds(input).filter(function (id) { return !!nxSuggested[id]; })).forEach(function (id) { setField(id, ''); nxMarkValid(id); });
+    nxFillIds(input).concat(nxPctIds(input), nxOtherIds(input).filter(function (id) { return !!nxSuggested[id]; })).forEach(function (id) { setField(id, ''); nxMarkValid(id); });
     nxSuggested = {}; nxOtherBasis = {};
     setField('nx-mode', '');
     var run = recalc();
@@ -5262,7 +5309,7 @@
         var extra = fmtMoney(-t.balance);
         lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms above.'
           : t.reason === 'NO_EXTRA_ON_FORM' ? (nxNewMode() ? 'the new form already takes out about ' + extra + ' more than needed, which comes back when you file. ' +
-            'Copying your current forms instead, or claiming credits or allowances on the new form, is your own choice, which the page cannot work out for you.'
+            'Copying your current forms instead, or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'
             : 'your form has no extra amount to lower, so the ' + extra + ' comes back when you file.')
           : 'the ' + extra + ' is too small to change per paycheck, so it comes back when you file.'));
         if (k === 'fed') step3 = true;
@@ -5418,22 +5465,52 @@
       };
       var forms = NX_ENTRY_FORMS.map(function (F) {
         return block(F[0], F[1], F[2].filter(function (k) { return nxFieldShown(input, i, k); }).map(function (k) {
-          return entry(p + k, nxName(k) + ': ' + nxEntryValue(k, val(p + k), writes[p + k]));
+          var v = nxEntryValue(k, val(p + k), writes[p + k]);
+          // R4 (New forms 16): a couple's other form leaves Step 3 empty, and says why.
+          if (k === 'w4-step3' && v === 'empty' && nxStep3OtherForm(nx, i)) v += ' (it goes on only one form in a household, the higher-paid job)';
+          return entry(p + k, nxName(k) + ': ' + v);
         })) + (F[0] === 'w4' ? nxStep3Why(input, i, nx) : '');
       }).join('');
       forms += nxPctHtml(input, i);
       return '<div class="nx-todo newforms" data-nx-person="' + i + '"><h3>' + (i === 0 ? 'You' : 'Spouse') + '</h3>' + forms + nxOtherBasisHtml(input, i) + '</div>';
     }).join('');
   }
-  // R14: why Step 3 is empty, under that person's Form W-4.
-  function nxStep3Why(input, i, nx) {
-    var id = 's' + i + '-nx-w4-step3';
-    if (!nxFieldShown(input, i, 'w4-step3') || nxEntryValue('w4-step3', val(id)) !== 'empty' || !(input.dependents || []).length) return '';
-    return '<p class="hint nx-step3-why" data-nx-why="' + id + '">' + escapeHtml(nxStep3Text(nx.year)) + '</p>';
+  // R4: person i is the one of a joint couple, both with forms, who does not carry Step 3 (21.3.1 step 6).
+  function nxStep3OtherForm(nx, i) {
+    var s = nx && nx.step3, b = s && s.byPerson[i];
+    return !!b && s.status === 'joint' && s.people.length === 2 && !b.carry;
   }
-  function nxStep3Text(Y1) {
-    return 'Step 3 is empty on purpose: the federal tax this plan covers already counts the credits for the dependents you entered on this page, ' +
-      'and Step 4(c) is worked out against that tax, so an empty Step 3 does not make ' + Y1 + ' come out wrong.';
+  // R14 (New forms 16): why Step 3 is empty, under the Form W-4 of the person who carries it, only while it is listed "empty".
+  function nxStep3Why(input, i, nx) {
+    var id = 's' + i + '-nx-w4-step3', t = nxStep3Text(nx, i);
+    if (!t || !nxFieldShown(input, i, 'w4-step3') || nxEntryValue('w4-step3', val(id)) !== 'empty') return '';
+    return '<p class="hint nx-step3-why" data-nx-why="' + id + '">' + escapeHtml(t) + '</p>';
+  }
+  // The first sentence that applies: no dependent on the person's return, or total income above the form's limit. '' otherwise.
+  function nxStep3Text(nx, i) {
+    var s = nx && nx.step3, b = s && s.byPerson[i];
+    if (!b || !b.carry) return '';
+    if (!b.deps) return s.status === 'separate' ? 'Step 3 is empty because no dependents entered on this page are claimed on ' + nxPersons(nx.input, i) + ' return.'
+      : 'Step 3 is empty because no dependents are entered on this page.';
+    if (Math.round(b.agi * 100) > b.limit) return 'Step 3 is empty because the form fills it in only when total income is ' + fmtMoney(b.limit / 100) +
+      ' or less, and this page expects ' + fmtMoney(b.agi) + ' for ' + nx.year + '.';
+    return '';
+  }
+  // 21.7 M5 (New forms 16): what each Step 3 amount is based on, per person who carries it with at least one dependent.
+  function nxStep3Notes(nx) {
+    var s = nx && nx.step3, out = [];
+    if (!s) return out;
+    var G = s.G, Y1 = nx.year, x = nx.input, plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
+    s.people.forEach(function (i) {
+      var b = s.byPerson[i];
+      if (!b || !b.carry || !b.deps) return;
+      out.push('Form W-4 Step 3 for ' + nxPerson(x, i) + ': ' + plural(b.nc, 'child', 'children') + ' under ' + G.childAgeLimit + ' at ' + fmtMoney(G.perChild / 100) +
+        ' each and ' + plural(b.no, 'other dependent', 'other dependents') + ' at ' + fmtMoney(G.perOtherDependent / 100) + ' each, from the dependents entered on this page, ' +
+        'as Step 3 of the ' + Y1 + ' form counts them. The form gives these amounts only when total income is ' + fmtMoney(b.limit / 100) + ' or less; this page expects ' +
+        fmtMoney(b.agi) + '.' + (s.status === 'joint' && s.people.length === 2 ? ' It goes on ' + nxPersons(x, i) + ' form, the higher-paid job, and the other form leaves Step 3 empty.' : '') +
+        ' The form also lets you add other credits to Step 3. The page leaves them out: Step 4(c) is worked out against your tax after every credit, so ' + Y1 + ' still comes out even.');
+    });
+    return out;
   }
   // R7: Form IT-2104.1 for a person with a percent box shown. An empty box counts as 100, as the calculation reads it (20.4.1).
   var NX_PCT_PARTS = [['it-nypct', 'Part 1', 'New York', 'the extra amount'], ['it-ykpct', 'Part 3', 'Yonkers', 'the amount to pay']];
@@ -5489,8 +5566,8 @@
     if (w4People(input).length === 2) out += '<p class="nx-both" id="nx-both">Hand in every form listed, for both of you: the entries are worked out together.</p>';
     return out;
   }
-  // 21.7 M1 to M4, under "How this was figured", only in "new" mode and only where they apply.
-  function nxNewNotes(input) {
+  // 21.7 M1 to M5, under "How this was figured", only in "new" mode and only where they apply.
+  function nxNewNotes(input, nx) {
     var people = w4People(input), works = function (st) { return people.some(function (i) { return input.spouses[i].workState === st; }); }, out = [];
     if (works('NY')) out.push('A New York employer takes out the extra amount on Form IT-2104 lines 3, 4 and 5 only by agreement with you: the form calls it extra withholding ' +
       '"under special agreement with your employer". If yours says no, pay that part directly.');
@@ -5501,7 +5578,7 @@
     out.push('A new form replaces the one your employer has. For Form W-4, federal rules say a new form replaces the old one and a form for next year starts next year. ' +
       'For Form IT-2104 and Form NJ-W4, the state rules say nothing about when a new form starts or that it replaces every line of the old one, so ask your employer ' +
       'to confirm that your old form stops applying.');
-    return out;
+    return out.concat(nxStep3Notes(nx));
   }
   // Under the result and the share choice: the per-tax lines, the large-extra warnings, then the limits of each route.
   function nxTailHtml(input, nx) {
@@ -5542,7 +5619,7 @@
         (t.projected === null ? '' : '; on track to be taken out ' + fmtMoney(t.projected) + ' (' + (t.route === 'EXACT' ? 'from your forms' : 'from the tax taken out in ' + input.year) + ')') +
         (pcs ? '; ' + pcs : '') + '.';
     }).concat(nxFixedLines(x, plan), nxTailParts(input, nx).more, ['Each paycheck is your ' + Y1 + ' pay divided by your paychecks; 401(k), health and other amounts taken from pay are spread the same way.'],
-      nxNewMode() ? nxNewNotes(input) : []);
+      nxNewMode() ? nxNewNotes(input, nx) : []);
     var medi = P.fed && P.fed.addlMedicareWithholdThreshold, rate = P.fed && P.fed.addlMedicareRate;
     var notCovered = [
       'A child who moves into an older age group in ' + Y1 + '.',
@@ -6069,7 +6146,7 @@
     w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; }, W4_LINE_TEXT: W4_LINE_TEXT,
     w4WarningInfo: w4WarningInfo, copyW4Totals: copyW4Totals, w4Roles: w4Roles,
     nxPress: nxPress, nxFill: nxFill, nxClearForms: nxClearForms, closeNxReplaceDialog: closeNxReplaceDialog, nxNewMode: nxNewMode,
-    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
+    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, nxStep3Plan: nxStep3Plan, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
     w4NextInput: w4NextInput, w4NextRun: w4NextRun, nxPayAt: nxPayAt, nxPercentOf: nxPercentOf, nxChangeText: nxChangeText, nxSlideTo: nxSlideTo, w4NextNow: function () { return w4NextNow; }, W4_CATCHUP_FINE_IDS: W4_CATCHUP_FINE_IDS.slice(),
     SS_IDS: SS_IDS.slice(), SS_TEXT: SS_TEXT, fmtMoneyCents: fmtMoneyCents, NOT_COVERED: NOT_COVERED.slice()
   };

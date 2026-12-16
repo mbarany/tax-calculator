@@ -314,8 +314,25 @@ for (const w of NX_SCENARIOS[1].want) delete w.salary;
 
 // New forms worked out by the page (docs/spec.md section 21). plain: the entries 21.3 gives; listed: each entry shown, by box, with its
 // value in words, or WRITE for the plan's amount; writes: at least this many extra-amount lines filled.
-const NF_W4 = (status, i) => Object.fromEntries([['w4-status', status], ['w4-step2', 'not checked'], ['w4-step3', 'empty'], ['w4-step4a', 'empty'], ['w4-step4b', 'empty'], ['w4-step4c', 'WRITE']]
+const NF_W4 = (status, i, step3 = 'empty') => Object.fromEntries([['w4-status', status], ['w4-step2', 'not checked'], ['w4-step3', step3], ['w4-step4a', 'empty'], ['w4-step4b', 'empty'], ['w4-step4c', 'WRITE']]
   .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
+// 21.3.1 (New forms 16): the Step 3 amount each person's form should hold, worked here from the engine's PARAMS and its own next-year
+// fed_agi for the input the page sent (dollars). Joint: the higher next-year pay carries it (equal: you); separate: each their own return.
+function step3Want(x) {
+  const G = Engine.PARAMS[x.year].paycheck.fed.w4Step3, res = Engine.computeTaxes(JSON.parse(JSON.stringify(x))), status = x.filingStatus || 'joint';
+  const people = [0, 1].filter(i => !((status === 'single' || status === 'hoh') && i === 1) && x.spouses[i].workState !== 'none');
+  const carriers = status === 'separate' ? people : status === 'joint' && people.length === 2 ? [x.spouses[1].salary > x.spouses[0].salary ? 1 : 0] : people.slice(0, 1);
+  const out = {};
+  for (const i of people) {
+    const r = status === 'separate' ? i : 0, deps = status === 'separate' ? x.dependents.filter(d => d.claimedBy === r) : x.dependents;
+    const nc = deps.filter(d => d.age < G.childAgeLimit).length, agi = status === 'separate' ? res.returns[r].values.fed_agi : res.values.fed_agi;
+    out[i] = carriers.includes(i) && agi * 100 <= G.incomeLimit[status] ? (nc * G.perChild + (deps.length - nc) * G.perOtherDependent) / 100 : 0;
+  }
+  return out;
+}
+const NF_OTHER = '(it goes on only one form in a household, the higher-paid job)';
+// Five dependents: three under 17 (2, 9, 14) and two other dependents (a 17-year-old and an adult).
+const NF_DEPS = [{ age: '2' }, { age: '9' }, { age: '14' }, { age: '17' }, { age: '40' }];
 // A New Jersey home: IT-2104 lines 2, 4 and 5 (New York City and Yonkers) are not shown.
 const NF_IT = (status, i) => Object.fromEntries([['it-status', status], ['it-line1', '0'], ['it-line3', 'WRITE']]
   .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
@@ -326,25 +343,52 @@ const NF_SCENARIOS = [
     plain: [{ w4: { status: 'joint', step3: 0, step4a: 0, step4b: 0 }, it2104: { status: 'married', line1: 0, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
     tagged: ['s0-nx-it-nypct'], untagged: ['s0-nx-other'],
     listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0), NF_IT('Married', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
-      NF_W4('Married filing jointly or Qualifying surviving spouse', 1), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
+      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
   { key: 'single', name: 'new forms, single at a New Jersey home with a New Jersey job after a raise: the button, both calls and every entry', year: 2026, status: 'single',
     f: { 's0-work': 'NJ', 's0-salary': '78,000', 'wh-fed': '6,500', 'wh-nj': '2,080' }, next: { 's0-nx-pay': '91,000', 's0-nx-paychecks': '26' }, writes: 1,
     plain: [{ w4: { status: 'single', step3: 0 }, njw4: { filingBox: 1, line4: 0 } }],
     listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_NJ('box 1, Single', 0)) },
-  { key: 'separate', name: 'new forms, married filing separately: the New York status is left to the person, then both calls and every entry', year: 2026, status: 'separate', f: NX_COUPLE_F,
+  // Your own New Jersey amount is $0, so the press proves "No" (21.4 B10 case 1). With $2,500 it would prove "Yes" and replace the answer (New forms 17).
+  { key: 'separate', name: 'new forms, married filing separately: the New York status is left to the person, then both calls and every entry', year: 2026, status: 'separate',
+    f: Object.assign({}, NX_COUPLE_F, { 'wh-nj': '0' }), tagged: ['s0-nx-other'],
     sep: { 'sp-wh-fed': '9,000', 'sp-wh-nj': '2,500' }, next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, pick: { 's0-nx-it-status': 'single' }, writes: 2,
     plain: [{ w4: { status: 'single', step3: 0 }, it2104: { line1: 0, nyPercent: 100 } }, { w4: { status: 'single', step3: 0 }, njw4: { filingBox: 3, line4: 0 } }],
     listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_IT('Single or Head of household', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
       NF_W4('Single or Married filing separately', 1), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) },
-  // New forms 12 and 13 typed in: a percent the person typed is kept and listed as their own; the other-state answer comes from the $0 under
-  // Tax already taken out and says so.
-  { key: 'typed', name: 'new forms, single at a New Jersey home with a New York job: a typed IT-2104.1 percent is kept, the other-state answer comes from $0', year: 2026, status: 'single',
-    f: { 's0-work': 'NY', 's0-salary': '48,000', 'interest': '4,000', 'wh-fed': '3,600', 'wh-ny': '1,900', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '12', 's0-nx-it-nypct': '80' }, writes: 2,
+  // New forms 12, 13 and 17: the press writes 100 in the percent box; a percent the person types after it is listed as their own; the
+  // other-state answer comes from the $0 under Tax already taken out and says so.
+  { key: 'typed', name: 'new forms, single at a New Jersey home with a New York job: a percent typed after the press is listed as the person\'s own, the other-state answer comes from $0', year: 2026, status: 'single',
+    f: { 's0-work': 'NY', 's0-salary': '48,000', 'interest': '4,000', 'wh-fed': '3,600', 'wh-ny': '1,900', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '12' }, after: { 's0-nx-it-nypct': '80' }, writes: 2,
+    // The press wrote its amounts with the box at 100; call 1 is worked on the boxes as the press left them.
+    pressed: x => { x.spouses[0].nextYear.it2104.nyPercent = 100; },
     plain: [{ w4: { status: 'single', step3: 0 }, it2104: { status: 'single', line1: 0, nyPercent: 80 }, otherStateTax: 'no' }],
     tagged: ['s0-nx-other'], untagged: ['s0-nx-it-nypct'],
     text: ['New Jersey tax taken out by your New York employer: none, from the $0 you entered under Tax already taken out.'],
     listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_IT('Single or Head of household', 0),
-      { 's0-nx-it-nypct': '80% (your own entry). This page still counts all pay from this job as New York income, so the extra amount may be more than you need.' }) }
+      { 's0-nx-it-nypct': '80% (your own entry). This page still counts all pay from this job as New York income, so the extra amount may be more than you need.' }) },
+  // New forms 16: Form W-4 Step 3 from the dependents. step3: the box each person's form holds after the press (also worked by step3Want).
+  { key: 'step3-joint-under', shot: 'step3-joint-under', name: 'new forms Step 3, joint with three children and two other dependents under the income limit: the higher-paid job carries $7,900',
+    year: 2026, f: NX_COUPLE_F, deps: NF_DEPS, next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, writes: 3, step3: { 0: 7900, 1: 0 },
+    plain: [{ w4: { status: 'joint', step3: 7900 }, it2104: { status: 'married', line1: 0, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
+    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-it-nypct'], untagged: ['s0-nx-other'],
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$7,900'), NF_IT('Married', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
+      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
+  { key: 'step3-joint-over', shot: 'step3-joint-over', name: 'new forms Step 3, the same dependents with total income above $400,000: both forms empty, and the page says why',
+    year: 2026, f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '330,000', 's1-salary': '270,000', 'wh-fed': '130,000', 'wh-nj': '30,000' }, deps: NF_DEPS,
+    next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, writes: 2, step3: { 0: 0, 1: 0 },
+    plain: [{ w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
+    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3'],
+    text: ['Step 3 is empty because the form fills it in only when total income is $400,000 or less, and this page expects $600,000 for 2027.'],
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0), NF_NJ('box 2, Married/Civil Union Couple Joint', 0),
+      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
+  { key: 'step3-separate', shot: 'step3-separate', name: 'new forms Step 3, married filing separately: each form carries the dependents its own return claims',
+    year: 2026, status: 'separate', f: Object.assign({}, NX_COUPLE_F, { 'wh-nj': '0' }), deps: [{ age: '9' }, { age: '9' }, { age: '40' }],
+    sep: { 'sp-wh-fed': '9,000', 'sp-wh-nj': '2,500', 'claim-dep-6-12': '1', 'claim-dep-adult': '0' },
+    next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24' }, pick: { 's0-nx-it-status': 'single' }, writes: 2, step3: { 0: 500, 1: 4600 },
+    plain: [{ w4: { status: 'single', step3: 500 }, it2104: { line1: 0, nyPercent: 100 } }, { w4: { status: 'single', step3: 4600 }, njw4: { filingBox: 3, line4: 0 } }],
+    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-other'],
+    listed: Object.assign(NF_W4('Single or Married filing separately', 0, '$500'), NF_IT('Single or Head of household', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
+      NF_W4('Single or Married filing separately', 1, '$4,600'), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) }
 ];
 // docs/spec.md 20.8.2 S4: position k gives salary + sign(k) x 500 x roundHalfUp(|k|% of salary / 500), shown with commas.
 const NX_PAY_AT = (typed, k) => { const c = Math.round(Number(typed.replace(/,/g, '')) * 100); const step = Math.floor((2 * Math.abs(k) * c + 5e6) / 1e7);
@@ -1355,7 +1399,7 @@ function checkHsa(dom, input, eng, label) {
         await page.load();
         await page.fill(sc);
         if (sc.status) await page.click('#fs-' + sc.status);
-        for (const [id, v] of Object.entries(sc.sep || {})) await page.type(id, v);
+        for (const [id, v] of Object.entries(sc.sep || {})) if (/^claim-/.test(id)) await page.choose(id, v); else await page.type(id, v);
         await page.blur();
         for (let i = 0; i < 100 && (await page.evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await page.settle();
         await page.click('#tab-next'); await page.settle();
@@ -1364,7 +1408,10 @@ function checkHsa(dom, input, eng, label) {
         await page.blur(); await page.settle();
         const thisYear = await page.pageInput();
         await page.click('#nx-go'); await page.settle();
-        // New forms 12 and 13: what the button filled carries a visible tag; what the person gave does not.
+        // A value the person types after the press (F3): it loses its tag and is listed as theirs.
+        for (const [id, v] of Object.entries(sc.after || {})) { await page.clearField(id); await page.type(id, v); }
+        if (sc.after) { await page.blur(); await page.settle(); }
+        // New forms 12, 13 and 16: what the button filled carries a visible tag; what the person gave does not.
         for (const id of sc.tagged || []) assert.strictEqual(await page.evalJs(`!document.getElementById(${JSON.stringify(id + '-sugg')}).hidden && TaxUI.nxSuggested().includes(${JSON.stringify(id)})`), true, id + ' tagged');
         for (const id of sc.untagged || []) assert.strictEqual(await page.evalJs(`TaxUI.nxSuggested().includes(${JSON.stringify(id)})`), false, id + ' kept as given');
         for (const t of sc.text || []) assert.ok((await page.evalJs("document.getElementById('nx-result').textContent")).includes(t), t);
@@ -1381,6 +1428,12 @@ function checkHsa(dom, input, eng, label) {
         assert.deepStrictEqual(await page.pageInput(), thisYear, 'this year\'s input never changes');
         const nx = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow())'));
         assert.ok(!JSON.stringify(nx.input).includes('formsMode'), 'the mode is never sent');
+        // Form W-4 Step 3 (21.3.1): the box holds the amount worked here from PARAMS and the engine's next-year fed_agi.
+        const s3 = step3Want(nx.input);
+        for (const i of Object.keys(s3)) {
+          assert.strictEqual(nx.input.spouses[i].nextYear.w4.step3, s3[i], `person ${i} Step 3`);
+          if (sc.step3) assert.strictEqual(s3[i], sc.step3[i], `person ${i} Step 3 as the scenario says`);
+        }
         // The plain entries (21.3) for each person on the returns.
         for (const [i, want] of sc.plain.entries()) {
           const ny = nx.input.spouses[i].nextYear;
@@ -1389,6 +1442,7 @@ function checkHsa(dom, input, eng, label) {
         // Call 1: the plain entries with every extra-amount line at 0; the boxes hold its write values (21.4 B2).
         const call1In = JSON.parse(JSON.stringify(nx.input));
         for (const s of call1In.spouses) if (s.nextYear) for (const [form, k] of Object.values(LINE_OF)) if (s.nextYear[form] && k in s.nextYear[form]) s.nextYear[form][k] = 0;
+        if (sc.pressed) sc.pressed(call1In);
         const call1 = Engine.computeTaxes(call1In).nextYearPlan;
         const writes = {};
         for (const rp of call1.returns) for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) for (const f of rp[k].people) {
@@ -1436,7 +1490,7 @@ function checkHsa(dom, input, eng, label) {
             const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
               clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('nx-forms').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
                 return JSON.stringify({ x: 0, y: a.top + scrollY - 8, width: innerWidth, height: Math.ceil(b.bottom - a.top) + 16, scale: 1 }); })()`)) });
-            fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `new-forms-${sc.key}-${W}-${scheme}.png`), Buffer.from(data, 'base64'));
+            fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `${sc.shot || 'new-forms-' + sc.key}-${W}-${scheme}.png`), Buffer.from(data, 'base64'));
           }
         } finally {
           await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
