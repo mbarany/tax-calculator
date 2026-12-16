@@ -4712,6 +4712,38 @@ test('new forms 14: every form box is named by its number and plain words, the s
   assert.strictEqual(nextRead(p).text.split(WHY).length, 2, 'only the spouse with an empty Step 3');
   assert.ok(!/—/.test(n.text));
 });
+test('new forms 15: one fixed amount per paycheck in "More" for a state or local tax with one person on its form line', () => {
+  const NOTE = 'A fixed amount does not follow a raise or a bonus; change it when your pay changes.';
+  const line = (tax, T, P) => tax + ': if your payroll lets you set one fixed amount per paycheck in place of the usual amount, ' + money(Math.ceil(T / P)) +
+    ' a paycheck covers the year (' + money(T) + ' over ' + P + ' paychecks, rounded up).';
+  const r = nextPage(NX_SINGLE, { status: 'single' }), T = r.plan.returns[0].nj.tax;
+  assert.ok(T > 0);
+  // Not divisible: rounded up, and the year is covered.
+  const P = [26, 24, 52, 12, 27].find(n => T % n !== 0);
+  const odd = nextPage(Object.assign({}, NX_SINGLE, { 's0-nx-paychecks': String(P) }), { status: 'single' });
+  assert.ok(odd.moreText.includes(line('New Jersey', T, P)), odd.moreText);
+  assert.ok(Math.ceil(T / P) * P >= T && Math.ceil(T / P) > T / P);
+  assert.strictEqual(odd.moreText.split(NOTE).length, 2, 'the note once');
+  assert.ok(odd.moreText.indexOf(line('New Jersey', T, P)) < odd.moreText.indexOf(NOTE));
+  // Divisible: one paycheck a year gives exactly T.
+  const one = nextPage(Object.assign({}, NX_SINGLE, { 's0-nx-paychecks': '1' }), { status: 'single' });
+  assert.ok(one.moreText.includes(line('New Jersey', T, 1)) && one.moreText.includes('(' + money(T) + ' over 1 paychecks'), one.moreText);
+  // Never federal.
+  assert.ok(!/Federal: if your payroll/.test(odd.moreText));
+  // Paychecks blank: not shown, and no note.
+  const blank = nextPage(Object.assign({}, NX_SINGLE, { 's0-nx-paychecks': '' }), { status: 'single' });
+  assert.ok(!blank.moreText.includes('if your payroll') && !blank.moreText.includes(NOTE));
+  // Two people with the New Jersey form: not shown for New Jersey.
+  const two = nextPage({ 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '80,000', 's1-salary': '60,000', 'wh-fed': '14,000', 'wh-nj': '3,500', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' });
+  assert.ok(two.plan.returns[0].nj.tax > 0 && !two.moreText.includes('New Jersey: if your payroll'), two.moreText);
+  // The default couple: New York has one person on line 3; New Jersey has one person on line 5 (the New York worker has no New Jersey form).
+  const def = nextPage(NX_COUPLE), ny = def.plan.returns[0].ny;
+  assert.ok(def.moreText.includes(line('New York State', ny.tax, 26)), def.moreText);
+  assert.ok(def.moreText.includes(line('New Jersey', def.plan.returns[0].nj.tax, 24)), def.moreText);
+  // Nobody with a New Jersey form (a New Jersey home, one New York job): New Jersey is paid directly, no line for it.
+  const n1 = nextPage(NF_N1, { status: 'single' });
+  assert.ok(!n1.moreText.includes('New Jersey: if your payroll') && n1.moreText.includes('New York State: if your payroll'), n1.moreText);
+});
 test('new forms B8: no button when the plan is not available', () => {
   const base = loadPage().engine, params = Object.assign({}, base.PARAMS); delete params[2027];
   const gone = nextPage(NF_N2, { status: 'single', engine: Object.assign({}, base, { PARAMS: params }) });

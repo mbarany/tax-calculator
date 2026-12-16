@@ -5511,6 +5511,26 @@
     return nxList('nx-lines', 'nx-lines', nxTailParts(input, nx).shown);
   }
   // S24 to S26, inside the closed "More".
+  // S24a (New forms 15): one fixed amount per paycheck for a state or local tax with one person who has its form line.
+  var NX_FIXED_NOTE = 'A fixed amount does not follow a raise or a bonus; change it when your pay changes.';
+  function nxHasLine(x, i, k) {
+    var s = x.spouses[i], home = inputHome(x);
+    if (s.workState === 'NJ') return k === 'nj';
+    if (s.workState !== 'NY') return false;
+    return k === 'ny' || (k === 'nyc' && home === 'NYC') || (k === 'yonkers' && home === 'Yonkers');
+  }
+  function nxFixedLines(x, plan) {
+    var out = [];
+    nxTaxes(plan).forEach(function (e) {
+      if (e.k === 'fed' || !(e.t.tax > 0)) return;
+      var E = e.t.people.filter(function (f) { return w4People(x).indexOf(f.spouse) >= 0 && nxHasLine(x, f.spouse, e.k); });
+      if (E.length !== 1 || !(E[0].paychecks > 0)) return;
+      var P = E[0].paychecks, T = e.t.tax;
+      out.push(nxTax(e.k) + ': if your payroll lets you set one fixed amount per paycheck in place of the usual amount, ' + fmtMoney(Math.ceil(T / P)) +
+        ' a paycheck covers the year (' + fmtMoney(T) + ' over ' + P + ' paychecks, rounded up).');
+    });
+    return out.length ? out.concat([NX_FIXED_NOTE]) : [];
+  }
   function nxMoreHtml(input, nx) {
     if (!nx.available || !nx.plan) return '';
     var x = nx.input, Y1 = nx.year, P = nx.params || {}, items = nxProvisional(nx), plan = nx.plan;
@@ -5521,7 +5541,7 @@
       return nxTax(e.k) + ': tax for ' + Y1 + ' ' + fmtMoney(t.tax) +
         (t.projected === null ? '' : '; on track to be taken out ' + fmtMoney(t.projected) + ' (' + (t.route === 'EXACT' ? 'from your forms' : 'from the tax taken out in ' + input.year) + ')') +
         (pcs ? '; ' + pcs : '') + '.';
-    }).concat(nxTailParts(input, nx).more, ['Each paycheck is your ' + Y1 + ' pay divided by your paychecks; 401(k), health and other amounts taken from pay are spread the same way.'],
+    }).concat(nxFixedLines(x, plan), nxTailParts(input, nx).more, ['Each paycheck is your ' + Y1 + ' pay divided by your paychecks; 401(k), health and other amounts taken from pay are spread the same way.'],
       nxNewMode() ? nxNewNotes(input) : []);
     var medi = P.fed && P.fed.addlMedicareWithholdThreshold, rate = P.fed && P.fed.addlMedicareRate;
     var notCovered = [
