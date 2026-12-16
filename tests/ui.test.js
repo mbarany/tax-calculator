@@ -5176,12 +5176,14 @@ test('new forms 16: Step 3 above the income limit, at and around it, with no dep
   const b = nextRead(big), w = nfStep3Want(big, b.nx, 0);
   assert.ok(w.agi * 100 > w.limit && w.nc === 1, JSON.stringify(w));
   assert.deepStrictEqual([big.el('s0-nx-w4-step3').value, big.el('s1-nx-w4-step3').value], ['0', '0']);
-  const WHY = 'Step 3 is empty because the form fills it in only when total income is $400,000 or less, and this page expects ' + money(w.agi) + ' for 2027.';
+  // R14 case 2, changed by Near zero 6 (docs/spec.md 21.6 R14, 21.11 N4): above the limit with K = 0 the credits shrink to $0.
+  const WHY = 'Step 3 is empty because at the ' + money(w.agi) + ' of total income this page expects for 2027, the credits for your dependents shrink to $0.';
+  assert.strictEqual(b.nx.step3.byReturn[0].K, 0);
   assert.ok(b.text.includes('Step 3, dependents and other credits: empty · Step 4(a)') && b.text.includes(WHY), b.text);
   assert.strictEqual(b.text.split(WHY).length, 2, 'only under the form that carries Step 3');
   assert.ok(b.text.includes('Step 3, dependents and other credits: empty (it goes on only one form in a household, the higher-paid job)'));
-  assert.ok(b.moreText.includes('Form W-4 Step 3 for you: 1 child under 17 at $2,300 each and 0 other dependents at $500 each') &&
-    b.moreText.includes('only when total income is $400,000 or less; this page expects ' + money(w.agi) + '.'), b.moreText);
+  // M5, changed by Near zero 6 (21.7 M5): above the limit with Step 3 0 it does not show; R14 says why Step 3 is empty.
+  assert.ok(!b.moreText.includes('Form W-4 Step 3 for'), b.moreText);
   // The limit itself: at the limit the amounts are given, one dollar above they are not (21.3.1 step 5).
   const G = big.engine.PARAMS[2027], x = plain(b.nx.input);
   const at = agi => big.ui.nxStep3Plan(x, { values: { fed_agi: agi } }, G).byPerson[0].amount;
@@ -5195,13 +5197,14 @@ test('new forms 16: Step 3 above the income limit, at and around it, with no dep
   assert.ok(h.text.includes('Step 3, dependents and other credits: $2,800 ·') && !h.text.includes('it goes on only one form'), h.text);
   assert.ok(h.moreText.includes('Form W-4 Step 3 for you: 1 child under 17 at $2,300 each and 1 other dependent at $500 each') &&
     h.moreText.includes('only when total income is $200,000 or less') && !h.moreText.includes('the higher-paid job') && h.moreText.includes(NF_STEP3_NOTE_TAIL), h.moreText);
-  // Single above $200,000 with a child: 0 and the limit sentence names $200,000.
+  // Single above $200,000 with a child: 0, and the credit is $0 there.
   const rich = nextPage({ 's0-work': 'NJ', 's0-salary': '260,000', 'wh-fed': '60,000', 'wh-nj': '14,000', 's0-nx-paychecks': '26', 'dep-u6': '1' }, { status: 'single' }).p;
   NF_PRESS(rich);
   const rw = nfStep3Want(rich, nextRead(rich).nx, 0);
   assert.ok(rw.agi * 100 > 20000000);
   assert.strictEqual(rich.el('s0-nx-w4-step3').value, '0');
-  assert.ok(nextRead(rich).text.includes('Step 3 is empty because the form fills it in only when total income is $200,000 or less, and this page expects ' + money(rw.agi) + ' for 2027.'));
+  // R14 case 2, changed by Near zero 6 (21.6 R14): K = 0 at this income (single phase-out from $200,000).
+  assert.ok(nextRead(rich).text.includes('Step 3 is empty because at the ' + money(rw.agi) + ' of total income this page expects for 2027, the credits for your dependents shrink to $0.'));
   // No dependents: 0, sentence (1), no M5 note.
   const none = nextPage(NF_N2, { status: 'single' }).p;
   NF_PRESS(none);
@@ -5287,6 +5290,196 @@ test('new forms 16 and 17: a press replaces a typed Step 3 and a typed percentag
   // The plan's provisional list names the draft Step 3 amounts (item 24).
   const head = nextRead(p).headText;
   assert.ok(head.includes('Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form'), head);
+});
+
+// docs/spec.md 21.3.1 steps 7 to 11 (Near zero 1 to 6): Step 3 rises from the printed amount toward the child credits the return expects,
+// to the most that keeps the federal balance at or below minus the extra Medicare. Worked cases 21.11 N5 to N11 through the real button.
+// One earner (spouse not working), NJ home and job, joint unless said; `pay` is next year's pay, `kids` children aged 9.
+const NZ = (pay, kids, more = {}) => Object.assign({ 's0-work': 'NJ', 's1-work': 'none', 's1-salary': '', 's0-salary': pay, 'wh-fed': '60,000', 'wh-nj': '20,000',
+  's0-nx-paychecks': '26', 'dep-6-12': String(kids) }, more);
+// Press the button and count the engine calls and the time it took.
+function nzPress(p) {
+  const E = p.ctx.TaxEngine, real = E.computeTaxes;
+  let calls = 0;
+  E.computeTaxes = function (x) { calls++; return real.call(this, x); };
+  const t0 = process.hrtime.bigint();
+  try { NF_PRESS(p); } finally { E.computeTaxes = real; }
+  return { calls, ms: Number(process.hrtime.bigint() - t0) / 1e6 };
+}
+// The probe calls of 21.3.1 step 10 alone, on the boxes as step 1 leaves them, with the amounts the search gives.
+function nzSearch(p) {
+  const n = nextRead(p), x = plain(n.nx.input);
+  x.spouses.forEach(s => { if (s.nextYear && s.nextYear.w4) s.nextYear.w4.step3 = 0; });
+  const E = p.ctx.TaxEngine, real = E.computeTaxes, s = p.ui.nxStep3Plan(x, real(plain(x)), E.PARAMS[x.year]);
+  let calls = 0;
+  E.computeTaxes = function (y) { calls++; return real.call(this, y); };
+  try { return { amounts: plain(p.ui.nxStep3Search(x, s)), calls, s: plain(s) }; } finally { E.computeTaxes = real; }
+}
+const nzFed = (n, r = 0) => n.plan.returns[r].fed;
+const NZ_OTHER = 'Claiming other credits on the new form is your own choice, which the page cannot work out for you.';
+const NZ_MEDICARE = m => 'About ' + m + ' of it is extra Medicare tax that an employer must take out of pay above $200,000 even when your return owes less of it; ' +
+  'you cannot ask the employer to stop, so it comes back when you file.';
+const NZ_FULL = 'Step 3 already holds all the credits for your dependents that this page expects for 2027, so it cannot go higher.';
+test('near zero, case N5: seven children, one earner at $424,000: Step 3 $14,900, federal $450 back, every text; a second press changes nothing', () => {
+  const p = nextPage(NZ('424,000', 7)).p;
+  const press = nzPress(p);
+  const n = nextRead(p), v = n.nx.step3 && plain(n.nx.step3.byReturn);
+  // 21.3.1 steps 8 and 9: K = 7 x 2,300 - 50 x 24 = 14,900; M = 2,016 - 1,566 = 450; A = 0 above the limit.
+  assert.deepStrictEqual(v, [{ r: 0, carrier: 0, K: 1490000, M: 450 }]);
+  assert.strictEqual(n.nx.step3.byPerson[0].amount, 0);
+  assert.strictEqual(p.el('s0-nx-w4-step3').value, '14,900');
+  assert.ok(p.ui.nxSuggested().includes('s0-nx-w4-step3'), 'B4: tagged');
+  // Call 1: federal OVER_WITHHELD NO_EXTRA_ON_FORM, balance -450, no write; New Jersey -3,120; big answer -450 - 3,120.
+  const f = nzFed(n);
+  assert.deepStrictEqual([f.status, f.reason, f.balance, f.tolerance, f.people.every(x => x.write === null)], ['OVER_WITHHELD', 'NO_EXTRA_ON_FORM', -450, 25, true]);
+  assert.deepStrictEqual([n.plan.returns[0].nj.status, n.plan.returns[0].nj.balance], ['OVER_WITHHELD', -3120]);
+  assert.ok(n.text.includes('About $3,570 back'), n.text);
+  // The boxes and the result agree: the shown plan is the engine's on the boxes as they stand, and it lists no write.
+  assert.deepStrictEqual(plain(n.plan), plain(nxEngine(n)));
+  assert.strictEqual(n.nx.input.spouses[0].nextYear.w4.step3, 14900, 'sent as the box holds it');
+  // Short list, M5 and R9 word for word (21.11 N5).
+  assert.ok(n.text.includes('Step 3, dependents and other credits $14,900'), n.text);
+  assert.ok(n.moreText.includes('Form W-4 Step 3 for you: $14,900. The form prints amounts for 7 children under 17 and 0 other dependents only when total income is ' +
+    '$400,000 or less, and this page expects $424,000 for 2027. Above that the credits for these dependents get smaller but do not stop: this page expects $14,900 of ' +
+    'them on your 2027 return, and federal rules let you count on Step 3 the credits you reasonably expect to claim. The page puts all of it on Step 3. ' +
+    'Other credits, such as the credit for child care, are left out of Step 3.'), n.moreText);
+  assert.ok(n.moreText.includes('Federal: the new forms already take out about $450 more than needed, which comes back when you file. ' + NZ_MEDICARE('$450') + ' ' +
+    NZ_FULL + ' ' + NZ_OTHER), n.moreText);
+  assert.ok(!n.text.includes('Step 3 is empty because'), n.text);
+  // Engine calls per press: one for I, K and M, then 1 + ceil(log2(U - A + 1)) = 15 probes (21.3.1 step 11), then B2 and B3 and the
+  // result. The probes alone, counted on their own, stay within the cap; the press stays responsive.
+  const sr = nzSearch(p);
+  assert.deepStrictEqual(sr.amounts, { 0: 14900 });
+  assert.ok(sr.calls <= 1 + Math.ceil(Math.log2(14900 + 1)) && sr.calls <= 16, 'probe calls ' + sr.calls);
+  assert.ok(press.calls <= 1 + 16 + 1 + 21 + 2, 'calls per press ' + press.calls);
+  assert.ok(press.ms < 2000, 'press took ' + press.ms + ' ms');
+  console.log('    N5 press: ' + press.calls + ' engine calls (' + sr.calls + ' probes), ' + press.ms.toFixed(0) + ' ms');
+  // Before Near zero 1 (Step 3 0): federal -15,350, big answer "About $18,470 back".
+  p.type('s0-nx-w4-step3', '0');
+  const old = nextRead(p);
+  assert.deepStrictEqual([nzFed(old).balance, old.text.includes('About $18,470 back')], [-15350, true]);
+  // A second press gives the same boxes and the same result.
+  NF_PRESS(p);
+  const once = [nfBoxes(p, 0), nextRead(p).html];
+  NF_PRESS(p);
+  assert.deepStrictEqual([nfBoxes(p, 0), nextRead(p).html], once);
+  assert.strictEqual(p.el('s0-nx-w4-step3').value, '14,900');
+});
+test('near zero, cases N6 and N7: just below and just above the $400,000 limit; moving the pay slider across it and pressing again', () => {
+  // N6: 399,000, A = K = 16,100: the printed amount, federal -450 with sentences (a) and (c).
+  const b = nextPage(NZ('399,000', 7)).p;
+  NF_PRESS(b);
+  const nb = nextRead(b);
+  assert.deepStrictEqual([b.el('s0-nx-w4-step3').value, nzFed(nb).balance, nzFed(nb).reason], ['16,100', -450, 'NO_EXTRA_ON_FORM']);
+  assert.deepStrictEqual(plain(nb.nx.step3.byReturn), [{ r: 0, carrier: 0, K: 1610000, M: 450 }]);
+  assert.ok(nb.moreText.includes('Federal: the new forms already take out about $450 more than needed, which comes back when you file. ' + NZ_MEDICARE('$450') + ' ' +
+    NZ_FULL + ' ' + NZ_OTHER), nb.moreText);
+  assert.ok(nb.moreText.includes('Form W-4 Step 3 for you: 7 children under 17 at $2,300 each and 0 other dependents at $500 each'), 'M5 at or below the limit is unchanged');
+  // U = A: no probe call is needed.
+  assert.deepStrictEqual([nzSearch(b).amounts, nzSearch(b).calls], [{ 0: 16100 }, 0]);
+  // N7: 401,000: K = 16,100 - 50 = 16,050; the outcome stays -450.
+  const a = nextPage(NZ('401,000', 7)).p;
+  NF_PRESS(a);
+  const na = nextRead(a);
+  assert.deepStrictEqual([a.el('s0-nx-w4-step3').value, nzFed(na).balance], ['16,050', -450]);
+  assert.deepStrictEqual(plain(na.nx.step3.byReturn), [{ r: 0, carrier: 0, K: 1605000, M: 450 }]);
+  assert.ok(na.moreText.includes('Form W-4 Step 3 for you: $16,050. The form prints amounts for 7 children under 17'), na.moreText);
+  // The slider: this year 396,000, Step 3 the printed 16,100; +2% shows 404,000, above the limit. The box keeps 16,100 (B7) until the
+  // next press, which moves it to the credits the return expects there (16,100 - 50 x 4 = 15,900), not to 0.
+  const s = nextPage(NZ('396,000', 7)).p;
+  NF_PRESS(s);
+  assert.strictEqual(s.el('s0-nx-w4-step3').value, '16,100');
+  s.el('s0-nx-range').value = '2'; s.el('inputs').dispatch('input', s.el('s0-nx-range'));
+  assert.strictEqual(s.el('s0-nx-pay').value, '404,000');
+  const moved = nextRead(s);
+  assert.strictEqual(s.el('s0-nx-w4-step3').value, '16,100', 'B7: not refilled by itself');
+  assert.deepStrictEqual(plain(moved.plan), plain(nxEngine(moved)));
+  NF_PRESS(s);
+  const again = nextRead(s), K = again.nx.step3.byReturn[0].K;
+  assert.strictEqual(K, 1590000);
+  assert.ok(nzFed(again).balance <= -again.nx.step3.byReturn[0].M, String(nzFed(again).balance));
+  assert.strictEqual(s.el('s0-nx-w4-step3').value, Number(again.nx.input.spouses[0].nextYear.w4.step3).toLocaleString('en-US'));
+  assert.ok(Number(again.nx.input.spouses[0].nextYear.w4.step3) > 0 && Number(again.nx.input.spouses[0].nextYear.w4.step3) <= K / 100);
+  // And back below: the printed amount again.
+  s.el('s0-nx-range').value = '0'; s.el('inputs').dispatch('input', s.el('s0-nx-range'));
+  NF_PRESS(s);
+  assert.strictEqual(s.el('s0-nx-w4-step3').value, '16,100');
+});
+test('near zero, case N8: the search stops below the credit, $4,545, and says one dollar more would leave tax to pay', () => {
+  const p = nextPage(NZ('401,000', 2)).p;
+  const press = nzPress(p);
+  const n = nextRead(p);
+  assert.deepStrictEqual(plain(n.nx.step3.byReturn), [{ r: 0, carrier: 0, K: 455000, M: 450 }]);
+  assert.strictEqual(p.el('s0-nx-w4-step3').value, '4,545');
+  assert.deepStrictEqual([nzFed(n).status, nzFed(n).balance], ['OVER_WITHHELD', -455]);
+  // b(4,546) = -442 > -450 (21.11 N8).
+  const x = plain(n.nx.input); x.spouses[0].nextYear.w4.step3 = 4546;
+  assert.strictEqual(p.engine.computeTaxes(x).nextYearPlan.returns[0].fed.balance, -442);
+  assert.ok(n.moreText.includes('Federal: the new forms already take out about $455 more than needed, which comes back when you file. ' + NZ_MEDICARE('$450') +
+    ' One dollar more on Step 3 would leave tax to pay when you file. ' + NZ_OTHER), n.moreText);
+  assert.ok(n.moreText.includes('this page expects $4,550 of them on your 2027 return, and federal rules let you count on Step 3 the credits you reasonably expect to claim. ' +
+    'The page puts $4,545 of it on Step 3, the most that leaves no tax to pay when you file. Other credits, such as the credit for child care, are left out of Step 3.'), n.moreText);
+  const sr = nzSearch(p);
+  assert.ok(sr.calls <= 1 + Math.ceil(Math.log2(4550 + 1)), 'probe calls ' + sr.calls);
+  assert.ok(press.ms < 2000, press.ms + ' ms');
+  // A Step 3 the person typed lower afterwards is never called "the most" (one check call on the shown boxes).
+  p.type('s0-nx-w4-step3', '4,000');
+  const t = nextRead(p);
+  assert.ok(!t.moreText.includes('One dollar more on Step 3') && !t.moreText.includes('the most that leaves no tax to pay'), t.moreText);
+});
+test('near zero, case N9: two earners need an extra: Step 3 stays empty and R14 says why', () => {
+  const p = nextPage({ 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '380,000', 's1-salary': '30,000', 'wh-fed': '70,000', 'wh-nj': '20,000',
+    's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 'dep-6-12': '3' }).p;
+  NF_PRESS(p);
+  const n = nextRead(p), f = nzFed(n);
+  assert.deepStrictEqual(plain(n.nx.step3.byReturn), [{ r: 0, carrier: 0, K: 640000, M: 180 }]);
+  assert.deepStrictEqual([p.el('s0-nx-w4-step3').value, p.el('s1-nx-w4-step3').value], ['0', '0']);
+  // B2 wrote Step 4(c) $23 and $2; the result lists them and comes out at -18.
+  assert.deepStrictEqual([p.el('s0-nx-w4-step4c').value, p.el('s1-nx-w4-step4c').value, f.balanceAfter], ['23', '2', -18]);
+  assert.ok(n.text.includes('Step 3 is empty because your forms need an extra amount on Step 4(c) to cover your federal tax; putting the $6,400 of credits this page ' +
+    'expects for your dependents on Step 3 would only make that extra larger by the same amount.'), n.text);
+  assert.ok(n.text.includes('Step 3, dependents and other credits: empty (it goes on only one form in a household, the higher-paid job)'), n.text);
+  assert.ok(!n.moreText.includes('Form W-4 Step 3 for'), 'M5 does not show above the limit with Step 3 0');
+  assert.deepStrictEqual(nzSearch(p).amounts, { 0: 0, 1: 0 });
+  // R14 case 4: the same household with no extra on any Step 4(c) and no federal write: only extra Medicare comes back.
+  const quiet = Object.assign({}, n.nx, { plan: plain(n.plan) });
+  quiet.plan.returns[0].fed.people.forEach(x => { x.write = null; });
+  p.el('s0-nx-w4-step4c').value = '0'; p.el('s1-nx-w4-step4c').value = '';
+  assert.strictEqual(p.ui.nxStep3Text(quiet, 0), 'Step 3 is empty because your forms take out no more federal income tax than needed; what comes back is extra Medicare tax, which Step 3 is not for.');
+  assert.strictEqual(p.ui.nxStep3Text(quiet, 1), '', 'only the form that carries Step 3');
+});
+test('near zero, case N10: married filing separately, each return searched on its own', () => {
+  const p = nextPage({ 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '230,000', 's1-salary': '60,000', 'wh-fed': '40,000', 'wh-nj': '10,000', 'sp-wh-fed': '3,000',
+    'sp-wh-nj': '1,000', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 'dep-6-12': '1', 'dep-u6': '1', 'dep-13-16': '1',
+    'claim-dep-6-12': '0', 'claim-dep-u6': '0', 'claim-dep-13-16': '1' }, { status: 'separate' }).p;
+  const press = nzPress(p);
+  const n = nextRead(p);
+  assert.deepStrictEqual(plain(n.nx.input.dependents.map(d => [d.age, d.claimedBy])).sort(), [[14, 1], [3, 0], [9, 0]].sort());
+  assert.deepStrictEqual(plain(n.nx.step3.byReturn), [{ r: 0, carrier: 0, K: 310000, M: 0 }, { r: 1, carrier: 1, K: 230000, M: 0 }]);
+  assert.deepStrictEqual([p.el('s0-nx-w4-step3').value, p.el('s1-nx-w4-step3').value], ['2,419', '2,300']);
+  assert.deepStrictEqual([nzFed(n, 0).status, nzFed(n, 0).reason, nzFed(n, 0).balance], ['OVER_WITHHELD', 'NO_EXTRA_ON_FORM', -6]);
+  // Return B: b(2,300) = 3 > 0, so the printed amount and Step 4(c) $1, balanceAfter -23.
+  assert.deepStrictEqual([p.el('s1-nx-w4-step4c').value, nzFed(n, 1).balanceAfter], ['1', -23]);
+  assert.ok(n.moreText.includes('Federal, your return: the new forms already take out about $6 more than needed, which comes back when you file. ' +
+    'One dollar more on Step 3 would leave tax to pay when you file. ' + NZ_OTHER), n.moreText);
+  const sr = nzSearch(p);
+  assert.deepStrictEqual(sr.amounts, { 0: 2419, 1: 2300 });
+  assert.ok(sr.calls <= 1 + Math.ceil(Math.log2(3100 + 1)), 'the two returns share each call: ' + sr.calls);
+  assert.ok(press.ms < 2000, press.ms + ' ms');
+  assert.deepStrictEqual(plain(n.plan), plain(nxEngine(n)));
+});
+test('near zero, case N11: head of household, credit partly refundable: the printed amount stays and R9 says no tax is taken out', () => {
+  const p = nextPage({ 's0-work': 'NJ', 's0-salary': '40,000', 'wh-fed': '0', 'wh-nj': '500', 's0-nx-paychecks': '26', 'dep-6-12': '4' }, { status: 'hoh' }).p;
+  NF_PRESS(p);
+  const n = nextRead(p);
+  assert.deepStrictEqual(plain(n.nx.step3.byReturn), [{ r: 0, carrier: 0, K: 713300, M: 0 }]);
+  assert.strictEqual(p.el('s0-nx-w4-step3').value, '9,200');
+  assert.deepStrictEqual([nzFed(n).projected, nzFed(n).balance], [0, -10885]);
+  assert.ok(n.moreText.includes('Federal: about $10,885 comes back when you file. The new forms take out no federal income tax at all, so nothing more can come off; ' +
+    'the rest is credits paid to you when you file. ' + NZ_OTHER), n.moreText);
+  // K < A: U = A, so no probe call (21.3.1 step 11).
+  const sr = nzSearch(p);
+  assert.deepStrictEqual([sr.amounts, sr.calls], [{ 0: 9200 }, 0]);
 });
 
 console.log('Public page');
