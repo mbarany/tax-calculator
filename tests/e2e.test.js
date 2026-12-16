@@ -1414,7 +1414,8 @@ function checkHsa(dom, input, eng, label) {
         // New forms 12, 13 and 16: what the button filled carries a visible tag; what the person gave does not.
         for (const id of sc.tagged || []) assert.strictEqual(await page.evalJs(`!document.getElementById(${JSON.stringify(id + '-sugg')}).hidden && TaxUI.nxSuggested().includes(${JSON.stringify(id)})`), true, id + ' tagged');
         for (const id of sc.untagged || []) assert.strictEqual(await page.evalJs(`TaxUI.nxSuggested().includes(${JSON.stringify(id)})`), false, id + ' kept as given');
-        for (const t of sc.text || []) assert.ok((await page.evalJs("document.getElementById('nx-result').textContent")).includes(t), t);
+        // R13 is in "More" and R14 under the short list (docs/spec.md 20.8.8 S30, S32).
+        for (const t of sc.text || []) assert.ok((await page.evalJs("document.getElementById('nx-result').textContent + document.getElementById('nx-more-body').textContent")).includes(t), t);
         assert.strictEqual(await page.evalJs("document.getElementById('nx-replace-dialog').open"), false, 'no question: every box was empty');
         assert.strictEqual(await page.evalJs("document.getElementById('nx-forms').open"), true, 'the forms open');
         if (sc.pick) {
@@ -1457,6 +1458,9 @@ function checkHsa(dom, input, eng, label) {
         const taxes = []; for (const rp of plan.returns) for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) if (rp[k].status !== 'NOT_APPLICABLE' && rp[k].people.length) taxes.push(rp[k]);
         assert.ok(taxes.every(t => t.route === 'EXACT'), 'every tax on the exact route');
         // Every listed entry: the plan's write for an extra-amount line, otherwise what the box holds, in the form's words.
+        // The full list is under "Show every box", closed by default (20.8.8 S31): a user opens it.
+        assert.strictEqual(await page.evalJs("document.getElementById('nx-every').open"), false, '"Show every box" closed');
+        await page.click('#nx-every > summary'); await page.settle();
         const listed = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-result [data-nx-entry]')].map(e => {
           const r = e.getBoundingClientRect(); return [e.getAttribute('data-nx-entry'), { text: e.textContent, visible: r.width > 0 && r.height > 0 }]; })))`));
         const planWrites = {};
@@ -1468,14 +1472,37 @@ function checkHsa(dom, input, eng, label) {
           assert.ok(listed[id].visible, id + ' on screen');
           assert.strictEqual(listed[id].text.replace(/^[^:]+: /, '').replace(/\s·$/, ''), text, id);
         }
-        // The headline: paid directly, and what comes back, from the engine.
+        // The big answer and the table (20.8.8 S27, S28), on screen, from the engine: the outcome after the forms listed and any
+        // direct payment, per return, and every row adding up to its total.
         const pay = taxes.reduce((a, t) => a + (t.status === 'PAY_DIRECTLY' ? t.directPayment : 0), 0);
         const shown = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-headline [data-nx]')].map(e => [e.getAttribute('data-nx'), e.textContent])))`));
-        const kind = await page.evalJs("document.getElementById('nx-headline').getAttribute('data-kind')");
-        assert.strictEqual(kind, plan.headline.after === 'REFUND' ? 'NEW_REFUND' : 'NEW_EVEN');
-        const wantShown = {}; if (pay > 0) wantShown.pay = money(pay); if (plan.headline.after === 'REFUND') wantShown.afterBack = money(plan.headline.afterBack);
-        assert.deepStrictEqual(shown, wantShown, 'headline');
+        const after = v => (v === 0 ? '$0' : v < 0 ? money(-v) + ' back' : money(v) + ' owed');
+        const rets = plan.returns.map((rp, r) => ({ r, ts: ['fed', 'ny', 'nyc', 'yonkers', 'nj'].map(k => [k, rp[k]]).filter(([, t]) => t.status !== 'NOT_APPLICABLE') })).filter(R => R.ts.length);
+        const sep = rets.length === 2, wantShown = {}, wantCells = {};
+        for (const R of rets) {
+          let tax = 0, taken = 0, aft = 0;
+          for (const [k, t] of R.ts) {
+            const d = t.status === 'PAY_DIRECTLY' ? t.directPayment : 0, tk = t.tax - t.balanceAfter - d;
+            Object.assign(wantCells, { [R.r + '.' + k + '.tax']: money(t.tax), [R.r + '.' + k + '.taken']: money(tk), [R.r + '.' + k + '.after']: after(t.balanceAfter) });
+            if (d) wantCells[R.r + '.' + k + '.direct'] = 'Pay ' + money(d) + ' directly';
+            tax += t.tax; taken += tk; aft += t.balanceAfter;
+          }
+          Object.assign(wantCells, { [R.r + '.total.tax']: money(tax), [R.r + '.total.taken']: money(taken), [R.r + '.total.after']: after(aft) });
+          wantShown[sep ? 'result.' + R.r : 'result'] = 'About ' + after(aft);
+        }
+        assert.deepStrictEqual(shown, wantShown, 'big answer');
+        const cells = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-sum [data-nx-cell]')].map(e => { const r = e.getBoundingClientRect();
+          return [e.getAttribute('data-nx-cell'), r.width > 0 && r.height > 0 ? e.textContent : 'HIDDEN']; })))`));
+        assert.deepStrictEqual(cells, wantCells, 'table');
+        const label = await page.evalJs("document.getElementById('nx-big-lbl').textContent");
+        assert.strictEqual(label, 'When you ' + (sep ? 'each ' : '') + 'file your ' + (sc.year + 1) + ' taxes in ' + (sc.year + 2) + ', with the forms below');
+        if (pay > 0) assert.ok((await page.evalJs("document.getElementById('nx-big-sub').textContent")).startsWith('After you pay ' + money(pay) + ' of '), 'names the direct payment');
         assert.strictEqual(plan.headline.kind === 'OWE' ? pay > 0 : true, true, 'what is owed is paid directly');
+        // The short list: only real entries, every one equal to the full list's words (20.8.8 S30).
+        const short = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-result [data-nx-short]')].map(e => [e.getAttribute('data-nx-short'), e.cells ? e.cells[0].textContent + ': ' + e.cells[1].textContent : e.textContent])))`));
+        for (const [id, t] of Object.entries(short)) assert.strictEqual(listed[id].text.replace(/\s·$/, '').replace(/ \(it goes on only[^)]*\)/, ''), t, 'short ' + id);
+        for (const [id, x] of Object.entries(listed)) if (!(id in short)) assert.ok(/: (empty|0|not checked|no letter)( \(it goes on only one form in a household, the higher-paid job\))?$|^Form IT-2104\.1: not needed/.test(x.text.replace(/\s·$/, '')), 'left out ' + id + ': ' + x.text);
+        await page.click('#nx-every > summary'); await page.settle();
         // 1280 and 360, light and dark: nothing past the edge, no label or entry cut short; a screenshot of each.
         try {
           for (const scheme of ['light', 'dark']) for (const W of [1280, 360]) {
@@ -1491,6 +1518,11 @@ function checkHsa(dom, input, eng, label) {
               clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('nx-forms').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
                 return JSON.stringify({ x: 0, y: a.top + scrollY - 8, width: innerWidth, height: Math.ceil(b.bottom - a.top) + 16, scale: 1 }); })()`)) });
             fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `${sc.shot || 'new-forms-' + sc.key}-${W}-${scheme}.png`), Buffer.from(data, 'base64'));
+            // The result alone (20.8.8): big answer, table, short list, "Show every box" closed.
+            const res = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
+              clip: JSON.parse(await page.evalJs(`(() => { const b = document.getElementById('nx-result-panel').getBoundingClientRect();
+                return JSON.stringify({ x: 0, y: b.top + scrollY - 8, width: innerWidth, height: Math.ceil(b.height) + 16, scale: 1 }); })()`)) });
+            fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `plan-result-${sc.key}-${W}-${scheme}.png`), Buffer.from(res.data, 'base64'));
           }
         } finally {
           await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
