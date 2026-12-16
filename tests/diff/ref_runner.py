@@ -32,9 +32,21 @@ PAYCHECK = {
 }
 
 
+def read_params(path):
+    """A value of ref.PARAMS by path [year, key, ...] (data keys compared with the engine's PARAMS by run.js)."""
+    x = ref.PARAMS
+    for k in path:
+        if not isinstance(x, dict) or k not in x:
+            return {"missing": True}
+        x = x[k]
+    return {"value": x}
+
+
 def run_one(inp):
     if isinstance(inp, dict) and "__paycheck__" in inp:
         return {"value": PAYCHECK[inp["__paycheck__"]](inp["args"])}
+    if isinstance(inp, dict) and "__params__" in inp:
+        return read_params(inp["__params__"])
     return ref.compute(inp)
 
 

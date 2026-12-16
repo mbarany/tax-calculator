@@ -4212,8 +4212,15 @@ check("Y27 18.10.10 provisionalItems exact list", ref.PARAMS[2027]["provisionalI
     "New York's last 2027 estimated payment date (no date is shown until it is published)",
     "Form W-4 for 2027 is a draft",
     "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used",
-    "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used"], True)
-check("Y27 18.10.10 provisionalItems count 23 (spec 20.7)", len(ref.PARAMS[2027]["provisionalItems"]), 23)
+    "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used",
+    "Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form"], True)
+check("Y27 18.10.10 provisionalItems count 24 (spec 20.7, 21.3.1)", len(ref.PARAMS[2027]["provisionalItems"]), 24)
+# 21.3.2 PARAMS[year].paycheck.fed.w4Step3, cents, values copied from the spec table (research 37 Q1, Q2)
+for _y, _pc in ((2026, 220000), (2027, 230000)):
+    checkeq("21.3.2 w4Step3 %d" % _y, ref.PARAMS[_y]["paycheck"]["fed"]["w4Step3"], {
+        "perChild": _pc, "perOtherDependent": 50000, "childAgeLimit": 17,
+        "incomeLimit": {"joint": 40000000, "single": 20000000, "hoh": 20000000, "separate": 20000000}})
+check("21.3.2 no w4Step3 group without paycheck tables (2025)", "paycheck" in ref.PARAMS[2025], False)
 check("Y27 18.10.10 no provisionalItems on 2025 or 2026",
       any("provisionalItems" in ref.PARAMS[y] for y in (2025, 2026)), False)
 # 18.10.3: ssMaxTax = ssBase x 6.2% to the cent (192,300 x 0.062 = 11,922.60)

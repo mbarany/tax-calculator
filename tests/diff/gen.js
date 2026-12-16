@@ -3111,10 +3111,94 @@ function nnPlain(R, inp, itSep, other) {
   });
   return inp;
 }
+// ---- Form W-4 Step 3 of the plain form (21.3.1, New forms 16), the harness's own reading of the spec text.
+// nnPlain writes Step 3 = 0, which makes the household call 0 of 21.10 (any form entries: by NY2 call 0's fed_agi is
+// the I_r of every next-year call). nnStep3 works out each person's Step 3 from that input, one build's
+// G = PARAMS[year].paycheck.fed.w4Step3 (undefined: no paycheck tables for the year, Step 3 is 0, step 7) and that
+// build's call 0 result. run.js does the same for each build; gen.js fills the scenario with the engine's.
+const nnW4People = inp => npPeople(inp.filingStatus).filter(i => npWorking(inp.spouses[i]));
+const nnCents = v => Math.round(Number(v) * 100);
+// Section 2 default claimant (separate, claimedBy not 0 or 1): the higher preliminary AGI, equal: Spouse 1. Preliminary
+// AGI = round(box 1 wages after the section 3 clamps + allocated investment income); the harness works it out only where
+// it is the salary itself (no pre-tax amount, no investment income), and throws otherwise rather than guess.
+const NN_PRETAX = ['k401', 'healthPremiums', 'healthFsa', 'hsa'];
+const NN_INVEST = ['interest', 'ordDividends', 'qualDividends', 'stGains', 'ltGains'];
+function nnDefaultClaimant(inp) {
+  const plain = inp.spouses.every(sp => NN_PRETAX.every(k => !sp[k])) && NN_INVEST.every(k => !inp[k]) && !(inp.dcfsa && inp.dcfsa.amount);
+  if (!plain) throw new Error('nnStep3: a dependent without claimedBy on a separate return with pre-tax amounts or investment income (default claimant not worked out by the harness)');
+  const agi = inp.spouses.map(sp => Math.round(Math.max(0, Number(sp.salary) || 0)));
+  return agi[1] > agi[0] ? 1 : 0;
+}
+// Step 1: the dependents on return r (joint, single, hoh: every one; separate: claimedBy, else the default claimant).
+function nnDependentsOn(inp, r) {
+  const deps = Array.isArray(inp.dependents) ? inp.dependents : [];
+  if (inp.filingStatus !== 'separate') return deps;
+  let dflt = null;
+  return deps.filter(d => {
+    const c = d.claimedBy === 0 || d.claimedBy === 1 ? d.claimedBy : (dflt === null ? (dflt = nnDefaultClaimant(inp)) : dflt);
+    return c === r;
+  });
+}
+// Step 6: which person carries return r's amount (null: nobody in w4People).
+function nnCarrier(inp, r) {
+  const st = inp.filingStatus, ppl = nnW4People(inp);
+  if (st === 'separate') return ppl.includes(r) ? r : null;
+  if (st !== 'joint') return ppl.includes(0) ? 0 : null;
+  if (ppl.length === 2) return nnCents(inp.spouses[1].salary) > nnCents(inp.spouses[0].salary) ? 1 : 0;
+  return ppl.length ? ppl[0] : null;
+}
+const nnReturns = inp => (inp.filingStatus === 'separate' ? [0, 1] : [0]);
+// True when some carried return has a dependent, so Step 3 can be above 0 and the rule needs call 0's fed_agi.
+const nnStep3NeedsCall0 = inp => nnReturns(inp).some(r => nnCarrier(inp, r) !== null && nnDependentsOn(inp, r).length > 0);
+// Step 3: I_r from the call 0 result, whole dollars (separate: the return whose spouse is r).
+function nnIncome(inp, call0, r) {
+  if (inp.filingStatus !== 'separate') return call0.values.fed_agi;
+  const rt = (call0.returns || []).find(q => q.spouse === r);
+  return rt ? rt.values.fed_agi : undefined;
+}
+// Steps 1 to 7. Returns { step3: [dollars per spouse index, or undefined for a person without a Form W-4], info: per return }.
+// call0 may be null when nnStep3NeedsCall0 is false (every amount is then 0 whatever I_r is).
+function nnStep3(inp, G, call0) {
+  const ppl = nnW4People(inp), step3 = [undefined, undefined], info = [];
+  ppl.forEach(i => { step3[i] = 0; });
+  nnReturns(inp).forEach(r => {
+    const who = nnCarrier(inp, r), deps = nnDependentsOn(inp, r);
+    const nc = G ? deps.filter(d => Number(d.age) < G.childAgeLimit).length : 0, no = deps.length - nc;
+    const o = { r, carrier: who, nc, no, I: null, L: G ? G.incomeLimit[inp.filingStatus] : null, A: 0 };
+    info.push(o);
+    if (who === null || !G || !deps.length) return;
+    o.I = nnIncome(inp, call0, r);
+    if (typeof o.I !== 'number') throw new Error(`nnStep3: no fed_agi for return ${r} in call 0`);
+    o.A = nnCents(o.I) <= o.L ? nc * G.perChild + no * G.perOtherDependent : 0;
+    step3[who] = o.A / 100;
+  });
+  return { step3, info };
+}
+// Writes the amounts into each person's Form W-4 Step 3 (a copy of the input is not made here).
+function nnFillStep3(inp, step3) {
+  step3.forEach((v, i) => { const ny = inp.spouses[i] && inp.spouses[i].nextYear; if (v !== undefined && ny && ny.w4) ny.w4.step3 = v; });
+  return inp;
+}
+// Call 0 of a scenario: its input with every Step 3 back at the plain 0.
+function nnCall0(inp) {
+  const x = clone(inp);
+  nnW4People(x).forEach(i => { const ny = x.spouses[i].nextYear; if (ny && ny.w4) ny.w4.step3 = 0; });
+  return x;
+}
+const nnG = (P, year) => (P && P[year] && P[year].paycheck && P[year].paycheck.fed ? P[year].paycheck.fed.w4Step3 : undefined);
+// The engine's call 1 input of a scenario built by nnPlain (Step 3 at 0): Step 3 from the engine's PARAMS and its call 0.
+function nnEngineStep3(inp) {
+  if (!nnStep3NeedsCall0(inp)) return nnFillStep3(inp, nnStep3(inp, nnG(E.PARAMS, inp.year), null).step3);
+  let c0;
+  try { c0 = E.computeTaxes(clone(inp)); } catch (e) { return inp; }    // run.js reports a call 0 that threw
+  return nnFillStep3(inp, nnStep3(inp, nnG(E.PARAMS, inp.year), c0).step3);
+}
 const NN_PAY = { same: 'both', raise: 'raise', cut: 'cut' };
 // One household per IT-2104 choice of a separate filer with a New York job (blank, "single", "married"); one otherwise.
-function nnPush(out, R, set, label, o, other) {
+// tweak(inp), when given, changes the drawn household (dependents, pay) before the plain entries are written.
+function nnPush(out, R, set, label, o, other, tweak) {
   const inp = npHousehold(R, Object.assign({ steer: 0 }, o));
+  if (tweak) tweak(inp);
   const sepNy = inp.filingStatus === 'separate' && [0, 1].some(i => inp.spouses[i].workState === 'NY');
   (sepNy ? [null, 'single', 'married'] : [null]).forEach(v => {
     const x = nnPlain(R, clone(inp), v, other);
@@ -3191,11 +3275,89 @@ function nnCases() {
     x.spouses[0].nextYear = { priorSalary: 100000, paychecks: 26, priorWithheld: { fed: 14000, ny: 5720, nj: 2160 }, w4: W4('joint'), it2104: { status: 'married', line1: 0, line3: 0 }, otherStateTax: 'no' };
     x.spouses[1].nextYear = { priorSalary: 72000, paychecks: 24, w4: W4('joint'), njw4: { filingBox: 2, line4: 0, line5: 0 } };
     out.push({ set: 'nynew-cases', label: 'spec 21.11 case N3', input: x }); }
+  // N4: 18.14 case R6 with one dependent age 9 (Step 3 entry only; paychecks are the harness's choice)
+  { const x = H('joint', 'NJ', [spouse('NJ', 330000), spouse('NJ', 270000)], { mortgageInterest: 30000, dependents: [kid(9)] });
+    x.spouses[0].nextYear = { priorSalary: 330000, paychecks: 26, w4: W4('joint'), njw4: { filingBox: 2, line4: 0, line5: 0 } };
+    x.spouses[1].nextYear = { priorSalary: 270000, paychecks: 26, w4: W4('joint'), njw4: { filingBox: 2, line4: 0, line5: 0 } };
+    out.push({ set: 'nynew-cases', label: 'spec 21.11 case N4', input: x }); }
+  return out;
+}
+// nynew-dep: dependents for Form W-4 Step 3 (21.3.1, 21.10 "Generated households include dependents"). Ages around the
+// age limit 17 (students too), counts 0 to 8; incomes at the income limit of every status -1 / at / +1 dollar (and a few
+// dollars and far off); joint couples with equal pay and either one paid more; separate with claimedBy on each spouse and
+// missing (default claimant); head of household; Step 3 so large that the federal amount before Step 4(c) is 0.
+const NN_DEP_AGES = [[0, false], [5, false], [15, false], [16, false], [17, false], [17, true], [18, true], [19, false], [23, true], [24, false], [45, false]];
+const nnDeps = (R, n) => Array.from({ length: n }, () => { const [a, s] = R.pick(NN_DEP_AGES); return kid(a, s); });
+const NN_LIMIT = { joint: 400000, single: 200000, hoh: 200000, separate: 200000 };
+const NN_WORK = ['NY', 'NYY', 'NJ'];
+function nnDep(R) {
+  const out = [];
+  const claim = (deps, how) => deps.forEach((d, k) => { if (how === 'missing') delete d.claimedBy; else d.claimedBy = how === 'mixed' ? k % 2 : how; });
+  const plain = o => Object.assign({ clean: false, route: ['both', 'both'] }, o);   // salary only: fed_agi = the pay
+  // 1. counts 0 to 8, mixed ages, every status and home
+  for (const st of NP_STATUSES) for (let n = st === 'hoh' ? 1 : 0; n <= 8; n++) for (let k = 0; k < 6; k++) {     // hoh needs a dependent
+    const home = R.pick(NP_HOMES), jobs = [R.pick(NN_WORK), nxOne(st) ? 'none' : R.pick(NP_JOBS)];
+    const deps = nnDeps(R, n), how = st === 'separate' ? R.pick([0, 1, 'mixed']) : null;
+    nnPush(out, R, 'nynew-dep', `count ${st} ${home} ${jobs.join('/')} ${n} dependents ages ${deps.map(d => d.age).join(',')}${how === null ? '' : ` claimedBy ${how}`} #${k}`,
+      { status: st, home, jobs, clean: R.chance(0.5) }, null, inp => { inp.dependents = clone(deps); if (how !== null) claim(inp.dependents, how); });
+  }
+  // 2. income at each limit: -1 / at / +1 dollar, and -1000 / +1000, a few households each; joint pay split both ways
+  for (const st of NP_STATUSES) for (const d of [-1000, -1, 0, 1, 1000]) for (let k = 0; k < 6; k++) {
+    const T = NN_LIMIT[st] + d, home = R.pick(NP_HOMES), deps = nnDeps(R, R.int(1, 4));
+    let jobs, sal, how = null;
+    if (st === 'joint') {
+      const one = k === 5;     // one W-4 in the household
+      const a = one ? T : Math.round(T * R.pick([0.5, 0.3, 0.7, 0.45, 0.62]));
+      jobs = [R.pick(NN_WORK), one ? 'none' : R.pick(NN_WORK)]; sal = [a, T - a];
+    } else if (st === 'separate') {
+      const r = k % 2; how = R.pick([0, 1, 'mixed', 'missing']);
+      jobs = [R.pick(NN_WORK), R.pick(NN_WORK)]; sal = r === 0 ? [T, R.int(20000, 400000)] : [R.int(20000, 400000), T];
+    } else { jobs = [R.pick(NN_WORK), 'none']; sal = [T, 0]; }
+    nnPush(out, R, 'nynew-dep', `limit ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} (limit ${d >= 0 ? '+' : ''}${d}) ${deps.length} dependents${how === null ? '' : ` claimedBy ${how}`} #${k}`,
+      plain({ status: st, home, jobs, salaries: sal }), null, inp => { inp.dependents = clone(deps); if (how !== null) claim(inp.dependents, how); });
+  }
+  // 3. joint pay order: equal pay (tie: Spouse 1), Spouse 1 higher, Spouse 2 higher, by a dollar or a cent and by far
+  for (const ord of ['tie', 'first', 'second']) for (let k = 0; k < 24; k++) {
+    const s = R.int(30000, 180000), gap = R.pick([0.01, 1, R.int(2, 40000)]);
+    const sal = ord === 'tie' ? [s, s] : ord === 'first' ? [s + gap, s] : [s, s + gap];
+    const jobs = [R.pick(NN_WORK), R.pick(NN_WORK)], deps = nnDeps(R, R.int(1, 5)), home = R.pick(NP_HOMES);
+    nnPush(out, R, 'nynew-dep', `order joint ${home} ${jobs.join('/')} pay ${sal.join('/')} ${ord} #${k}`,
+      plain({ status: 'joint', home, jobs, salaries: sal, paychecks: [R.pick(['12', '24', '26', '52']), R.pick(['12', '24', '26', '52'])] }), null, inp => { inp.dependents = clone(deps); });
+  }
+  // 4. separate: claimedBy on Spouse 1, on Spouse 2, split, missing (default claimant by the higher pay; equal: Spouse 1),
+  // one spouse not working
+  for (const how of [0, 1, 'mixed', 'missing']) for (let k = 0; k < 24; k++) {
+    const s = R.int(25000, 250000), sal = k % 3 === 0 ? [s, s] : k % 3 === 1 ? [s + R.int(1, 50000), s] : [s, s + R.int(1, 50000)];
+    const jobs = [R.pick(NN_WORK), k % 8 === 7 ? 'none' : R.pick(NN_WORK)], deps = nnDeps(R, R.int(1, 5)), home = R.pick(NP_HOMES);
+    if (jobs[1] === 'none') sal[1] = 0;
+    nnPush(out, R, 'nynew-dep', `separate ${home} ${jobs.join('/')} pay ${sal.join('/')} claimedBy ${how} #${k}`,
+      plain({ status: 'separate', home, jobs, salaries: sal }), null, inp => { inp.dependents = clone(deps); claim(inp.dependents, how); });
+  }
+  // 5. head of household (always a dependent), children only, others only, both
+  for (const mix of ['children', 'others', 'both']) for (let k = 0; k < 16; k++) {
+    const kids = mix === 'others' ? [] : Array.from({ length: R.int(1, 3) }, () => kid(R.int(0, 16)));
+    const oth = mix === 'children' ? [] : Array.from({ length: R.int(1, 3) }, () => kid(R.int(17, 30), R.chance(0.5)));
+    const home = R.pick(NP_HOMES), jobs = [R.pick(NN_WORK), 'none'];
+    nnPush(out, R, 'nynew-dep', `hoh ${home} ${jobs[0]} ${mix} #${k}`, { status: 'hoh', home, jobs, clean: R.chance(0.5) }, null,
+      inp => { inp.dependents = kids.concat(oth); });
+  }
+  // 6. Step 3 above the federal amount for the year: low pay, 6 to 8 children under 17 (single, hoh, separate, joint)
+  for (const st of NP_STATUSES) for (let k = 0; k < 12; k++) {
+    const n = R.int(6, 8), deps = Array.from({ length: n }, () => kid(R.int(0, 16))), home = R.pick(NP_HOMES);
+    const jobs = [R.pick(NN_WORK), nxOne(st) ? 'none' : R.pick(NN_WORK)];
+    const sal = [R.int(20000, 70000), nxOne(st) ? 0 : R.int(10000, 40000)];
+    nnPush(out, R, 'nynew-dep', `zero before 4(c) ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} ${n} children #${k}`,
+      plain({ status: st, home, jobs, salaries: sal, paychecks: [R.pick(['12', '24', '26', '52']), R.pick(['12', '24', '26', '52'])] }), null,
+      inp => { inp.dependents = deps.map(d => Object.assign({}, d)); if (st === 'separate') claim(inp.dependents, 0); });
+  }
   return out;
 }
 function nyNewSets() {
   const R = rng(NN_SEED);
-  return [].concat(nnCases(), nnGrid(R), nnPair(R, 2400), nnEdge(R, 1200), nnFuzz(R, 3000));
+  const all = [].concat(nnCases(), nnGrid(R), nnPair(R, 2400), nnEdge(R, 1200), nnFuzz(R, 3000), nnDep(R));
+  // Form W-4 Step 3 of the plain form from the engine's call 0 (21.3.1, 21.10); run.js rebuilds it for each build
+  all.forEach(s => { s.input = nnEngineStep3(s.input); });
+  return all;
 }
 
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on
@@ -3253,7 +3415,7 @@ function generate(opts) {
   return all;
 }
 
-module.exports = { generate, base, spouse, kid, NJ_LOW_T };
+module.exports = { generate, base, spouse, kid, NJ_LOW_T, nnStep3, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnW4People };
 
 if (require.main === module) {
   // CLI: scenarios.json = JSON array of contract inputs (what ref.py reads on stdin);
