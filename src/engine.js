@@ -3856,7 +3856,7 @@
       } else { f.percentInvalid = true; invalid('nyFlat.percent'); }
     }
     var dv = nyFlat.percentDecimals;
-    if (isBlankEntry(dv)) f.d = typed;
+    if (isBlankEntry(dv)) f.d = f.percentBlank ? 1 : typed;                                  // a blank percent: one decimal
     else if (isFiniteNumber(dv) && Number.isInteger(dv) && dv >= typed && dv <= 4) f.d = dv + 0;
     else { f.dInvalid = true; invalid('nyFlat.percentDecimals'); }
     f.step = f.d === null ? null : B10 ** big(4 - f.d);
@@ -4021,23 +4021,28 @@
       var first = people[ppl[0]], priorAmt = first.ny ? first.ny.priorWithheld.ny : null;
       var info = {};
       flats.forEach(function (p) {
-        var f = p.flat, o = info[p.index] = { W: null, priorBase: null, base: null, gap: B0, code: null };
+        var f = p.flat, o = info[p.index] = { W: null, priorBase: null, base: null, gap: B0, code: null, N: B0, nowKnown: true };
         if (f.wOwn !== null) o.W = f.wOwn;                                                              // 22.4.1
         else if (priorAmt !== null && RO.length === 1 && RO[0] === p) o.W = priorAmt;
         var S = p.ny.priorSalary;
-        if (o.W !== null && f.p !== null && f.p > B0) {
-          o.priorBase = floorDiv(o.W * M, f.p);
-          if (S !== null) {                                                                               // 22.4.2
-            var rd = [], w = bmax(B0, S - f.A0), w2 = bmax(B0, p.S - p.a_k - p.a_h - p.a_f - p.a_s - p.a_d);
-            if (S > B0) rd.push(floorDiv(o.W * M * p.S, f.p * S));
-            if (w > B0) rd.push(floorDiv(o.W * M * w2, f.p * w));
-            if (rd.length) { o.base = rd.reduce(bmin); o.gap = rd.reduce(bmax) - o.base; }
+        var w = S === null ? null : bmax(B0, S - f.A0), w2 = bmax(B0, p.S - p.a_k - p.a_h - p.a_f - p.a_s - p.a_d);
+        o.own = !f.percentBlank && o.W !== null;                                                        // 22.4.2 own base, else 22.4.3 pay base
+        if (o.own) {
+          if (f.p !== null && f.p > B0) {
+            o.priorBase = floorDiv(o.W * M, f.p);
+            if (S !== null) {
+              var rd = [];
+              if (S > B0) rd.push(floorDiv(o.W * M * p.S, f.p * S));
+              if (w > B0) rd.push(floorDiv(o.W * M * w2, f.p * w));
+              if (rd.length) { o.base = rd.reduce(bmin); o.gap = rd.reduce(bmax) - o.base; }
+            }
           }
-        }
-        if (f.percentBlank) o.code = 'FLAT_PERCENT_MISSING';                                           // 22.5.1 checks 1 to 4
-        else if (f.percentInvalid || f.dInvalid) o.code = 'FLAT_ENTRY_INVALID';
-        else if (o.W === null) o.code = 'FLAT_WITHHELD_MISSING';
-        else if (f.p === B0 || o.W === B0 || S === null || o.base === null || o.base === B0) o.code = 'FLAT_BASE_UNKNOWN';
+        } else o.base = w2;
+        if (!f.percentBlank) { if (o.base !== null && f.p !== null) o.N = flatAmount(f.p, o.base); }   // 22.4.4
+        else if (o.W !== null && S !== null && w > B0) o.N = floorDiv(o.W * w2, w);
+        else o.nowKnown = false;
+        if (f.percentInvalid || f.dInvalid) o.code = 'FLAT_ENTRY_INVALID';                              // 22.5.1 checks 2 and 4
+        else if (o.own ? (f.p === B0 || o.W === B0 || S === null || o.base === null || o.base === B0) : o.base === B0) o.code = 'FLAT_BASE_UNKNOWN';
       });
       flats.some(function (p) {
         if (!info[p.index].code) return false;
@@ -4056,20 +4061,27 @@
         tableRoute = t.exactBlockedBy === null ? 'EXACT' : t.simpleBlockedBy === null ? 'SIMPLE' : 'NONE';
       }
       var sumW = flats.reduce(function (sum, p) { return sum + (info[p.index].W || B0); }, B0);
-      if (t.flatBlockedBy === null && tableRoute === 'SIMPLE' && sumW > priorAmt) t.flatBlockedBy = 'FLAT_WITHHELD_ABOVE_TOTAL';
+      if (t.flatBlockedBy === null && tableRoute === 'SIMPLE') {
+        flats.some(function (p) {                                                                       // check 5a
+          if (info[p.index].W !== null) return false;
+          t.flatBlockedBy = 'FLAT_WITHHELD_NEEDED'; t.flatBlockedSpouse = p.index; return true;
+        });
+        if (t.flatBlockedBy === null && sumW > priorAmt) t.flatBlockedBy = 'FLAT_WITHHELD_ABOVE_TOTAL';  // check 5
+      }
 
-      function flatOut(p, now, target, write) {
-        var f = p.flat, o = info[p.index], blocked = now === null;
+      function flatOut(p, blocked, target, write) {
+        var f = p.flat, o = info[p.index], now = blocked || !o.nowKnown ? null : o.N;
         fields[p.index].flat = {
           percentNow: f.p === null ? null : Number(f.p), decimals: f.d, step: f.step === null ? null : Number(f.step),
           priorWithheld: o.W === null ? null : Number(o.W), priorBase: o.priorBase === null ? null : Number(o.priorBase),
-          base: o.base === null ? null : Number(o.base), baseGap: blocked ? 0 : Number(o.gap),
-          takenOutNow: blocked ? null : Number(now), target: target === null ? null : Number(target),
-          percentWrite: write === null ? null : Number(write), takenOutAfter: blocked ? null : Number(write === null ? now : flatAmount(write, o.base)) };
+          base: o.base === null ? null : Number(o.base), baseGap: blocked ? 0 : Number(o.gap), nowKnown: o.nowKnown,
+          takenOutNow: now === null ? null : Number(now), target: target === null ? null : Number(target),
+          percentWrite: write === null ? null : Number(write),
+          takenOutAfter: write !== null ? Number(flatAmount(write, o.base)) : now === null ? null : Number(now) };
       }
       function noPlan() {
         t.status = 'NO_PLAN'; t.route = 'NONE';
-        flats.forEach(function (p) { flatOut(p, null, null, null); });
+        flats.forEach(function (p) { flatOut(p, true, null, null); });
       }
       if (t.flatBlockedBy !== null || tableRoute === 'NONE') { noPlan(); return; }
 
@@ -4083,26 +4095,26 @@
           gapSum += (hi - lo) * Pb;
         });
       } else if (tableRoute === 'SIMPLE') Ctable = priorAmt - sumW;
-      var now = {}, C = Ctable, tolSum = B0;
+      var C = Ctable, tolSum = B0;
       flats.forEach(function (p) {
         var o = info[p.index];
-        now[p.index] = flatAmount(p.flat.p, o.base);
-        C += now[p.index];
+        C += o.N;                                                                                       // N_i, 22.4.4
         tolSum += ceilDiv(p.flat.step * o.base, M);
       });
       var projected = floorDiv(C + B50, B100), balance = T - projected;
 
-      // 22.5.3 the percent to set.
+      // 22.5.3 the percent to set. A blank-percent return never stops at step 1 (Flat percent 8).
+      var blankReturn = flats.some(function (p) { return p.flat.percentBlank; });
       var s = {}, target = {}, qs = {};
       flats.forEach(function (p) { s[p.index] = B0; target[p.index] = null; qs[p.index] = p.flat.p; });
-      if (balance !== B0) {
+      if (balance !== B0 || blankReturn) {
         var mag = balance < B0 ? -balance : balance, sign = balance < B0 ? -B1 : B1;
-        var split = nextSplit(mag, flats, a === null ? flats.map(function (p) { return p.S; }) : [big(a), big(10000 - a)]);
+        var split = balance === B0 ? null : nextSplit(mag, flats, a === null ? flats.map(function (p) { return p.S; }) : [big(a), big(10000 - a)]);
         var above = null;
         flats.forEach(function (p) {
           var o = info[p.index], step = p.flat.step;
-          s[p.index] = sign * split[p.index];
-          var G = target[p.index] = now[p.index] + B100 * s[p.index];
+          s[p.index] = split === null ? B0 : sign * split[p.index];
+          var G = target[p.index] = o.N + B100 * s[p.index];
           var k = G <= B0 ? B0 : ceilDiv((B2 * G - B1) * M, B2 * step * o.base);
           qs[p.index] = k * step;
           if (above === null && qs[p.index] > M) above = p.index;
@@ -4119,23 +4131,33 @@
       }
       var writes = {};
       flats.forEach(function (p) { writes[p.index] = null; fields[p.index].share = Number(s[p.index]); });
-      if (balance === B0) {
+      if (balance === B0 && !blankReturn) {                                                            // step 1
         t.status = 'BALANCED'; t.balanceAfter = 0;
       } else {
-        var C2 = Ctable;
+        var C2 = Ctable;                                                                                 // step 5
         flats.forEach(function (p) { C2 += flatAmount(qs[p.index], info[p.index].base); });
         var after = T - floorDiv(C2 + B50, B100);
-        if (balance > B0 || after > balance) {
+        if (balance > B0 || (balance < B0 && after > balance)) {                                        // steps 6a, 6b
           t.status = balance > B0 ? 'INCREASE' : 'DECREASE';
           t.balanceAfter = Number(after);
-          flats.forEach(function (p) { if (qs[p.index] !== p.flat.p) writes[p.index] = qs[p.index]; });
-        } else {
+          flats.forEach(function (p) { if (p.flat.percentBlank || qs[p.index] !== p.flat.p) writes[p.index] = qs[p.index]; });
+        } else if (!blankReturn) {                                                                       // step 6c
           t.status = 'OVER_WITHHELD'; t.reason = 'UNDER_A_STEP'; t.balanceAfter = Number(balance);
+        } else {                                                                                         // step 6d
+          var Ck = Ctable;
+          flats.forEach(function (p) {
+            if (p.flat.percentBlank) { writes[p.index] = qs[p.index]; Ck += flatAmount(qs[p.index], info[p.index].base); }
+            else Ck += info[p.index].N;
+          });
+          var afterK = T - floorDiv(Ck + B50, B100);
+          t.balanceAfter = Number(afterK);
+          if (afterK === B0) t.status = 'BALANCED';
+          else { t.status = 'OVER_WITHHELD'; t.reason = 'UNDER_A_STEP'; }
         }
       }
       flats.forEach(function (p) {
         if (writes[p.index] !== null) fields[p.index].line = 'NY_FLAT_PERCENT';
-        flatOut(p, now[p.index], target[p.index], writes[p.index]);
+        flatOut(p, false, target[p.index], writes[p.index]);
       });
     }
 
