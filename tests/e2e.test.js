@@ -1652,7 +1652,8 @@ function checkHsa(dom, input, eng, label) {
         await page.fill(Object.assign({ year: 2026, deps: [] }, sc));
         if (sc.status) await page.click('#fs-' + sc.status);
         await page.click('#tab-next'); await page.settle();
-        await page.evalJs("['nx-forms', 'nx-more'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
+        // page.fill opened every fold, these too; a fresh page has them closed (checked in tests/ui.test.js).
+        await page.evalJs("['nx-forms', 'nx-more', 's0-nx-flat-fold', 's1-nx-flat-fold'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
         await page.settle();
         for (const [id, v] of Object.entries(sc.next)) await page.type(id, v);
         for (const [id, v] of Object.entries(sc.forms)) if (/-(status|step2|box|rate|other)$/.test(id)) await page.choose(id, v); else await page.type(id, v);

@@ -1236,7 +1236,7 @@
   // Spec 22.8 P1 to P3: the fixed-percent option, in a fold that is closed until the box is checked.
   function nxFlatHtml(i) {
     var p = 's' + i + '-nx-flat', sr = '<span class="sr">' + (i === 0 ? 'You' : 'Your spouse') + ', </span>';
-    return '<details class="nx-flat-fold" id="' + p + '-fold"><summary id="' + p + '-sum">Less common: my payroll takes a fixed percent for New York State tax</summary>' +
+    return '<details class="nx-flat-fold" id="' + p + '-fold" data-open-key="' + p + '-fold"><summary id="' + p + '-sum">Less common: my payroll takes a fixed percent for New York State tax</summary>' +
       '<div class="nx-flat-body"><div class="field"><label class="check-inline" for="' + p + '"><input type="checkbox" id="' + p + '" aria-describedby="' + p + '-hint">' +
       'My payroll takes a fixed percent of my pay for New York State tax</label>' +
       '<span class="hint" id="' + p + '-hint">Only if your payroll does not use New York\'s tables for you and lets you set a percent of pay instead.</span></div>' +
@@ -2802,7 +2802,8 @@
       // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
       Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
     }
-    ['nx-forms', 'nx-amounts', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
+    ['nx-forms', 'nx-amounts', 'nx-more', 's0-nx-flat-fold', 's1-nx-flat-fold'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
+    nxFlatWasOn = [false, false];   // 22.8 P1: a checked box opens its fold again on loading
   }
   function restoreState() {
     var data = readSaved();
