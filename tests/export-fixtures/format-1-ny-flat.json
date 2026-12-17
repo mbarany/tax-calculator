@@ -1,0 +1,44 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-17",
+  "years": {
+    "2025": {
+      "filing": "single",
+      "home": "NJ",
+      "you": {
+        "work": "NY",
+        "salary": 200000,
+        "k401": 10000,
+        "nextYear": {
+          "pay": 210000,
+          "paychecks": 26,
+          "nyFlat": { "on": true, "percent": 5.25, "percentDecimals": 2 }
+        }
+      },
+      "withheld": { "fed": 36000, "ny": 9975 }
+    },
+    "2026": {
+      "filing": "joint",
+      "home": "NJ",
+      "you": {
+        "work": "NY",
+        "salary": 150000,
+        "nextYear": {
+          "paychecks": 26,
+          "nyFlat": { "on": true, "percent": 5, "percentDecimals": 2, "priorWithheld": 7200 }
+        }
+      },
+      "spouse": {
+        "work": "NY",
+        "salary": 100000,
+        "nextYear": {
+          "paychecks": 26,
+          "w4": { "status": "joint" },
+          "it2104": { "status": "married", "line1": 0 }
+        }
+      },
+      "withheld": { "fed": 40000, "ny": 12000 }
+    }
+  }
+}

@@ -192,6 +192,19 @@ NY10 proves what the button relies on: with every form at the plain entries, the
 
 Run state on 2026-12-16, with the state form boxes: `node tests/vectors.test.js` 6,468 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 8,136 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 264 passed, 0 failed; `node tests/e2e.test.js` 176 passed, 0 failed; `node tests/diff/run.js` 307,625 of 307,625 households agree, every invariant holds; `nynew-*` 16,871 households, with NY10 items 10 to 15 (the state rules) checked on all of them.
 
+## New York State tax as a fixed percent of pay
+
+State in the repo on 2026-12-17. Rules: `docs/spec.md` section 22; choices: `docs/decisions.md` Flat percent 1 to 7; research: `research/40`. No outside tool takes a payroll's fixed percent, so the evidence is the worked cases of spec 22.11 and the two builds.
+
+| Check | Result | Source |
+|---|---|---|
+| Set `plan-nyflat` (seed 20421217) | 8,808 of 8,808 generated households agree on every key, `flat` and `flatBlockedBy` included; every status and home, one or two New York jobs, the option on and off, percents blank, 0, whole, 1 to 4 decimals, 100 and invalid; every route, status and blocked code of 22.5 reached in both builds | `tests/diff/report.md`, section "New York State tax as a fixed percent of pay" |
+| Invariants NF1 to NF7, both builds | All hold (NF1 with the option removed and with it set to false, NF4 on raised pay and raised percents, NF6 by swapping the spouses); NY1 to NY9 also run on this set | same |
+| Worked cases 19 to 24 | Every value spec 22.11 prints matches in both builds | same |
+| Page | `tests/ui.test.js`: the fold and its boxes, the input sent only while checked, cases 19 to 24 through the page (the short list, the table row, the notes, the two-decimal hint, every blocked fill-in line), the big answer naming the percent's decimals (22.8 P13), the button leaving a flat person no New York State entry, save and export. `tests/e2e.test.js`: cases 19 and 22 typed into the real page, every shown number the engine's | `tests/ui.test.js`, `tests/e2e.test.js` |
+
+Run state on 2026-12-17: `node tests/vectors.test.js` 9,178 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 8,598 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 276 passed, 0 failed; `node tests/e2e.test.js` 178 passed, 0 failed; `node tests/diff/run.js` 316,433 of 316,433 households agree, every invariant holds.
+
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
 Since 2026-12-14 `node tests/diff/run.js` fails (exit 1) on any mismatching household, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"). Before, it failed only when the run itself crashed, so a disagreement or a broken invariant passed and showed only in the report (`docs/decisions.md` 2026-12-14).

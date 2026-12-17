@@ -4,6 +4,7 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 ## Open questions
 
+- **New York State tax as a fixed percent of pay (Flat percent).** No official New York source names an employee-chosen percent of pay as a withholding method; another method needs the Tax Department's permission "in special situations" (`research/40`). Open: whether a given employer has that permission, what pay the payroll applies the percent to (the plan takes the smaller of two readings), how such a payroll figures a Yonkers resident's amount, and a percent changed during the year (`docs/spec.md` 22.10).
 - **State allowances and the rate letter (State allowances).** `research/39` leaves open what an NJ-W4 line 4 allowance may stand for and how a couple divides them (the first to settle), whether New York's nonwage reduction applies to a nonresident's investment income, whether credits the worksheet does not list count on line 14, lines 7, 9 and 17, one allowance more with a small line 3 extra, exempt certificates, the NJ-W4 chart at a New York home and its two wage readings, the worksheet for a nonresident, and splitting a couple's count when the higher-paid job reaches zero withholding (`docs/spec.md` 21.9 items 14 to 24). Each takes the cautious default: the lower count or no letter.
 - **Federal Step 3 above the printed amount (Near zero).** `research/38` leaves open whether Step 3 may offset Additional Medicare taken out but not owed, whether the 31.3402(m)-1(e)(1) cap applies to credits other than the child tax credit, and whether the Estimator's "$0 refund" method is stated for next year's form (`docs/spec.md` 21.9 items 9 to 12). The page keeps the extra Medicare as a refund, counts only the child tax credit and credit for other dependents, and uses the balance only as a ceiling.
 - **New York 2026 donations and the federal 0.5% floor.** Default: floor not applied (`ny2026CharityUsesFederalFloor: false`), based on Tax Law 615(a) and IT-196 line 16 copying federal Schedule A line 11. Unconfirmed: New York has published no 2026 forms (`research/05`). The outside tools split on it for 2026 (`research/26` section 6, class C).
@@ -27,6 +28,40 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 - **Plan for next year, simple view: what is not covered.** `docs/spec.md` 20.9 and S26. The exact route needs both spouses' forms for a tax both have when one spouse's pay changes (the joint withheld total cannot be split exactly; Simple plan 6); Yonkers pay below the last Method 7 line, and a New York employer that does take New Jersey tax out, fall back to the simple route only while pay is unchanged. Provisional item 22 now names only the 2027 IT-2104-I instructions PDF as unpublished (Simple plan 13).
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
+
+## 2026-12-17: Flat percent
+
+Owner: his employer does not use New York's withholding table for him; his payroll lets him set a flat percent of pay as New York State tax (5.5% this year). The plan for next year assumed the table and Form IT-2104, so it showed a New York refund he will not get and gave no percent to enter. He approved a per-person option, "My payroll takes a fixed percent of my pay for New York State tax", with the plan giving the percent to enter so New York State tax ends at about zero. Rules: `docs/spec.md` section 22. Research: `research/40` (F1 to F5).
+
+### 2026-12-17: Flat percent 1. In the engine's plan, not on the page
+
+The option changes the plan's New York State "taken out", its balance and the big answer, so it is an input of `planNextYear` (`spouses[i].nextYear.nyFlat`) and new keys of `nextYearPlan`, computed by both builds and compared by the harness (set `plan-nyflat`). A page-only overlay would contradict `nextYearPlan`. Cleaning sits in the plan's own cleaning step (20.4.1), not in `prepare`: `prepare` never reads `nextYear`, which is what NY1 and NY2 rest on. With the option off nowhere, every output is byte-identical (NF1).
+
+### 2026-12-17: Flat percent 2. The percent to set, rounded up to the person's own precision
+
+q = the smallest multiple of one step of the precision the person typed (5.5 gives steps of 0.1%) whose amount on next year's base covers the target, in exact integers (22.5.3). Rounded up so no tax is left to pay; what comes back is at most one step's worth (`tolerance`). The precision is sent as `percentDecimals`, because "5.50" and "5.5" are the same number.
+
+### 2026-12-17: Flat percent 3. The base from the person's own entries; the smaller of two readings
+
+The page does not guess what pay the payroll applies the percent to. This year's base is this year's New York State tax taken out of that person's pay divided by this year's percent, an exact consequence of the person's entries. It is carried to next year by the change in pay, read two ways: gross pay (S'/S) and pay after the amounts taken out before tax (w'/w, the New York paycheck wage of 20.5.1 per year). Nothing says which the payroll uses, so the smaller next-year base is taken: it gives the higher percent, so either way no tax is left to pay, and the page states the most that can come back because of it (22.8 P9).
+
+### 2026-12-17: Flat percent 4. Who takes the change on a return with a table job too
+
+Only the percent people take the change for New York State; a table job's IT-2104 line 3 is not changed on such a return. A percent moves both up and down with no floor at an extra amount of 0, so one place takes the whole change. Two percent people split it by the existing rule (16.7.4 with 20.5.3's weights). The household's "Tax already taken out" is never split by pay: this year's tax for the percent person comes from that person's own box, or from the household box only when that person is the only one whose employer can take New York State tax out (22.4.1).
+
+On a tax with status `NO_PLAN` (for example a return blocked by check 6, `FLAT_ABOVE_ALL_PAY`), `share` is 0 for every person, whether or not step 2 of 22.5.3 made a split (`docs/spec.md` 22.6; the engine already did this, and the independent check found the text unclear).
+
+### 2026-12-17: Flat percent 5. What the page says about the arrangement
+
+Searched NYS-50 (12/26), NYS-50-T-NYS (1/27), the 2027 IT-2104 and its instructions, and the Department's text of 20 NYCRR 171.4(a) (`research/40`). Nothing official covers an employee-chosen percent of pay in place of the tables: the regulation lists three methods, all with the employee's IT-2104, and "In case of special situations, however, an employer may apply to the Commissioner of Taxation and Finance for permission to use another method" (F5); NYS-50 part P says the same (F1). No "substantially the same amount" method rule was found; the only such words are Tax Law 671(a)(1)'s general duty as NYS-50 quotes it. So the page never calls the percent official or allowed: it says the percent is what the person's payroll offers and that the page only works out the percent that covers the tax (22.8 P4).
+
+### 2026-12-17: Flat percent 6. New York City and Yonkers keep their rules
+
+Only New York State tax uses the percent. New York City has its own tables. For a Yonkers resident NYS-50 lets an employer take 16.75% of "the New York State withholding amount", which for such a payroll might be the percent amount, but no source says so; the Yonkers amount stays on the State table with IT-2104 line 1 (19.7), and the button writes line 1 as 0 for that person at a Yonkers home instead of searching it (22.9 B11, B12). Open point 22.10 item 3.
+
+### 2026-12-17: Flat percent 7. The big answer names the percent's decimals
+
+With the option on, the big answer could say "as close to even as whole dollars per paycheck allow" when the only thing left coming back was the percent's rounding step, which is not a per-paycheck dollar amount. Every change to New York State tax on such a return goes to the percent (22.5.2), so a refund left on that tax comes from the percent's decimals; a refund on any other tax still comes from whole dollars per paycheck. The sentence names whichever kinds are present (22.8 P13). With the option off the wording is unchanged.
 
 ## 2026-12-16: State allowances
 
