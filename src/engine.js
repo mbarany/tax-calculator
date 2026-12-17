@@ -3832,6 +3832,42 @@
     return c;
   }
 
+  // Spec 22.2, 22.3: the fixed-percent option of one person (workState "NY", on the returns). Null when the
+  // option is off (`on` not exactly true): then nothing else of nyFlat is read and no warning is given (NF1).
+  var FLAT_MILLION = BigInt(1000000);
+  function cleanNyFlat(nyFlat, tag, warn) {
+    if (!isJsonObject(nyFlat) || nyFlat.on !== true) return null;
+    function prior(v, path) {
+      if (isBlankEntry(v)) return null;
+      if (!isFiniteNumber(v)) { warn(tag + ' next-year ' + path + ' is not a number; left blank.'); return null; }
+      if (v < 0) { warn(tag + ' next-year ' + path + ' was negative; set to 0.'); return B0; }
+      return toCentsInt(v);
+    }
+    function invalid(path) { warn(tag + ' next-year ' + path + ' is not valid; that form is not used.'); }
+    var f = { p: null, percentBlank: false, percentInvalid: false, d: null, dInvalid: false };
+    var v = nyFlat.percent, typed = 0;
+    if (isBlankEntry(v)) f.percentBlank = true;
+    else {
+      var m = isFiniteNumber(v) && v >= 0 && v <= 100 ? /^(\d+)(?:\.(\d{1,4}))?$/.exec(String(v)) : null;
+      if (m) {
+        var frac = m[2] || '';
+        typed = frac.length;
+        f.p = big(m[1]) * big(10000) + big((frac + '0000').slice(0, 4));    // millionths of pay, from the decimal string
+      } else { f.percentInvalid = true; invalid('nyFlat.percent'); }
+    }
+    var dv = nyFlat.percentDecimals;
+    if (isBlankEntry(dv)) f.d = typed;
+    else if (isFiniteNumber(dv) && Number.isInteger(dv) && dv >= typed && dv <= 4) f.d = dv + 0;
+    else { f.dInvalid = true; invalid('nyFlat.percentDecimals'); }
+    f.step = f.d === null ? null : B10 ** big(4 - f.d);
+    f.wOwn = prior(nyFlat.priorWithheld, 'nyFlat.priorWithheld');
+    var a0 = prior(nyFlat.priorPreTax, 'nyFlat.priorPreTax');
+    f.A0 = a0 === null ? B0 : a0;
+    return f;
+  }
+  // Spec 22.4.3: F(q) = roundHalfUp(q x B', 1,000,000) cents.
+  function flatAmount(q, base) { return (B2 * q * base + FLAT_MILLION) / (B2 * FLAT_MILLION); }
+
   // Spec 16.7.4 with explicit weights (20.5.3: next year's salary in cents, or a and 10,000 - a).
   function nextSplit(D, E, weights) {
     var d = {};
@@ -3867,6 +3903,7 @@
                             a_h: cents(c.healthPremiums), a_f: cents(c.healthFsa), a_s: cents(c.hsa), a_d: cents(c.dcfsa) };
       p.working = p.workState !== 'none';
       p.ny = cleanNextYear(c.nextYear, spouseTag(i), warn);
+      p.flat = p.ny !== null && p.workState === 'NY' ? cleanNyFlat(c.nextYear.nyFlat, spouseTag(i), warn) : null;   // 22.2
       p.P = p.ny ? p.ny.paychecks : null;
       p.N = p.P !== null && NEXT_TABLE_N[p.P] !== undefined ? NEXT_TABLE_N[p.P] : null;
       p.unchanged = !p.working || (p.ny !== null && p.ny.priorSalary !== null && p.ny.priorSalary === p.S);
@@ -3973,6 +4010,135 @@
     }
 
     var x = {};   // x[i][j]: the reading used per paycheck, for 20.5.8
+
+    // Spec 22.4 to 22.6: `ny` on a return with a flat person. t and fields are the TaxNext and FieldNext rows as
+    // the caller built them; RO are all R/O people for `ny` on the return, flat and table.
+    function planFlatNy(t, fields, ppl, work, roles, RO, T) {
+      var M = FLAT_MILLION;
+      t.flatBlockedBy = null; t.flatBlockedSpouse = null;
+      var flats = work.filter(function (p) { return p.flat; });
+      var tableRO = RO.filter(function (p) { return !p.flat; });
+      var first = people[ppl[0]], priorAmt = first.ny ? first.ny.priorWithheld.ny : null;
+      var info = {};
+      flats.forEach(function (p) {
+        var f = p.flat, o = info[p.index] = { W: null, priorBase: null, base: null, gap: B0, code: null };
+        if (f.wOwn !== null) o.W = f.wOwn;                                                              // 22.4.1
+        else if (priorAmt !== null && RO.length === 1 && RO[0] === p) o.W = priorAmt;
+        var S = p.ny.priorSalary;
+        if (o.W !== null && f.p !== null && f.p > B0) {
+          o.priorBase = floorDiv(o.W * M, f.p);
+          if (S !== null) {                                                                               // 22.4.2
+            var rd = [], w = bmax(B0, S - f.A0), w2 = bmax(B0, p.S - p.a_k - p.a_h - p.a_f - p.a_s - p.a_d);
+            if (S > B0) rd.push(floorDiv(o.W * M * p.S, f.p * S));
+            if (w > B0) rd.push(floorDiv(o.W * M * w2, f.p * w));
+            if (rd.length) { o.base = rd.reduce(bmin); o.gap = rd.reduce(bmax) - o.base; }
+          }
+        }
+        if (f.percentBlank) o.code = 'FLAT_PERCENT_MISSING';                                           // 22.5.1 checks 1 to 4
+        else if (f.percentInvalid || f.dInvalid) o.code = 'FLAT_ENTRY_INVALID';
+        else if (o.W === null) o.code = 'FLAT_WITHHELD_MISSING';
+        else if (f.p === B0 || o.W === B0 || S === null || o.base === null || o.base === B0) o.code = 'FLAT_BASE_UNKNOWN';
+      });
+      flats.some(function (p) {
+        if (!info[p.index].code) return false;
+        t.flatBlockedBy = info[p.index].code; t.flatBlockedSpouse = p.index; return true;
+      });
+
+      // The table part (20.4.3 over the table R/O people only).
+      var tableRoute = 'FLAT';
+      if (tableRO.length) {
+        for (var q = 0; q < tableRO.length; q++) {
+          var code = exactBlock(tableRO[q], 'ny', roles[tableRO[q].index]);
+          if (code) { t.exactBlockedBy = code; t.exactBlockedSpouse = code === 'NO_TABLES' ? null : tableRO[q].index; break; }
+        }
+        if (!ppl.every(function (i) { return people[i].flat || people[i].unchanged; })) t.simpleBlockedBy = 'PAY_CHANGED';
+        else if (priorAmt === null) t.simpleBlockedBy = 'PRIOR_WITHHELD_BLANK';
+        tableRoute = t.exactBlockedBy === null ? 'EXACT' : t.simpleBlockedBy === null ? 'SIMPLE' : 'NONE';
+      }
+      var sumW = flats.reduce(function (sum, p) { return sum + (info[p.index].W || B0); }, B0);
+      if (t.flatBlockedBy === null && tableRoute === 'SIMPLE' && sumW > priorAmt) t.flatBlockedBy = 'FLAT_WITHHELD_ABOVE_TOTAL';
+
+      function flatOut(p, now, target, write) {
+        var f = p.flat, o = info[p.index], blocked = now === null;
+        fields[p.index].flat = {
+          percentNow: f.p === null ? null : Number(f.p), decimals: f.d, step: f.step === null ? null : Number(f.step),
+          priorWithheld: o.W === null ? null : Number(o.W), priorBase: o.priorBase === null ? null : Number(o.priorBase),
+          base: o.base === null ? null : Number(o.base), baseGap: blocked ? 0 : Number(o.gap),
+          takenOutNow: blocked ? null : Number(now), target: target === null ? null : Number(target),
+          percentWrite: write === null ? null : Number(write), takenOutAfter: blocked ? null : Number(write === null ? now : flatAmount(write, o.base)) };
+      }
+      function noPlan() {
+        t.status = 'NO_PLAN'; t.route = 'NONE';
+        flats.forEach(function (p) { flatOut(p, null, null, null); });
+      }
+      if (t.flatBlockedBy !== null || tableRoute === 'NONE') { noPlan(); return; }
+
+      // 22.5.2 projection and balance.
+      var Ctable = B0, gapSum = B0, xs = {};
+      if (tableRoute === 'EXACT') {
+        tableRO.forEach(function (p) {
+          var rd = readings(p, 'ny', roles[p.index]), lo = rd.reduce(bmin), hi = rd.reduce(bmax), Pb = big(p.P);
+          xs[p.index] = lo;
+          Ctable += lo * Pb;
+          gapSum += (hi - lo) * Pb;
+        });
+      } else if (tableRoute === 'SIMPLE') Ctable = priorAmt - sumW;
+      var now = {}, C = Ctable, tolSum = B0;
+      flats.forEach(function (p) {
+        var o = info[p.index];
+        now[p.index] = flatAmount(p.flat.p, o.base);
+        C += now[p.index];
+        tolSum += ceilDiv(p.flat.step * o.base, M);
+      });
+      var projected = floorDiv(C + B50, B100), balance = T - projected;
+
+      // 22.5.3 the percent to set.
+      var s = {}, target = {}, qs = {};
+      flats.forEach(function (p) { s[p.index] = B0; target[p.index] = null; qs[p.index] = p.flat.p; });
+      if (balance !== B0) {
+        var mag = balance < B0 ? -balance : balance, sign = balance < B0 ? -B1 : B1;
+        var split = nextSplit(mag, flats, a === null ? flats.map(function (p) { return p.S; }) : [big(a), big(10000 - a)]);
+        var above = null;
+        flats.forEach(function (p) {
+          var o = info[p.index], step = p.flat.step;
+          s[p.index] = sign * split[p.index];
+          var G = target[p.index] = now[p.index] + B100 * s[p.index];
+          var k = G <= B0 ? B0 : ceilDiv((B2 * G - B1) * M, B2 * step * o.base);
+          qs[p.index] = k * step;
+          if (above === null && qs[p.index] > M) above = p.index;
+        });
+        if (above !== null) { t.flatBlockedBy = 'FLAT_ABOVE_ALL_PAY'; t.flatBlockedSpouse = above; noPlan(); return; }   // check 6
+      }
+      t.route = tableRoute;
+      t.projected = Number(projected);
+      t.balance = Number(balance);
+      t.tolerance = Number(ceilDiv(tolSum, B100));
+      if (tableRoute === 'EXACT') {
+        t.readingGap = Number(ceilDiv(gapSum, B100));
+        Object.keys(xs).forEach(function (i) { (x[i] = x[i] || {}).ny = xs[i]; });
+      }
+      var writes = {};
+      flats.forEach(function (p) { writes[p.index] = null; fields[p.index].share = Number(s[p.index]); });
+      if (balance === B0) {
+        t.status = 'BALANCED'; t.balanceAfter = 0;
+      } else {
+        var C2 = Ctable;
+        flats.forEach(function (p) { C2 += flatAmount(qs[p.index], info[p.index].base); });
+        var after = T - floorDiv(C2 + B50, B100);
+        if (balance > B0 || after > balance) {
+          t.status = balance > B0 ? 'INCREASE' : 'DECREASE';
+          t.balanceAfter = Number(after);
+          flats.forEach(function (p) { if (qs[p.index] !== p.flat.p) writes[p.index] = qs[p.index]; });
+        } else {
+          t.status = 'OVER_WITHHELD'; t.reason = 'UNDER_A_STEP'; t.balanceAfter = Number(balance);
+        }
+      }
+      flats.forEach(function (p) {
+        if (writes[p.index] !== null) fields[p.index].line = 'NY_FLAT_PERCENT';
+        flatOut(p, now[p.index], target[p.index], writes[p.index]);
+      });
+    }
+
     var returnsOut = layout.returns.map(function (ppl, r) {
       var vals = args.returns[r] || {};
       function v(k) { return big(vals[k] || 0); }
@@ -4000,6 +4166,7 @@
           ppl.forEach(function (i) { fields[i].paychecks = 0; });                                   // 20.4.3, Simple plan 14
           finish(); return;
         }
+        if (j === 'ny' && work.some(function (p) { return p.flat; })) { planFlatNy(t, fields, ppl, work, roles, RO, T); finish(); return; }
 
         // 20.4.3 routes.
         for (var q = 0; q < RO.length; q++) {
@@ -4100,7 +4267,8 @@
       var p = people[i];
       if (!p.working || !p.eSum || p.eSum <= B0) return;
       var r = layout.returns.findIndex(function (ppl) { return ppl.indexOf(i) >= 0; });
-      var mine = HELPER_TAXES.filter(function (j) { return helperRole(p, j, H).kind !== null; });
+      // 22.6: a flat person's `ny` has no e_i and is not counted.
+      var mine = HELPER_TAXES.filter(function (j) { return helperRole(p, j, H).kind !== null && !(j === 'ny' && p.flat); });
       var allExact = mine.every(function (j) { return returnsOut[r][j].route === 'EXACT'; });
       var xSum = mine.reduce(function (sum, j) { return sum + ((x[i] && x[i][j]) || B0); }, B0);
       if (allExact && p.eSum * B100 + xSum > p.g) warn(spouseTag(i) + ' extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly.');
