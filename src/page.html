@@ -414,12 +414,15 @@
   .nx-fold { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .nx-fold > summary { font-weight: 600; }
   .nx-fold > .hint { margin: 6px 0 0; }
-  .nx-flat-fold { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
-  .nx-flat-fold > summary { font-weight: 600; font-size: 0.92rem; cursor: pointer; }
-  .nx-flat-body { margin-top: 8px; }
-  .nx-flat-body .field label.check-inline { white-space: normal; align-items: flex-start; }
-  .nx-flat-body .field label.check-inline input { flex: 0 0 auto; margin-top: 2px; }
+  .nx-flat { margin-top: 12px; }
+  .nx-flat-switch { margin: 0 0 6px; padding: 0; border: 0; min-width: 0; }
+  .nx-flat-switch > legend { padding: 0; margin: 0 0 4px; font-size: 0.9rem; font-weight: 600; }
+  .nx-flat-switch > .hint { display: block; margin: 0 0 6px; }
+  .nx-flat-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  @media (min-width: 600px) { .nx-flat-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .nx-flat-choices .fs-choice { font-size: 0.92rem; }
   .nx-flat-boxes { display: grid; gap: 10px; margin-top: 8px; }
+  @media (min-width: 600px) { .nx-flat-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nx-flat-boxes > .nx-flat-says { grid-column: 1 / -1; } }
   .nx-flat-says { margin: 0; }
   .nx-flat-hint { margin: 6px 0 0; }
   .nx-flat-it { margin: 6px 0; color: var(--muted); font-size: 0.9rem; }
@@ -1214,7 +1217,7 @@
       '<div class="nx-form" id="' + p + 'w4"><h4 class="nx-form-name">Form W-4</h4><div class="nx-grid">' +
         nxField(i, 'w4-status', 'select', { wide: true }) + nxField(i, 'w4-step2', 'select') +
         nxField(i, 'w4-step3', 'money') + nxField(i, 'w4-step4a', 'money') + nxField(i, 'w4-step4b', 'money') +
-        nxField(i, 'w4-step4c', 'money') + '</div></div>' +
+        nxField(i, 'w4-step4c', 'money') + '</div></div>' + nxFlatHtml(i) +
       '<div class="nx-form" id="' + p + 'it"><h4 class="nx-form-name">Form IT-2104</h4><div class="nx-grid">' +
         nxField(i, 'it-status', 'select', { wide: true }) +
         nxField(i, 'it-line1', 'whole', { ph: 'Allowances', words: 'Allowances' }) + nxField(i, 'it-line2', 'whole', { ph: 'Allowances', words: 'Allowances' }) +
@@ -1231,15 +1234,19 @@
         '<span class="hint" id="' + p + 'other-hint">Look for it on your pay stub.</span>' +
         '<select id="' + p + 'other" aria-describedby="' + p + 'other-hint ' + p + 'other-msg">' +
         NX_SELECTS.other.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' +
-        '<span class="nx-sugg" id="' + p + 'other-sugg" hidden>suggested</span>' + fieldMsg(p + 'other') + '</div></div></div>' + nxFlatHtml(i) + '</fieldset>';
+        '<span class="nx-sugg" id="' + p + 'other-sugg" hidden>suggested</span>' + fieldMsg(p + 'other') + '</div></div></div></fieldset>';
   }
-  // Spec 22.8 P1 to P3: the fixed-percent option, in a fold that is closed until the box is checked.
+  // Spec 22.8 P1 to P3: the payroll switch in plain view above the person's Form IT-2104. The radio "A fixed percent of pay" keeps
+  // the id of the saved check box (s<i>-nx-flat), so saved data and files read as before; the tables answer is never saved.
   function nxFlatHtml(i) {
     var p = 's' + i + '-nx-flat', sr = '<span class="sr">' + (i === 0 ? 'You' : 'Your spouse') + ', </span>';
-    return '<details class="nx-flat-fold" id="' + p + '-fold" data-open-key="' + p + '-fold"><summary id="' + p + '-sum">Less common: my payroll takes a fixed percent for New York State tax</summary>' +
-      '<div class="nx-flat-body"><div class="field"><label class="check-inline" for="' + p + '"><input type="checkbox" id="' + p + '" aria-describedby="' + p + '-hint">' +
-      'My payroll takes a fixed percent of my pay for New York State tax</label>' +
-      '<span class="hint" id="' + p + '-hint">Only if your payroll does not use New York\'s tables for you and lets you set a percent of pay instead.</span></div>' +
+    var choice = function (id, value, words, on) {
+      return '<label class="fs-choice" for="' + id + '"><input type="radio" name="' + p + '-how" id="' + id + '" value="' + value + '"' + (on ? ' checked' : '') +
+        ' aria-describedby="' + p + '-hint"><span class="fs-name">' + words + '</span></label>';
+    };
+    return '<div class="nx-form nx-flat" id="' + p + '-block"><fieldset class="nx-flat-switch" id="' + p + '-field"><legend id="' + p + '-q">' + sr + '<span id="' + p + '-q-text"></span></legend>' +
+      '<span class="hint" id="' + p + '-hint">Most payrolls use New York\'s tables. Pick a fixed percent only if your payroll takes a percent of pay that you set.</span>' +
+      '<div class="nx-flat-choices">' + choice(p + '-tab', 'tables', 'New York\'s tables and Form IT-2104', true) + choice(p, 'flat', 'A fixed percent of pay', false) + '</div></fieldset>' +
       '<div class="nx-flat-boxes" id="' + p + '-boxes">' +
       '<div class="field" id="' + p + '-pct-field"><label for="' + p + '-pct">' + sr + '<span id="' + p + '-pct-label">Percent taken out</span></label>' +
       '<span class="hint" id="' + p + '-pct-hint"></span>' +
@@ -1249,7 +1256,7 @@
       '<span class="hint" id="' + p + '-wh-hint"></span>' +
       '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + p + '-wh" aria-describedby="' + p + '-wh-hint ' + p + '-wh-msg"></span>' +
       fieldMsg(p + '-wh') + '</div>' +
-      '<p class="hint nx-flat-says" id="' + p + '-says"></p></div></div></details>';
+      '<p class="hint nx-flat-says" id="' + p + '-says"></p></div></div>';
   }
   function w4Html() {
     return '<div id="nx-head" class="nx-head"></div>' +
@@ -2286,29 +2293,32 @@
       setText(p + 'other-q', state === 'nj' ? 'Does your New York employer take New Jersey tax out of your pay?'
         : state === 'ny' ? 'Does your New Jersey employer take New York tax out of your pay?' : '');
     });
+    nxFlatLoaded = false;
     syncNxaFields(input, Y1);
   }
-  // Spec 22.8 P1 to P3: the option's fold, boxes and words for person i. The fold (and "Your forms") opens when the box becomes
-  // checked, including on loading; the page never closes it.
-  var nxFlatWasOn = [false, false];
+  // Spec 22.8 P1 to P3: the switch, its two optional boxes and its words for person i. "Your forms" opens when saved data or a file
+  // loads with "A fixed percent of pay" (nxFlatLoaded); the page never moves the switch.
+  var nxFlatLoaded = false;
   function nxSyncFlat(input, i, Y1) {
-    var p = 's' + i + '-nx-flat', fold = $(p + '-fold'), shown = nxFieldShown(input, i, 'flat'), on = nxFlatOn(input, i);
-    if (fold) fold.hidden = !shown;
+    var p = 's' + i + '-nx-flat', block = $(p + '-block'), shown = nxFieldShown(input, i, 'flat'), on = nxFlatOn(input, i);
+    if (block) block.hidden = !shown;
+    var tab = $(p + '-tab');
+    if (tab) tab.checked = !isChecked(p);
     var boxes = $(p + '-boxes');
     if (boxes) boxes.hidden = !on;
-    setText(p + '-pct-label', 'Percent taken out in ' + input.year);
-    setText(p + '-pct-hint', 'The percent your payroll used for New York State tax for all of ' + input.year + '. Type it as your payroll shows it, with the same decimals.');
-    setText(p + '-wh-label', 'New York State tax taken out of ' + (i === 1 && !isOnePerson(input) ? 'your spouse\'s' : 'your') + ' pay in ' + input.year);
-    setText(p + '-wh-hint', 'Your own pay only, from your last ' + input.year + ' pay stub or your W-2.');
+    var whose = i === 1 ? 'your spouse\'s' : 'your';
+    setText(p + '-q-text', 'New York State tax is taken out of ' + whose + ' pay by:');
+    setText(p + '-pct-label', 'Percent taken out in ' + input.year + ' (optional)');
+    setText(p + '-pct-hint', 'Not needed. Type the percent your payroll used for New York State tax in ' + input.year + ', with the same decimals, for a closer result.');
+    setText(p + '-wh-label', 'New York State tax taken out of ' + whose + ' pay in ' + input.year + ' (optional)');
+    setText(p + '-wh-hint', 'Not needed in most cases. Your own pay only, from your last ' + input.year + ' pay stub or your W-2; it makes the result closer.');
     var home = inputHome(input);
     setText(p + '-says', 'The page works out the percent to set for ' + Y1 + ' so your New York State tax comes out about even.' +
       (home === 'NYC' || home === 'Yonkers' ? ' New York City and Yonkers tax still follow Form IT-2104.' : ''));
-    if (on && !nxFlatWasOn[i]) {
-      if (fold && !fold.open) fold.open = true;
+    if (on && nxFlatLoaded) {
       var forms = $('nx-forms');
       if (forms && !forms.open) forms.open = true;
     }
-    nxFlatWasOn[i] = on;
   }
   // Spec 20.8.9: the donations slider and the fold of the four pre-tax amounts, each from nxaState.
   function syncNxaFields(input, Y1) {
@@ -2764,6 +2774,7 @@
     CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
     W4_TEXT_IDS.forEach(function (id) { setField(id, typeof f[id] === 'string' ? f[id].slice(0, 12) : ''); });
     nxSuggested = {}; nxOtherBasis = {};   // 21.8: the tags are not saved
+    nxFlatLoaded = true;   // 22.8 P1: "Your forms" opens for a loaded "A fixed percent of pay"
     syncW4ShareChoice();
     openSsIfEntered();
   }
@@ -2802,8 +2813,7 @@
       // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
       Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
     }
-    ['nx-forms', 'nx-amounts', 'nx-more', 's0-nx-flat-fold', 's1-nx-flat-fold'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
-    nxFlatWasOn = [false, false];   // 22.8 P1: a checked box opens its fold again on loading
+    ['nx-forms', 'nx-amounts', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
   }
   function restoreState() {
     var data = readSaved();
@@ -5343,15 +5353,17 @@
   // P8: the fill-in line for a flat check that failed.
   function nxFlatBlockedText(nx, e, Y) {
     var x = nx.input, t = e.t, i = t.flatBlockedSpouse === null ? 0 : t.flatBlockedSpouse, who = nxPerson(x, i), whose = nxPersons(x, i);
+    var F = (t.people || []).filter(function (f) { return f.spouse === i && f.flat; }).map(function (f) { return f.flat; })[0] || null;
+    // The retired codes FLAT_PERCENT_MISSING and FLAT_WITHHELD_MISSING have no line (2026-12-17): no build gives them.
     switch (t.flatBlockedBy) {
-      case 'FLAT_PERCENT_MISSING': return 'New York State: enter the percent ' + whose + ' payroll took out in ' + Y + '.';
-      case 'FLAT_ENTRY_INVALID': return 'New York State: check the percent for ' + who + '; enter a number from 0 to 100 with at most 4 decimals.';
-      case 'FLAT_WITHHELD_MISSING':
-        return !nxFlatOnlyNyPerson(x, i) ? 'New York State: enter the New York State tax taken out of ' + whose + ' pay in ' + Y +
-          '. The tax already taken out is one total for both of you, so the page cannot tell how much was ' + (whose === 'your' ? 'yours' : whose) + '.'
-          : 'New York State: enter the New York State income tax taken out in ' + Y + ' under "Tax already taken out".';
-      case 'FLAT_BASE_UNKNOWN': return 'New York State: to find the pay the percent applies to, the page needs a percent above 0, some New York State tax taken out in ' +
-        Y + ' and ' + whose + ' pay.';
+      case 'FLAT_ENTRY_INVALID': return 'New York State: check the percent for ' + who + '; enter a number from 0 to 100 with at most 4 decimals, or leave it empty.';
+      case 'FLAT_WITHHELD_NEEDED':
+        return 'New York State: enter the New York State tax taken out of ' + whose + ' pay in ' + Y + ' under "Your forms", or copy ' + nxPersons(x, 1 - i) +
+          ' Form IT-2104 there. The tax already taken out is one total for both of you, so the page cannot tell how much was ' + (whose === 'your' ? 'yours' : whose) + '.';
+      case 'FLAT_BASE_UNKNOWN':
+        return F && F.percentNow !== null && F.priorWithheld !== null
+          ? 'New York State: the percent and the tax you entered for ' + who + ' in ' + Y + ' do not show what pay the percent applies to. Check both, or empty the percent box.'
+          : 'New York State: ' + whose + ' ' + nx.year + ' pay after amounts taken out before tax is $0, so there is no pay for a percent to apply to.';
       case 'FLAT_WITHHELD_ABOVE_TOTAL': return 'New York State: the tax you entered for your payroll\'s percent is more than the total under "Tax already taken out". Check both.';
       case 'FLAT_ABOVE_ALL_PAY': return 'New York State: the percent needed for ' + who + ' would be above 100. Check this year\'s percent and the tax taken out.';
       default: return null;
@@ -5361,32 +5373,49 @@
   var NX_FLAT_P4 = 'New York\'s own way to take out New York State tax is its tables with Form IT-2104; an employer needs the Tax Department\'s permission to use ' +
     'another method. The percent is what your payroll offers. The page only works out the percent that covers your tax; it does not say whether your employer may use it.';
   function nxFlatNotes(nx, Y) {
-    var rows = nxFlatRows(nx.plan), x = nx.input, out = [], taxes = [];
+    var rows = nxFlatRows(nx.plan), x = nx.input, out = [], taxes = [], ownBase = false;
     if (!rows.length) return out;
     rows.forEach(function (w) {
-      var F = w.f.flat;
+      var F = w.f.flat, who = nxPerson(x, w.f.spouse), line;
       if (taxes.indexOf(w.t) < 0) taxes.push(w.t);
       if (w.t.status === 'NO_PLAN') return;
-      var line = 'New York State for ' + nxPerson(x, w.f.spouse) + ': ' + nxFlatPct(F.percentNow, F.decimals) + ' took out ' + nxCentsDollars(F.priorWithheld) + ' in ' + Y +
-        ', so your payroll applies it to about ' + nxCentsDollars(F.priorBase) + ' of pay. For ' + nx.year + ' that is about ' + nxCentsDollars(F.base) + '.';
-      if (F.percentWrite !== null) line += ' ' + nxFlatPct(F.percentWrite, F.decimals) + ' of it takes out about ' + nxCentsDollars(F.takenOutAfter) + '.';
-      out.push(line);
+      var typed = F.percentNow !== null, after = F.percentWrite !== null ? ' ' + nxFlatPct(F.percentWrite, F.decimals) + ' of it takes out about ' + nxCentsDollars(F.takenOutAfter) + '.' : '';
+      if (F.priorBase !== null) {
+        ownBase = true;
+        line = 'New York State for ' + who + ': ' + nxFlatPct(F.percentNow, F.decimals) + ' took out ' + nxCentsDollars(F.priorWithheld) + ' in ' + Y +
+          ', so your payroll applies it to about ' + nxCentsDollars(F.priorBase) + ' of pay. For ' + nx.year + ' that is about ' + nxCentsDollars(F.base) + '.';
+      } else {
+        line = 'New York State for ' + who + ': your ' + nx.year + ' pay after 401(k) and other amounts taken out before tax is about ' + nxCentsDollars(F.base) + '.';
+        if (typed) line += ' ' + nxFlatPct(F.percentNow, F.decimals) + ' of it takes out about ' + nxCentsDollars(F.takenOutNow) + '.';
+        else if (F.nowKnown) line += ' In ' + Y + ' your payroll took out ' + nxCentsDollars(F.priorWithheld) + '; the same percent takes out about ' + nxCentsDollars(F.takenOutNow) + ' of it.';
+      }
+      out.push(line + after);
       if (F.baseGap > 0) {
         var q = F.percentWrite !== null ? F.percentWrite : F.percentNow;
         out.push('The page does not know if your payroll applies the percent to all of your pay or to pay after 401(k) and other amounts taken out before tax. ' +
           'It uses the smaller, so you may get up to about ' + fmtMoney(Math.ceil(q * F.baseGap / 100000000)) + ' more back.');
       }
+      if (F.priorBase !== null) return;
+      // P14: what the page assumes without this year's figures (the pay base).
+      if (!typed) {
+        out.push('New York State for ' + who + ': without this year\'s percent, the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. ' +
+          'It rounds the percent up to ' + (F.decimals === 1 ? 'one decimal' : F.decimals + ' decimals') + ' so no tax is left to pay. Typing this year\'s percent under "Your forms" makes the result closer.');
+      } else {
+        out.push('New York State for ' + who + ': without the New York State tax taken out of your pay in ' + Y + ', the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. ' +
+          (nxFlatOnlyNyPerson(x, w.f.spouse) ? 'Entering your New York State tax under "Tax already taken out" makes the result closer.' : 'Typing that amount under "Your forms" makes the result closer.'));
+      }
     });
-    out.push('This assumes your payroll used the same percent for all of ' + Y + '; if it changed during the year, the pay it applies to is off by the same share.');
+    if (ownBase) out.push('This assumes your payroll used the same percent for all of ' + Y + '; if it changed during the year, the pay it applies to is off by the same share.');
     taxes.forEach(function (t) {
       if (t.status === 'NO_PLAN') return;
-      var ds = t.people.filter(function (f) { return f.flat && f.flat.decimals !== null && f.flat.decimals < 4; }).map(function (f) { return f.flat.decimals; });
+      // The rounding note is for a typed percent; for a blank percent P14 says it.
+      var ds = t.people.filter(function (f) { return f.flat && f.flat.percentNow !== null && f.flat.decimals !== null && f.flat.decimals < 4; }).map(function (f) { return f.flat.decimals; });
       if (ds.length && t.balanceAfter < 0) {
         var d = Math.min.apply(null, ds);
         out.push('The percent is rounded up to ' + (d === 0 ? 'a whole percent' : d + ' ' + (d === 1 ? 'decimal' : 'decimals')) +
           ' so no tax is left to pay. If your payroll takes more decimals, type this year\'s percent with them for a closer result.');
       }
-      if (t.status === 'OVER_WITHHELD' && t.reason === 'UNDER_A_STEP') out.push('New York State: the ' + fmtMoney(-t.balance) + ' is less than one step of your percent, so it comes back when you file.');
+      if (t.status === 'OVER_WITHHELD' && t.reason === 'UNDER_A_STEP') out.push('New York State: the ' + fmtMoney(-t.balanceAfter) + ' is less than one step of your percent, so it comes back when you file.');
       if (t.status === 'DECREASE' && t.balanceAfter < -t.tolerance) out.push('New York State: this lowers your percent to 0; about ' + fmtMoney(-t.balanceAfter) + ' more than needed is still taken out.');
     });
     out.push(NX_FLAT_P4);
@@ -5403,7 +5432,7 @@
     var out = [];
     plan.returns.forEach(function (rp, r) {
       var mine = who.filter(function (w) { return w.r === r; }), t = rp.ny, t2 = p2.returns[r] && p2.returns[r].ny;
-      if (!mine.length || !t2 || (t2.status !== 'INCREASE' && t2.status !== 'DECREASE')) return;
+      if (!mine.length || !t2 || !(t2.people || []).some(function (f) { return f.flat && f.flat.percentWrite !== null; })) return;
       var b = Math.max(0, -t.balanceAfter), b2 = Math.max(0, -t2.balanceAfter);
       if (!(b2 < b)) return;
       var qs = mine.map(function (w) {
@@ -5427,7 +5456,8 @@
     return w ? w.f : null;
   }
   function nxFlatValueHtml(f, k) {
-    return '<b' + (k ? ' data-nx="' + k + '"' : '') + '>' + nxFlatPct(f.flat.percentWrite, f.flat.decimals) + '</b> (now ' + nxFlatPct(f.flat.percentNow, f.flat.decimals) + ')';
+    return '<b' + (k ? ' data-nx="' + k + '"' : '') + '>' + nxFlatPct(f.flat.percentWrite, f.flat.decimals) + '</b>' +
+      (f.flat.percentNow !== null ? ' (now ' + nxFlatPct(f.flat.percentNow, f.flat.decimals) + ')' : '');   // P5: no "now" for a blank percent
   }
   function nxFlatEntryHtml(nx, i) {
     var f = nxFlatField(nx, i);
@@ -5646,9 +5676,15 @@
       '<p class="hint nx-sum-note" id="nx-sum-note">The tax here is figured with ' + Y1 + ' rules on the pay you expect in ' + Y1 + ', so it can differ from the ' + (Y1 - 1) + ' amounts in the full breakdown.</p>';
   }
   // S29: S9's sentence, unchanged, as one small line ("current" mode only).
-  function nxNothingHtml(plan, Y1) {
+  function nxNothingHtml(plan, Y1, x) {
     var h = plan.headline;
     if (h.kind === 'INCOMPLETE') return '';
+    // 22.8 P7: a percent the page does not know would count as taking out nothing, so the line is replaced.
+    var unknown = nxFlatRows(plan).filter(function (w) { return w.f.flat.nowKnown === false; }).map(function (w) { return w.f.spouse; }).filter(function (i, n, all) { return all.indexOf(i) === n; });
+    if (unknown.length) {
+      return '<p class="hint nx-nothing" id="nx-nothing" data-kind="UNKNOWN">What changing nothing would give is not shown. The page does not know the percent ' +
+        (unknown.length > 1 ? 'your payrolls take' : nxPersons(x, unknown[0]) + ' payroll takes') + ' out now for New York State tax; type it under "Your forms" to see this.</p>';
+    }
     // The taxes are named only when one is owed and another comes back, so the sentence says which is which.
     var mixed = h.owe > 0 && h.back > 0, oweIn = mixed ? ' in ' + nxTaxNames(plan, function (t) { return t.balance > 0; }) + ' tax' : '';
     var backOf = function () { return 'get about <b data-nx="back">' + fmtMoney(h.back) + '</b>' + (mixed ? ' of ' + nxTaxNames(plan, function (t) { return t.balance < 0; }) + ' tax' : '') + ' back'; };
@@ -5673,7 +5709,7 @@
     var anyDirect = nxTaxes(plan).some(function (e) { return e.t.status === 'PAY_DIRECTLY'; });
     var ready = nxHasResult(plan);
     out += ready ? nxBigHtml(nx, anyField || anyDirect ? 'after these changes' : 'with your forms as they are') + nxFlatHintHtml(nx) + nxTableHtml(nx) : nxFillHtml(nx, input.year);
-    out += nxNothingHtml(plan, Y1);
+    out += nxNothingHtml(plan, Y1, x);
     if ((h.kind !== 'INCOMPLETE' || anyField) && people.length) {
       out += '<p class="hint nx-intro" id="nx-intro">What to write on each form, per paycheck:</p>';
       out += people.map(function (i) {
@@ -6339,6 +6375,7 @@
       nxPayMoved(who, function () { nxHeld[who] = null; if (e.type === 'change') nxClearSamePay(who); });
       return;
     }
+    if (t && /^s[01]-nx-flat-tab$/.test(t.id || '') && t.checked) { var flatPick = $(t.id.slice(0, -4)); if (flatPick) flatPick.checked = false; }   // 22.8 P1
     if (t && t.id && own(nxSuggested, t.id)) delete nxSuggested[t.id];   // 21.2 F3: an edit keeps the mode and drops that box's tag
     if (t && t.classList && t.classList.contains('money-input')) {
       t.setAttribute('aria-invalid', isMoneyText(t.value) ? 'false' : 'true');

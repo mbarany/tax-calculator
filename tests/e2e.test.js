@@ -1644,7 +1644,11 @@ function checkHsa(dom, input, eng, label) {
       { key: 'case22', name: 'fixed percent case 22: joint, two New York jobs, "5.00" typed and own tax entered; the other job stays on the tables', status: null,
         f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '150,000', 's1-salary': '100,000', 'wh-fed': '40,000', 'wh-ny': '12,000', 'wh-nj': '0' },
         next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, forms: { 's1-nx-it-status': 'married', 's1-nx-it-line1': '0', 's1-nx-w4-status': 'joint' },
-        pct: '5.00', wh: '7,200', want: { on: true, percent: 5, percentDecimals: 2, priorWithheld: 7200, priorPreTax: 0 }, q: '6.12%', now: '5.00%' }];
+        pct: '5.00', wh: '7,200', want: { on: true, percent: 5, percentDecimals: 2, priorWithheld: 7200, priorPreTax: 0 }, q: '6.12%', now: '5.00%' },
+      // Flat percent 8: the second answer picked and nothing typed; the percent row reads "5.6%" with no "now" (case 25).
+      { key: 'case25', name: 'fixed percent case 25: single, "A fixed percent of pay" picked and nothing typed; the percent row and the pay base notes', status: 'single',
+        f: { 's0-work': 'NY', 's0-salary': '200,000', 'wh-fed': '36,375', 'wh-ny': '10,890', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '26' }, forms: {},
+        pct: '', wh: null, want: { on: true, priorPreTax: 0 }, q: '5.6%', now: null }];
     for (const sc of FLAT_SCENARIOS) {
       await test(sc.name, async () => {
         const before = page.problems.length;
@@ -1653,15 +1657,18 @@ function checkHsa(dom, input, eng, label) {
         if (sc.status) await page.click('#fs-' + sc.status);
         await page.click('#tab-next'); await page.settle();
         // page.fill opened every fold, these too; a fresh page has them closed (checked in tests/ui.test.js).
-        await page.evalJs("['nx-forms', 'nx-more', 's0-nx-flat-fold', 's1-nx-flat-fold'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
+        await page.evalJs("['nx-forms', 'nx-more'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
         await page.settle();
         for (const [id, v] of Object.entries(sc.next)) await page.type(id, v);
         for (const [id, v] of Object.entries(sc.forms)) if (/-(status|step2|box|rate|other)$/.test(id)) await page.choose(id, v); else await page.type(id, v);
         await page.blur(); await page.settle();
-        assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-flat-fold').open"), false, 'the fold starts closed');
-        await page.tick('s0-nx-flat'); await page.settle();
-        assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-flat-fold').open"), true, 'open with the box checked');
-        await page.type('s0-nx-flat-pct', sc.pct);
+        // 22.8 P1: the switch is in plain view once "Your forms" is open, on the tables by default, no fold of its own.
+        await page.evalJs("(() => { const d = document.getElementById('nx-forms'); if (!d.open) d.querySelector('summary').click(); return true; })()"); await page.settle();
+        assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('s0-nx-flat-tab').checked, document.getElementById('s0-nx-flat').checked, !!document.getElementById('s0-nx-flat-tab').offsetParent, !!document.getElementById('s0-nx-flat-block').closest('details:not(#nx-forms)')])")),
+          [true, false, true, false], 'tables picked, in plain view');
+        await page.click('#s0-nx-flat'); await page.settle();
+        assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('s0-nx-flat-tab').checked, document.getElementById('s0-nx-flat').checked])")), [false, true]);
+        if (sc.pct) await page.type('s0-nx-flat-pct', sc.pct);
         assert.strictEqual(await page.evalJs("!!document.getElementById('s0-nx-flat-wh').offsetParent"), sc.wh !== null, 'the own-tax box shows only when 22.4.1 rule 2 cannot apply');
         if (sc.wh) await page.type('s0-nx-flat-wh', sc.wh);
         await page.blur(); await page.settle();
@@ -1671,6 +1678,7 @@ function checkHsa(dom, input, eng, label) {
         assert.deepStrictEqual(nx.plan, plan, 'the page reads the engine\'s nextYearPlan');
         const t = plan.returns[0].ny, F = t.people.find(f => f.spouse === 0).flat;
         assert.strictEqual(t.status, 'INCREASE');
+        assert.strictEqual(F.percentNow === null, !sc.now, 'percentNow');
         const shown = await shownIn('#nx-result-panel', 'data-nx'), cells = await shownIn('#nx-result-panel', 'data-nx-cell');
         assert.deepStrictEqual(shown['ny.0'], { text: sc.q, visible: true }, 'the percent to set');
         const pct = (q, d) => (q / 10000).toFixed(d) + '%';
@@ -1683,7 +1691,13 @@ function checkHsa(dom, input, eng, label) {
         assert.strictEqual(cells['0.total.after'].text, after(sumAfter), 'total');
         assert.strictEqual(shown.result.text, 'About ' + after(sumAfter), 'big answer');
         const text = await page.evalJs("document.getElementById('nx-result').textContent.replace(/\\s+/g, ' ')");
-        assert.ok(text.includes('Percent of pay for 2027' + sc.q + ' (now ' + sc.now + ')') || text.includes('Percent of pay for 2027 ' + sc.q + ' (now ' + sc.now + ')'), text);
+        const row = sc.q + (sc.now ? ' (now ' + sc.now + ')' : '');
+        assert.ok(text.includes('Percent of pay for 2027' + row) || text.includes('Percent of pay for 2027 ' + row), text);
+        if (!sc.now) {
+          assert.ok(!text.includes('(now'), 'no "now" for a blank percent');
+          const more = await page.evalJs("document.getElementById('nx-more-body').textContent.replace(/\\s+/g, ' ')");
+          assert.ok(more.includes('without this year\'s percent, the page assumes your payroll applies the percent to your pay after 401(k)'), more);
+        }
         // P12: one more engine call with two decimals; the hint shows only when fewer were typed.
         const y = JSON.parse(JSON.stringify(nx.input)); y.spouses[0].nextYear.nyFlat.percentDecimals = 2;
         const t2 = Engine.computeTaxes(y).nextYearPlan.returns[0].ny, F2 = t2.people.find(f => f.spouse === 0).flat;
@@ -1697,21 +1711,22 @@ function checkHsa(dom, input, eng, label) {
               await page.settle();
               const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
                 bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5),
-                cut: [...document.querySelectorAll('.nx-flat-fold summary, .nx-flat-fold label, .nx-flat-fold .hint, #nx-flat-hint, .nx-entry, .ff-form')].filter(e => e.offsetParent &&
+                cut: [...document.querySelectorAll('.nx-flat legend, .nx-flat label, .nx-flat .hint, #nx-flat-hint, .nx-entry, .ff-form')].filter(e => e.offsetParent &&
                   (e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > innerWidth + 0.5)).map(e => e.id || e.htmlFor || e.className).slice(0, 5) })`));
               assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
               const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
-                clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('s0-nx-flat-fold').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
+                clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('s0-nx-flat-block').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
                   const top = Math.min(a.top, b.top), bottom = Math.max(a.bottom, b.bottom);
                   return JSON.stringify({ x: 0, y: top + scrollY - 8, width: innerWidth, height: Math.ceil(bottom - top) + 16, scale: 1 }); })()`)) });
               fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `ny-flat-case19-${W}-light.png`), Buffer.from(data, 'base64'));
             }
           } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         }
-        // Saved: the same next-year input after a reload, the fold open again.
+        // Saved: the same next-year input after a reload, the switch on the percent and "Your forms" open again (P1).
         await page.load({ keep: true }); await page.settle();
         assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')), nx.input, 'restored after reload');
-        assert.deepStrictEqual([await page.evalJs("document.getElementById('s0-nx-flat-pct').value"), await page.evalJs("document.getElementById('s0-nx-flat-fold').open")], [sc.pct, true]);
+        assert.deepStrictEqual([await page.evalJs("document.getElementById('s0-nx-flat-pct').value"), await page.evalJs("document.getElementById('s0-nx-flat').checked"),
+          await page.evalJs("document.getElementById('nx-forms').open")], [sc.pct, true, true]);
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
         assert.deepStrictEqual(page.requests.filter(u => !/^(file:|data:|about:)/.test(u)), [], 'no network requests');
       });

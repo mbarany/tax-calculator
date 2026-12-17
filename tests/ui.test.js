@@ -5544,39 +5544,53 @@ const NF_C22 = { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '150,000', 's1-s
   's0-nx-flat': true, 's0-nx-flat-pct': '5', 's0-nx-flat-wh': '7,200' };
 const flatNy = (r, i = 0) => r.plan.returns[0].ny.people.filter(f => f.spouse === i)[0].flat;
 const flatRow = r => { const m = /<th scope="row">New York State<\/th><td[^>]*>([^<]*)<\/td><td[^>]*>([^<]*)<\/td><td[^>]*>([^<]*)</.exec(r.html); return m ? m.slice(1) : null; };
-test('fixed percent 22.8 P1: a closed fold in the person\'s forms, only for a New York job; checking the box opens it and "Your forms"', () => {
+test('fixed percent 22.8 P1 to P3: the switch in plain view above the person\'s Form IT-2104, only for a New York job; the tables by default', () => {
   const off = nextPage(Object.assign({}, NF_C19, { 's0-nx-flat': false }), { status: 'single' }), p = off.p, next = panelHtml(p, 'next');
   const at = s => { const i = next.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at('id="s0-nx-forms"') < at('id="s0-nx-flat-fold"') && at('id="s0-nx-other"') < at('id="s0-nx-flat-fold"'), 'inside the person\'s forms, after them');
-  assert.ok(next.includes('<summary id="s0-nx-flat-sum">Less common: my payroll takes a fixed percent for New York State tax</summary>'));
-  assert.ok(next.includes('My payroll takes a fixed percent of my pay for New York State tax</label>'));
-  assert.ok(next.includes('Only if your payroll does not use New York\'s tables for you and lets you set a percent of pay instead.'));
-  assert.deepStrictEqual([p.el('s0-nx-flat-fold').open, p.el('s0-nx-flat-fold').hidden, p.el('s0-nx-flat-boxes').hidden, p.el('nx-forms').open], [false, false, true, false]);
-  assert.ok(!('nyFlat' in off.nx.input.spouses[0].nextYear), 'not sent while off');
-  // A New Jersey job has no fold.
-  assert.strictEqual(nextPage(NX_SINGLE, { status: 'single' }).p.el('s0-nx-flat-fold').hidden, true);
+  assert.ok(at('id="s0-nx-w4"') < at('id="s0-nx-flat-block"') && at('id="s0-nx-flat-block"') < at('id="s0-nx-it"'), 'between Form W-4 and Form IT-2104');
+  const block = next.slice(at('id="s0-nx-flat-block"'), at('id="s0-nx-it"'));
+  assert.ok(!block.includes('<details') && !next.includes('nx-flat-fold') && !next.includes('Less common: my payroll') && !next.includes('type="checkbox" id="s0-nx-flat"'), 'no fold, no check box');
+  assert.ok(block.includes('<input type="radio" name="s0-nx-flat-how" id="s0-nx-flat-tab" value="tables" checked'), block);
+  assert.ok(block.includes('<input type="radio" name="s0-nx-flat-how" id="s0-nx-flat" value="flat" aria-describedby'), block);
+  assert.ok(block.includes('<span class="fs-name">New York\'s tables and Form IT-2104</span>') && block.includes('<span class="fs-name">A fixed percent of pay</span>'));
+  assert.ok(block.includes('<fieldset class="nx-flat-switch" id="s0-nx-flat-field"><legend id="s0-nx-flat-q"><span class="sr">You, </span>'), 'one group with its question as the legend');
+  assert.ok(block.includes('Most payrolls use New York\'s tables. Pick a fixed percent only if your payroll takes a percent of pay that you set.'));
+  assert.strictEqual(p.el('s0-nx-flat-q-text').textContent, 'New York State tax is taken out of your pay by:');
+  assert.deepStrictEqual([p.el('s0-nx-flat-block').hidden, p.el('s0-nx-flat-tab').checked, p.el('s0-nx-flat').checked, p.el('s0-nx-flat-boxes').hidden, p.el('nx-forms').open],
+    [false, true, false, true, false]);
+  assert.ok(!('nyFlat' in off.nx.input.spouses[0].nextYear), 'not sent on the tables');
+  // A New Jersey job has no switch.
+  assert.strictEqual(nextPage(NX_SINGLE, { status: 'single' }).p.el('s0-nx-flat-block').hidden, true);
   p.el('s0-nx-flat').checked = true; p.el('inputs').dispatch('change', p.el('s0-nx-flat'));
   const on = nextRead(p);
-  assert.deepStrictEqual([p.el('s0-nx-flat-fold').open, p.el('s0-nx-flat-boxes').hidden, p.el('nx-forms').open], [true, false, true]);
-  assert.strictEqual(p.el('s0-nx-flat-pct-label').textContent, 'Percent taken out in 2026');
-  assert.strictEqual(p.el('s0-nx-flat-pct-hint').textContent, 'The percent your payroll used for New York State tax for all of 2026. Type it as your payroll shows it, with the same decimals.');
+  assert.deepStrictEqual([p.el('s0-nx-flat-tab').checked, p.el('s0-nx-flat-boxes').hidden], [false, false]);
+  // P2: both boxes optional, the words say so.
+  assert.strictEqual(p.el('s0-nx-flat-pct-label').textContent, 'Percent taken out in 2026 (optional)');
+  assert.strictEqual(p.el('s0-nx-flat-pct-hint').textContent, 'Not needed. Type the percent your payroll used for New York State tax in 2026, with the same decimals, for a closer result.');
   assert.ok(next.includes('id="s0-nx-flat-pct" placeholder="for example 5.5"'));
   assert.strictEqual(p.el('s0-nx-flat-says').textContent, 'The page works out the percent to set for 2027 so your New York State tax comes out about even.');
   // 22.4.1 rule 2: the only New York job on the return asks for no amount of its own.
   assert.strictEqual(p.el('s0-nx-flat-wh-field').hidden, true);
   assert.deepStrictEqual(plain(on.nx.input.spouses[0].nextYear.nyFlat), { on: true, percent: 5.5, percentDecimals: 1, priorPreTax: 0 });
-  // The page never closes the fold; unchecking keeps it open and stops sending the option.
-  p.el('s0-nx-flat').checked = false; p.el('inputs').dispatch('change', p.el('s0-nx-flat'));
+  // NP6: back on the tables, the input is byte-identical to before the switch was moved; the percent stays in its box.
+  p.el('s0-nx-flat-tab').checked = true; p.el('inputs').dispatch('change', p.el('s0-nx-flat-tab'));
   const again = nextRead(p);
-  assert.deepStrictEqual([p.el('s0-nx-flat-fold').open, p.el('s0-nx-flat-boxes').hidden], [true, true]);
-  assert.ok(!('nyFlat' in again.nx.input.spouses[0].nextYear));
+  assert.deepStrictEqual([p.el('s0-nx-flat').checked, p.el('s0-nx-flat-boxes').hidden, p.el('s0-nx-flat-pct').value], [false, true, '5.5']);
+  assert.strictEqual(JSON.stringify(again.nx.input), JSON.stringify(off.nx.input));
   // Two New York jobs on one return: the amount box shows, named for that person; a New York City home adds P3's second sentence.
   const c = nextPage(NF_C22, { home: 'NYC' }).p;
-  assert.strictEqual(c.el('s0-nx-flat-wh-field').hidden, false);
-  assert.strictEqual(c.el('s0-nx-flat-wh-label').textContent, 'New York State tax taken out of your pay in 2026');
-  assert.strictEqual(c.el('s0-nx-flat-wh-hint').textContent, 'Your own pay only, from your last 2026 pay stub or your W-2.');
+  assert.strictEqual(c.el('s1-nx-flat-q-text').textContent, 'New York State tax is taken out of your spouse\'s pay by:');
+  assert.deepStrictEqual([c.el('s0-nx-flat-wh-field').hidden, c.el('s1-nx-flat-tab').checked, c.el('s1-nx-flat-boxes').hidden], [false, true, true]);
+  assert.strictEqual(c.el('s0-nx-flat-wh-label').textContent, 'New York State tax taken out of your pay in 2026 (optional)');
+  assert.strictEqual(c.el('s0-nx-flat-wh-hint').textContent, 'Not needed in most cases. Your own pay only, from your last 2026 pay stub or your W-2; it makes the result closer.');
   assert.strictEqual(c.el('s0-nx-flat-says').textContent, 'The page works out the percent to set for 2027 so your New York State tax comes out about even. New York City and Yonkers tax still follow Form IT-2104.');
-  assert.strictEqual(c.el('s1-nx-flat-fold').open, false, 'the other person\'s fold stays closed');
+  // The page never moves the switch: a press of "Work it out for me" leaves both answers as they were.
+  NF_PRESS(c);
+  assert.deepStrictEqual([c.el('s0-nx-flat').checked, c.el('s1-nx-flat').checked, c.el('s1-nx-flat-tab').checked], [true, false, true]);
+  // P2: empty boxes are never a problem and send nothing.
+  const blank = nextPage(Object.assign({}, NF_C22, { 's0-nx-flat-pct': '', 's0-nx-flat-wh': '' }));
+  assert.deepStrictEqual(plain(blank.nx.input.spouses[0].nextYear.nyFlat), { on: true, priorPreTax: 0 });
+  assert.ok(!blank.run.checks.some(ch => /^s0-nx-flat/.test(ch.field)), 'no check on an empty box');
 });
 test('fixed percent 22.2: priorPreTax is the person\'s own amounts before tax, the dependent care FSA on its owner', () => {
   const r = nextPage(Object.assign({}, NF_C22, { 's0-k401': '10,000', 's0-health': '1,200.50', 's0-healthfsa': '500', 's0-hsa': '300', 'dcfsa-amount': '2,000', 'dcfsa-spouse': '0', 's1-k401': '7,000' }));
@@ -5677,13 +5691,13 @@ test('fixed percent 22.8 P13: the big answer names the percent\'s decimals for a
   assert.ok(off.text.includes('About $14 back This is as close to even as whole dollars per paycheck allow.'), off.text);
   assert.ok(!off.text.includes('percent\'s decimals'));
 });
-test('fixed percent cases 23 and 22.8 P8: every blocked code gives its fill-in line and no big answer', () => {
+test('fixed percent 22.8 P8: every code a build gives has its fill-in line and no big answer; the retired codes have none', () => {
   const rows = [
-    [Object.assign({}, NF_C22, { 's0-nx-flat-wh': '' }), {}, 'FLAT_WITHHELD_MISSING', 'New York State: enter the New York State tax taken out of your pay in 2026. The tax already taken out is one total for both of you, so the page cannot tell how much was yours.'],
-    [Object.assign({}, NF_C19, { 'wh-ny': '' }), { status: 'single' }, 'FLAT_WITHHELD_MISSING', 'New York State: enter the New York State income tax taken out in 2026 under "Tax already taken out".'],
-    [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '' }), { status: 'single' }, 'FLAT_PERCENT_MISSING', 'New York State: enter the percent your payroll took out in 2026.'],
-    [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '5.12345' }), { status: 'single' }, 'FLAT_ENTRY_INVALID', 'New York State: check the percent for you; enter a number from 0 to 100 with at most 4 decimals.'],
-    [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '0' }), { status: 'single' }, 'FLAT_BASE_UNKNOWN', 'New York State: to find the pay the percent applies to, the page needs a percent above 0, some New York State tax taken out in 2026 and your pay.'],
+    [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '5.12345' }), { status: 'single' }, 'FLAT_ENTRY_INVALID', 'New York State: check the percent for you; enter a number from 0 to 100 with at most 4 decimals, or leave it empty.'],
+    [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '0' }), { status: 'single' }, 'FLAT_BASE_UNKNOWN', 'New York State: the percent and the tax you entered for you in 2026 do not show what pay the percent applies to. Check both, or empty the percent box.'],
+    [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '', 's0-nx-pay': '0' }), { status: 'single' }, 'FLAT_BASE_UNKNOWN', 'New York State: your 2027 pay after amounts taken out before tax is $0, so there is no pay for a percent to apply to.'],
+    [Object.assign({}, NF_C22, { 's1-nx-it-status': '', 's1-nx-it-line1': '', 's0-nx-flat-pct': '', 's0-nx-flat-wh': '' }), {}, 'FLAT_WITHHELD_NEEDED',
+      'New York State: enter the New York State tax taken out of your pay in 2026 under "Your forms", or copy your spouse\'s Form IT-2104 there. The tax already taken out is one total for both of you, so the page cannot tell how much was yours.'],
     [Object.assign({}, NF_C22, { 's1-nx-it-status': '', 's1-nx-it-line1': '', 's0-nx-flat-wh': '13,000' }), {}, 'FLAT_WITHHELD_ABOVE_TOTAL', 'New York State: the tax you entered for your payroll\'s percent is more than the total under "Tax already taken out". Check both.'],
     [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '100' }), { status: 'single' }, 'FLAT_ABOVE_ALL_PAY', 'New York State: the percent needed for you would be above 100. Check this year\'s percent and the tax taken out.']];
   for (const [f, o, code, line] of rows) {
@@ -5692,9 +5706,115 @@ test('fixed percent cases 23 and 22.8 P8: every blocked code gives its fill-in l
     assert.ok(r.text.includes(line), code + ': ' + r.text);
     assert.ok(!('result' in r.shown), code + ': no big answer');
   }
-  // The spouse's own box: "your spouse's".
-  const sp = nextPage(Object.assign({}, NF_C22, { 's0-nx-flat': false, 's1-nx-flat': true, 's1-nx-flat-pct': '' }));
-  assert.ok(sp.text.includes('New York State: enter the percent your spouse\'s payroll took out in 2026.'), sp.text);
+  // FLAT_WITHHELD_NEEDED for your spouse names the other person's form as yours.
+  const sp = nextPage(Object.assign({}, NF_C22, { 's0-nx-flat': false, 's0-nx-it-status': '', 's0-nx-it-line1': '', 's1-nx-it-status': 'married', 's1-nx-flat': true }));
+  assert.strictEqual(sp.plan.returns[0].ny.flatBlockedBy, 'FLAT_WITHHELD_NEEDED');
+  assert.ok(sp.text.includes('New York State: enter the New York State tax taken out of your spouse\'s pay in 2026 under "Your forms", or copy your Form IT-2104 there. ' +
+    'The tax already taken out is one total for both of you, so the page cannot tell how much was your spouse\'s.'), sp.text);
+  // Case 23: what used to stop at the retired codes now has a plan (an empty percent, or an empty own tax).
+  for (const [f, o] of [[Object.assign({}, NF_C22, { 's0-nx-flat-wh': '' }), {}], [Object.assign({}, NF_C19, { 'wh-ny': '' }), { status: 'single' }], [Object.assign({}, NF_C19, { 's0-nx-flat-pct': '' }), { status: 'single' }]]) {
+    const r = nextPage(f, o);
+    assert.ok(r.plan.returns[0].ny.status !== 'NO_PLAN' && 'result' in r.shown, r.text);
+    assert.ok(!/enter the percent|enter the New York State income tax taken out/.test(r.text), r.text);
+  }
+  const src = template.slice(template.indexOf('function nxFlatBlockedText'), template.indexOf('// P9 and P4'));
+  assert.ok(!src.includes("case 'FLAT_PERCENT_MISSING'") && !src.includes("case 'FLAT_WITHHELD_MISSING'"), 'no line for a retired code');
+});
+test('fixed percent case 23: a typed percent without this year\'s own tax uses the pay base; P14 names the box, or "Tax already taken out"', () => {
+  const r = nextPage(Object.assign({}, NF_C22, { 's0-nx-flat-wh': '' })), t = r.plan.returns[0].ny, F = flatNy(r);
+  assert.deepStrictEqual([t.route, t.status, t.balance, t.balanceAfter, t.tolerance], ['EXACT', 'INCREASE', 1299, -201, 1500]);
+  assert.deepStrictEqual([F.base, F.priorBase, F.nowKnown, F.takenOutNow, F.percentWrite], [15000000, null, true, 750000, 60000]);
+  assert.ok(r.text.includes('Your payroll (New York State tax) Percent of pay for 2027 6% (now 5%)'), r.text);
+  assert.ok(r.text.includes('If you change nothing, you would'), 'nowKnown: S29 shows');
+  for (const s of ['New York State for you: your 2027 pay after 401(k) and other amounts taken out before tax is about $150,000. 5% of it takes out about $7,500. 6% of it takes out about $9,000.',
+    'New York State for you: without the New York State tax taken out of your pay in 2026, the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. Typing that amount under "Your forms" makes the result closer.',
+    'The percent is rounded up to a whole percent so no tax is left to pay.']) assert.ok(r.moreText.includes(s), s + ' | ' + r.moreText);
+  assert.ok(!r.moreText.includes('This assumes your payroll used the same percent'), 'only for the own base');
+  const s1 = nextPage(Object.assign({}, NF_C19, { 'wh-ny': '' }), { status: 'single' }), t1 = s1.plan.returns[0].ny;
+  assert.deepStrictEqual([t1.route, t1.balanceAfter, flatNy(s1).percentWrite], ['FLAT', -64, 56000]);
+  assert.ok(s1.moreText.includes('as New York\'s tables do. Entering your New York State tax under "Tax already taken out" makes the result closer.'), s1.moreText);
+});
+// docs/spec.md 22.11.1: nothing typed for the percent (Flat percent 8).
+const NF_C26 = { 's0-work': 'NY', 's0-salary': '200,000', 's0-k401': '15,000', 'wh-fed': '33,000', 'wh-ny': '10,890', 'wh-nj': '0', 's0-nx-paychecks': '26',
+  's0-nx-pay': '210,000', 's0-nxa-k401': '10,000', 's0-nx-w4-status': 'single', 's0-nx-other': 'no', 's0-nx-flat': true };
+const NF_C27 = Object.assign({}, NF_C22, { 's0-nx-flat-pct': '', 's0-nx-flat-wh': '', 's1-nx-flat': true });
+const hintWant = r => {
+  // P12 recomputed here: the same next-year input with percentDecimals 2 for each blank or one-decimal percent.
+  const y = JSON.parse(JSON.stringify(r.nx.input)), ids = [];
+  r.plan.returns[0].ny.people.forEach(f => { if (f.flat && f.flat.percentWrite !== null && f.flat.decimals < 2) { y.spouses[f.spouse].nextYear.nyFlat.percentDecimals = 2; ids.push(f.spouse); } });
+  const t2 = r.p.engine.computeTaxes(y).nextYearPlan.returns[0].ny, b = Math.max(0, -r.plan.returns[0].ny.balanceAfter), b2 = Math.max(0, -t2.balanceAfter);
+  if (!ids.length || !(b2 < b)) return null;
+  const q = ids.map(i => { const F = t2.people.filter(f => f.spouse === i)[0].flat; const v = F.percentWrite; return Math.floor(v / 10000) + '.' + ('0000' + v % 10000).slice(-4).slice(0, 2) + '%'; });
+  return q.length === 1 ? 'If your payroll accepts two decimals, ' + q[0] + (b2 === 0 ? ' comes out about even.' : ' leaves about $' + b2.toLocaleString('en-US') + ' coming back.')
+    : 'If your payrolls accept two decimals, ' + q[0] + ' for you and ' + q[1] + ' for your spouse' + (b2 === 0 ? ' come out about even.' : ' leave about $' + b2.toLocaleString('en-US') + ' coming back.');
+};
+const hintOf = r => { const m = /<p class="hint nx-flat-hint" id="nx-flat-hint">([^<]*)<\/p>/.exec(r.html); return m ? unescape(m[1]) : null; };
+test('fixed percent case 25: nothing typed, this year\'s tax known; "5.6%" with no "now", the pay base notes, P14 and the two-decimal hint', () => {
+  const r = nextPage(Object.assign({}, NF_C19, { 's0-nx-flat-pct': '' }), { status: 'single' }), t = r.plan.returns[0].ny, F = flatNy(r);
+  assert.deepStrictEqual([t.route, t.status, t.tax, t.projected, t.balance, t.balanceAfter, t.tolerance], ['FLAT', 'INCREASE', 11136, 10890, 246, -64, 200]);
+  assert.deepStrictEqual([F.percentNow, F.decimals, F.base, F.nowKnown, F.takenOutNow, F.percentWrite, F.takenOutAfter], [null, 1, 20000000, true, 1089000, 56000, 1120000]);
+  assert.ok(r.text.includes('Your payroll (New York State tax) Percent of pay for 2027 5.6%'), r.text);
+  assert.ok(r.html.includes('<b data-nx="ny.0">5.6%</b></td>') && !r.text.includes('(now'), 'P5: no "now" with a blank percent');
+  assert.deepStrictEqual(flatRow(r), ['$11,136', '$11,200', '$64 back']);
+  assert.ok(r.text.includes('If you change nothing, you would'), 'P7: nowKnown, the line shows');
+  for (const s of ['New York State for you: your 2027 pay after 401(k) and other amounts taken out before tax is about $200,000. In 2026 your payroll took out $10,890; the same percent takes out about $10,890 of it. 5.6% of it takes out about $11,200.',
+    'New York State for you: without this year\'s percent, the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. ' +
+      'It rounds the percent up to one decimal so no tax is left to pay. Typing this year\'s percent under "Your forms" makes the result closer.']) assert.ok(r.moreText.includes(s), s + ' | ' + r.moreText);
+  assert.ok(!r.moreText.includes('The percent is rounded up to') && !r.moreText.includes('This assumes your payroll used the same percent'), 'the typed-percent notes do not show');
+  assert.ok(r.moreText.indexOf('In 2026 your payroll took out') < r.moreText.indexOf('without this year\'s percent') && r.moreText.indexOf('without this year\'s percent') < r.moreText.indexOf('New York\'s own way'), 'P9, P14, then P4');
+  const want = hintWant(r);
+  assert.ok(want, 'the two-decimal call leaves less coming back here');
+  assert.strictEqual(hintOf(r), want);
+});
+test('fixed percent case 26: nothing typed, a raise and less taken out before tax; DECREASE to 5.6%, S29 from the scaled tax', () => {
+  const r = nextPage(NF_C26, { status: 'single' }), t = r.plan.returns[0].ny, F = flatNy(r);
+  assert.deepStrictEqual([t.route, t.status, t.tax, t.projected, t.balance, t.balanceAfter, t.tolerance], ['FLAT', 'DECREASE', 11136, 11773, -637, -64, 200]);
+  assert.deepStrictEqual([F.base, F.takenOutNow, F.target, F.percentWrite], [20000000, 1177297, 1113597, 56000]);
+  assert.ok(r.text.includes('Percent of pay for 2027 5.6%') && !r.text.includes('(now'), r.text);
+  assert.ok(r.moreText.includes('In 2026 your payroll took out $10,890; the same percent takes out about $11,773 of it. 5.6% of it takes out about $11,200.'), r.moreText);
+});
+test('fixed percent case 27: two blank percents, this year\'s tax unknown; P7 replaces the line about changing nothing', () => {
+  const r = nextPage(NF_C27), t = r.plan.returns[0].ny;
+  assert.deepStrictEqual([t.route, t.status, t.projected, t.balance, t.balanceAfter, t.tolerance], ['FLAT', 'INCREASE', 0, 13569, -181, 250]);
+  assert.deepStrictEqual([flatNy(r, 0).nowKnown, flatNy(r, 1).nowKnown, flatNy(r, 0).percentWrite, flatNy(r, 1).percentWrite], [false, false, 55000, 55000]);
+  assert.ok(!r.text.includes('If you change nothing'), r.text);
+  assert.ok(r.text.includes('What changing nothing would give is not shown. The page does not know the percent your payrolls take out now for New York State tax; type it under "Your forms" to see this.'), r.text);
+  assert.ok(r.html.includes('<p class="hint nx-nothing" id="nx-nothing" data-kind="UNKNOWN">'));
+  assert.ok(!r.text.includes('(now'), r.text);
+  for (const s of ['New York State for you: your 2027 pay after 401(k) and other amounts taken out before tax is about $150,000. 5.5% of it takes out about $8,250.',
+    'New York State for your spouse: your 2027 pay after 401(k) and other amounts taken out before tax is about $100,000. 5.5% of it takes out about $5,500.',
+    'New York State for your spouse: without this year\'s percent']) assert.ok(r.moreText.includes(s), s + ' | ' + r.moreText);
+  assert.ok(!/In 2026 your payroll took out/.test(r.moreText), 'nowKnown false: no "the same percent" sentence');
+  const h = hintOf(r), want = hintWant(r);
+  assert.strictEqual(h, want);
+});
+test('fixed percent case 28: one typed, one blank; "8% (now 5%)" and "2.6%", P7 names the spouse\'s payroll', () => {
+  const r = nextPage(Object.assign({}, NF_C27, { 's0-nx-flat-pct': '5', 's0-nx-flat-wh': '7,200' })), t = r.plan.returns[0].ny;
+  assert.deepStrictEqual([t.status, t.projected, t.balance, t.balanceAfter, t.tolerance], ['INCREASE', 7200, 6369, -551, 1540]);
+  assert.deepStrictEqual([flatNy(r, 0).percentWrite, flatNy(r, 1).percentWrite, flatNy(r, 1).nowKnown], [80000, 26000, false]);
+  assert.ok(r.html.includes('<b data-nx="ny.0">8%</b> (now 5%)') && r.html.includes('<b data-nx="ny.1">2.6%</b></td>'), r.html);
+  assert.ok(r.text.includes('The page does not know the percent your spouse\'s payroll takes out now for New York State tax; type it under "Your forms" to see this.'), r.text);
+  assert.ok(r.moreText.includes('This assumes your payroll used the same percent for all of 2026'), 'one own base: the note shows');
+});
+test('fixed percent case 29: a blank percent next to a table job on the exact route; with the own tax typed, S29 is back', () => {
+  const r = nextPage(Object.assign({}, NF_C22, { 's0-nx-flat-pct': '', 's0-nx-flat-wh': '' })), t = r.plan.returns[0].ny;
+  assert.deepStrictEqual([t.route, t.status, t.projected, t.balance, t.balanceAfter, t.tolerance, flatNy(r).percentWrite], ['EXACT', 'INCREASE', 4770, 8799, -51, 150, 59000]);
+  assert.ok(r.text.includes('The page does not know the percent your payroll takes out now for New York State tax'), r.text);
+  const a = nextPage(Object.assign({}, NF_C22, { 's0-nx-flat-pct': '' })), ta = a.plan.returns[0].ny;
+  assert.deepStrictEqual([ta.balance, ta.balanceAfter, flatNy(a).percentWrite, flatNy(a).nowKnown], [1599, -51, 59000, true]);
+  assert.ok(a.text.includes('If you change nothing, you would') && !a.text.includes('What changing nothing would give'), a.text);
+});
+test('fixed percent case 30: a refund under one step with a blank percent; P9 reads balanceAfter; P13 names the percent\'s decimals', () => {
+  const r = nextPage(Object.assign({}, NF_C26, { 's0-k401': '5,000' }), { status: 'single' }), t = r.plan.returns[0].ny;
+  assert.deepStrictEqual([t.status, t.reason, t.projected, t.balance, t.balanceAfter, flatNy(r).percentWrite], ['OVER_WITHHELD', 'UNDER_A_STEP', 11169, -33, -64, 56000]);
+  assert.ok(r.text.includes('Percent of pay for 2027 5.6%'), r.text);
+  assert.deepStrictEqual(flatRow(r), ['$11,136', '$11,200', '$64 back']);
+  assert.ok(r.moreText.includes('New York State: the $64 is less than one step of your percent, so it comes back when you file.'), r.moreText);
+  assert.ok(!r.moreText.includes('the $33 is less'), 'not the estimate of now');
+  // balance 0 with a blank percent still gives a percent (22.5.3 step 6d).
+  const z = nextPage(Object.assign({}, NF_C19, { 's0-nx-flat-pct': '', 'wh-ny': '11,136' }), { status: 'single' }), tz = z.plan.returns[0].ny;
+  assert.deepStrictEqual([tz.balance, tz.status, tz.balanceAfter, flatNy(z).percentWrite], [0, 'OVER_WITHHELD', -64, 56000]);
+  assert.ok(z.text.includes('Percent of pay for 2027 5.6%'), z.text);
 });
 test('fixed percent 22.9: the button leaves a flat person no New York State entry, carries line 1 on the other job, and says why', () => {
   for (const [home, want0, want1] of [['NJ', { 'it-status': '', 'it-line1': '', 'it-line3': '' }, { 'it-status': 'married', 'it-line1': '0' }],
@@ -5719,21 +5839,21 @@ test('fixed percent 22.8 P11: saved per year and reloaded; export and import kee
   assert.deepStrictEqual(JSON.parse(text).years['2026'].you.nextYear.nyFlat, { on: true, percent: 5, percentDecimals: 2, priorWithheld: 7200 });
   const back = loadPage(null, { storage }); back.ui.switchYear(2026);
   const b = nextRead(back);
-  assert.deepStrictEqual([back.el('s0-nx-flat').checked, back.el('s0-nx-flat-pct').value, back.el('s0-nx-flat-fold').open], [true, '5.00', true]);
+  assert.deepStrictEqual([back.el('s0-nx-flat').checked, back.el('s0-nx-flat-tab').checked, back.el('s0-nx-flat-pct').value, back.el('nx-forms').open], [true, false, '5.00', true]);
   assert.deepStrictEqual(plain(b.nx.input), plain(r.nx.input));
   back.ui.switchYear(2025);
-  assert.strictEqual(back.el('s0-nx-flat').checked, false, 'per year');
+  assert.deepStrictEqual([back.el('s0-nx-flat').checked, back.el('s0-nx-flat-tab').checked], [false, true], 'per year');
   const q = loadPage(null, { storage: memoryStorage() }), plan = q.ui.planImport(text);
   assert.deepStrictEqual([plan.error, plain(plan.notes)], [undefined, []]);
   q.ui.applyImport(plan, {}); q.ui.switchYear(2026);
   const c = nextRead(q);
-  assert.deepStrictEqual([q.el('s0-nx-flat-pct').value, q.el('s0-nx-flat-fold').open], ['5.00', true]);
+  assert.deepStrictEqual([q.el('s0-nx-flat-pct').value, q.el('s0-nx-flat').checked, q.el('nx-forms').open], ['5.00', true, true]);
   assert.deepStrictEqual(plain(c.nx.input), plain(r.nx.input));
   assert.strictEqual(q.ui.exportText(2026, '2026-12-17'), text, 'the same bytes again');
   // An old file has no option: it imports with the option off.
   const old = loadPage(null, { storage: memoryStorage() }), op = old.ui.planImport(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-new-forms.json'), 'utf8'));
   old.ui.applyImport(op, {}); old.ui.switchYear(2026);
-  assert.deepStrictEqual([old.el('s0-nx-flat').checked, old.el('s0-nx-flat-pct').value], [false, '']);
+  assert.deepStrictEqual([old.el('s0-nx-flat').checked, old.el('s0-nx-flat-tab').checked, old.el('s0-nx-flat-pct').value], [false, true, '']);
   assert.ok(!('nyFlat' in old.ui.w4NextNow().input.spouses[0].nextYear));
   // A percent with more decimals than percentDecimals, or a bad decimals count, is not imported as typed text.
   const bad = JSON.parse(text); bad.years['2026'].you.nextYear.nyFlat.percentDecimals = 7;
