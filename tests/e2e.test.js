@@ -1485,7 +1485,7 @@ function checkHsa(dom, input, eng, label) {
         assert.strictEqual(await page.evalJs("document.getElementById('nx-forms').open"), true, 'the forms open');
         if (sc.pick) {
           // R10: the page asks for the status; the person picks it and presses again, which keeps the pick (21.4 B1).
-          assert.ok((await page.evalJs("document.getElementById('nx-result').textContent")).includes('pick the status on your Form IT-2104 under "Your forms" above.'), 'R10');
+          assert.ok((await page.evalJs("document.getElementById('nx-result').textContent")).includes('pick the status on your Form IT-2104 under "Your forms" below.'), 'R10');
           for (const [id, v] of Object.entries(sc.pick)) await page.choose(id, v);
           await page.click('#nx-go');
           for (const [id, v] of Object.entries(sc.pick)) assert.strictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), v, id + ' kept');
@@ -1617,8 +1617,10 @@ function checkHsa(dom, input, eng, label) {
                 (e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > innerWidth + 0.5)).map(e => e.id || e.getAttribute('data-nx-entry') || e.htmlFor || e.className).slice(0, 5) })`));
             assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px ${scheme}: ${JSON.stringify(m)}`);
             const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
+              // The result and "Your forms", whichever comes first (since 20.8.10 K1 the forms are below the result).
               clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('nx-forms').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
-                return JSON.stringify({ x: 0, y: a.top + scrollY - 8, width: innerWidth, height: Math.ceil(b.bottom - a.top) + 16, scale: 1 }); })()`)) });
+                const top = Math.min(a.top, b.top), bottom = Math.max(a.bottom, b.bottom);
+                return JSON.stringify({ x: 0, y: top + scrollY - 8, width: innerWidth, height: Math.ceil(bottom - top) + 16, scale: 1 }); })()`)) });
             fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `${sc.shot || 'new-forms-' + sc.key}-${W}-${scheme}.png`), Buffer.from(data, 'base64'));
             // The result alone (20.8.8): big answer, table, short list, "Show every box" closed.
             const res = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',

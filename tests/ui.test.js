@@ -3675,7 +3675,7 @@ test('plan for next year: a couple in the simple view gets one box per form fiel
   assert.ok(r.html.includes('data-kind="' + (rows.after === 0 ? 'EVEN' : rows.after < 0 ? 'BACK' : 'OWED') + '"'));
   nxCheckTable(r);
   // S15 and S21 (both sentences) and S17 are under "More", first, under "Notes on this plan".
-  assert.ok(r.moreText.startsWith('Notes on this plan Based on the tax taken out in 2026. New 2027 tables can take out slightly less at the same pay, so you could owe a little; copy your current forms above for an exact number. ' +
+  assert.ok(r.moreText.startsWith('Notes on this plan Based on the tax taken out in 2026. New 2027 tables can take out slightly less at the same pay, so you could owe a little; copy your current forms below for an exact number. ' +
     'Give the new forms to your employer before your first 2027 paycheck.'), r.moreText);
   assert.ok(r.moreText.indexOf('Notes on this plan') < r.moreText.indexOf('How this was figured'));
   assert.ok(r.moreText.includes('If you got 27 paychecks every two weeks or 53 weekly in 2026 and get one fewer in 2027, about one paycheck\'s tax less is taken out.'), r.moreText);
@@ -3691,7 +3691,7 @@ test('plan for next year: a couple in the simple view gets one box per form fiel
   const base = loadPage().engine, params = Object.assign({}, base.PARAMS);
   params[2027] = Object.assign({}, params[2027], { paycheck: Object.assign({}, params[2027].paycheck, { samePayTakesOutLess: null }) });
   const s16 = nextPage(NX_COUPLE, { engine: Object.assign({}, base, { PARAMS: params }) });
-  assert.ok(s16.moreText.includes('Based on the tax taken out in 2026. 2027 paychecks can take out more or less at the same pay; copy your current forms above for an exact number.'));
+  assert.ok(s16.moreText.includes('Based on the tax taken out in 2026. 2027 paychecks can take out more or less at the same pay; copy your current forms below for an exact number.'));
   assert.ok(!s16.moreText.includes('slightly less'));
 });
 test('plan for next year: a couple in the exact view after a raise writes whole values, with S19 and S20', () => {
@@ -3735,10 +3735,10 @@ test('plan for next year: one person, and what to fill in when the plan cannot b
   // Pay changed with no forms: copy the forms. For a couple whose other pay did not change, the joint note.
   const raise = nextPage(Object.assign({}, NX_COUPLE, { 's0-nx-pay': '160,000' }));
   assert.strictEqual(raise.plan.headline.kind, 'INCOMPLETE');
-  assert.ok(raise.text.startsWith('To see your plan for 2027, fill in: Federal: copy your Form W-4 into "Your forms" above.'), raise.text);
+  assert.ok(raise.text.startsWith('To see your plan for 2027, fill in: Federal: copy your Form W-4 into "Your forms" below.'), raise.text);
   // The other-state question as a plain sentence, not a quoted question (S12).
   if (raise.plan.returns[0].nj.exactBlockedBy === 'FORMS_MISSING' && raise.plan.returns[0].nj.exactBlockedSpouse === 0) {
-    assert.ok(raise.text.includes('New Jersey: under "Your forms" above, say whether your New York employer takes New Jersey tax out of your pay.'), raise.text);
+    assert.ok(raise.text.includes('New Jersey: under "Your forms" below, say whether your New York employer takes New Jersey tax out of your pay.'), raise.text);
   }
   const both = raise.plan.returns[0].fed.exactBlockedSpouse === 1;
   assert.ok(!both || raise.text.includes('The tax already taken out is one total for both of you, so each of you needs the form.'));
@@ -3746,7 +3746,7 @@ test('plan for next year: one person, and what to fill in when the plan cannot b
   assert.ok(!raise.html.includes('nx-big') && !raise.html.includes('id="nx-sum"'), 'no big answer and no table while incomplete (20.8.8 S27)');
   // Prior withholding blank and pay unchanged.
   const blank = nextPage(Object.assign({}, NX_SINGLE, { 'wh-nj': '' }), { status: 'single' });
-  assert.ok(blank.text.includes('New Jersey: enter the New Jersey income tax taken out in 2026 under "Tax already taken out", or copy your forms into "Your forms" above.'), blank.text);
+  assert.ok(blank.text.includes('New Jersey: enter the New Jersey income tax taken out in 2026 under "Tax already taken out", or copy your forms into "Your forms" below.'), blank.text);
   // Paychecks the exact plan does not cover.
   const odd = nextPage(Object.assign({}, NX_SINGLE, { 's0-nx-pay': '80,000', 's0-nx-paychecks': '10', 's0-nx-w4-status': 'single', 's0-nx-nj-box': '1' }), { status: 'single' });
   assert.ok(odd.text.includes('The exact plan works for 12, 24, 26 or 52 paychecks (27 or 53 in a year with an extra payday).'), odd.text);
@@ -3778,9 +3778,9 @@ test('plan for next year: over-withheld lines, the Step 3 note while 2027 is pro
   const r = nextPage(Object.assign({}, NX_SINGLE, { 'wh-fed': '30,000' }), { status: 'single' });
   const fed = r.plan.returns[0].fed;
   assert.strictEqual(fed.status, 'OVER_WITHHELD');
-  assert.ok(r.moreText.includes('Federal: to take out about $' + (-fed.balance).toLocaleString('en-US') + ' less, copy your current forms above.'), r.moreText);
+  assert.ok(r.moreText.includes('Federal: to take out about $' + (-fed.balance).toLocaleString('en-US') + ' less, copy your current forms below.'), r.moreText);
   assert.ok(r.moreText.includes('How to lower federal withholding with Step 3 of Form W-4 is not shown for 2027: the 2027 form is a draft and the IRS has not published its 2027 instructions for it.'));
-  assert.ok(!r.text.includes('copy your current forms above'), 'notes are in "More" (20.8.8 S32)');
+  assert.ok(!r.text.includes('copy your current forms below'), 'notes are in "More" (20.8.8 S32)');
   // The big answer is the refund left after the changes, never "$0", and says why it comes back.
   const back = nxWant(r.plan)[0].after;
   assert.ok(back < 0 && r.text.startsWith(nxBigWant(r.plan, r.nx.input, 'after these changes')) && r.text.includes('About ' + nxMoney(back) + ' back More federal tax is taken out of pay than needed; "More" below says why.'), r.text);
@@ -4346,7 +4346,7 @@ test('new forms R5: every value form in full words; cents only when the box has 
   NF_PRESS(ny.p); ny.p.type('s0-nx-it-status', 'higherSingle');
   assert.ok(nextRead(ny.p).text.includes('Status: Married, but withhold at higher single rate ·'));
   ny.p.type('s0-nx-it-status', '');
-  assert.ok(nextRead(ny.p).text.includes('Before the page can finish your new forms: New York State: fill in your Form IT-2104 under "Your forms" above.'), nextRead(ny.p).text);
+  assert.ok(nextRead(ny.p).text.includes('Before the page can finish your new forms: New York State: fill in your Form IT-2104 under "Your forms" below.'), nextRead(ny.p).text);
 });
 test('new forms NP4: an edit keeps "new" and drops only that tag; Clear empties exactly the filled boxes, drops every tag, sets "current"', () => {
   const r = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-it-line2': '3' })), p = r.p;
@@ -4445,7 +4445,7 @@ test('new forms R12: a tagged status box that no longer fits the filing status a
   const again = nextRead(p);
   assert.deepStrictEqual([p.el('s0-nx-w4-status').value, p.el('s0-nx-it-status').value, p.el('s1-nx-nj-box').value], ['single', '', '3']);
   assert.ok(!p.ui.nxSuggested().includes('s0-nx-it-status'));
-  assert.ok(again.text.startsWith('Before the page can finish your new forms: New York State: pick the status on your Form IT-2104 under "Your forms" above. ' +
+  assert.ok(again.text.startsWith('Before the page can finish your new forms: New York State: pick the status on your Form IT-2104 under "Your forms" below. ' +
     'The page cannot tell which box fits married filing separately.'), again.text);
   assert.ok(!again.text.includes(LINE) && !again.text.includes('Hand in new forms'), 'R1: no headline, no entries');
   // Tags are not saved: after a reload the line never shows.
@@ -4475,7 +4475,7 @@ test('new forms R1 and R10: what stops the page, by code; B6 a blank paycheck co
   const ask = nextPage(Object.assign({}, NF_COUPLE, { 's0-nx-other': '' }));
   NF_PRESS(ask.p);
   const at = nextRead(ask.p);
-  if (at.plan.returns[0].nj.exactBlockedBy === 'FORMS_MISSING') assert.ok(at.text.includes('New Jersey: under "Your forms" above, say whether your New York employer takes New Jersey tax out of your pay.'), at.text);
+  if (at.plan.returns[0].nj.exactBlockedBy === 'FORMS_MISSING') assert.ok(at.text.includes('New Jersey: under "Your forms" below, say whether your New York employer takes New Jersey tax out of your pay.'), at.text);
   // An entry that is not valid.
   const bad = nextPage(NF_N2, { status: 'single' });
   NF_PRESS(bad.p); bad.p.type('s0-nx-w4-step3', 'abc');
@@ -4628,7 +4628,7 @@ test('new forms 13: the other-state answer from this year\'s amount, only where 
   // (3) the default household: a New Jersey job beside the New York one, so the total cannot show whose employer took it.
   const def = ans(Object.assign({}, NX_COUPLE));
   assert.deepStrictEqual([def.p.el('s0-nx-other').value, tagged(def.p, 's0-nx-other')], ['', false]);
-  assert.ok(def.r.text.includes('New Jersey: under "Your forms" above, say whether your New York employer takes New Jersey tax out of your pay.'), def.r.text);
+  assert.ok(def.r.text.includes('New Jersey: under "Your forms" below, say whether your New York employer takes New Jersey tax out of your pay.'), def.r.text);
   // (1) still applies to the default household when the New Jersey total is 0.
   const def0 = ans(Object.assign({}, NX_COUPLE, { 'wh-nj': '0' }));
   assert.strictEqual(def0.p.el('s0-nx-other').value, 'no');

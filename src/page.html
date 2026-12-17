@@ -5340,19 +5340,19 @@
     var x = nx.input, t = e.t, k = e.k, Tax = nxTax(k), i = t.exactBlockedSpouse === null ? 0 : t.exactBlockedSpouse;
     if (t.flatBlockedBy) return nxFlatBlockedText(nx, e, Y);
     if (t.simpleBlockedBy === 'PRIOR_WITHHELD_BLANK') {
-      return Tax + ': enter the ' + nxTax(k, true) + ' income tax taken out in ' + Y + ' under "Tax already taken out", or copy your forms into "Your forms" above.';
+      return Tax + ': enter the ' + nxTax(k, true) + ' income tax taken out in ' + Y + ' under "Tax already taken out", or copy your forms into "Your forms" below.';
     }
     if (t.exactBlockedBy === 'FORMS_MISSING') {
       var form = nxFormName(x, k, i);
       var joint = (x.filingStatus || 'joint') === 'joint' && e.rp.people.length === 2 && nx.plan.persons[i] && !nx.plan.persons[i].payChanged;
-      return (form ? Tax + ': copy ' + nxPersons(x, i) + ' ' + form + ' into "Your forms" above.' : nxOtherStateText(nx, e)) +
+      return (form ? Tax + ': copy ' + nxPersons(x, i) + ' ' + form + ' into "Your forms" below.' : nxOtherStateText(nx, e)) +
         (joint ? ' The tax already taken out is one total for both of you, so each of you needs the form.' : '');
     }
     return nxExactBlockedText(nx, e);
   }
   function nxOtherStateText(nx, e) {
     var x = nx.input, Tax = nxTax(e.k), i = e.t.exactBlockedSpouse === null ? 0 : e.t.exactBlockedSpouse;
-    return Tax + ': under "Your forms" above, say whether ' + nxPersons(x, i) + ' ' + NX_STATE_NAME[x.spouses[i].workState] + ' employer takes ' + Tax +
+    return Tax + ': under "Your forms" below, say whether ' + nxPersons(x, i) + ' ' + NX_STATE_NAME[x.spouses[i].workState] + ' employer takes ' + Tax +
       ' tax out of ' + (nxPersons(x, i) === 'your' ? 'your pay.' : 'that pay.');
   }
   // S12's texts for the exact route's blocked-by codes other than FORMS_MISSING.
@@ -5379,9 +5379,9 @@
         var form = nxFormName(x, k, i);
         if (!form) return nxOtherStateText(nx, e);
         if (form === 'Form IT-2104' && x.filingStatus === 'separate' && nxText('s' + i + '-nx-it-status') === '') {
-          return Tax + ': pick the status on ' + nxPersons(x, i) + ' Form IT-2104 under "Your forms" above. The page cannot tell which box fits married filing separately.';
+          return Tax + ': pick the status on ' + nxPersons(x, i) + ' Form IT-2104 under "Your forms" below. The page cannot tell which box fits married filing separately.';
         }
-        return Tax + ': fill in ' + nxPersons(x, i) + ' ' + form + ' under "Your forms" above.';
+        return Tax + ': fill in ' + nxPersons(x, i) + ' ' + form + ' under "Your forms" below.';
       }
       case 'PAYCHECKS_MISSING': case 'FORM_ENTRY_INVALID': return nxExactBlockedText(nx, e);
       case 'PAYCHECKS_NOT_COVERED': case 'OTHER_STATE_TAX_TAKEN_OUT': case 'YONKERS_LOW_PAY': case 'NO_TABLES': return nxExactBlockedText(nx, e) + NX_NEW_CANNOT;
@@ -5986,7 +5986,7 @@
         var stateText = t.reason === 'NO_EXTRA_ON_FORM' && nxNewMode() ? (k === 'nj' ? nxNjOverText(nx, e) : k !== 'fed' ? nxNyOverText(nx, e) : '') : '';
         if (k === 'fed' && t.reason === 'NO_EXTRA_ON_FORM' && nxNewMode()) lines.push(nxFedOverText(nx, e));
         else if (stateText) lines.push(stateText);
-        else lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms above.'
+        else lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms below.'
           : t.reason === 'NO_EXTRA_ON_FORM' ? (nxNewMode() ? 'the new form already takes out about ' + extra + ' more than needed, which comes back when you file. ' +
             'Copying your current forms instead, or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'
             : 'your form has no extra amount to lower, so the ' + extra + ' comes back when you file.')
@@ -6017,8 +6017,8 @@
   function nxLimitLines(nx, Y, anyField) {
     var Y1 = nx.year, simple = nxTaxes(nx.plan).some(function (e) { return e.t.route === 'SIMPLE'; }), out = [];
     var less = nx.params && nx.params.paycheck ? nx.params.paycheck.samePayTakesOutLess : null;
-    if (simple && less === true) out.push('Based on the tax taken out in ' + Y + '. New ' + Y1 + ' tables can take out slightly less at the same pay, so you could owe a little; copy your current forms above for an exact number.');
-    if (simple && less === null) out.push('Based on the tax taken out in ' + Y + '. ' + Y1 + ' paychecks can take out more or less at the same pay; copy your current forms above for an exact number.');
+    if (simple && less === true) out.push('Based on the tax taken out in ' + Y + '. New ' + Y1 + ' tables can take out slightly less at the same pay, so you could owe a little; copy your current forms below for an exact number.');
+    if (simple && less === null) out.push('Based on the tax taken out in ' + Y + '. ' + Y1 + ' paychecks can take out more or less at the same pay; copy your current forms below for an exact number.');
     if (anyField) out.push('Give the new forms to your employer before your first ' + Y1 + ' paycheck.');
     return out;
   }
