@@ -444,6 +444,20 @@ Source ids H1 to H6 of `research/39`. Each is an earlier row fetched again on 20
 | H5 | K22 | NJ-WT (September 2025) | current | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | 39 | 2026-12-16 |
 | H6 | V24 | Form W-4 and NJ-W-4 page ("Last Updated: Wednesday, 05/28/25") | current | https://www.nj.gov/treasury/taxation/njit29.shtml | 39 | 2026-12-16 |
 
+## New York State tax as a fixed percent of pay (research 40)
+
+Source ids F1 to F5 of `research/40`, fetched on 2026-12-17. F1 to F4 are earlier rows fetched again (their "Same as" column); F5 is new. Nothing here is a number in code: the sources settle only what the page may say about an employee-chosen percent of pay (`docs/spec.md` 22.8 P4).
+
+| Id | Same as | Title | Tax year | URL | Research | Fetched |
+|---|---|---|---|---|---|---|
+| F1 | K15, M9, V18 | NYS-50 (12/26), Employer's Guide, web edition ("Revised December 2026", "Updated: November 3, 2026"): part P "Determining withholding tax", "Additional withholding requested on Form IT-2104", "Employer's responsibility for withholding" (Tax Law 671(a)(1) quoted), the Yonkers 16.75% sentence | 2026, 2027 | https://www.tax.ny.gov/forms/publications/wt/nys50.htm | 40 | 2026-12-17 |
+| F2 | K11, Y29, V19 | NYS-50-T-NYS (1/27), web edition ("Effective January 1, 2027", "Updated: November 6, 2026") | 2027 | https://www.tax.ny.gov/forms/publications/wt/nys50-t-nys.htm | 40 | 2026-12-17 |
+| F3 | K17, H2 | IT-2104-I web page ("2027 Form IT-2104-I", "Updated: October 7, 2026") | 2027 | https://www.tax.ny.gov/forms/current-forms/it/it2104i.htm | 40 | 2026-12-17 |
+| F4 | K16, M6, H1 | IT-2104 fill-in (PDF title "Tax Year 2027"); line 3 to 5 wording as quoted in `research/36` M6 (the text layer was not readable on 2026-12-17) | 2027 | https://www.tax.ny.gov/pdf/current_forms/it/it2104_fill_in.pdf | 40 | 2026-12-17 |
+| F5 |  | Department of Taxation and Finance rulemaking text (September 2021): 20 NYCRR 171.4(a) as amended (Methods I to III; "permission to use another method") and Appendix 10 replaced, for compensation paid on or after January 1, 2022 | 2022 onward | https://www.tax.ny.gov/pdf/rulemaking/sep2721/withholding/text.pdf | 40 | 2026-12-17 |
+
+Not fetched from an official source: the codified text of 20 NYCRR Part 171 (not posted by the Department; the copies found are Cornell LII and Justia).
+
 ## Checked and not published on 2026-12-09, 2026-12-10, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15 and 2026-12-16
 
 These returned HTTP 404. New York 2026 values rest on statute, withholding tables and the 2025 forms until they appear (see `docs/verification.md`); so do the New York City and Yonkers 2026 values (`docs/spec.md` section 14.10).

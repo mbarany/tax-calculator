@@ -46,6 +46,7 @@ Most files cover tax years 2025 and 2026; file 34 covers 2027, used only by the 
 | `37-w4-step-3-on-a-new-form.md` | 11 KB | 2026, 2027 | Form W-4 Step 3 for the dependents on the page: the printed rule on the 2026 form and 2027 draft ($200,000 / $400,000 joint income condition, $2,200 / $2,300 per child under 17, $500 per other dependent, other credits and the 2027 Credits Worksheet), Steps 3 to 4(b) on only one form (the highest paying job), who is a qualifying child or other dependent, Pub 15-T (2027) Step 3 as an annual reduction (Worksheet 1A lines 3a to 3c); source ids Q1 to Q3 |
 | `38-lowering-withholding.md` | 52 KB | 2026, 2027 | Lowering withholding on a new form when the plain form takes out too much: W-4 Step 3 above the printed formula (regulation, Pub 505, the IRS Estimator), Step 4(b), Additional Medicare Tax over-withholding, IT-2104 allowances, NJ-W4 allowances and rate letters, purpose of each form; source ids V1 to V24 |
 | `39-state-allowances-and-nj-rate-letter.md` | 35 KB | 2026, 2027 | Form IT-2104 worksheet count line by line against the page's inputs and its legal limit ("you may claim fewer"; "Do not claim more total allowances than you are entitled to"; more than 14 sends a copy to the state), the NJ-W4 wage chart (letters by own and other wages) and line 4 allowances (not settled); 8 examples computed from the engine; source ids H1 to H6 |
+| `40-new-york-flat-percent-payroll.md` | 11 KB | 2027 | What New York says about withholding by a fixed percent of pay in place of the tables: three methods in 20 NYCRR 171.4(a), another only with the Tax Department's permission "in special situations", additional withholding only as a dollar amount on IT-2104 lines 3 to 5; nothing official names an employee-chosen percent; source ids F1 to F5 |
 | `06-oracle-sample-2025.csv`, `06-oracle-sample-2026.csv` | 3 KB, 2 KB | 2025, 2026 | Sample outside-tool outputs for made-up households (no personal data) |
 
 ## Headings per file
@@ -163,6 +164,9 @@ Answer table (questions 1 to 6); 1. Sources (V1 to V24, tried and not usable); 2
 
 ### 39-state-allowances-and-nj-rate-letter.md
 Answer in brief; 1. Sources (H1 to H6, tried and not usable); 2. New York IT-2104 (2.1 the worksheet line by line, 2.2 the legal limit, 2.3 what one allowance does); 3. Each worksheet line against the page's inputs; 5. New Jersey NJ-W4 (5.1 form and guides, with the wage chart, 5.2 line 4 not settled, 5.3 line 3 letter, 5.4 a New York home with a New Jersey job); 9. Worked examples 1 to 8; 10. Open points Q1 to Q10; 11. Checked again
+
+### 40-new-york-flat-percent-payroll.md
+Answer in brief; 1. Sources (F1 to F5, tried and not usable); 2. What the employer must use; 3. What the employee may ask for; 4. Yonkers and New York City with a fixed State percent; 5. What this means for the page; 6. Not established
 
 ## Not here
 

@@ -35,6 +35,7 @@ How to read the rules:
 19. Employer withholding per paycheck (pure functions for the federal, New York State, New York City, Yonkers and New Jersey amount an employer takes out of one paycheck, 2026 and 2027: wage base, methods, parameters, worked cases, open points)
 20. Plan for next year, simple view (its own navigation item: two questions per person, the simple route from the tax taken out this year while pay is unchanged, the exact route from the current form entries and section 19; replaces the page rules of 18.11; inputs, routes, outputs, page with the simpler result of 20.8.8, open points, invariants, worked cases)
 21. New forms worked out by the page (the "Work it out for me" button: plain new form entries per person, the plan's extra amounts written in, forms mode, result wording, notes, open points, invariant NY10, worked cases; page behavior, with the data group `paycheck.fed.w4Step3` for Form W-4 Step 3, New forms 16, and `paycheck.ny.it2104Worksheet` and `paycheck.nj.wageChart` for the state allowances and rate letter, State allowances 1)
+22. New York State tax as a fixed percent of pay (the plan for next year's per-person option: input `nextYear.nyFlat`, the pay the percent applies to, the percent to set rounded up, output keys, invariants NF1 to NF7, page rows, button changes, worked cases 19 to 24)
 
 ## 1. Scope and what is not covered
 
@@ -2996,6 +2997,7 @@ The next-year input X' is built by 18.4 rules I1 to I5, with I2 changed and rule
 | `njw4.line4` | whole number | NJ-W4 line 4 (allowances) |
 | `njw4.line5` | money | NJ-W4 line 5 |
 | `otherStateTax` | "no", "yes" | the other-state question of 20.8.2 |
+| `nyFlat.on`, `.percent`, `.percentDecimals`, `.priorWithheld`, `.priorPreTax` | 22.2 | the fixed-percent option for New York State tax, `workState` "NY" only, sent only while checked (added by section 22) |
 
 The current-year call X never carries `nextYear`, and X' never carries `paystub` (18.5 C1 and rule I2).
 
@@ -3030,7 +3032,7 @@ A person on a return has **pay unchanged** when: `workState` is "none"; or `next
 
 #### 20.4.3 Who must supply what, per tax
 
-For each return r and tax j (order `fed`, `ny`, `nyc`, `yonkers`, `nj`):
+For each return r and tax j (order `fed`, `ny`, `nyc`, `yonkers`, `nj`). Changed by section 22: `ny` on a return with a person whose fixed-percent option is on is planned by 22.5 (routes, flat checks, projection and the percent to set); every other tax, and `ny` on every other return, as below.
 
 - T_j: the tax to cover, exactly 16.7.1 on the next-year result's values (`fed_excess_ss_credit` is absent because of 18.4 I4, so F = 0).
 - **Applicable**: some working person on r has j as required or optional (section 16.5). Not applicable and T_j = 0: status `NOT_APPLICABLE`, nothing else is computed for j: every number of the TaxNext is 0 (or null where 20.6 says null), and every FieldNext in its `people` has line "NONE", `share` 0, `paychecks` 0, `add` 0, `current` and `write` null, whatever the person entered for Question 2 (Simple plan 14).
@@ -3148,6 +3150,8 @@ ReturnNext: { people: [ spouse indices ], fed: TaxNext, ny: TaxNext, nyc: TaxNex
 ```
 
 `afterBack` is 0 when `after` is not "REFUND". `tableN` is null unless `paychecks` is one of the six covered counts.
+
+Changed by section 22 (22.6): on a return with a person whose fixed-percent option is on, its `ny` TaxNext gains `flatBlockedBy` and `flatBlockedSpouse`, `route` may be `FLAT`, `reason` may be `UNDER_A_STEP`, and that person's FieldNext gains `flat` and may have line `NY_FLAT_PERCENT`. With the option off nowhere, every key is as below (22.7 NF1).
 
 TaxNext:
 
@@ -3305,7 +3309,7 @@ Five amounts the person can set for <Y + 1>, each built like Question 1's slider
 
 ### 20.10 Invariants
 
-NY1 to NY9 are checked by the comparison harness on generated next-year households (section 2 inputs with `year` Y + 1, no `withheld`, no `socialSecurityWithheld`, `nextYear` on every person on the returns with: `priorSalary` equal or not to `salary`; `priorWithheld` blank, 0 or amounts; `paychecks` blank, each covered count and other values; forms blank, partial, complete and invalid; every status choice; line amounts 0, small and large). NP1 and NP2 are page tests. Section 21 adds NY10 and the page tests NP3, NP4 (21.10).
+NY1 to NY9 are checked by the comparison harness on generated next-year households (section 2 inputs with `year` Y + 1, no `withheld`, no `socialSecurityWithheld`, `nextYear` on every person on the returns with: `priorSalary` equal or not to `salary`; `priorWithheld` blank, 0 or amounts; `paychecks` blank, each covered count and other values; forms blank, partial, complete and invalid; every status choice; line amounts 0, small and large). NP1 and NP2 are page tests. Section 21 adds NY10 and the page tests NP3, NP4 (21.10). Section 22 adds NF1 to NF7, the set `plan-nyflat` and the page tests NP5, NP6 (22.7), and reads NY3 and NY6 as 22.7 item 8 says.
 
 1. **NY1. No input, no change.** With no `nextYear` on any person, the result has no `nextYearPlan` key and is byte-identical to the result without the plan.
 2. **NY2. The plan never moves other outputs.** `filingStatus`, `home`, `values`, `warnings`, `returns` and `withholdingPlan` are identical with and without every `nextYear` key.
@@ -3571,6 +3575,7 @@ Per return r of the next-year call (joint, single, head of household: the one re
 14. **Worksheet count** ("If you calculate a negative number of allowances (less than zero) ... enter 0", H2): W1_r = max(0, L19 - R_r). At a NYC home W2_r = max(0, L31 - R_r); at any other home there is no line 2 (the box is shown only at a NYC home, S7).
 
 15. **Who carries the count** (H2 "Married couples with both spouses working", quoted above; the same rule as 21.3.1 step 6):
+    - Changed by section 22 (22.9 B12): for line 1, a person whose fixed-percent option is on is never the carrier; line 2 keeps the rule below.
     - Single and head of household: the filer, when `workState` is "NY".
     - Joint: among the people on r with `workState` "NY" (the only ones with a Form IT-2104, S7), the one with the higher `salary` of X' (next year's pay, 20.3 I6); equal pay: `spouses[0]`. With one such person, that person. The other person's lines 1 and 2 are 0.
     - Married filing separately: each person with `workState` "NY" carries the count of their own return, once that person has picked the IT-2104 status (21.3 leaves it not chosen; until then the New York taxes are not on the exact route, 20.4.3 check 3, and steps 17 and 18 give 0).
@@ -3699,7 +3704,7 @@ In "current" mode S9 to S12 are unchanged. In "new" mode (New forms 5):
 
 | # | Rule |
 |---|---|
-| R1 | **Not all on the exact route.** When some tax that is not `NOT_APPLICABLE` has route other than `EXACT`, the plain forms cannot be worked out for it: no headline and no entries are shown. Instead: "Before the page can finish your new forms:" and, per such tax, the message of R10 for its `exactBlockedBy` (person named by `exactBlockedSpouse`). Reason: the simple route projects from the tax taken out under the current forms, and a new form replaces them, so its numbers do not describe the new forms (New forms 5) |
+| R1 | **Not all on the exact route.** When some tax that is not `NOT_APPLICABLE` has route other than `EXACT`, the plain forms cannot be worked out for it: no headline and no entries are shown. Instead: "Before the page can finish your new forms:" and, per such tax, the message of R10 for its `exactBlockedBy` (person named by `exactBlockedSpouse`). Reason: the simple route projects from the tax taken out under the current forms, and a new form replaces them, so its numbers do not describe the new forms (New forms 5). Route `FLAT` (section 22) counts as `EXACT` here (22.9 B14) |
 | R2 | (Replaced by 20.8.8 S27: the big answer, label "with the forms below".) **Headline**, when every tax that is not `NOT_APPLICABLE` is on route `EXACT`. Let pay = the sum of `directPayment` over the `PAY_DIRECTLY` taxes. pay > 0: "With these new forms you would still owe about $<pay> for <Y + 1>, which has to be paid directly." then by `headline.after`: "EVEN" "Pay it as shown below and you come out about even."; "REFUND" "Pay it as shown below, and you would still get about $<afterBack> of <taxes> tax back." pay = 0: "EVEN" "With these new forms you come out about even for <Y + 1>."; "REFUND" "With these new forms you would get about $<afterBack> of <taxes> tax back for <Y + 1>." <taxes>: the taxes with -`balanceAfter` > `tolerance`, named and joined as S9 |
 | R3 | Why the headline reads `after` and not `kind`: the entries of R5 carry every `write` the plan still gives, so the person hands in the state after the changes. With no box edited after the press, NY10 shows the second call has no `INCREASE` on the exact route (a tax on another route shows no amounts, R1), every owed amount is a `PAY_DIRECTLY` tax, and `owe` = pay. After an edit (for example a lowered Step 4(c)) the plan may give an `INCREASE` again; R2 then still describes the forms as listed |
 | R4 | (Changed by 20.8.8 S30 and S31: the short list shows first; this full list is under "Show every box".) Then "Hand in new forms with these entries:" and, per person in `w4People` ("You", "Spouse"), per form the page shows for that person in the order Form W-4 (federal), Form IT-2104 (New York), Form NJ-W4 (New Jersey): the form name and one line listing every entry the page shows for that form, in S7's order, each as "<label>: <value>", joined by " · ". Step 3 (New forms 16): on the form that carries it (21.3.1 step 6) "Step 3, dependents and other credits: $<n>" (R5; "empty" at 0); for joint with two people in `w4People`, on the other person's form, while its Step 3 box is 0 or empty: "Step 3, dependents and other credits: empty (it goes on only one form in a household, the higher-paid job)" |
@@ -3901,3 +3906,201 @@ From 20.11 cases whose forms are already plain entries (or differ only in lines 
 **Case N18: the nonwage reduction leaves no allowance.** Joint, NY home; Spouse 1 New York job 130,000, Spouse 2 New Jersey job 50,000; interest 3,500. V: every listed credit 0, `ny_itemizes` false, `ny_resident_credit` 2,049 (line 14 stays 0, 21.9 item 16). Lines all 0; L19 0; q = 350,000 > 100,000, R = floor(350,000 / 100,000) = 3; W1 = max(0, 0 - 3) = 0. n1 = 0; ny(0) = +458, `INCREASE`: B2 writes line 3 as before. NJ-W4 (Spouse 2): New York home, so no letter (step 19); New Jersey +1,139: line 5 as before.
 
 **Case N19: two New York jobs, the higher-paid form carries the count.** Joint, NJ home; Spouse 1 New York job 180,000, Spouse 2 New York job 90,000; children 3, 9, 12; child care 12,000, property tax 16,000, mortgage interest 30,000. V: every New York credit 0; `ny_itemizes` true, `ny_deduction` 34,500. Lines: 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18 (floor(1,845,000 / 100,000)); L19 21; R 0; W1 = 21. Carrier Spouse 1 (180,000 > 90,000); g = 692,308, Z1 = 180. Scan from 21: ny(21) = +523, ..., ny(14) = +32, ny(13) = -47 qualifies (9 calls); ny(0) = -1,078. Written: Spouse 1 line 1 "13", Spouse 2 line 1 "0". R9 (d) with $47. M6: "Form IT-2104 line 1 for you: 13 allowances. The form's worksheet gives 21: 3 dependents, 18 for itemized deductions above $16,050. The page claims 13, the most that leaves no tax to pay when you file. They go on the higher-paid job's form; the other form claims 0." (Part 5's chart in H2 would ask this couple for a line 3 extra; the plan's own line 3 `write` does that job, and with 13 allowances none is needed.)
+
+## 22. New York State tax as a fixed percent of pay
+
+Added 2026-12-17. Some payrolls do not use New York's tables for a person: the person sets a fixed percent of pay as New York State tax (the owner set 5.5% this year). Sections 20 and 21 assume the tables and Form IT-2104, so for such a person the plan shows a New York State refund the person will not get and gives no percent to enter. This section adds a per-person option to the plan for next year: "My payroll takes a fixed percent of my pay for New York State tax". With it on, the plan works out the percent to set for <Y + 1> so New York State tax ends at about zero, rounded up so no tax is left to pay. With it off, nothing changes (invariant NF1).
+
+Sources: sections 16, 19, 20, 21; `research/40` (source ids F1 to F5). "Flat percent n" names the entry "2026-12-17: Flat percent n" in `docs/decisions.md`. No number of this section comes from a source: the option uses the person's own entries and the tax the next-year call already computes. `research/40` settles only what the page may say about the arrangement (22.8 P4): no official New York source names a percent of pay chosen by the employee as a withholding method; another method than the tables needs the Tax Department's permission "in special situations" (F1 part P; F5, 20 NYCRR 171.4(a)).
+
+### 22.1 What changes and what stays
+
+- Engine (both builds): one new optional input object per person, `spouses[i].nextYear.nyFlat` (22.2), read only by `planNextYear` (section 20), and new output keys on `nextYearPlan` that exist only when some person has the option on (22.6). Why in the engine (Flat percent 1): the option changes the plan's New York State "taken out" figure, its balance and the big answer, so both builds must compute it and the comparison harness must compare it; a page-only overlay would contradict `nextYearPlan`. Cleaning is in 22.3, inside the plan's own cleaning step (20.4.1), not in `prepare`: `prepare` never reads `nextYear` (NY1, NY2 rest on that), and the option must not be able to move any output outside `nextYearPlan`.
+- Only the tax `ny` (New York State) changes, and only on a return with a person whose option is on. New York City and Yonkers keep their existing rules (sections 19, 20): `nyc` from the city tables with IT-2104 status, line 2 and line 4; `yonkers` from the State table with IT-2104 status, line 1 and line 5 (19.7). Reason: the city has its own tables (NYS-50-T-NYC); for Yonkers, F1 lets an employer take 16.75% of "the New York State withholding amount", which for such a payroll might be the percent amount, but no source says so; the existing rule is kept and the point is open (22.10 item 3).
+- Federal and New Jersey: unchanged.
+- No `PARAMS` value, no year comparison.
+
+### 22.2 Input
+
+`spouses[i].nextYear.nyFlat`, a JSON object, read only for a person on the returns with `workState` "NY" (20.4: per person on the returns). For any other person it is never read.
+
+| Key | Type | From the page |
+|---|---|---|
+| `on` | boolean | the option's box is checked. The option is **on** exactly when `on` is `true`; anything else (missing, `false`, "yes", 1) is off, and then no other key of `nyFlat` is read and no warning is given |
+| `percent` | number, 0 to 100 | "Percent taken out in <Y>": the percent the payroll used for New York State tax in Y |
+| `percentDecimals` | whole number, 0 to 4 | how many digits the person typed after the decimal point, trailing zeros included ("5.50" gives 2, "5.5" gives 1, "6" gives 0). Left out when the box is empty |
+| `priorWithheld` | money | "New York State tax taken out of <your / your spouse's> pay in <Y>", shown only when 22.4.1 cannot take it from "Tax already taken out". Left out when blank |
+| `priorPreTax` | money | this year's amounts taken from this person's pay before tax, as X sends them: `k401` + `healthPremiums` + `healthFsa` + `hsa`, plus `dcfsa.amount` when this person is the `dcfsa.spouse` person (for single and head of household, `spouses[0]`); a missing amount counts 0. The page fills it like `priorSalary` (20.3 I8); it is never a box |
+
+The page sends `nyFlat` only while the option is on (`on: true` and the keys whose boxes hold a value). Rule I8 of 20.3 gains: "for a person with `workState` "NY" whose option is checked, `nextYear.nyFlat` as above".
+
+### 22.3 Cleaning (adds to 20.4.1)
+
+Per person whose option is on. `<path>` in the warnings is `nyFlat.percent`, `nyFlat.percentDecimals`, `nyFlat.priorWithheld` or `nyFlat.priorPreTax`.
+
+| Key | Rule |
+|---|---|
+| `percent` | blank: blank. A number from 0 to 100 whose shortest decimal string has at most 4 digits after the point: p = that value x 10,000 exactly, a whole number from 0 to 1,000,000 (millionths of pay; 5.5% is 55,000, 100% is 1,000,000), read from the shortest decimal string as "Cents" (16.2), never through binary arithmetic. Anything else (above 100, below 0, more than 4 decimals, not a number): **invalid**, NW4 |
+| `percentDecimals` | blank: d = the number of digits after the point in the shortest decimal string of `percent` (0 when blank or invalid). A whole number from 0 to 4 that is at least that count: d. Anything else: invalid, NW4 |
+| `priorWithheld` | as "prior money" (20.4.1): blank stays blank, not a number gives blank and NW1, negative gives 0 and NW2; then cents, W_own |
+| `priorPreTax` | as "prior money"; blank counts 0; cents, A0 |
+
+The **step** is δ = 10^(4 - d) millionths (d = 1: δ = 1,000, one tenth of a percent; d = 2: δ = 100; d = 0: δ = 10,000).
+
+A person whose option is on is a **flat person**; the others are **table people**.
+
+### 22.4 The pay the percent applies to
+
+#### 22.4.1 This year's New York State tax taken out of the flat person's pay, W (cents)
+
+First that applies:
+
+1. W_own (22.3) when not blank.
+2. The return's prior amount for `ny` (20.4.3: joint, single and head of household `spouses[0].nextYear.priorWithheld.ny`; separate the person's own), when it is not blank and the flat person is the only person on the return for whom `ny` is required or optional (16.5). Proof that this is the person's own amount: by 16.5 only the employer of a person with `ny` required or optional takes New York State tax out of that person's pay, and the box is the yearly total for the return (16.6), so with one such person the total is that person's.
+3. Otherwise blank (`FLAT_WITHHELD_MISSING`, 22.5.1). For example a joint couple with two New York jobs, or a New York home where the spouse works in New Jersey (`ny` optional for the spouse): the household total cannot show whose employer took how much (20.4.3, Simple plan 6), and splitting it by pay would be a guess.
+
+#### 22.4.2 Next year's base, B' (cents)
+
+The page does not guess what pay the payroll applies the percent to. This year's base is what the person's own entries prove: W divided by the percent. It is carried to next year by the change in the person's pay. Two readings of "pay", because the payroll may apply the percent to gross pay or to pay after the amounts taken out before tax:
+
+- S = `priorSalary` x 100, S' = `salary` x 100 of X' (cents; 20.3 I6).
+- w = max(0, S - A0); w' = max(0, S' - a_k - a_h - a_f - a_s - a_d), the yearly form of 20.5.1's w_fed, with the next-year amounts as cleaned (20.4 reads them after every section 3 check; in the plan year they are the values of 20.3 I9). This is the New York paycheck wage base (19.3, 20.5.1: `nysPaycheck` reads w_fed).
+- Pay reading, when S > 0: B_pay = floor(W x 1,000,000 x S' / (p x S)).
+- Wage reading, when w > 0: B_wage = floor(W x 1,000,000 x w' / (p x w)).
+- B' = the smaller of the readings that exist; `baseGap` = the larger minus the smaller (0 with one reading). Rounded down and the smaller taken (Flat percent 3): a smaller base gives a higher percent, so whichever the payroll uses, the year does not end with tax to pay.
+- `priorBase` = floor(W x 1,000,000 / p), this year's base, shown in the notes.
+
+With pay and the amounts before tax unchanged (S' = S, w' = w), B_pay = B_wage = `priorBase`.
+
+`A0` counts this year's amounts as X sends them (22.2), before any section 3 clamp. A clamped amount above its limit makes w smaller than the wage the employer used, which makes B_wage larger; the smaller reading is then the pay reading, so the error can only raise the percent. Stated, not a separate check.
+
+#### 22.4.3 Amount taken out at a percent q
+
+F(q) = roundHalfUp(q x B', 1,000,000) cents = floor((2 x q x B' + 1,000,000) / 2,000,000), for whole q from 0 to 1,000,000. F is nondecreasing in q and F(0) = 0. It is the yearly amount; an employer that rounds each paycheck to the cent can differ by less than half a cent a paycheck (S20 already states "about $1 for each tax").
+
+With pay unchanged, F(p) is this year's W or 1 cent less: `priorBase` x p > W x 1,000,000 - p >= (W - 1) x 1,000,000, and `priorBase` x p <= W x 1,000,000.
+
+### 22.5 The plan for `ny` on a return with a flat person (changes 20.4.3 and 20.5)
+
+For a return r with at least one flat person, the tax `ny` is planned by this section; every other tax of r, and `ny` on a return with no flat person, by section 20 unchanged.
+
+#### 22.5.1 Routes and checks
+
+- The R/O people of 20.4.3 for `ny` are the **table** R/O people only. 20.4.3's exact-route checks run over them as written; with none, the exact route is available vacuously.
+- The simple route for the table part: available when every table person on r has pay unchanged (20.4.2) and the return's prior amount for `ny` is not blank. The flat people's pay does not count (their part is scaled, 22.4.2).
+- **Flat checks**, per flat person in spouse index order, in this order; the first person who fails is `flatBlockedSpouse`, that person's first failing check is `flatBlockedBy` (person-first, as 20.4.3):
+
+| # | Code | Fails when |
+|---|---|---|
+| 1 | `FLAT_PERCENT_MISSING` | `percent` is blank |
+| 2 | `FLAT_ENTRY_INVALID` | `percent` or `percentDecimals` is invalid (22.3) |
+| 3 | `FLAT_WITHHELD_MISSING` | W is blank (22.4.1) |
+| 4 | `FLAT_BASE_UNKNOWN` | p = 0, W = 0, `priorSalary` blank, no reading exists (S = 0 and w = 0), or B' = 0 |
+| 5 | `FLAT_WITHHELD_ABOVE_TOTAL` | (return-level, checked after 1 to 4 pass for everyone; `flatBlockedSpouse` null) the table part is on the simple route and the sum of the flat people's W is above the return's prior amount for `ny` in cents |
+| 6 | `FLAT_ABOVE_ALL_PAY` | (after 22.5.3) some q_i is above 1,000,000; `flatBlockedSpouse` that person |
+
+- **Route**: when some flat check fails: `NONE`, status `NO_PLAN`. Otherwise, when r has no table R/O person for `ny`: `FLAT`. Otherwise the table part's route by 20.4.3 (`EXACT` when available, else `SIMPLE` when available, else `NONE` and `NO_PLAN` with `flatBlockedBy` null). `exactBlockedBy`, `exactBlockedSpouse`, `simpleBlockedBy` are reported for the table part as 20.4.3 says, and null when r has no table R/O person.
+
+#### 22.5.2 Projection and balance
+
+- C_table (cents): `EXACT`: the sum over table R/O people of x_ij x P_i (20.5.1). `SIMPLE`: the return's prior amount in cents minus the sum of the flat people's W (check 5 makes it 0 or more). `FLAT`: 0.
+- C = C_table + sum over flat people of F_i(p_i). `projected` = floor((C + 50) / 100); `balance` = T - `projected` (T as 20.4.3).
+- With nothing changed, the flat people keep this year's percent, so `projected` is the "if you change nothing" figure (S29, `headline`).
+- E for `ny` (who takes the change) = the flat people of r, in spouse index order. Table people's IT-2104 line 3 is not changed on such a return (Flat percent 4): a percent moves both up and down with no floor of 0 on an extra amount, so one place takes the whole change.
+- `tolerance` = ceil(sum over flat people of ceil(δ_i x B'_i / 1,000,000) / 100) whole dollars: the most one step of each percent can leave coming back (22.7 NF2).
+- `readingGap`: as 20.5.2 for the table part on `EXACT`, else 0. The flat base gap is reported per person (`baseGap`, 22.6).
+
+#### 22.5.3 The percent to set
+
+1. `balance` = 0: status `BALANCED`, `balanceAfter` 0, every flat person's `percentWrite` null.
+2. Otherwise split `balance` between the flat people. One flat person: s = `balance`. Two (joint only): split |`balance`| by 16.7.4 with the weights of 20.5.3 (next year's `salary` in cents of X', or a from `extraShareA`), and give each part the sign of `balance`. So the shares add up to `balance` exactly.
+3. Per flat person i: the target G_i = F_i(p_i) + 100 x s_i cents (what this year's percent takes out next year, plus the person's share of the change).
+4. The percent: k_i = 0 when G_i <= 0; otherwise k_i = ceil((2 x G_i - 1) x 1,000,000 / (2 x δ_i x B'_i)), in exact integer arithmetic. q_i = k_i x δ_i. This is the smallest whole multiple of the step with F_i(q_i) >= G_i: roundHalfUp(y) >= G exactly when y >= G - 1/2, so F_i(k δ) >= G_i exactly when 2 x k x δ x B' >= (2G - 1) x 1,000,000. Rounded up to the person's own precision, so no tax is left to pay (Flat percent 2). q_i above 1,000,000: check 6.
+5. C' = C_table + sum of F_i(q_i); `balanceAfter` = T - floor((C' + 50) / 100).
+6. Status: `balance` > 0: `INCREASE`. `balance` < 0: `DECREASE` when `balanceAfter` > `balance`; otherwise (no percent moved the whole-dollar projection) `OVER_WITHHELD`, reason `UNDER_A_STEP`, `balanceAfter` = `balance`, every `percentWrite` null.
+7. `percentWrite` = q_i for a person with q_i different from p_i in an `INCREASE` or `DECREASE`, else null. The FieldNext `line` is `NY_FLAT_PERCENT` exactly when `percentWrite` is not null, else "NONE".
+
+Bounds (proved, checked as NF2): F_i(q_i) >= G_i, so C' >= C + 100 x `balance`, the new projection is at least `projected` + `balance` = T, and `balanceAfter` <= 0. For a person with k_i >= 1, F_i(q_i - δ_i) < G_i and F_i(q_i) <= F_i(q_i - δ_i) + ceil(δ_i B'_i / 1,000,000) (floor(a + b) <= floor(a) + ceil(b)), so F_i(q_i) - G_i <= ceil(δ_i B'_i / 1,000,000) - 1; adding the half-dollar rounding of `projected`, -`balanceAfter` <= `tolerance`. A person with k_i = 0 (G_i <= 0: the table job or the other person already takes out more than the tax) can leave more coming back; the percent cannot go below 0.
+
+### 22.6 Output (adds to 20.6)
+
+Only on a return with a flat person, and only on its `ny` TaxNext:
+
+| Key | Where | Meaning |
+|---|---|---|
+| `route` | TaxNext | gains the value `FLAT` (22.5.1) |
+| `reason` | TaxNext | gains `UNDER_A_STEP` for `OVER_WITHHELD` |
+| `flatBlockedBy` | TaxNext, `ny`, a return with a flat person | the code of 22.5.1, or null |
+| `flatBlockedSpouse` | same | 0, 1 or null |
+| `line` | FieldNext | gains `NY_FLAT_PERCENT` |
+| `flat` | FieldNext of a flat person in that `ny` TaxNext | the object below |
+
+`flat`: `percentNow` (p, or null when blank or invalid); `decimals` (d, or null when invalid); `step` (δ, or null); `priorWithheld` (W cents, or null); `priorBase` (cents, or null); `base` (B' cents, or null); `baseGap` (cents, 0 when one reading or blocked); `takenOutNow` (F(p) cents, or null when blocked); `target` (G cents, or null when blocked or `BALANCED`); `percentWrite` (q or null, 22.5.3 step 7); `takenOutAfter` (F(q) cents when `percentWrite` is not null, else `takenOutNow`). Every key is present on every `flat` object.
+
+The existing FieldNext keys of a flat person in `ny`: `share` s_i (0 when no split was made), `paychecks` as 20.6, `add` 0, `current` and `write` null. `write` stays null, so 21.4 B2 and B3 never write a box for a flat person's `ny` (the percent has no form box). `headline` is computed by 20.5.6 unchanged from `balance`, `balanceAfter` and `tolerance`. NW6 and NW7 (20.5.8) do not count a flat person's `ny` (no e_i).
+
+New warning strings: none (NW1, NW2, NW4 carry the new paths).
+
+### 22.7 Invariants (comparison harness, both builds)
+
+1. **NF1. Off changes nothing.** For every generated next-year input in which no person with `workState` "NY" on the returns has `nyFlat.on` exactly `true`, the result is byte-identical to the result of the same input with every `nyFlat` key removed. So a household without the option, or with the box unchecked, sees no change in any output, the plan included.
+2. **NF2. Covered, within one step.** For `ny` with a flat person and status `INCREASE`: -`tolerance` <= `balanceAfter` <= 0. For `DECREASE`: `balance` < `balanceAfter` <= 0, and -`balanceAfter` <= `tolerance` when every flat person has k_i >= 1.
+3. **NF3. Smallest percent.** For every flat person with `percentWrite` not null: `takenOutAfter` >= `target`, and, when `percentWrite` >= `step`, F(`percentWrite` - `step`) < `target`, F computed from `base`.
+4. **NF4. Monotone.** On generated pairs that differ in one entry: a higher next-year tax T (more pay or less deduction on the same household) never gives a lower q_i; a higher `percent` with the same W never gives a lower q_i (a higher percent proves a smaller base); F is nondecreasing in q.
+5. **NF5. Nothing changed, same amount.** With `salary` = `priorSalary` and w' = w, `base` = `priorBase` and `takenOutNow` is W or W - 1 cents.
+6. **NF6. Swap and separate.** NY8 holds with `nyFlat` swapped with the rest of `nextYear`; for separate each return depends only on its own spouse.
+7. **NF7. Other taxes untouched.** Every TaxNext other than `ny` of a return with a flat person is identical to the same input with the option off.
+8. NY1 to NY9 hold as written, with NY3 reading "`EXACT` or `SIMPLE` for the table part" and NY6 excluding `ny` on a return with a flat person (no form line to write). NY10 runs on households without `nyFlat` (unchanged).
+
+**Harness set `plan-nyflat`** (described in words, as the other plan sets): generated next-year households of every status and home with one or two New York jobs; per New York worker the option on or off; `percent` blank, 0, whole, 1 to 4 decimals, 100, and invalid (101, -1, 5 decimals, a string); `percentDecimals` blank, matching, larger, smaller than the typed decimals; `priorWithheld` blank, 0, small, large; the household `priorWithheld.ny` blank, below and above the flat people's W; pay unchanged, raised, cut; pre-tax amounts unchanged and changed; table people with complete forms, without forms, pay unchanged and changed. Both builds compute `nextYearPlan`; the harness compares every key, `flat` and `flatBlockedBy` included, and checks NF1 to NF7 in both builds (NF1 by running each household again with the option removed and with `on` false).
+
+Page tests (NP5, NP6): the input the page builds carries `nyFlat` only for a checked box, with `percentDecimals` from the typed text and `priorPreTax` from X; unchecking the box gives X' byte-identical to before it was checked.
+
+### 22.8 Page
+
+| # | Rule |
+|---|---|
+| P1 | **The option.** Under Question 2 (20.8.2 S5), for each person in `w4People` with `workState` "NY": a check box "My payroll takes a fixed percent of my pay for New York State tax". Not checked by default. Hint: "Only if your payroll does not use New York's tables for you and lets you set a percent of pay instead." |
+| P2 | **Its boxes**, shown while checked: "Percent taken out in <Y>" (placeholder "for example 5.5"; hint "The percent your payroll used for New York State tax for all of <Y>. Type it as your payroll shows it, with the same decimals."). And, only when 22.4.1 rule 2 cannot apply: "New York State tax taken out of <your / your spouse's> pay in <Y>" (hint "Your own pay only, from your last <Y> pay stub or your W-2."). A box that is not a number gets the usual check text |
+| P3 | **What the box says it does**, one line under the boxes: "The page works out the percent to set for <Y + 1> so your New York State tax comes out about even. New York City and Yonkers tax still follow Form IT-2104." (the second sentence only at a NYC or Yonkers home) |
+| P4 | **What the page does not claim** (Flat percent 5), in "More" under "Notes on this plan", whenever a flat person exists: "New York's own way to take out New York State tax is its tables with Form IT-2104; an employer needs the Tax Department's permission to use another method. The percent is what your payroll offers. The page only works out the percent that covers your tax; it does not say whether your employer may use it." Backed: F1 part P, F5 (`research/40` sections 2 and 5) |
+| P5 | **Short list** (20.8.8 S30), both forms modes, per flat person with FieldNext `line` `NY_FLAT_PERCENT`, as its own group before that person's Form IT-2104: group name "Your payroll (New York State tax)"; field "Percent of pay for <Y + 1>"; value, bold, "<q>%" then " (now <p>%)". <q> and <p> written with exactly d decimals ("5.70%", not "5.7%", when d = 2). In "current" mode S10's list gets the same entry; the person's "Nothing to change." shows only when no entry exists |
+| P6 | **The table** (S28) and **big answer** (S27): unchanged. The New York State row reads `tax`, "Taken out of pay" = S - `balanceAfter` - `directPayment` (the percent's amount after the change, F(q) rounded with the table part), and "In <Y + 2>" = `balanceAfter`, exactly like other rows |
+| P7 | **If nothing changed** (S29): unchanged; it reads `balance`, which keeps this year's percent |
+| P8 | **Fill-in list** (S12, and R10 in "new" mode), when `ny` is `NO_PLAN` with `flatBlockedBy` not null, one line, <person> named by `flatBlockedSpouse` ("you" / "your spouse"; "your" / "your spouse's"): `FLAT_PERCENT_MISSING` "New York State: enter the percent <person's> payroll took out in <Y>."; `FLAT_ENTRY_INVALID` "New York State: check the percent for <person>; enter a number from 0 to 100 with at most 4 decimals."; `FLAT_WITHHELD_MISSING`, joint "New York State: enter the New York State tax taken out of <person's> pay in <Y>. The tax already taken out is one total for both of you, so the page cannot tell how much was <person's>."; otherwise "New York State: enter the New York State income tax taken out in <Y> under "Tax already taken out"."; `FLAT_BASE_UNKNOWN` "New York State: to find the pay the percent applies to, the page needs a percent above 0, some New York State tax taken out in <Y> and <person's> pay."; `FLAT_WITHHELD_ABOVE_TOTAL` "New York State: the tax you entered for your payroll's percent is more than the total under "Tax already taken out". Check both."; `FLAT_ABOVE_ALL_PAY` "New York State: the percent needed for <person> would be above 100. Check this year's percent and the tax taken out." |
+| P9 | **Notes on this plan** (S32), per flat person with `ny` not `NO_PLAN`: "New York State for <you / your spouse>: <p>% took out $<W / 100> in <Y>, so your payroll applies it to about $<priorBase / 100> of pay. For <Y + 1> that is about $<base / 100>." then, when `percentWrite` is not null, "<q>% of it takes out about $<takenOutAfter / 100>." (amounts in whole dollars, rounded half up). When `baseGap` > 0: "The page does not know if your payroll applies the percent to all of your pay or to pay after 401(k) and other amounts taken out before tax. It uses the smaller, so you may get up to about $<ceil(q x baseGap / 100,000,000)> more back." (q = `percentWrite`, or `percentNow` when null). Once, whenever a flat person exists: "This assumes your payroll used the same percent for all of <Y>; if it changed during the year, the pay it applies to is off by the same share." When d < 4 and -`balanceAfter` > 0 for `ny`: "The percent is rounded up to <d> <decimal / decimals> so no tax is left to pay. If your payroll takes more decimals, type this year's percent with them for a closer result." (for d = 0: "rounded up to a whole percent"). `OVER_WITHHELD` `UNDER_A_STEP`: "New York State: the $<-balance> is less than one step of your percent, so it comes back when you file." `DECREASE` with `balanceAfter` below -`tolerance`: "New York State: this lowers your percent to 0; about $<-balanceAfter> more than needed is still taken out." Then P4 |
+| P10 | **How this was figured** (S24): for a `ny` on route `FLAT` the source words read "(from your payroll's percent)"; on a table route with a flat person, "(from your forms and your payroll's percent)" or "(from the tax taken out in <Y> and your payroll's percent)" |
+| P11 | **Saved data and export** (adds to 20.8.7). The check box, the percent as typed and the per-person tax box are saved per year with Y's entries and exported as `you.nextYear.nyFlat.on` (written only when `true`), `.percent`, `.percentDecimals` and `.priorWithheld`, and the same under `spouse.nextYear` (`docs/export-format.md`). Format stays 1; fields are only added; `STORAGE_VERSION` stays 3. `priorPreTax` is never saved (it is this year's entries, as `priorSalary`). Old files and old saved data have no `nyFlat`, so the option starts off and nothing changes (NF1). An unchecked box keeps its percent and tax in saved data and in the file, and sends nothing |
+
+### 22.9 "Work it out for me" (changes 21.3, 21.3.3, 21.4, 21.6)
+
+| # | Rule |
+|---|---|
+| B11 | **Form IT-2104 of a flat person.** The percent replaces the table and the form's allowances for New York State tax, so the button writes no New York State entry for that person: line 1 and line 3 are emptied, except at a Yonkers home, where line 1 gets 0 (the Yonkers amount is still figured from the State table, 19.7) and line 5 is worked out as before. The status box: at a NYC or Yonkers home written by 21.3 as before (the city and Yonkers tables need it); at a NJ or NY home emptied. Line 2 and line 4 (NYC home) as 21.3 and 21.3.3. The IT-2104.1 boxes as 21.3 (100; no number moves, 21.3) |
+| B12 | **No State allowance search for a flat person** (21.3.3). Step 15 picks the line 1 carrier among the table people with `workState` "NY" only; with none, n1_r is not searched (every flat person's line 1 is as B11 says). Step 18 (line 2, NYC home) keeps its carrier rule over every person with `workState` "NY", flat or not: the city tax keeps its tables. With a table carrier on a return that also has a flat person, step 17 runs as written with "on route `EXACT`" read as the table part's route (22.5.1), and ny_r(a) is that call's `ny` `balance`, which counts the flat person at this year's percent (22.5.2). So the table carrier claims the most allowances that leave no State tax to pay with the percent unchanged, and the plan then works out the new percent against those allowances (a refund it cannot remove shows as `DECREASE` or `UNDER_A_STEP`) |
+| B13 | **The list in "new" mode** (R4, R5, S30): for a flat person at a NJ or NY home, in place of the Form IT-2104 entries, one sentence: "Form IT-2104: no New York State entries. Your payroll's percent replaces the tables and the form's allowances for New York State tax." At a NYC or Yonkers home the same sentence ends "...for New York State tax; the lines below are for New York City tax." (or "Yonkers tax"), followed by the entries B11 writes. P5's entry comes first |
+| B14 | **R1** reads route `FLAT` like `EXACT`. B2 and B3 are unchanged: a flat person's `ny` FieldNext has `write` null, so no box is written for it and the repeat loop does not count it |
+| B15 | NY10 is checked on households without `nyFlat` (22.7 item 8) |
+
+### 22.10 Open points
+
+1. Whether a given employer has the Tax Department's permission for its percent method (`research/40` section 6 item 1). The page does not judge it (P4).
+2. The pay the payroll applies the percent to: derived from the person's entries; the smaller of two readings for next year (22.4.2, `baseGap` stated).
+3. The Yonkers resident amount under such a payroll: kept on the State table (22.1); F1 allows 16.75% "of the New York State withholding amount", which for this payroll might be the percent amount. A Yonkers resident with the option may see Yonkers tax differ by the gap between the two.
+4. A percent changed during Y: the derived base is off by the same share (P9 note).
+
+### 22.11 Worked cases (numbered after 20.11's)
+
+All 2027 (Y = 2026), invented round figures. T is `ny_tax` of the next-year call (16.7.1), read from `src/engine.js` (2026-12-17) for the household as stated; everything after T is worked by hand from 22.4 and 22.5 in exact integers. Cents unless "$".
+
+**Case 19: one New York job, pay unchanged.** Single, NJ home, New York job, `salary` and `priorSalary` 200,000, no amounts before tax (A0 = 0). Option on, `percent` 5.5 (p = 55,000, d = 1, δ = 1,000). "Tax already taken out" New York 10,890, so W = 1,089,000 by 22.4.1 rule 2. T = 11,136. B_pay = B_wage = floor(1,089,000 x 1,000,000 / 55,000) = 19,800,000 = `priorBase` = B'. F(p) = 1,089,000; `projected` 10,890; `balance` 246. G = 1,089,000 + 24,600 = 1,113,600. k = ceil(2,227,199,000,000 / 39,600,000,000) = 57, q = 57,000 (5.7%). F(q) = 1,128,600; F(56,000) = 1,108,800 < G. `balanceAfter` = 11,136 - 11,286 = -150; `tolerance` = ceil(19,800 / 100) = 198. Status `INCREASE`, route `FLAT`. Page: short list "Your payroll (New York State tax) · Percent of pay for 2027: **5.7%** (now 5.5%)"; table row New York State: tax $11,136, taken out of pay $11,286, in 2028 "$150 back"; the New York State part of S29's headline is the `balance` of 246 owed. P9: "New York State for you: 5.5% took out $10,890 in 2026, so your payroll applies it to about $198,000 of pay. For 2027 that is about $198,000. 5.7% of it takes out about $11,286." and the rounding note "The percent is rounded up to 1 decimal so no tax is left to pay. ..."
+
+**Case 20: a raise.** Case 19 with `salary` 220,000. T = 12,296. B_pay = B_wage = floor(1,089,000 x 1,000,000 x 22,000,000 / (55,000 x 20,000,000)) = 21,780,000. F(p) = 1,197,900; `projected` 11,979; `balance` 317; G = 1,229,600; k = 57, q = 5.7%; F(q) = 1,241,460 (F(5.6%) = 1,219,680 < G). `balanceAfter` = 12,296 - 12,415 = -119; `tolerance` 218. `INCREASE`.
+
+**Case 21: two decimals, and the two readings differ.** Single, NJ home, New York job; this year `salary` 200,000 with `k401` 10,000 (A0 = 1,000,000, w = 19,000,000); next year `salary` 210,000, `k401` 10,000 (w' = 20,000,000). `percent` 5.25 (p = 52,500, d = 2, δ = 100); W = 997,500. T = 11,136. B_pay = floor(997,500 x 10^6 x 21,000,000 / (52,500 x 20,000,000)) = 19,950,000; B_wage = floor(997,500 x 10^6 x 20,000,000 / (52,500 x 19,000,000)) = 20,000,000; B' = 19,950,000, `baseGap` 50,000. F(p) = 1,047,375; `projected` 10,474; `balance` 662; G = 1,113,575; k = ceil(2,227,149,000,000 / 3,990,000,000) = 559, q = 55,900 (5.59%). F(q) = 1,115,205; F(5.58%) = 1,113,210 < G. `balanceAfter` = 11,136 - 11,152 = -16; `tolerance` = ceil(1,995 / 100) = 20. Value shown "5.59% (now 5.25%)". P9 gap note: ceil(55,900 x 50,000 / 100,000,000) = 28: "... so you may get up to about $28 more back."
+
+**Case 22: a joint couple, one New York job on the percent, one on the tables.** Joint, NJ home. Spouse 1 New York job 150,000, option on, `percent` 5 (p = 50,000, d = 0, δ = 10,000), own `priorWithheld` 7,200 (W = 720,000; rule 2 cannot apply: both have `ny` required). Spouse 2 New York job 100,000, paychecks 26, IT-2104 "married", line 1 0, `nyPercent` blank; W-4 "joint". Pay unchanged. T = 13,569. Table part on `EXACT`: Spouse 2's `nysPaycheck(2027, 384,615, 26, "married", 0, 0, 10,000).total` = 18,346 (from `src/engine.js`), so C_table = 476,996. Spouse 1: B' = 14,400,000; F(p) = 720,000. C = 1,196,996; `projected` 11,970; `balance` 1,599. E = Spouse 1 only, s = 1,599; G = 879,900; k = ceil(1,759,799,000,000 / 288,000,000,000) = 7, q = 70,000 (7%). F(q) = 1,008,000; F(6%) = 864,000 < G. C' = 1,484,996; `balanceAfter` = 13,569 - 14,850 = -1,281; `tolerance` = ceil(144,000 / 100) = 1,440. `INCREASE`, route `EXACT`; Spouse 2's line 3 stays as it is. The same couple with the percent typed "5.00" (d = 2, δ = 100): k = 612, q = 6.12%, F(q) = 881,280 (F(6.11%) = 879,840 < G), `balanceAfter` = 13,569 - 13,583 = -14, `tolerance` 15. This is why the rounding note of P9 tells the person to type the decimals the payroll takes.
+
+**Case 23: this year's tax for that person is missing.** Case 22 without Spouse 1's own `priorWithheld` (household New York total 12,000 entered). Rule 2 does not apply (Spouse 2 also has `ny` required), so W is blank: `ny` `NO_PLAN`, route `NONE`, `flatBlockedBy` `FLAT_WITHHELD_MISSING`, `flatBlockedSpouse` 0, `exactBlockedBy` null (Spouse 2's forms pass). No big answer; fill-in line: "New York State: enter the New York State tax taken out of your pay in 2026. The tax already taken out is one total for both of you, so the page cannot tell how much was yours." Single with "Tax already taken out" New York blank gives the same code with "New York State: enter the New York State income tax taken out in 2026 under "Tax already taken out"."
+
+**Case 24: too high a percent, lowered.** Case 19 with `percent` 7 (d = 0, δ = 10,000) and New York taken out 13,860 (W = 1,386,000). B' = 19,800,000; F(p) = 1,386,000; `projected` 13,860; `balance` = 11,136 - 13,860 = -2,724. s = -2,724; G = 1,113,600; k = ceil(2,227,199,000,000 / 396,000,000,000) = 6, q = 60,000 (6%). F(q) = 1,188,000; F(5%) = 990,000 < G. `balanceAfter` = 11,136 - 11,880 = -744 > -2,724: `DECREASE`; `tolerance` 1,980. Value "6% (now 7%)"; rounding note shown (d = 0: "rounded up to a whole percent").

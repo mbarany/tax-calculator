@@ -167,6 +167,10 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 | `you.nextYear.njw4.line4` / `spouse.nextYear.njw4.line4` | whole number | Form NJ-W4 line 4 (allowances) | empty |
 | `you.nextYear.njw4.line5` / `spouse.nextYear.njw4.line5` | money | Form NJ-W4 line 5 | empty |
 | `you.nextYear.otherStateTax` / `spouse.nextYear.otherStateTax` | `"no"` or `"yes"` | Whether the employer takes the other state's tax out of this person's pay (New Jersey tax at a New York job, or New York tax at a New Jersey job for a New York home) | empty |
+| `you.nextYear.nyFlat.on` / `spouse.nextYear.nyFlat.on` | `true` or `false` | "My payroll takes a fixed percent of my pay for New York State tax" checked (`docs/spec.md` section 22). Written only when `true`. Missing or any other value: not checked | empty (not checked) |
+| `you.nextYear.nyFlat.percent` / `spouse.nextYear.nyFlat.percent` | number, 0 to 100 | The percent the payroll took out for New York State tax this year | empty |
+| `you.nextYear.nyFlat.percentDecimals` / `spouse.nextYear.nyFlat.percentDecimals` | whole number, 0 to 4 | How many decimals the percent was typed with ("5.50" is 2), so it reads back as typed | empty (from the number) |
+| `you.nextYear.nyFlat.priorWithheld` / `spouse.nextYear.nyFlat.priorWithheld` | money | New York State tax taken out of this person's pay this year, when the page asks for it (a couple who both work) | empty |
 
 The page sends these only for people on the household's returns, and the form fields only for the forms that apply to the person's job and home; entries for other forms stay in the file and are restored when they apply again.
 
@@ -223,7 +227,7 @@ The names follow the input the page sends to the calculation (`spouses[0]` is `y
 - `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group. At a New York home, `age4to5` of the `under6` children are sent at age 4 and the rest at age 3.
 - `home` becomes the calculation's `home` (left out for `"NJ"`). `workInYonkers` is sent as `true` only when it is used.
 - `withheld` is the household total; the calculation gets it on the first person. With `"separate"` it is your own, and `spouse.withheld` goes on the second person.
-- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names (except `formsMode`, which is never sent, and `k401`, `healthFsa` and `hsa`, which replace the person's own amounts in the next-year call, 20.3 rule I9), with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
+- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names (except `formsMode`, which is never sent, and `k401`, `healthFsa` and `hsa`, which replace the person's own amounts in the next-year call, 20.3 rule I9), with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8). `nyFlat` goes to `spouses[i].nextYear.nyFlat` only while `on` is `true` and the person works in New York, with `priorPreTax` added from this year's amounts taken out before tax (`docs/spec.md` 22.2); old files have no `nyFlat` and import with the option off.
 - `nextYear.donations` and `nextYear.dcfsa.amount` replace the next-year call's `donations` and `dcfsa.amount` (`docs/spec.md` 20.3 rule I9).
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.

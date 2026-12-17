@@ -67,6 +67,7 @@ All research is quoted official text with URLs (`docs/research/INDEX.md`).
 | Form W-4 Step 3 on a new form | `docs/research/37-w4-step-3-on-a-new-form.md` |
 | Lowering withholding on a new form (federal Step 3 credits, Additional Medicare, New York and New Jersey allowances) | `docs/research/38-lowering-withholding.md` |
 | State allowances and the NJ-W4 rate letter on the button's new forms | `docs/research/39-state-allowances-and-nj-rate-letter.md` |
+| New York State tax as a fixed percent of pay (what New York says about methods other than the tables) | `docs/research/40-new-york-flat-percent-payroll.md` |
 
 ## Checking
 
@@ -90,6 +91,7 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 
 | Idea | Why it is not built yet |
 |---|---|
+| New York State tax as a fixed percent of pay | Rules written 2026-12-17 (`docs/spec.md` section 22, decisions Flat percent 1 to 6, `research/40`): a per-person option in the plan for next year that gives the percent to set so New York State tax ends at about zero. Not built yet in the engine, the reference, the harness (set `plan-nyflat`) or the page |
 | New Jersey NJ-W4 allowances in place of 0 | Not established what an allowance may stand for (each personal exemption?) or how a working couple divides them (`research/38` 6.1, `research/39` 5.2); 21.9 item 14. The button writes 0 and says so. Settles: an official New Jersey text (the NJ-W4 instructions, NJ-WT, or N.J.S.A. 54A:7-1 read at an official source) |
 | New York IT-2104 worksheet lines the page cannot fill | Lines 7, 9, 14, 16 and 17 are 0 (credits and adjustments the page does not compute, the employer compensation expense program), which claims fewer; whether credits the return computes but the worksheet does not list count on line 14 (21.9 items 16 to 18). Settles: a New York statement on line 14, or page inputs for those credits |
 | New York nonwage reduction and the worksheet for a nonresident | Applied as printed to a nonresident's investment income, which New York does not tax (21.9 items 15, 23). Settles: a New York statement for IT-203 filers |
