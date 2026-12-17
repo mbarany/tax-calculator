@@ -1323,7 +1323,9 @@
         // Spec 20.7 (K23; research/35 A3): section 19.11 New Jersey tables carried over.
         'New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used',
         // Spec 21.3.1 (New forms 16; research/37 Q1 = K4, the early release draft): paycheck.fed.w4Step3.
-        'Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form'
+        'Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form',
+        // Spec 21.3.5 (State allowances 6; research/39 H4): paycheck.nj.wageChart carried over from the 1-21 form.
+        'Form NJ-W4 wage chart for 2027 not published; the chart on the 1-21 form is used'
       ]
     }
   };
@@ -1433,6 +1435,56 @@
       childAgeLimit: 17,                                   // R37 Q1 page 2 "under age 17"; page 4 "under age 17 as of December 31"
       incomeLimit: { joint: 40000000, single: 20000000, hoh: 20000000, separate: 20000000 }   // R37 Q1 page 2 income condition
     };
+    // Spec 21.3.5 (State allowances 6): the Form IT-2104 worksheet figures and the Form NJ-W4 wage chart, in cents. Data only: the
+    // page and the comparison harness read them, no function here does. stdDeductionTable is the worksheet's printed table, not the law's.
+    PARAMS[2026].paycheck.ny = { it2104Worksheet: {
+      perSmallCredit: 1,                                   // R39 H3 page 4 "For lines 7, 8, and 9, enter 1 for each credit you expect to claim on your state return."
+      perLargeCredit: 3,                                   // R39 H3 page 4 "For lines 10, 11, and 12, enter 3 for each credit you expect to claim on your state return."
+      nycSchool: 2,                                        // R39 H3 page 4 line 13 "If you expect to be a resident of New York City for any part of the tax year, enter 2."
+      hohOneJob: 2,                                        // R39 H3 page 4 line 15 "Head of household status and only one job: If applicable, enter 2."
+      unit: 100000,                                        // R39 H3 page 4 lines 16 and 23 "Divide ... by $1,000. Drop any fraction"
+      stdDeductionTable: { joint: 1605000, single: 800000, hoh: 1120000, separate: 800000 },   // R39 H3 page 4 table: "Married filing jointly $16,050", "Single (cannot be claimed as a dependent) $8,000", "Head of household $11,200", "Married filing separate returns $8,000"
+      nonwageThreshold: 100000,                            // R39 H3 "If you have more than $1,000 of income from sources other than wages"
+      nonwageUnit: 100000,                                 // R39 H3 "by one for each $1,000 of nonwage income"
+      copyAbove: 14                                        // R39 H3 "If you claim more than 14 allowances, your employer must send a copy of your Form IT-2104"
+    } };
+    PARAMS[2027].paycheck.ny = { it2104Worksheet: {
+      perSmallCredit: 1,                                   // R39 H2 (final) "For lines 7, 8, and 9, enter 1 for each credit you expect to claim on your state return."
+      perLargeCredit: 3,                                   // R39 H2 "For lines 10, 11, and 12, enter 3 for each credit you expect to claim on your state return."
+      nycSchool: 2,                                        // R39 H2 line 13 "If you expect to be a resident of New York City for any part of the tax year, enter 2."
+      hohOneJob: 2,                                        // R39 H2 line 15 "Head of household status and only one job: If applicable, enter 2."
+      unit: 100000,                                        // R39 H2 lines 16 and 23 "Divide this estimate by $1,000. Drop any fraction"; "Divide line 22 by $1,000"
+      stdDeductionTable: { joint: 1605000, single: 800000, hoh: 1120000, separate: 800000 },   // R39 H2 table: "Married filing jointly $16,050", "Single (cannot be claimed as a dependent) $8,000", "Head of household $11,200", "Married filing separate returns $8,000"
+      nonwageThreshold: 100000,                            // R39 H2 "If you have more than $1,000 of income from sources other than wages"
+      nonwageUnit: 100000,                                 // R39 H2 "by one for each $1,000 of nonwage income"
+      copyAbove: 14                                        // R39 H2 "If you claim more than 14 allowances, your employer must send a copy of your Form IT-2104"
+    } };
+    // R39 H4 page 1 (NJ-W4 1-21), Instruction A, "WAGE CHART": rows "YOUR WAGES", columns "Total of All Other Wages", the same ten
+    // bands [min, max] in cents with both ends included ("10,001 / 20,000" ... "OVER 90,000"); cells row by row, letter by column.
+    function njWageChartH4() {
+      return {
+        bands: [[0, 1000000], [1000100, 2000000], [2000100, 3000000], [3000100, 4000000], [4000100, 5000000],   // R39 H4 "0 / 10,000" to "40,001 / 50,000"
+          [5000100, 6000000], [6000100, 7000000], [7000100, 8000000], [8000100, 9000000], [9000001, null]],      // R39 H4 "50,001 / 60,000" to "OVER 90,000"
+        cells: [
+          'BBBBBBBBBB',                                    // R39 H4 your wages 0 to 10,000
+          'BBBBCCCCCC',                                    // R39 H4 10,001 to 20,000
+          'BBBAADDDDD',                                    // R39 H4 20,001 to 30,000
+          'BBAAAAAEEE',                                    // R39 H4 30,001 to 40,000
+          'BCAAAAAEEE',                                    // R39 H4 40,001 to 50,000
+          'BCDAAAEEEE',                                    // R39 H4 50,001 to 60,000
+          'BCDAAEEEEE',                                    // R39 H4 60,001 to 70,000
+          'BCDEEEEEEE',                                    // R39 H4 70,001 to 80,000
+          'BCDEEEEEEE',                                    // R39 H4 80,001 to 90,000
+          'BCDEEEEEEE'                                     // R39 H4 over 90,000
+        ]
+      };
+    }
+    // Each year its own nj group (the Rate A to E tables stay the shared 19.11.6 ones), so the two charts are separate objects.
+    var NJ_TABLES = PER_PERIOD_TABLES_IDENTICAL_2026_2027.nj;
+    PARAMS[2026].paycheck.nj = { allowance: NJ_TABLES.allowance, rates: NJ_TABLES.rates,
+      wageChart: njWageChartH4() };                        // R39 H4 (1-21 form, the edition in force)
+    PARAMS[2027].paycheck.nj = { allowance: NJ_TABLES.allowance, rates: NJ_TABLES.rates,
+      wageChart: njWageChartH4() };                        // R39 H4 carried over: no newer NJ-W4 (provisional item 25)
   })();
   (function () {
     var Y25 = PARAMS[2025], Y26 = PARAMS[2026];
