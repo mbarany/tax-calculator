@@ -1725,7 +1725,22 @@
     var params = w4NextParams(X);
     // 20.8.8 S28b: the values of each next-year return, for the shown tax.
     var values = Array.isArray(res.returns) ? res.returns.map(function (rr) { return rr.values || {}; }) : [res.values || {}];
-    return { year: year, available: true, input: x, plan: plan, params: params, values: values, step3: nxStep3Plan(x, res, params) };
+    return { year: year, available: true, input: x, plan: plan, params: params, values: values, step3: nxStep3Plan(x, res, params), state: nxStatePlan(x, res, params), probes: {} };
+  }
+  // 21.3.1 step 1: the dependents on return r of X' (every one, but for separate those claimed on r). Separate: a dependent with no
+  // claimedBy goes to the engine's default claimant (section 2), read off the return that counts more dependents for the federal
+  // credits than the ones named for it.
+  function nxDepsOnReturn(x, res) {
+    var deps = x.dependents || [], fallback = 0;
+    if (x.filingStatus !== 'separate') return function () { return deps; };
+    if (deps.some(function (d) { return d.claimedBy !== 0 && d.claimedBy !== 1; })) {
+      [0, 1].forEach(function (r) {
+        var s = res && res.detail && res.detail.returns && res.detail.returns[r] && res.detail.returns[r].federal && res.detail.returns[r].federal.schedule8812;
+        var named = deps.filter(function (d) { return d.claimedBy === r; }).length;
+        if (s && Number(s[4]) + Number(s[6]) > named) fallback = r;
+      });
+    }
+    return function (r) { return deps.filter(function (d) { return (d.claimedBy === 0 || d.claimedBy === 1 ? d.claimedBy : fallback) === r; }); };
   }
   // 21.3.1 (New forms 16): Form W-4 Step 3 per working person of X' (the next-year input), from the dependents on each return,
   // next year's fed_agi of that return (res, the next-year result) and PARAMS[Y + 1].paycheck.fed.w4Step3. null: no such group.
@@ -1734,18 +1749,8 @@
     var G = P1 && P1.paycheck && P1.paycheck.fed && P1.paycheck.fed.w4Step3;
     if (!G || !res) return null;
     var status = FILING_STATUSES.indexOf(x.filingStatus) >= 0 ? x.filingStatus : 'joint', separate = status === 'separate';
-    var people = w4People(x), deps = x.dependents || [], out = { G: G, status: status, people: people.slice(), byPerson: {} };
-    // Separate: a dependent with no claimedBy goes to the engine's default claimant (section 2), read off the return that counts more
-    // dependents for the federal credits than the ones named for it.
-    var fallback = 0;
-    if (separate && deps.some(function (d) { return d.claimedBy !== 0 && d.claimedBy !== 1; })) {
-      [0, 1].forEach(function (r) {
-        var s = res.detail && res.detail.returns && res.detail.returns[r] && res.detail.returns[r].federal && res.detail.returns[r].federal.schedule8812;
-        var named = deps.filter(function (d) { return d.claimedBy === r; }).length;
-        if (s && Number(s[4]) + Number(s[6]) > named) fallback = r;
-      });
-    }
-    var onReturn = function (r) { return separate ? deps.filter(function (d) { return (d.claimedBy === 0 || d.claimedBy === 1 ? d.claimedBy : fallback) === r; }) : deps; };
+    var people = w4People(x), out = { G: G, status: status, people: people.slice(), byPerson: {} };
+    var onReturn = nxDepsOnReturn(x, res);
     var agiOf = function (r) {
       var v = separate ? res.returns && res.returns[r] && res.returns[r].values : res.values;
       return v ? Number(v.fed_agi) || 0 : 0;
@@ -1806,6 +1811,137 @@
       });
       live = live.filter(function (L) { return L.hi - L.lo > 1; });
     }
+    return out;
+  }
+  // 20.2.2: the table count N of a paycheck count P (27 and 53 use the tables of 26 and 52); null when not one of section 19's.
+  var NX_TABLE_COUNT = { 12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52 };
+  // 21.3.3 steps 12 to 16 and 21.3.4 step 20 for every return of x (X' as the boxes stand) from res, its next-year result, and
+  // PARAMS[Y + 1].paycheck.ny.it2104Worksheet and .nj.wageChart. No call: every figure is a value of res or an input of x, which
+  // no form box moves (NY2). Per return r: ny { lines, L19, L31, q, R, W1, W2, carrier, Z1, Z2 } (null without the worksheet group),
+  // nj { applies, byPerson: { p: { Y, O, letter } } } (null without the chart).
+  function nxStatePlan(x, res, P1) {
+    var pc = P1 && P1.paycheck, G = pc && pc.ny && pc.ny.it2104Worksheet, H = pc && pc.nj && pc.nj.wageChart;
+    if (!res || (!G && !H)) return null;
+    var status = FILING_STATUSES.indexOf(x.filingStatus) >= 0 ? x.filingStatus : 'joint', separate = status === 'separate', home = inputHome(x);
+    var people = w4People(x), onReturn = nxDepsOnReturn(x, res);
+    var cents = function (v) { return Math.max(0, Math.round(num(v) * 100)); };
+    var salary = function (i) { return cents(x.spouses[i].salary); };
+    var returns = separate ? [0, 1] : [0];
+    var peopleOn = function (r) { return separate ? [r] : isOnePerson(x) ? [0] : [0, 1]; };
+    var byReturn = returns.map(function (r) {
+      var V = (separate ? res.returns && res.returns[r] && res.returns[r].values : res.values) || {}, n = function (k) { return Number(V[k]) || 0; };
+      var out = { r: r, ny: null, nj: null };
+      if (G) {
+        var L = { 6: onReturn(r).length, 7: 0, 8: n('ny_household_credit') > 0 ? G.perSmallCredit : 0, 9: 0,
+          10: n('ny_care_credit') > 0 ? G.perLargeCredit : 0, 11: n('ny_eitc') > 0 ? G.perLargeCredit : 0, 12: n('ny_escc') > 0 ? G.perLargeCredit : 0,
+          13: home === 'NYC' ? G.nycSchool : 0, 14: 0, 15: status === 'hoh' ? G.hohOneJob : 0, 16: 0, 17: 0,
+          18: V.ny_itemizes === true ? Math.floor(Math.max(0, Math.round(n('ny_deduction') * 100) - G.stdDeductionTable[status]) / G.unit) : 0 };
+        var L19 = 0;
+        for (var k = 6; k <= 18; k++) L19 += L[k];
+        var L31 = L[6] + L[15] + L[16] + L[17] + L[18];
+        // Step 13: interest, dividends and gains of r after section 2's checks (negatives 0); separate: each split on its own.
+        var share = separate ? Number(x.allocation && x.allocation.investmentShareA) : 1;
+        if (separate && !(share >= 0 && share <= 1)) share = 0.5;
+        var part = r === 0 ? share : 1 - share;
+        var q = ['interest', 'ordDividends', 'stGains', 'ltGains'].reduce(function (a, key) { var c = cents(x[key]); return a + (separate ? Math.round(c * part) : c); }, 0);
+        var R = q > G.nonwageThreshold ? Math.floor(q / G.nonwageUnit) : 0;
+        // Step 15: who carries the count.
+        var ny = peopleOn(r).filter(function (i) { return people.indexOf(i) >= 0 && x.spouses[i].workState === 'NY'; });
+        var carrier = ny.length === 2 ? (salary(ny[1]) > salary(ny[0]) ? ny[1] : ny[0]) : ny.length ? ny[0] : null;
+        // Step 16: from Z allowances on the carrier's job takes out no tax.
+        var Z1 = null, Z2 = null;
+        if (carrier !== null) {
+          var nxy = x.spouses[carrier].nextYear || {}, P = nxy.paychecks, N = typeof P === 'number' ? NX_TABLE_COUNT[P] : undefined;
+          var C1 = N && pc.nys && pc.nys.tableC[N], C2 = N && pc.nyc && pc.nyc.tableC[N];
+          if (C1) { var g = Math.round(salary(carrier) / P); Z1 = Math.ceil(g / C1); Z2 = C2 ? Math.ceil(g / C2) : null; }
+        }
+        out.ny = { lines: L, L19: L19, L31: L31, q: q, R: R, W1: Math.max(0, L19 - R), W2: home === 'NYC' ? Math.max(0, L31 - R) : null,
+          carrier: carrier, Z1: Z1, Z2: home === 'NYC' ? Z2 : null, joint2: status === 'joint' && ny.length === 2 };
+      }
+      if (H) {
+        // 21.3.4 steps 19 and 20: a NJ home, line 2 box 2 or 4; the cell by gross pay and by New Jersey wages, the same letter or none.
+        var box = NX_PLAIN_STATUS['nj-box'][status], on = peopleOn(r);
+        var band = function (a) {
+          for (var b = 0; b < H.bands.length; b++) if (a >= H.bands[b][0] && (H.bands[b][1] === null || a <= H.bands[b][1])) return b;
+          return null;
+        };
+        var cell = function (y, o) { var row = band(y), col = band(o); return row === null || col === null ? null : H.cells[row].charAt(col); };
+        var njWages = function (i) { return Math.max(0, salary(i) - cents(x.spouses[i].k401)); };
+        var by = {};
+        on.filter(function (i) { return people.indexOf(i) >= 0 && x.spouses[i].workState === 'NJ'; }).forEach(function (p) {
+          var others = on.filter(function (m) { return m !== p; });
+          var Ya = salary(p), Oa = others.reduce(function (a, m) { return a + salary(m); }, 0);
+          var Yb = njWages(p), Ob = others.reduce(function (a, m) { return a + njWages(m); }, 0);
+          var la = cell(Ya, Oa), lb = cell(Yb, Ob);
+          by[p] = { Y: Ya, O: Oa, letter: la !== null && la === lb && la !== 'B' ? la : null };
+        });
+        out.nj = { applies: home === 'NJ' && (box === '2' || box === '4'), byPerson: by };
+      }
+      return out;
+    });
+    return { G: G || null, H: H || null, status: status, home: home, byReturn: byReturn };
+  }
+  // 21.3.3 steps 17 and 18 and 21.3.4 steps 21 and 22: the boxes the button writes. x: X'_0 (every allowance 0, no letter, Step 3 0);
+  // step3: the Step 3 amounts by person (21.3.1 step 11); st: nxStatePlan of x; plan0: the plan of the call on x. Each line is scanned
+  // down from min(W, Z) to the first count that leaves no tax to pay (the tables are not monotone); the scans share calls. Returns
+  // { allowances: { 'i-line1': n, ... }, letters: { p: letter }, calls }.
+  function nxStateSearch(x, step3, st, plan0) {
+    var E = root.TaxEngine, out = { allowances: {}, letters: {}, calls: 0 }, yonkers = st.home === 'Yonkers';
+    var set = {};
+    var run = function () {
+      var y = JSON.parse(JSON.stringify(x));
+      Object.keys(step3 || {}).forEach(function (i) { var ny = y.spouses[i].nextYear; if (ny && ny.w4) ny.w4.step3 = step3[i]; });
+      Object.keys(set).forEach(function (key) {
+        var m = /^(\d)-(it2104|njw4)-(\w+)$/.exec(key), ny = y.spouses[Number(m[1])].nextYear;
+        if (ny && ny[m[2]]) { if (set[key] === null) delete ny[m[2]][m[3]]; else ny[m[2]][m[3]] = set[key]; }
+      });
+      out.calls++;
+      try { return E.computeTaxes(y).nextYearPlan; } catch (e) { return null; }
+    };
+    var taxOf = function (plan, r, k) { return plan && plan.returns && plan.returns[r] && plan.returns[r][k]; };
+    var exact = function (r, k) { var t = taxOf(plan0, r, k); return !!t && t.route === 'EXACT' && t.balance !== null; };
+    var noneToPay = function (plan, r, k) { var t = taxOf(plan, r, k); return !!t && t.balance !== null && t.balance <= 0; };
+    var scans = [];
+    st.byReturn.forEach(function (R) {
+      var c = R.ny && R.ny.carrier, it = c !== null && c !== undefined && x.spouses[c].nextYear && x.spouses[c].nextYear.it2104;
+      if (!it) return;
+      if (R.ny.Z1 !== null && R.ny.W1 > 0 && exact(R.r, 'ny') && (!yonkers || exact(R.r, 'yonkers')))
+        scans.push({ key: c + '-it2104-line1', cur: Math.min(R.ny.W1, R.ny.Z1),
+          ok: function (plan) { return noneToPay(plan, R.r, 'ny') && (!yonkers || noneToPay(plan, R.r, 'yonkers')); } });
+      if (R.ny.W2 !== null && R.ny.Z2 !== null && R.ny.W2 > 0 && exact(R.r, 'nyc'))
+        scans.push({ key: c + '-it2104-line2', cur: Math.min(R.ny.W2, R.ny.Z2), ok: function (plan) { return noneToPay(plan, R.r, 'nyc'); } });
+    });
+    var live = scans.slice();
+    while (live.length) {
+      live.forEach(function (s) { set[s.key] = s.cur; });
+      var plan = run();
+      live.forEach(function (s) {
+        if (plan && s.ok(plan)) s.done = true;
+        else if (--s.cur === 0) s.done = true;   // 0 needs no call: it is written whatever its balance
+        set[s.key] = s.cur;
+      });
+      live = live.filter(function (s) { return !s.done; });
+    }
+    scans.forEach(function (s) { out.allowances[s.key.replace('-it2104-', '-')] = s.cur; });
+    // 21.3.4 steps 21 and 22 (joint and head of household only: boxes 1 and 3 never apply, so there is one return).
+    st.byReturn.forEach(function (R) {
+      if (!R.nj || !R.nj.applies || !exact(R.r, 'nj')) return;
+      var who = Object.keys(R.nj.byPerson).map(Number).filter(function (p) { return R.nj.byPerson[p].letter && x.spouses[p].nextYear && x.spouses[p].nextYear.njw4; });
+      var b0 = taxOf(plan0, R.r, 'nj').balance;
+      if (!who.length || b0 >= 0) return;
+      var best = { on: [], b: b0 };
+      for (var mask = 1; mask < (1 << who.length); mask++) {
+        var on = who.filter(function (p, n) { return mask & (1 << n); });
+        who.forEach(function (p) { set[p + '-njw4-rate'] = on.indexOf(p) >= 0 ? R.nj.byPerson[p].letter : null; });
+        var t = taxOf(run(), R.r, 'nj');
+        if (!t || t.balance === null || t.balance > 0) continue;
+        var better = t.balance > best.b || (t.balance === best.b && (on.length < best.on.length ||
+          (on.length === best.on.length && best.on.indexOf(1) >= 0 && on.indexOf(1) < 0)));
+        if (better) best = { on: on, b: t.balance };
+      }
+      who.forEach(function (p) { delete set[p + '-njw4-rate']; });
+      best.on.forEach(function (p) { out.letters[p] = R.nj.byPerson[p].letter; });
+    });
     return out;
   }
   // ---------- New forms worked out by the page (docs/spec.md section 21) ----------
@@ -1892,12 +2028,23 @@
     });
     // 21.3.1 (Near zero 1): Step 3 last in step 1, from a next-year call on the boxes just written (Step 3 still 0): its fed_agi,
     // K and M do not depend on the boxes (NY2); then the probe calls of step 10 give the amount of step 11.
-    var X = gatherInput(), x = w4NextInput(X), step3 = null, amounts = null;
-    if (x) { try { step3 = nxStep3Plan(x, root.TaxEngine.computeTaxes(JSON.parse(JSON.stringify(x))), w4NextParams(X)); } catch (e) { step3 = null; } }
+    var X = gatherInput(), x = w4NextInput(X), step3 = null, amounts = null, res0 = null;
+    if (x) { try { res0 = root.TaxEngine.computeTaxes(JSON.parse(JSON.stringify(x))); step3 = nxStep3Plan(x, res0, w4NextParams(X)); } catch (e) { step3 = null; res0 = null; } }
     if (step3) amounts = nxStep3Search(x, step3);
     w4People(input).forEach(function (i) {
       if (amounts && amounts[i] > 0 && tagged['s' + i + '-nx-w4-step3']) setField('s' + i + '-nx-w4-step3', formatMoneyInput(amounts[i]));
     });
+    // State allowances 1 and 4 (21.3.3, 21.3.4): then IT-2104 lines 1 and 2 and the NJ-W4 letter, from the same call's values and its
+    // probe calls with Step 3 as just written. No state balance reads Step 3 or another state's box, so the order changes no box.
+    var st = res0 ? nxStatePlan(x, res0, w4NextParams(X)) : null;
+    if (st) {
+      var found = nxStateSearch(x, amounts, st, res0.nextYearPlan);
+      Object.keys(found.allowances).forEach(function (key) {
+        var m = key.split('-'), id = 's' + m[0] + '-nx-it-' + m[1];
+        if (found.allowances[key] > 0 && tagged[id]) setField(id, String(found.allowances[key]));
+      });
+      Object.keys(found.letters).forEach(function (p) { var id = 's' + p + '-nx-nj-rate'; if (tagged[id]) setField(id, found.letters[p]); });
+    }
     nxSuggested = tagged;
     nxOtherBasis = basis;
     setField('nx-mode', 'new');
@@ -5086,7 +5233,9 @@
           (reason && t.reason !== 'NONE' ? ' ' + reason(k) : ''));
       } else if (t.status === 'OVER_WITHHELD') {
         var extra = fmtMoney(-t.balance);
+        var stateText = t.reason === 'NO_EXTRA_ON_FORM' && nxNewMode() ? (k === 'nj' ? nxNjOverText(nx, e) : k !== 'fed' ? nxNyOverText(nx, e) : '') : '';
         if (k === 'fed' && t.reason === 'NO_EXTRA_ON_FORM' && nxNewMode()) lines.push(nxFedOverText(nx, e));
+        else if (stateText) lines.push(stateText);
         else lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms above.'
           : t.reason === 'NO_EXTRA_ON_FORM' ? (nxNewMode() ? 'the new form already takes out about ' + extra + ' more than needed, which comes back when you file. ' +
             'Copying your current forms instead, or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'
@@ -5346,7 +5495,7 @@
           return '<tr' + (NX_EXTRA_KEYS[k] ? ' class="hl"' : '') + ' data-nx-short="' + p + k + '"><th scope="row">' + escapeHtml(nxName(k)) + '</th><td>' +
             (NX_EXTRA_KEYS[k] ? '<b>' + escapeHtml(v) + '</b>' : escapeHtml(v)) + '</td></tr>';
         }).join('');
-        return '<p class="ff-form">' + F[1] + '</p><table class="nx-rows"><tbody>' + rows + '</tbody></table>' + (F[0] === 'w4' ? nxStep3Why(input, i, nx) : '');
+        return '<p class="ff-form">' + F[1] + '</p><table class="nx-rows"><tbody>' + rows + '</tbody></table>' + (F[0] === 'w4' ? nxStep3Why(input, i, nx) : F[0] === 'it' ? nxOver14Html(input, i, nx) : '');
       }).join('');
       var pct = nxPctLines(input, i);
       if (pct.length && !pct.some(function (e) { return /your own entry/.test(e[1]); })) { left = true; pct = []; }
@@ -5372,7 +5521,7 @@
           // R4 (New forms 16): a couple's other form leaves Step 3 empty, and says why.
           if (k === 'w4-step3' && v === 'empty' && nxStep3OtherForm(nx, i)) v += ' (it goes on only one form in a household, the higher-paid job)';
           return entry(p + k, nxName(k) + ': ' + v);
-        }));
+        })) + (F[0] === 'it' && F[2].some(function (k) { return nxFieldShown(input, i, k); }) ? nxOver14Html(input, i, nx) : '');
       }).join('');
       forms += nxPctHtml(input, i);
       return '<div class="nx-todo newforms" data-nx-person="' + i + '"><h3>' + (i === 0 ? 'You' : 'Spouse') + '</h3>' + forms + '</div>';
@@ -5471,6 +5620,114 @@
     else if (q && q.S > q.A && q.S < q.U && nxStep3IsMost(nx, q)) out += ' One dollar more on Step 3 would leave tax to pay when you file.';
     return out + ' Claiming other credits on the new form is your own choice, which the page cannot work out for you.';
   }
+  // ---------- State allowances and the rate letter in the result (21.6 R9, R15; 21.7 M6, M7) ----------
+  // One next-year call on the shown input with one form box of person i set to v; kept per shown run, so each check costs one call.
+  function nxProbe(nx, i, form, key, v) {
+    nx.probes = nx.probes || {};
+    var memo = [i, form, key, v].join('|');
+    if (own(nx.probes, memo)) return nx.probes[memo];
+    var plan = null;
+    try {
+      var y = JSON.parse(JSON.stringify(nx.input)), ny = y.spouses[i].nextYear;
+      if (ny && ny[form]) { ny[form][key] = v; plan = root.TaxEngine.computeTaxes(y).nextYearPlan; }
+    } catch (e) { plan = null; }
+    return (nx.probes[memo] = plan);
+  }
+  // 21.3.3 for line 1 or 2 of return r as shown: the carrier c, its box b (as sent; empty is 0), W and Z (steps 14 and 16). null: no carrier.
+  function nxNyLine(nx, r, line) {
+    var R = nx && nx.state && nx.state.byReturn[r], ny = R && R.ny;
+    if (!ny || ny.carrier === null) return null;
+    var W = line === 2 ? ny.W2 : ny.W1, Z = line === 2 ? ny.Z2 : ny.Z1;
+    if (W === null) return null;
+    var it = nx.input.spouses[ny.carrier].nextYear && nx.input.spouses[ny.carrier].nextYear.it2104, v = it ? it['line' + line] : undefined;
+    return { r: r, line: line, c: ny.carrier, b: typeof v === 'number' ? v : 0, W: W, Z: Z, ny: ny };
+  }
+  // The taxes a line serves: line 1 New York State (and Yonkers at a Yonkers home), line 2 New York City.
+  function nxLineTaxes(nx, line) { return line === 2 ? ['nyc'] : nx.state.home === 'Yonkers' ? ['ny', 'yonkers'] : ['ny']; }
+  // Step 17 or 18's condition on a plan: no tax the line serves left to pay.
+  function nxLineOk(nx, plan, L) {
+    return !!plan && nxLineTaxes(nx, L.line).every(function (k) { var t = plan.returns[L.r] && plan.returns[L.r][k]; return !!t && t.balance !== null && t.balance <= 0; });
+  }
+  // R9 (d): b < min(W, Z) and one call with b + 1 leaves tax to pay.
+  function nxOneMoreFails(nx, L) {
+    return L.Z !== null && L.b < Math.min(L.W, L.Z) && !nxLineOk(nx, nxProbe(nx, L.c, 'it2104', 'line' + L.line, L.b + 1), L);
+  }
+  // M6's check: b is the count the button would write for the shown input (the same check as R9 (d)).
+  function nxIsButtonCount(nx, L) {
+    if (!(L.b > 0) || L.Z === null || L.b > Math.min(L.W, L.Z) || !nxLineOk(nx, nx.plan, L)) return false;
+    return L.b === Math.min(L.W, L.Z) || nxOneMoreFails(nx, L);
+  }
+  function nxAllowances(n) { return n + ' ' + (n === 1 ? 'allowance' : 'allowances'); }
+  function nxRetHead(nx, k, r) { return nxTax(k) + (nx.state && nx.state.status === 'separate' ? ', ' + (r === 0 ? 'your return' : 'your spouse\'s return') : '') + ': '; }
+  var NX_ALLOWANCE_OTHER = ' Allowances for other credits on the form\'s worksheet are your own choice, which the page cannot work out for you.';
+  // R9 New York (State allowances 2): New York State, New York City or Yonkers OVER_WITHHELD NO_EXTRA_ON_FORM with a carrier on r. '' when
+  // none of (a) to (d) applies (an edited box): the S11 sentence then shows.
+  function nxNyOverText(nx, e) {
+    var L = nxNyLine(nx, e.r, e.k === 'nyc' ? 2 : 1);
+    if (!L) return '';
+    var head = nxRetHead(nx, e.k, e.r), x = fmtMoney(-e.t.balance), Tax = nxTax(e.k);
+    if (L.W === 0) return head + 'the form\'s worksheet gives you no allowances, so about ' + x + ' more than needed is taken out and comes back when you file.' + NX_ALLOWANCE_OTHER;
+    if (L.b === L.W) return head + 'the form lets you claim at most ' + nxAllowances(L.W) + ', and with ' + (L.W === 1 ? 'it' : 'all of them') + ' about ' + x +
+      ' more than needed is still taken out; it comes back when you file.' + NX_ALLOWANCE_OTHER;
+    if (L.Z !== null && L.b === L.Z && L.Z < L.W) return head + 'with ' + nxAllowances(L.b) + ' ' + nxPersons(nx.input, L.c) + ' New York job takes out no ' + Tax +
+      ' tax, so more allowances would change nothing; about ' + x + ' comes back when you file.';
+    if (nxOneMoreFails(nx, L)) return head + 'one more allowance would leave tax to pay when you file, so about ' + x + ' comes back.';
+    return '';
+  }
+  // R9 New Jersey (State allowances 5): every NJ-W4 line 4 on r is 0 or empty. '' when r has no NJ-W4 or a line 4 above 0.
+  function nxNjOverText(nx, e) {
+    var x = nx.input, sep = nx.state && nx.state.status === 'separate';
+    var on = w4People(x).filter(function (i) { return (!sep || i === e.r) && x.spouses[i].workState === 'NJ'; });
+    if (!on.length || on.some(function (i) { var f = x.spouses[i].nextYear && x.spouses[i].nextYear.njw4; return !!f && typeof f.line4 === 'number' && f.line4 > 0; })) return '';
+    return nxRetHead(nx, 'nj', e.r) + 'the new form already takes out about ' + fmtMoney(-e.t.balance) + ' more than needed, which comes back when you file. ' +
+      'The form does not say how many allowances you may claim, so the page leaves line 4 at 0.';
+  }
+  // R15 (State allowances 3): under a person's Form IT-2104 entries, "new" mode, when line 1 or 2 holds more than copyAbove.
+  function nxOver14Html(input, i, nx) {
+    var G = nx && nx.params && nx.params.paycheck && nx.params.paycheck.ny && nx.params.paycheck.ny.it2104Worksheet;
+    if (!G || !nxNewMode()) return '';
+    var over = ['it-line1', 'it-line2'].some(function (k) { return nxFieldShown(input, i, k) && (w4Whole(val('s' + i + '-nx-' + k)) || 0) > G.copyAbove; });
+    return over ? '<p class="hint nx-over14" data-nx-over14="s' + i + '">This form claims more than ' + G.copyAbove + ' allowances, so your employer must send a copy to ' +
+      'New York State, which may ask you to show you are entitled to them.</p>' : '';
+  }
+  // 21.7 M6 and M7 (State allowances 1, 4): what each allowance count and rate letter the button wrote is based on.
+  function nxStateNotes(nx) {
+    var st = nx && nx.state, out = [], x = nx && nx.input;
+    if (!st || !nx.plan) return out;
+    st.byReturn.forEach(function (R) {
+      [1, 2].forEach(function (line) {
+        var L = nxNyLine(nx, R.r, line);
+        if (!L || !nxIsButtonCount(nx, L)) return;
+        var l = L.ny.lines, words = [];
+        if (l[6] > 0) words.push(l[6] + ' ' + (l[6] === 1 ? 'dependent' : 'dependents'));
+        if (line === 1) {
+          if (l[8] > 0) words.push(l[8] + ' for the household credit');
+          if (l[10] > 0) words.push(l[10] + ' for the child and dependent care credit');
+          if (l[11] > 0) words.push(l[11] + ' for the earned income credit');
+          if (l[12] > 0) words.push(l[12] + ' for the Empire State child credit');
+          if (l[13] > 0) words.push(l[13] + ' for the New York City school tax credit');
+        }
+        if (l[15] > 0) words.push(l[15] + ' for head of household with one job');
+        if (l[18] > 0) words.push(l[18] + ' for itemized deductions above ' + fmtMoney(st.G.stdDeductionTable[st.status] / 100));
+        if (L.ny.R > 0) words.push('minus ' + L.ny.R + ' for ' + fmtMoneyCents(L.ny.q / 100) + ' of interest, dividends and gains');
+        var tail = L.b === L.W ? ''
+          : L.Z !== null && L.b === L.Z && L.Z < L.W ? ' With ' + L.b + ' ' + nxPersons(x, L.c) + ' New York job takes out no ' + (line === 2 ? 'New York City' : 'New York State') +
+            ' tax, so the page claims no more.'
+          : ' The page claims ' + L.b + ', the most that leaves no tax to pay when you file.';
+        out.push('Form IT-2104 line ' + line + ' for ' + nxPerson(x, L.c) + ': ' + nxAllowances(L.b) + '. The form\'s worksheet gives ' + L.W + ': ' + words.join(', ') + '.' + tail +
+          (L.ny.joint2 ? ' They go on the higher-paid job\'s form; the other form claims 0.' : ''));
+      });
+      if (!R.nj) return;
+      Object.keys(R.nj.byPerson).map(Number).forEach(function (p) {
+        var b = R.nj.byPerson[p], f = x.spouses[p].nextYear && x.spouses[p].nextYear.njw4;
+        if (!R.nj.applies || !b.letter || !f || f.rate !== b.letter) return;
+        out.push('Form NJ-W4 line 3 for ' + nxPerson(x, p) + ': rate ' + b.letter + ', from the form\'s wage chart for ' + fmtMoneyCents(b.Y / 100) + ' of ' + nxPersons(x, p) +
+          ' wages and ' + fmtMoneyCents(b.O / 100) + ' of other wages in the household. With it less New Jersey tax is taken out of your pay, and the year still ends ' +
+          'with no tax to pay; leaving line 3 empty uses rate B.');
+      });
+    });
+    return out;
+  }
   // R7: Form IT-2104.1 for a person with a percent box shown. An empty box counts as 100, as the calculation reads it (20.4.1).
   var NX_PCT_PARTS = [['it-nypct', 'Part 1', 'New York', 'the extra amount'], ['it-ykpct', 'Part 3', 'Yonkers', 'the amount to pay']];
   function nxPctValue(id) { var t = cleanPctText(nxText(id)); return t === '' ? 100 : isPctText(t) ? Math.round(Number(t) * 100) / 100 : null; }
@@ -5529,7 +5786,7 @@
     out.push('A new form replaces the one your employer has. For Form W-4, federal rules say a new form replaces the old one and a form for next year starts next year. ' +
       'For Form IT-2104 and Form NJ-W4, the state rules say nothing about when a new form starts or that it replaces every line of the old one, so ask your employer ' +
       'to confirm that your old form stops applying.');
-    return out.concat(nxStep3Notes(nx));
+    return out.concat(nxStep3Notes(nx), nxStateNotes(nx));
   }
   // S24 to S26, inside the closed "More".
   // S24a (New forms 15): one fixed amount per paycheck for a state or local tax with one person who has its form line.
@@ -6032,7 +6289,7 @@
     w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; },
     w4WarningInfo: w4WarningInfo, w4Roles: w4Roles,
     nxPress: nxPress, nxFill: nxFill, nxClearForms: nxClearForms, closeNxReplaceDialog: closeNxReplaceDialog, nxNewMode: nxNewMode,
-    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, nxRealEntry: nxRealEntry, nxStep3Plan: nxStep3Plan, nxStep3Search: nxStep3Search, nxStep3Text: nxStep3Text, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
+    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, nxRealEntry: nxRealEntry, nxStep3Plan: nxStep3Plan, nxStep3Search: nxStep3Search, nxStep3Text: nxStep3Text, nxStatePlan: nxStatePlan, nxStateSearch: nxStateSearch, nxStateNotes: nxStateNotes, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
     w4NextInput: w4NextInput, w4NextRun: w4NextRun, nxPayAt: nxPayAt, nxPercentOf: nxPercentOf, nxChangeText: nxChangeText, nxSlideTo: nxSlideTo, w4NextNow: function () { return w4NextNow; },
     SS_IDS: SS_IDS.slice(), SS_TEXT: SS_TEXT, fmtMoneyCents: fmtMoneyCents, NOT_COVERED: NOT_COVERED.slice()
   };

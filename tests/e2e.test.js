@@ -322,12 +322,84 @@ function step3Want(x) {
   }
   return out;
 }
+// 21.3.3 and 21.3.4 (State allowances 1 to 6): IT-2104 lines 1 and 2 and the NJ-W4 letter each person's form should hold, worked here
+// from the spec, the engine's PARAMS and its next-year values for the input the page sent. X'_0: every change line 0, every allowance 0,
+// no letter. Line 1 (and line 2 at a NYC home) on the higher-paid New York job of the return: scanned down from min(W, Z) to the first
+// count whose call leaves no tax to pay; the letter: the chart cell (gross pay and New Jersey wages must agree, B is none) at a New Jersey
+// home with box 2 or 4, kept when its call has the largest New Jersey balance still at or below 0 (ties to fewer letters).
+function stateWant(x) {
+  const P1 = Engine.PARAMS[x.year].paycheck, G = P1.ny.it2104Worksheet, H = P1.nj.wageChart, status = x.filingStatus || 'joint', home = x.home || 'NJ';
+  const sep = status === 'separate', one = status === 'single' || status === 'hoh', yk = home === 'Yonkers';
+  const res = Engine.computeTaxes(JSON.parse(JSON.stringify(x)));
+  const base = JSON.parse(JSON.stringify(x));
+  for (const s of base.spouses) if (s.nextYear) {
+    if (s.nextYear.w4) s.nextYear.w4.step4c = 0;
+    const it = s.nextYear.it2104; if (it) for (const k of ['line1', 'line2', 'line3', 'line4', 'line5']) if (k in it) it[k] = 0;
+    const nj = s.nextYear.njw4; if (nj) { if ('line5' in nj) nj.line5 = 0; delete nj.rate; }
+  }
+  const out = { line1: {}, line2: {}, rate: {}, calls: 0 };
+  const call = sets => { const y = JSON.parse(JSON.stringify(base)); for (const [j, f, k, w] of sets) y.spouses[j].nextYear[f][k] = w; out.calls++; return Engine.computeTaxes(y).nextYearPlan; };
+  const plan0 = Engine.computeTaxes(JSON.parse(JSON.stringify(base))).nextYearPlan;
+  const cents = v => Math.max(0, Math.round((Number(v) || 0) * 100));
+  for (const r of sep ? [0, 1] : [0]) {
+    const V = sep ? res.returns[r].values : res.values, on = sep ? [r] : one ? [0] : [0, 1];
+    const works = i => x.spouses[i].workState === 'NY' || x.spouses[i].workState === 'NJ';
+    const deps = sep ? (x.dependents || []).filter(d => d.claimedBy === r) : x.dependents || [];
+    const L = [deps.length, 0, V.ny_household_credit > 0 ? 1 : 0, 0, V.ny_care_credit > 0 ? 3 : 0, V.ny_eitc > 0 ? 3 : 0, V.ny_escc > 0 ? 3 : 0, home === 'NYC' ? 2 : 0,
+      0, status === 'hoh' ? 2 : 0, 0, 0, V.ny_itemizes ? Math.floor(Math.max(0, Math.round(V.ny_deduction * 100) - G.stdDeductionTable[status]) / 100000) : 0];   // lines 6 to 18
+    const share = sep ? (x.allocation && typeof x.allocation.investmentShareA === 'number' ? x.allocation.investmentShareA : 0.5) : 1;
+    const q = ['interest', 'ordDividends', 'stGains', 'ltGains'].reduce((a, k) => a + (sep ? Math.round(cents(x[k]) * (r === 0 ? share : 1 - share)) : cents(x[k])), 0);
+    const R = q > 100000 ? Math.floor(q / 100000) : 0;
+    const W1 = Math.max(0, L.reduce((a, b) => a + b, 0) - R), W2 = Math.max(0, L[0] + L[9] + L[10] + L[11] + L[12] - R);
+    const ny = on.filter(i => works(i) && x.spouses[i].workState === 'NY');
+    if (ny.length) {
+      const c = ny.length === 2 && cents(x.spouses[ny[1]].salary) > cents(x.spouses[ny[0]].salary) ? ny[1] : ny[0];
+      const P = x.spouses[c].nextYear.paychecks, N = { 12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52 }[P], g = N ? Math.round(cents(x.spouses[c].salary) / P) : 0;
+      const rp0 = plan0.returns[r], exact = k => rp0[k] && rp0[k].route === 'EXACT';
+      const scan = (line, W, C, taxes) => {
+        if (!N || !x.spouses[c].nextYear.it2104 || W <= 0 || !taxes.every(exact)) return 0;
+        for (let a = Math.min(W, Math.ceil(g / C)); a > 0; a--) {
+          const rp = call([[c, 'it2104', 'line' + line, a]]).returns[r];
+          if (taxes.every(k => rp[k].balance <= 0)) return a;
+        }
+        return 0;
+      };
+      const n1 = scan(1, W1, P1.nys.tableC[N], yk ? ['ny', 'yonkers'] : ['ny']);
+      const n2 = home === 'NYC' ? scan(2, W2, P1.nyc.tableC[N], ['nyc']) : undefined;
+      for (const i of ny) { out.line1[i] = i === c ? n1 : 0; if (home === 'NYC') out.line2[i] = i === c ? n2 : 0; }
+    }
+    const nj = on.filter(i => works(i) && x.spouses[i].workState === 'NJ');
+    const box = { joint: 2, hoh: 4, single: 1, separate: 3 }[status];
+    if (!nj.length || home !== 'NJ' || (box !== 2 && box !== 4) || plan0.returns[r].nj.route !== 'EXACT') continue;
+    const band = a => H.bands.findIndex(([lo, hi]) => a >= lo && (hi === null || a <= hi));
+    const cell = (y, o) => { const a = band(y), b = band(o); return a < 0 || b < 0 ? null : H.cells[a][b]; };
+    const letter = {};
+    for (const p of nj) {
+      const others = on.filter(m => m !== p), sum = f => others.reduce((a, m) => a + f(m), 0), njw = m => Math.max(0, cents(x.spouses[m].salary) - cents(x.spouses[m].k401));
+      const a = cell(cents(x.spouses[p].salary), sum(m => cents(x.spouses[m].salary))), b = cell(njw(p), sum(njw));
+      if (a && a === b && a !== 'B') letter[p] = a;
+    }
+    const who = Object.keys(letter).map(Number), b0 = plan0.returns[r].nj.balance;
+    if (!who.length || b0 >= 0) continue;
+    let best = { on: [], b: b0 };
+    for (let mask = 1; mask < 1 << who.length; mask++) {
+      const set = who.filter((p, n) => mask & (1 << n)), b = call(set.map(p => [p, 'njw4', 'rate', letter[p]])).returns[r].nj.balance;
+      if (b <= 0 && (b > best.b || (b === best.b && (set.length < best.on.length || (set.length === best.on.length && best.on.includes(1) && !set.includes(1)))))) best = { on: set, b };
+    }
+    for (const p of best.on) out.rate[p] = letter[p];
+  }
+  return out;
+}
 const NF_OTHER = '(it goes on only one form in a household, the higher-paid job)';
 // Five dependents: three under 17 (2, 9, 14) and two other dependents (a 17-year-old and an adult).
 const NF_DEPS = [{ age: '2' }, { age: '9' }, { age: '14' }, { age: '17' }, { age: '40' }];
 // A New Jersey home: IT-2104 lines 2, 4 and 5 (New York City and Yonkers) are not shown.
-const NF_IT = (status, i) => Object.fromEntries([['it-status', status], ['it-line1', '0'], ['it-line3', 'WRITE']]
+const NF_IT = (status, i, line1 = '0') => Object.fromEntries([['it-status', status], ['it-line1', line1], ['it-line3', 'WRITE']]
   .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
+// A New York City home: lines 2 and 4 too.
+const NF_IT_NYC = (status, i, line1, line2) => Object.fromEntries([['it-status', status], ['it-line1', line1], ['it-line2', line2], ['it-line3', 'WRITE'], ['it-line4', 'WRITE']]
+  .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
+const NF_SA_OTHER = 'Allowances for other credits on the form\'s worksheet are your own choice, which the page cannot work out for you.';
 const NF_NJ = (box, i) => Object.fromEntries([['nj-box', box], ['nj-rate', 'no letter'], ['nj-line4', '0'], ['nj-line5', 'WRITE']].map(([k, v]) => ['s' + i + '-nx-' + k, v]));
 const NF_SCENARIOS = [
   { key: 'joint', name: 'new forms, joint at a New Jersey home, a New York job and a New Jersey job: the button, both calls and every entry', year: 2026, f: NX_COUPLE_F,
@@ -360,10 +432,13 @@ const NF_SCENARIOS = [
       { 's0-nx-it-nypct': '80% (your own entry). This page still counts all pay from this job as New York income, so the extra amount may be more than you need.' }) },
   // New forms 16: Form W-4 Step 3 from the dependents. step3: the box each person's form holds after the press (also worked by step3Want).
   { key: 'step3-joint-under', shot: 'step3-joint-under', name: 'new forms Step 3, joint with three children and two other dependents under the income limit: the higher-paid job carries $7,900',
+    // IT-2104 line 1 (21.3.3, State allowances 1): the worksheet gives 5 (five dependents) and the scan stops at 3, the most that leaves no
+    // New York State tax to pay (first written as 0, before the button filled the allowances).
     year: 2026, f: NX_COUPLE_F, deps: NF_DEPS, next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, writes: 3, step3: { 0: 7900, 1: 0 },
-    plain: [{ w4: { status: 'joint', step3: 7900 }, it2104: { status: 'married', line1: 0, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
-    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-it-nypct'], untagged: ['s0-nx-other'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$7,900'), NF_IT('Married', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
+    state: { line1: { 0: 3, 1: undefined } },
+    plain: [{ w4: { status: 'joint', step3: 7900 }, it2104: { status: 'married', line1: 3, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
+    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-it-nypct', 's0-nx-it-line1'], untagged: ['s0-nx-other'],
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$7,900'), NF_IT('Married', 0, '3'), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
       NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
   { key: 'step3-joint-over', shot: 'step3-joint-over', name: 'new forms Step 3, the same dependents with total income above $400,000: both forms empty, and the page says why',
     year: 2026, f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '330,000', 's1-salary': '270,000', 'wh-fed': '130,000', 'wh-nj': '30,000' }, deps: NF_DEPS,
@@ -378,9 +453,11 @@ const NF_SCENARIOS = [
     year: 2026, status: 'separate', f: Object.assign({}, NX_COUPLE_F, { 'wh-nj': '0' }), deps: [{ age: '9' }, { age: '9' }, { age: '40' }],
     sep: { 'sp-wh-fed': '9,000', 'sp-wh-nj': '2,500', 'claim-dep-6-12': '1', 'claim-dep-adult': '0' },
     next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24' }, pick: { 's0-nx-it-status': 'single' }, writes: 2, step3: { 0: 500, 1: 4600 },
-    plain: [{ w4: { status: 'single', step3: 500 }, it2104: { line1: 0, nyPercent: 100 } }, { w4: { status: 'single', step3: 4600 }, njw4: { filingBox: 3, line4: 0 } }],
+    // IT-2104 line 1 (21.3.3 step 15, State allowances 1): after the status is picked, return A's one dependent (the adult) gives 1 (first
+    // written as 0, before the button filled the allowances).
+    plain: [{ w4: { status: 'single', step3: 500 }, it2104: { line1: 1, nyPercent: 100 } }, { w4: { status: 'single', step3: 4600 }, njw4: { filingBox: 3, line4: 0 } }],
     tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-other'],
-    listed: Object.assign(NF_W4('Single or Married filing separately', 0, '$500'), NF_IT('Single or Head of household', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
+    listed: Object.assign(NF_W4('Single or Married filing separately', 0, '$500'), NF_IT('Single or Head of household', 0, '1'), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
       NF_W4('Single or Married filing separately', 1, '$4,600'), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) },
   // Near zero 1 (docs/spec.md 21.11 case N5): seven children, one earner at $424,000. Step 3 rises to the $14,900 of credits the return
   // expects; federal $450 back (the extra Medicare), New Jersey $3,120 back. press: the press is timed and its engine calls counted.
@@ -398,7 +475,33 @@ const NF_SCENARIOS = [
       'must take out of pay above $200,000 even when your return owes less of it; you cannot ask the employer to stop, so it comes back when you file. Step 3 already ' +
       'holds all the credits for your dependents that this page expects for 2027, so it cannot go higher. Claiming other credits on the new form is your own choice, ' +
       'which the page cannot work out for you.'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$14,900'), NF_NJ('box 2, Married/Civil Union Couple Joint', 0)) }
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$14,900'), NF_NJ('box 2, Married/Civil Union Couple Joint', 0)) },
+  // State allowances 1 to 3 (docs/spec.md 21.11 case N13): itemized deductions; the worksheet gives 23 and the scan stops at 15, more than 14.
+  // New Jersey needs an extra, so no letter (21.3.4 step 22) and line 5 as before. Every shown number is compared with engine calls below.
+  { key: 'state-n13', shot: 'state-n13', name: 'state allowances, case N13: IT-2104 line 1 15 of 23, more than 14, every shown number from the engine',
+    year: 2026, f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '60,000', 'property-tax': '14,000', 'mortgage': '22,000', 'donations': '3,000',
+      'childcare': '6,000', 'wh-fed': '30,000', 'wh-ny': '7,000', 'wh-nj': '2,000' }, deps: [{ age: '5' }, { age: '10' }],
+    next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 's0-nx-other': 'no' }, writes: 1, step3: { 0: 4600, 1: 0 }, press: true, state: { line1: { 0: 15 }, rate: {} },
+    plain: [{ w4: { status: 'joint', step3: 4600 }, it2104: { status: 'married', line1: 15, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
+    tagged: ['s0-nx-it-line1', 's1-nx-nj-rate'],
+    text: ['New York State: one more allowance would leave tax to pay when you file, so about $36 comes back.',
+      'This form claims more than 14 allowances, so your employer must send a copy to New York State, which may ask you to show you are entitled to them.',
+      'Form IT-2104 line 1 for you: 15 allowances. The form\'s worksheet gives 23: 2 dependents, 21 for itemized deductions above $16,050. ' +
+      'The page claims 15, the most that leaves no tax to pay when you file.'],
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$4,600'), NF_IT('Married', 0, '15'), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
+      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
+  // State allowances 1 and 2 (21.11 case N15): a New York City home, the full worksheet count on both lines, 7 and 2.
+  { key: 'state-n15', shot: 'state-n15', name: 'state allowances, case N15: New York City, IT-2104 lines 1 and 2 at the full count, every shown number from the engine',
+    year: 2026, home: 'NYC', f: { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '95,000', 'childcare': '10,000', 'wh-fed': '9,000', 'wh-ny': '4,000' },
+    x: { 'wh-nyc': '3,000' }, deps: [{ age: '2' }, { age: '8' }], next: { 's0-nx-paychecks': '26' }, writes: 0, step3: { 0: 4600 }, press: true,
+    state: { line1: { 0: 7 }, line2: { 0: 2 }, rate: {} },
+    plain: [{ w4: { status: 'joint', step3: 4600 }, it2104: { status: 'married', line1: 7, line2: 2 } }],
+    tagged: ['s0-nx-it-line1', 's0-nx-it-line2'],
+    text: ['New York State: the form lets you claim at most 7 allowances, and with all of them about $1,831 more than needed is still taken out; it comes back when you file. ' + NF_SA_OTHER,
+      'New York City: the form lets you claim at most 2 allowances, and with all of them about $927 more than needed is still taken out; it comes back when you file. ' + NF_SA_OTHER,
+      'Form IT-2104 line 1 for you: 7 allowances. The form\'s worksheet gives 7: 2 dependents, 3 for the Empire State child credit, 2 for the New York City school tax credit.',
+      'Form IT-2104 line 2 for you: 2 allowances. The form\'s worksheet gives 2: 2 dependents.'],
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$4,600'), NF_IT_NYC('Married', 0, '7', '2')) }
 ];
 // docs/spec.md 20.8.2 S4: position k gives salary + sign(k) x 500 x roundHalfUp(|k|% of salary / 500), shown with commas.
 const NX_PAY_AT = (typed, k) => { const c = Math.round(Number(typed.replace(/,/g, '')) * 100); const step = Math.floor((2 * Math.abs(k) * c + 5e6) / 1e7);
@@ -1356,8 +1459,11 @@ function checkHsa(dom, input, eng, label) {
       await test(sc.name, async () => {
         const before = page.problems.length;
         await page.load();
+        // The home is saved per year: pick the year first.
+        if (sc.home) { await page.chooseYear(sc.year); await page.click('#home-' + sc.home); }
         await page.fill(sc);
         if (sc.status) await page.click('#fs-' + sc.status);
+        for (const [id, v] of Object.entries(sc.x || {})) await page.type(id, v);
         for (const [id, v] of Object.entries(sc.sep || {})) if (/^claim-/.test(id)) await page.choose(id, v); else await page.type(id, v);
         await page.blur();
         for (let i = 0; i < 100 && (await page.evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await page.settle();
@@ -1393,10 +1499,12 @@ function checkHsa(dom, input, eng, label) {
             const t = performance.now(); try { TaxUI.nxFill(); } finally { E.computeTaxes = f; } return JSON.stringify({ n, ms: performance.now() - t }); })()`));
           await page.settle();
           assert.strictEqual(await page.evalJs(boxes), was, 'a second press changes nothing');
-          // 1 call for I, K and M, at most 16 probes (21.3.1 step 11), then B2, at most 20 repeats of B3, and the result.
-          assert.ok(m.n <= 1 + 16 + 1 + 20 + 2, 'engine calls per press: ' + m.n);
+          // 1 call for I, K and M, at most 16 probes (21.3.1 step 11), the allowance scans (at most min(W, Z) + 1 per line, here the
+          // calls the scan below needs) and at most 3 letter calls (21.3.3, 21.3.4), then B2, at most 20 repeats of B3, and the result.
+          const sw = stateWant(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')));
+          assert.ok(m.n <= 1 + 16 + sw.calls + 1 + 3 + 1 + 20 + 2, 'engine calls per press: ' + m.n);
           assert.ok(m.ms < 1000, 'press took ' + m.ms + ' ms');
-          console.log(`    N5 press in Chrome: ${m.n} engine calls, ${m.ms.toFixed(0)} ms`);
+          console.log(`    ${sc.key} press in Chrome: ${m.n} engine calls, ${m.ms.toFixed(0)} ms`);
         }
         assert.deepStrictEqual(await page.pageInput(), thisYear, 'this year\'s input never changes');
         const nx = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow())'));
@@ -1406,6 +1514,16 @@ function checkHsa(dom, input, eng, label) {
         for (const i of Object.keys(s3)) {
           assert.strictEqual(nx.input.spouses[i].nextYear.w4.step3, s3[i], `person ${i} Step 3`);
           if (sc.step3) assert.strictEqual(s3[i], sc.step3[i], `person ${i} Step 3 as the scenario says`);
+        }
+        // IT-2104 lines 1 and 2 and the NJ-W4 letter (21.3.3, 21.3.4): the boxes hold the counts and letters worked here from the spec.
+        const sw = stateWant(nx.input);
+        for (const [key, form] of [['line1', 'it2104'], ['line2', 'it2104'], ['rate', 'njw4']]) {
+          for (const i of [0, 1]) {
+            const f = nx.input.spouses[i].nextYear && nx.input.spouses[i].nextYear[form], got = f ? f[key] : undefined;
+            const want = key === 'rate' ? sw.rate[i] : f && key in sw[key] ? sw[key][i] : got;
+            assert.strictEqual(got, want, `person ${i} ${form}.${key}`);
+            if (sc.state && sc.state[key] && i in sc.state[key]) assert.strictEqual(got, sc.state[key][i], `person ${i} ${form}.${key} as the worked case says`);
+          }
         }
         // The plain entries (21.3) for each person on the returns.
         for (const [i, want] of sc.plain.entries()) {

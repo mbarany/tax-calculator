@@ -4282,8 +4282,15 @@ test('new forms case N2: New Jersey already over; R9 in "new" mode, the refund h
     'Form NJ-W4 (New Jersey) Line 2, filing status: box 1, Single · Line 3, rate letter: no letter · Line 4, allowances: 0 · Line 5, extra amount: empty'), n.text);
   assert.deepStrictEqual(n.shown, { result: 'About $470 back' });
   nxCheckTable(n);
-  assert.ok(n.moreText.includes('New Jersey: the new form already takes out about $449 more than needed, which comes back when you file. Copying your current forms instead, ' +
-    'or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'), n.text);
+  // 21.6 R9 New Jersey (State allowances 5): with line 4 at 0 the line 4 sentence replaces S11's (21.11 N2 still quotes the S11 sentence).
+  assert.ok(n.moreText.includes('New Jersey: the new form already takes out about $449 more than needed, which comes back when you file. ' +
+    'The form does not say how many allowances you may claim, so the page leaves line 4 at 0.'), n.moreText);
+  // A line 4 above 0 (the person's own entry) gives the S11 sentence again.
+  p.type('s0-nx-nj-line4', '1');
+  const own4 = nextRead(p);
+  assert.ok(own4.moreText.includes('New Jersey: the new form already takes out about $') && own4.moreText.includes('Copying your current forms instead, ' +
+    'or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'), own4.moreText);
+  p.type('s0-nx-nj-line4', '0');
   assert.ok(!n.text.includes('the new form already takes out') && !n.moreText.includes('your form has no extra amount to lower'), 'R9 only in "More"');
   // "More": M3 and M4 for a New Jersey worker; no M1 (no Form IT-2104) and no M2 (one person).
   assert.ok(n.moreText.includes('Your new Form NJ-W4 claims 0 allowances on line 4.') && n.moreText.includes('A new form replaces the one your employer has.'), n.moreText);
@@ -5286,6 +5293,225 @@ test('near zero, case N11: head of household, credit partly refundable: the prin
   // K < A: U = A, so no probe call (21.3.1 step 11).
   const sr = nzSearch(p);
   assert.deepStrictEqual([sr.amounts, sr.calls], [{ 0: 9200 }, 0]);
+});
+
+// docs/spec.md 21.3.3 to 21.3.5 (State allowances 1 to 6): the button fills Form IT-2104 lines 1 and 2 from the worksheet count, down to
+// the largest count that leaves no tax to pay, and the NJ-W4 line 3 letter from the wage chart. Worked cases 21.11 N12 to N19 through
+// the real button; every paycheck every two weeks. Ages are the page's groups (under 6 is sent as 3, 6 to 12 as 9), which fall in the
+// same credit brackets as the cases' own ages.
+const SA_OTHER = 'Allowances for other credits on the form\'s worksheet are your own choice, which the page cannot work out for you.';
+const SA_OVER14 = 'This form claims more than 14 allowances, so your employer must send a copy to New York State, which may ask you to show you are entitled to them.';
+const saTax = (n, k, r = 0) => n.plan.returns[r][k];
+// One next-year call on the shown input with one form box changed (the probes of 21.3.3 step 17).
+function saProbe(n, i, form, key, v) { const x = plain(n.nx.input); x.spouses[i].nextYear[form][key] = v; return n.p.engine.computeTaxes(x).nextYearPlan; }
+// Press, check the shown plan is the engine's on the boxes, a second press changes nothing, and return the read.
+function saPress(fields, opts) {
+  const p = nextPage(fields, opts).p;
+  const press = nzPress(p);
+  const n = nextRead(p);
+  assert.deepStrictEqual(plain(n.plan), plain(nxEngine(n)), 'the shown plan is the engine\'s on the boxes as they stand');
+  const once = [nfBoxes(p, 0), nfBoxes(p, 1), nextRead(p).html, nextRead(p).more];
+  NF_PRESS(p);
+  assert.deepStrictEqual([nfBoxes(p, 0), nfBoxes(p, 1), nextRead(p).html, nextRead(p).more], once, 'a second press changes nothing');
+  return { p, n, press };
+}
+// NY10 item 1 to 4 on the shown plan: no write left, no INCREASE on the exact route (21.4 B3).
+const saNoWrite = n => n.plan.returns.forEach(rp => W4_TAXES_ALL.forEach(k => (rp[k] && rp[k].people || []).forEach(f => assert.ok(f.write === null || f.write === undefined, k + ' write'))));
+const W4_TAXES_ALL = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
+test('state allowances, case N12: single, no allowances to claim: line 1 "0", R9 (a), no M6', () => {
+  const { p, n } = saPress({ 's0-work': 'NY', 's0-salary': '120,000', 'wh-fed': '20,000', 'wh-ny': '6,000', 'wh-nj': '0', 's0-nx-paychecks': '26' }, { status: 'single' });
+  const R = n.nx.state.byReturn[0].ny;
+  assert.deepStrictEqual([R.L19, R.R, R.W1, R.carrier, R.Z1], [0, 0, 0, 0, 120]);
+  assert.strictEqual(p.el('s0-nx-it-line1').value, '0');
+  assert.ok(p.ui.nxSuggested().includes('s0-nx-it-line1'), 'B4: tagged at 0');
+  assert.deepStrictEqual([saTax(n, 'ny').status, saTax(n, 'ny').reason, saTax(n, 'ny').balance], ['OVER_WITHHELD', 'NO_EXTRA_ON_FORM', -99]);
+  assert.ok(n.moreText.includes('New York State: the form\'s worksheet gives you no allowances, so about $99 more than needed is taken out and comes back when you file. ' + SA_OTHER), n.moreText);
+  assert.ok(!n.moreText.includes('Form IT-2104 line 1 for'), 'no M6');
+  assert.ok(n.text.includes('Show every box') && n.text.includes('Line 1, allowances: 0'), 'R5: "0", never "empty"');
+  saNoWrite(n);
+});
+const SA_N13 = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '60,000', 'dep-u6': '1', 'dep-6-12': '1', 'property-tax': '14,000',
+  'mortgage': '22,000', 'donations': '3,000', 'childcare': '6,000', 'wh-fed': '30,000', 'wh-ny': '7,000', 'wh-nj': '2,000',
+  's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 's0-nx-other': 'no' };
+test('state allowances, case N13: itemized deductions, 15 of 23 allowances, more than 14, no letter while New Jersey needs an extra', () => {
+  const { p, n, press } = saPress(SA_N13);
+  const R = n.nx.state.byReturn[0].ny;
+  assert.deepStrictEqual([R.lines[6], R.lines[18], R.L19, R.W1, R.carrier, R.Z1], [2, 21, 23, 23, 0, 150]);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s1-nx-nj-rate').value], ['15', '']);
+  assert.strictEqual(n.nx.state.byReturn[0].nj.byPerson[1].letter, 'E', 'the cell is E (row 50,001 to 60,000, column over 90,000)');
+  assert.deepStrictEqual([saTax(n, 'ny').status, saTax(n, 'ny').reason, saTax(n, 'ny').balance], ['OVER_WITHHELD', 'NO_EXTRA_ON_FORM', -36]);
+  // The scan: ny(16) = +34 leaves tax to pay; ny(0) = -1,082, ny(14) = -106, ny(23) = +522 (21.11 N13).
+  assert.deepStrictEqual([16, 0, 14, 23].map(a => saProbe(n, 0, 'it2104', 'line1', a).returns[0].ny.balance), [34, -1082, -106, 522]);
+  // New Jersey: all blank +1,141, so no letter and B2 put the shortfall on line 5; nj(E) = +273.
+  assert.strictEqual(saProbe(n, 1, 'njw4', 'line5', 0).returns[0].nj.balance, 1141);
+  assert.ok(Number(p.el('s1-nx-nj-line5').value) > 0, 'line 5 as before');
+  assert.ok(n.moreText.includes('New York State: one more allowance would leave tax to pay when you file, so about $36 comes back.'), n.moreText);
+  // R15 under Spouse 1's Form IT-2104 entries, in the short list (in view) and in "Show every box".
+  assert.strictEqual(n.html.split('data-nx-over14="s0"').length, 3, 'twice: short list and every box');
+  assert.ok(n.text.includes('Form IT-2104 (New York) Status Married Line 1, allowances 15 ' + SA_OVER14), n.text);
+  assert.ok(n.text.includes('Line 1, allowances: 15 · Line 3, extra state amount: empty ' + SA_OVER14), n.text);
+  assert.ok(n.moreText.includes('Form IT-2104 line 1 for you: 15 allowances. The form\'s worksheet gives 23: 2 dependents, 21 for itemized deductions above $16,050. ' +
+    'The page claims 15, the most that leaves no tax to pay when you file.'), n.moreText);
+  assert.ok(!n.moreText.includes('Form NJ-W4 line 3 for'), 'no M7 without a letter');
+  saNoWrite(n);
+  // Call bound: the probes of 21.3.1 (none: no dependents above the printed amount here), 9 allowance calls, then B2 and B3.
+  console.log('    N13 press: ' + press.calls + ' engine calls, ' + press.ms.toFixed(0) + ' ms');
+  assert.ok(press.calls <= 1 + 16 + 24 + 3 + 21 + 2, 'calls ' + press.calls);
+  assert.ok(press.ms < 2000, press.ms + ' ms');
+  // B7: a typed count stays; the result is worked against it and R9 (d) no longer claims "one more".
+  p.type('s0-nx-it-line1', '10');
+  const t = nextRead(p);
+  assert.strictEqual(p.el('s0-nx-it-line1').value, '10');
+  assert.ok(!p.ui.nxSuggested().includes('s0-nx-it-line1'), 'F3: the tag goes');
+  assert.ok(!t.moreText.includes('one more allowance would leave') && !t.moreText.includes('Form IT-2104 line 1 for you'), t.moreText);
+  assert.ok(!t.html.includes('data-nx-over14'), 'R15 only above 14');
+  NF_PRESS(p);
+  assert.strictEqual(p.el('s0-nx-it-line1').value, '15', 'pressing again refreshes it');
+});
+test('state allowances, case N14: the rate letter C on the higher earner, ties to fewer letters', () => {
+  const { p, n } = saPress({ 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '300,000', 's1-salary': '15,000', 'dep-6-12': '1', 'wh-fed': '60,000', 'wh-nj': '15,000',
+    's0-nx-paychecks': '26', 's1-nx-paychecks': '26' });
+  const by = n.nx.state.byReturn[0].nj.byPerson;
+  assert.deepStrictEqual([by[0].letter, by[1].letter], ['C', 'C']);
+  assert.deepStrictEqual([p.el('s0-nx-nj-rate').value, p.el('s1-nx-nj-rate').value], ['C', '']);
+  assert.ok(p.ui.nxSuggested().includes('s0-nx-nj-rate') && p.ui.nxSuggested().includes('s1-nx-nj-rate'), 'B4: tagged, blank included');
+  // Probes (21.11 N14): (blank, blank) -1,035; (C, blank) -755; (blank, C) -1,035; (C, C) -755.
+  const nj = (a, b) => { const x = plain(n.nx.input); [a, b].forEach((l, i) => { if (l) x.spouses[i].nextYear.njw4.rate = l; else delete x.spouses[i].nextYear.njw4.rate; });
+    return n.p.engine.computeTaxes(x).nextYearPlan.returns[0].nj.balance; };
+  assert.deepStrictEqual([nj('', ''), nj('C', ''), nj('', 'C'), nj('C', 'C')], [-1035, -755, -1035, -755]);
+  assert.deepStrictEqual([saTax(n, 'nj').status, saTax(n, 'nj').reason, saTax(n, 'nj').balance], ['OVER_WITHHELD', 'NO_EXTRA_ON_FORM', -755]);
+  assert.ok(n.text.includes('Form NJ-W4 (New Jersey) Line 2, filing status box 2, Married/Civil Union Couple Joint Line 3, rate letter C'), n.text);
+  assert.ok(n.moreText.includes('New Jersey: the new form already takes out about $755 more than needed, which comes back when you file. ' +
+    'The form does not say how many allowances you may claim, so the page leaves line 4 at 0.'), n.moreText);
+  assert.ok(n.moreText.includes('Form NJ-W4 line 3 for you: rate C, from the form\'s wage chart for $300,000 of your wages and $15,000 of other wages in the household. ' +
+    'With it less New Jersey tax is taken out of your pay, and the year still ends with no tax to pay; leaving line 3 empty uses rate B.'), n.moreText);
+  assert.ok(!n.moreText.includes('Form NJ-W4 line 3 for your spouse'), 'M7 only for the letter written');
+  saNoWrite(n);
+});
+const SA_N15 = { 's0-work': 'NY', 's1-work': 'none', 's1-salary': '', 's0-salary': '95,000', 'dep-u6': '1', 'dep-6-12': '1', 'childcare': '10,000',
+  'wh-fed': '9,000', 'wh-ny': '4,000', 'wh-nyc': '3,000', 's0-nx-paychecks': '26' };
+test('state allowances, case N15: New York City, the full count on both lines: 7 and 2, R9 (b) twice, M6 for both lines', () => {
+  const { p, n, press } = saPress(SA_N15, { home: 'NYC' });
+  const R = n.nx.state.byReturn[0].ny;
+  assert.deepStrictEqual([R.lines[6], R.lines[12], R.lines[13], R.L19, R.L31, R.W1, R.W2, R.Z1, R.Z2], [2, 3, 2, 7, 2, 7, 2, 95, 95]);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s0-nx-it-line2').value], ['7', '2']);
+  assert.deepStrictEqual([saTax(n, 'ny').balance, saTax(n, 'nyc').balance], [-1831, -927]);
+  // Before (0 and 0): -2,234 and -1,012.
+  const zero = plain(n.nx.input); zero.spouses[0].nextYear.it2104.line1 = 0; zero.spouses[0].nextYear.it2104.line2 = 0;
+  const z = p.engine.computeTaxes(zero).nextYearPlan.returns[0];
+  assert.deepStrictEqual([z.ny.balance, z.nyc.balance], [-2234, -1012]);
+  assert.ok(n.moreText.includes('New York State: the form lets you claim at most 7 allowances, and with all of them about $1,831 more than needed is still taken out; ' +
+    'it comes back when you file. ' + SA_OTHER), n.moreText);
+  assert.ok(n.moreText.includes('New York City: the form lets you claim at most 2 allowances, and with all of them about $927 more than needed is still taken out; ' +
+    'it comes back when you file. ' + SA_OTHER), n.moreText);
+  assert.ok(n.moreText.includes('Form IT-2104 line 1 for you: 7 allowances. The form\'s worksheet gives 7: 2 dependents, 3 for the Empire State child credit, ' +
+    '2 for the New York City school tax credit.'), n.moreText);
+  assert.ok(n.moreText.includes('Form IT-2104 line 2 for you: 2 allowances. The form\'s worksheet gives 2: 2 dependents.'), n.moreText);
+  assert.ok(n.text.includes('Line 1, allowances 7 Line 2, city allowances 2'), n.text);
+  assert.ok(!n.html.includes('data-nx-over14'), 'no R15 at 14 or fewer');
+  saNoWrite(n);
+  console.log('    N15 press: ' + press.calls + ' engine calls, ' + press.ms.toFixed(0) + ' ms');
+  assert.ok(press.calls <= 1 + 16 + 1 + 3 + 21 + 2, 'calls ' + press.calls);
+  assert.ok(press.ms < 2000, press.ms + ' ms');
+});
+test('state allowances, case N16: Yonkers, one count for two taxes: 9, R9 (b) for New York State and Yonkers', () => {
+  const { p, n } = saPress({ 's0-work': 'NY', 's0-salary': '60,000', 'dep-6-12': '1', 'childcare': '5,000', 'wh-fed': '3,000', 'wh-ny': '2,500', 'wh-yonkers': '400',
+    's0-nx-paychecks': '26' }, { home: 'Yonkers', status: 'hoh' });
+  const R = n.nx.state.byReturn[0].ny;
+  assert.deepStrictEqual([R.lines[6], R.lines[10], R.lines[12], R.lines[15], R.W1, R.Z1], [1, 3, 3, 2, 9, 60]);
+  assert.strictEqual(p.el('s0-nx-it-line1').value, '9');
+  assert.deepStrictEqual([saTax(n, 'ny').balance, saTax(n, 'yonkers').balance], [-1672, -280]);
+  assert.ok(n.moreText.includes('New York State: the form lets you claim at most 9 allowances, and with all of them about $1,672 more than needed is still taken out; ' +
+    'it comes back when you file. ' + SA_OTHER), n.moreText);
+  assert.ok(n.moreText.includes('Yonkers: the form lets you claim at most 9 allowances, and with all of them about $280 more than needed is still taken out; ' +
+    'it comes back when you file. ' + SA_OTHER), n.moreText);
+  assert.ok(n.moreText.includes('Form IT-2104 line 1 for you: 9 allowances. The form\'s worksheet gives 9: 1 dependent, 3 for the child and dependent care credit, ' +
+    '3 for the Empire State child credit, 2 for head of household with one job.'), n.moreText);
+  saNoWrite(n);
+});
+test('state allowances, case N17: married filing separately, after picking the status, each return on its own', () => {
+  const p = nextPage({ 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '100,000', 's1-salary': '50,000', 'dep-6-12': '1', 'claim-dep-6-12': '0',
+    'wh-fed': '15,000', 'wh-ny': '5,000', 'sp-wh-fed': '5,000', 'sp-wh-ny': '2,000', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, { home: 'NY', status: 'separate' }).p;
+  NF_PRESS(p);
+  // Not chosen yet: the New York taxes are not on the exact route, so no allowance is written (21.3.3 step 15).
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s1-nx-it-line1').value], ['0', '0']);
+  p.type('s0-nx-it-status', 'married'); p.type('s1-nx-it-status', 'married');
+  NF_PRESS(p);
+  const n = nextRead(p);
+  assert.deepStrictEqual([n.nx.state.byReturn[0].ny.W1, n.nx.state.byReturn[1].ny.W1, n.nx.state.byReturn[0].ny.Z1], [1, 0, 100]);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s1-nx-it-line1').value], ['1', '0']);
+  assert.deepStrictEqual([saTax(n, 'ny', 0).balance, saTax(n, 'ny', 1).balance, saTax(n, 'ny', 1).status], [-2, 0, 'BALANCED']);
+  assert.strictEqual(saProbe(n, 0, 'it2104', 'line1', 0).returns[0].ny.balance, -60, 'before: -60');
+  assert.strictEqual(saProbe(n, 0, 'it2104', 'line1', 1).returns[1].ny.balance, 0, 'Spouse 1\'s line 1 does not move return B');
+  assert.ok(n.moreText.includes('New York State, your return: the form lets you claim at most 1 allowance, and with it about $2 more than needed is still taken out; ' +
+    'it comes back when you file. ' + SA_OTHER), n.moreText);
+  assert.ok(n.moreText.includes('Form IT-2104 line 1 for you: 1 allowance. The form\'s worksheet gives 1: 1 dependent.'), n.moreText);
+  assert.ok(!n.moreText.includes('Form IT-2104 line 1 for your spouse'), n.moreText);
+  assert.deepStrictEqual(plain(n.plan), plain(nxEngine(n)));
+  const once = [nfBoxes(p, 0), nfBoxes(p, 1)];
+  NF_PRESS(p);
+  assert.deepStrictEqual([nfBoxes(p, 0), nfBoxes(p, 1)], once, 'a second press keeps the picked status and the same boxes');
+});
+test('state allowances, case N18: the nonwage reduction leaves no allowance; line 3 and line 5 as before, no letter at a New York home', () => {
+  const { p, n } = saPress({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '130,000', 's1-salary': '50,000', 'interest': '3,500', 'wh-fed': '25,000', 'wh-ny': '8,000',
+    'wh-nj': '1,000', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 's1-nx-other': 'no' }, { home: 'NY' });
+  const R = n.nx.state.byReturn[0].ny;
+  assert.deepStrictEqual([R.L19, R.q, R.R, R.W1], [0, 350000, 3, 0]);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s1-nx-nj-rate').value], ['0', '']);
+  assert.strictEqual(n.nx.state.byReturn[0].nj.applies, false, 'step 19: a New York home');
+  const x0 = plain(n.nx.input); delete x0.spouses[0].nextYear.it2104.line3; delete x0.spouses[1].nextYear.njw4.line5;
+  const p0 = p.engine.computeTaxes(x0).nextYearPlan.returns[0];
+  assert.deepStrictEqual([p0.ny.balance, p0.ny.status, p0.nj.balance], [458, 'INCREASE', 1139]);
+  assert.ok(Number(p.el('s0-nx-it-line3').value) > 0 && Number(p.el('s1-nx-nj-line5').value) > 0, 'B2 wrote line 3 and line 5');
+  assert.ok(!n.moreText.includes('Form IT-2104 line 1 for') && !n.moreText.includes('Form NJ-W4 line 3 for'), n.moreText);
+  saNoWrite(n);
+});
+test('state allowances, case N19: two New York jobs, the higher-paid form carries 13 of 21; the other claims 0', () => {
+  const { p, n } = saPress({ 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '180,000', 's1-salary': '90,000', 'dep-u6': '1', 'dep-6-12': '2', 'childcare': '12,000',
+    'property-tax': '16,000', 'mortgage': '30,000', 'wh-fed': '40,000', 'wh-ny': '14,000', 'wh-nj': '0', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' });
+  const R = n.nx.state.byReturn[0].ny;
+  assert.deepStrictEqual([R.lines[6], R.lines[18], R.W1, R.carrier, R.Z1], [3, 18, 21, 0, 180]);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s1-nx-it-line1').value], ['13', '0']);
+  assert.strictEqual(saTax(n, 'ny').balance, -47);
+  assert.deepStrictEqual([14, 0, 21].map(a => saProbe(n, 0, 'it2104', 'line1', a).returns[0].ny.balance), [32, -1078, 523]);
+  assert.ok(n.moreText.includes('New York State: one more allowance would leave tax to pay when you file, so about $47 comes back.'), n.moreText);
+  assert.ok(n.moreText.includes('Form IT-2104 line 1 for you: 13 allowances. The form\'s worksheet gives 21: 3 dependents, 18 for itemized deductions above $16,050. ' +
+    'The page claims 13, the most that leaves no tax to pay when you file. They go on the higher-paid job\'s form; the other form claims 0.'), n.moreText);
+  saNoWrite(n);
+});
+test('state allowances: "copy my current forms" mode is unchanged; Clear empties the new boxes; the pay slider keeps driving the result', () => {
+  // Current mode: copied allowances and a letter are sent as typed, no worksheet note, no R9 state sentence, no R15.
+  const r = nextPage(Object.assign({}, SA_N13, { 's0-nx-w4-status': 'joint', 's0-nx-it-status': 'married', 's0-nx-it-line1': '20', 's1-nx-w4-status': 'joint',
+    's1-nx-nj-box': '2', 's1-nx-nj-rate': 'E' }));
+  assert.strictEqual(r.p.ui.nxNewMode(), false);
+  assert.deepStrictEqual([r.nx.input.spouses[0].nextYear.it2104.line1, r.nx.input.spouses[1].nextYear.njw4.rate], [20, 'E']);
+  assert.ok(!r.moreText.includes('Form IT-2104 line 1 for') && !r.moreText.includes('Form NJ-W4 line 3 for') && !r.html.includes('data-nx-over14'), r.moreText);
+  assert.ok(!r.moreText.includes('one more allowance') && !r.moreText.includes('the page leaves line 4 at 0'), r.moreText);
+  // New mode, then Clear: every box empty again, current mode.
+  const p = nextPage(SA_N15, { home: 'NYC' }).p;
+  NF_PRESS(p);
+  assert.strictEqual(p.el('s0-nx-it-line2').value, '2');
+  // The pay slider moves the next-year pay; the boxes stay (B7) and the result follows at once.
+  const before = nextRead(p).plan.returns[0].ny.tax;
+  p.el('s0-nx-range').value = '10'; p.el('inputs').dispatch('input', p.el('s0-nx-range'));
+  const moved = nextRead(p);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s0-nx-it-line2').value], ['7', '2']);
+  assert.ok(moved.plan.returns[0].ny.tax > before, 'the result follows the slider');
+  assert.deepStrictEqual(plain(moved.plan), plain(nxEngine(moved)));
+  NF_CLEAR(p);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s0-nx-it-line2').value, p.ui.nxNewMode()], ['', '', false]);
+});
+test('state allowances: no allowances or letter on the other person\'s form; the carrier is the higher-paid New York job', () => {
+  // N19 with the pay order swapped: Spouse 2 carries the count and Spouse 1's line 1 is 0.
+  const { p, n } = saPress({ 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '90,000', 's1-salary': '180,000', 'dep-u6': '1', 'dep-6-12': '2', 'childcare': '12,000',
+    'property-tax': '16,000', 'mortgage': '30,000', 'wh-fed': '40,000', 'wh-ny': '14,000', 'wh-nj': '0', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' });
+  assert.strictEqual(n.nx.state.byReturn[0].ny.carrier, 1);
+  assert.deepStrictEqual([p.el('s0-nx-it-line1').value, p.el('s1-nx-it-line1').value], ['0', '13']);
+  assert.ok(n.moreText.includes('Form IT-2104 line 1 for your spouse: 13 allowances.'), n.moreText);
+  // A New Jersey job at a New York home carries no letter (case N18), and single (box 1) never does.
+  const s = nextPage({ 's0-work': 'NJ', 's0-salary': '300,000', 'wh-fed': '60,000', 'wh-nj': '15,000', 's0-nx-paychecks': '26' }, { status: 'single' }).p;
+  NF_PRESS(s);
+  assert.strictEqual(s.el('s0-nx-nj-rate').value, '');
 });
 
 console.log('Public page');
