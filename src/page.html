@@ -5597,6 +5597,13 @@
       ' of extra Medicare tax' + (credit ? ' and the credit for extra Social Security' : '') + ', which an employer must take out of pay above ' +
       (medi ? fmtMoney(medi) : 'its threshold') + '.';
   }
+  // 22.8 P13: a refund on New York State of a return with a flat person comes from the percent's step; any other from whole dollars per paycheck.
+  function nxEvenText(plan) {
+    var left = nxTaxes(plan).filter(function (e) { return e.t.balanceAfter < 0; });
+    var pct = left.some(function (e) { return e.k === 'ny' && nxIsFlatTax(e.t); });
+    var whole = left.some(function (e) { return !(e.k === 'ny' && nxIsFlatTax(e.t)); });
+    return 'this is as close to even as ' + (pct ? (whole ? 'whole dollars per paycheck and ' : '') + 'the percent\'s decimals' : 'whole dollars per paycheck') + ' allow.';
+  }
   function nxRetName(x, r) { return r === 0 ? 'Your return' : 'Your spouse\'s return'; }
   // S27: label, amount (one, or one per return for separate) and one sentence.
   function nxBigHtml(nx, ending) {
@@ -5608,7 +5615,7 @@
     var rest = anyOwed ? 'you would pay what is owed when you file.' : allZero ? 'you would neither owe nor get money back.'
       : plan.headline.after === 'REFUND' ? 'more ' + nxTaxNames(plan, function (t) { return t.balanceAfter !== null && -t.balanceAfter > t.tolerance; }) +
         ' tax is taken out of pay than needed; "More" below says why.'
-      : 'this is as close to even as whole dollars per paycheck allow.';
+      : nxEvenText(plan);
     var sentence = pre + rest;
     sentence = sentence.charAt(0).toUpperCase() + sentence.slice(1);
     var amounts = sep ? rets.map(function (R) {

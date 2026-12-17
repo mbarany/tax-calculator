@@ -59,6 +59,10 @@ Searched NYS-50 (12/26), NYS-50-T-NYS (1/27), the 2027 IT-2104 and its instructi
 
 Only New York State tax uses the percent. New York City has its own tables. For a Yonkers resident NYS-50 lets an employer take 16.75% of "the New York State withholding amount", which for such a payroll might be the percent amount, but no source says so; the Yonkers amount stays on the State table with IT-2104 line 1 (19.7), and the button writes line 1 as 0 for that person at a Yonkers home instead of searching it (22.9 B11, B12). Open point 22.10 item 3.
 
+### 2026-12-17: Flat percent 7. The big answer names the percent's decimals
+
+With the option on, the big answer could say "as close to even as whole dollars per paycheck allow" when the only thing left coming back was the percent's rounding step, which is not a per-paycheck dollar amount. Every change to New York State tax on such a return goes to the percent (22.5.2), so a refund left on that tax comes from the percent's decimals; a refund on any other tax still comes from whole dollars per paycheck. The sentence names whichever kinds are present (22.8 P13). With the option off the wording is unchanged.
+
 ## 2026-12-16: State allowances
 
 Owner report: after "Work it out for me" the plan showed "About $2,281 back ... More New York State tax is taken out of pay than needed": the button wrote 0 allowances on Form IT-2104 and plain entries on Form NJ-W4. Owner: "the button should figure out tax form values for everything", each tax as close to zero as the form lawfully allows. Research: `research/39` (H1 to H6, each an earlier source fetched again; the worksheet lines, "Do not claim more total allowances than you are entitled to" and the NJ-W4 wage chart checked by a second fetch the same day). Rules: `docs/spec.md` 21.3.3 to 21.3.5, 21.4 B1, B4, B7, R9, R15, M6, M7, 20.8.8 S34, 21.9 items 13 to 24, 21.10 items 10 to 15, cases N12 to N19, 18.10.10 item 25. No new question for the person.

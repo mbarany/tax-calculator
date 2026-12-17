@@ -3619,6 +3619,17 @@ function nxCheckTable(r) {
   assert.deepStrictEqual(cells, want, 'the table is the plan');
   return cells;
 }
+// docs/spec.md 22.8 P13: a refund left on New York State of a return with a flat person is the percent's step; any other is whole dollars per paycheck.
+function nxEvenWant(plan) {
+  let pct = false, whole = false;
+  plan.returns.forEach(rp => NX_TAX_ORDER.forEach(k => {
+    const t = rp[k];
+    if (!t || t.status === 'NOT_APPLICABLE' || !(t.balanceAfter < 0)) return;
+    if (k === 'ny' && t.people.some(f => f.flat)) pct = true; else whole = true;
+  }));
+  return pct && whole ? 'this is as close to even as whole dollars per paycheck and the percent\'s decimals allow.'
+    : pct ? 'this is as close to even as the percent\'s decimals allow.' : 'this is as close to even as whole dollars per paycheck allow.';
+}
 // S27: the big answer's label, amount(s) and sentence, worked from the plan.
 function nxBigWant(plan, x, ending, Y1 = 2027) {
   const names = test => joinNames(NX_TAX_ORDER.filter(k => plan.returns.some(rp => rp[k].status !== 'NOT_APPLICABLE' && test(rp[k]))).map(k => NX_MID[k]));
@@ -3628,7 +3639,7 @@ function nxBigWant(plan, x, ending, Y1 = 2027) {
   let s = (P > 0 ? 'After you pay ' + nxMoney(P) + ' of ' + names(t => t.status === 'PAY_DIRECTLY') + ' tax directly during ' + Y1 + ', ' : '') +
     (owed ? 'you would pay what is owed when you file.' : zero ? 'you would neither owe nor get money back.'
       : plan.headline.after === 'REFUND' ? 'more ' + names(t => t.balanceAfter !== null && -t.balanceAfter > t.tolerance) + ' tax is taken out of pay than needed; "More" below says why.'
-      : 'this is as close to even as whole dollars per paycheck allow.');
+      : nxEvenWant(plan));
   s = s[0].toUpperCase() + s.slice(1);
   const amount = R => 'About ' + nxAfterWant(R.after);
   return 'When you ' + (sep ? 'each ' : '') + 'file your ' + Y1 + ' taxes in ' + (Y1 + 1) + ', ' + ending + ' ' +
@@ -5644,6 +5655,27 @@ test('fixed percent case 24: a percent too high is lowered; "6% (now 7%)" and th
   assert.ok(r.text.includes('Percent of pay for 2027 6% (now 7%)'), r.text);
   assert.ok(r.moreText.includes('The percent is rounded up to a whole percent so no tax is left to pay.'));
   assert.deepStrictEqual(flatRow(r), ['$11,136', '$11,880', '$744 back']);
+});
+test('fixed percent 22.8 P13: the big answer names the percent\'s decimals for a refund left by the percent; the old words stay with the option off', () => {
+  const sub = r => { const m = /This is as close to even as [^.]*\./.exec(r.text); return m && m[0]; };
+  // Only the percent's step: an UNDER_A_STEP refund, and an INCREASE that leaves less than one step.
+  const u = nextPage(Object.assign({}, NF_C19, { 'wh-ny': '11,236' }), { status: 'single' }), ut = u.plan.returns[0].ny;
+  assert.deepStrictEqual([ut.status, ut.reason, ut.balanceAfter, u.plan.returns[0].fed.balanceAfter], ['OVER_WITHHELD', 'UNDER_A_STEP', -100, 0]);
+  assert.strictEqual(sub(u), 'This is as close to even as the percent\'s decimals allow.', u.text);
+  assert.ok(u.text.includes('About $100 back This is as close to even as the percent\'s decimals allow.'), u.text);
+  const c = nextPage(NF_C19, { status: 'single' });
+  assert.deepStrictEqual([c.plan.returns[0].ny.status, c.plan.returns[0].ny.balanceAfter], ['INCREASE', -150]);
+  assert.strictEqual(sub(c), 'This is as close to even as the percent\'s decimals allow.', c.text);
+  // Both kinds: federal leaves whole dollars per paycheck, New York State the percent's step.
+  const b = nextPage(Object.assign({}, NF_C19, { 'wh-ny': '11,236', 'wh-fed': '36,000' }), { status: 'single' });
+  assert.deepStrictEqual([b.plan.returns[0].fed.balanceAfter, b.plan.returns[0].ny.reason], [-15, 'UNDER_A_STEP']);
+  assert.ok(b.text.includes('About $115 back This is as close to even as whole dollars per paycheck and the percent\'s decimals allow.'), b.text);
+  // The option off: the same household keeps the old words.
+  const off = nextPage(Object.assign({}, NF_C19, { 's0-nx-flat': false }), { status: 'single' });
+  assert.ok(!off.plan.returns[0].ny.people.some(f => f.flat));
+  assert.deepStrictEqual([off.plan.headline.after, off.plan.returns[0].ny.balanceAfter], ['EVEN', -14]);
+  assert.ok(off.text.includes('About $14 back This is as close to even as whole dollars per paycheck allow.'), off.text);
+  assert.ok(!off.text.includes('percent\'s decimals'));
 });
 test('fixed percent cases 23 and 22.8 P8: every blocked code gives its fill-in line and no big answer', () => {
   const rows = [
