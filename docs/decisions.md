@@ -42,7 +42,7 @@ R9 gets four New York sentences (the worksheet gives none; at most W, all claime
 
 ### 2026-12-16: State allowances 3. The search stops where more allowances change nothing
 
-Above Z = ceil(gross pay per paycheck / one allowance per paycheck) the carrier's New York amount is 0 on every reading (proof in 21.3.3 step 16), so the search runs over 0 to min(W, Z), not 0 to W. Same balances, at most min(W, Z) + 1 calls, and no count above what changes a paycheck: above 14 the employer must send the form to the state (H2), and claiming fewer is always allowed. This narrows only the range searched; the result differs from "the largest count from 0 to W" only when W > Z, where it writes Z in place of W with the same balances. R15 says when more than 14 is written.
+Above Z = ceil(gross pay per paycheck / one allowance per paycheck) the carrier's New York amount is 0 on every reading (proof in 21.3.3 step 16), so the search runs over 0 to min(W, Z), not 0 to W. Same balances, at most min(W, Z) probe calls (a count of 0 needs none: the result there is 0 either way), and no count above what changes a paycheck: above 14 the employer must send the form to the state (H2), and claiming fewer is always allowed. This narrows only the range searched; the result differs from "the largest count from 0 to W" only when W > Z, where it writes Z in place of W with the same balances. R15 says when more than 14 is written.
 
 ### 2026-12-16: State allowances 4. The NJ-W4 rate letter from the form's chart
 
