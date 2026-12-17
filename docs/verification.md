@@ -194,16 +194,27 @@ Run state on 2026-12-16, with the state form boxes: `node tests/vectors.test.js`
 
 ## New York State tax as a fixed percent of pay
 
-State in the repo on 2026-12-17. Rules: `docs/spec.md` section 22; choices: `docs/decisions.md` Flat percent 1 to 7; research: `research/40`. No outside tool takes a payroll's fixed percent, so the evidence is the worked cases of spec 22.11 and the two builds.
+State in the repo on 2026-12-17. Rules: `docs/spec.md` section 22; choices: `docs/decisions.md` Flat percent 1 to 8; research: `research/40`. No outside tool takes a payroll's fixed percent, so the evidence is the worked cases of spec 22.11 and the two builds.
 
 | Check | Result | Source |
 |---|---|---|
 | Set `plan-nyflat` (seed 20421217) | 8,808 of 8,808 generated households agree on every key, `flat` and `flatBlockedBy` included; every status and home, one or two New York jobs, the option on and off, percents blank, 0, whole, 1 to 4 decimals, 100 and invalid; every route, status and blocked code of 22.5 reached in both builds | `tests/diff/report.md`, section "New York State tax as a fixed percent of pay" |
 | Invariants NF1 to NF7, both builds | All hold (NF1 with the option removed and with it set to false, NF4 on raised pay and raised percents, NF6 by swapping the spouses); NY1 to NY9 also run on this set | same |
 | Worked cases 19 to 24 | Every value spec 22.11 prints matches in both builds | same |
-| Page | `tests/ui.test.js`: the fold and its boxes, the input sent only while checked, cases 19 to 24 through the page (the short list, the table row, the notes, the two-decimal hint, every blocked fill-in line), the big answer naming the percent's decimals (22.8 P13), the button leaving a flat person no New York State entry, save and export. `tests/e2e.test.js`: cases 19 and 22 typed into the real page, every shown number the engine's | `tests/ui.test.js`, `tests/e2e.test.js` |
+| Page | `tests/ui.test.js`: the switch in plain view and its two optional boxes (P1 to P3, switching back sends the same input as never picking it), the input sent only while "A fixed percent of pay" is picked, cases 19 to 30 through the page (blank percents: "5.6%" with no "now", the line that replaces "If you change nothing", the pay base notes, P14, the two-decimal hint, case 30's refund under one step) (the short list, the table row, the notes, the two-decimal hint, every blocked fill-in line), the big answer naming the percent's decimals (22.8 P13), the button leaving a flat person no New York State entry, save and export. `tests/e2e.test.js`: cases 19 and 22 typed into the real page, and case 25 with the switch picked and nothing typed, every shown number the engine's | `tests/ui.test.js`, `tests/e2e.test.js` |
 
 Run state on 2026-12-17: `node tests/vectors.test.js` 9,178 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 8,598 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 276 passed, 0 failed; `node tests/e2e.test.js` 178 passed, 0 failed; `node tests/diff/run.js` 316,433 of 316,433 households agree, every invariant holds.
+
+## Compare with this year, and the shorter plan step (page only)
+
+State in the repo on 2026-12-17. Rules: `docs/spec.md` section 23 and 20.8.10; choices: `docs/decisions.md` This year's forms and Shorter plan step. Neither changes what the engine returns or what is sent, saved or exported, so the comparison harness has nothing new to compare.
+
+| Check | Result | Source |
+|---|---|---|
+| Compare with <Y> | `tests/ui.test.js`: CY2 to CY4, worked cases 31 to 35 and page rules NP7 to NP10, each shown amount recomputed from the engine's `_internal` paycheck functions; `tests/e2e.test.js`: case 34 typed into the real page. Case 35 adds a Form W-4 status so the plan has its big answer (CY1); its New Jersey figures are unchanged | `tests/ui.test.js`, `tests/e2e.test.js` |
+| Shorter plan step | `tests/ui.test.js` in headless Chrome, the audit household after the press: the big answer 779 px below the step's top at 1280 wide (2,600 before) and 1,066 px at 390 wide (3,707 before); the step 2,733 px and 4,733 px (3,707 and 5,119 before); "Your forms" open, below the result; nothing past the right edge; the couple side by side wide and stacked on a phone. `tests/e2e.test.js`: the grid boxes line up at the bottom at 360, 390, 768 and 1280 wide | same |
+
+Run state on 2026-12-17, after the payroll switch, the compare section and the shorter step: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 294 passed, 0 failed; `node tests/e2e.test.js` 180 passed, 0 failed.
 
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
