@@ -5039,6 +5039,11 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     same('22 check 4 priorSalary blank', code(noPrior), ['NO_PLAN', 'FLAT_BASE_UNKNOWN', 0]);
     same('22 check 4 next year pay 0', code(c19({ salary: 0.001 })), ['NO_PLAN', 'FLAT_BASE_UNKNOWN', 0]);
     same('22 check 6 above all pay', code(c19({ percent: 0.0001, ny: 0.01 })), ['NO_PLAN', 'FLAT_ABOVE_ALL_PAY', 0]);
+    // 22.6: on NO_PLAN every person's share is 0, also after step 2 of 22.5.3 split the balance.
+    const shares = h => plan(h).returns[0].ny.people.map(f => f.share);
+    same('22 check 6 shares all 0 (single)', shares(c19({ percent: 0.0001, ny: 0.01 })), [0]);
+    const h6 = c22({ flat: { percent: 100, priorWithheld: 1 } });
+    same('22 check 6 shares all 0 (joint, one on the tables)', [code(h6)[1], shares(h6)], ['FLAT_ABOVE_ALL_PAY', [0, 0]]);
     // Check 5: the table part on the simple route (spouse 2 without forms, pay unchanged) and own tax above the total.
     const h5 = c22({ flat: { priorWithheld: 12000.01 } }); delete h5.spouses[1].nextYear.it2104;
     same('22 check 5 above the total', code(h5), ['NO_PLAN', 'FLAT_WITHHELD_ABOVE_TOTAL', null]);
