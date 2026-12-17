@@ -26,6 +26,42 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-16: New forms 18. The press copies the plan's lowered amount in until the plan asks for nothing
+
+Owner report (from an audit): joint, New Jersey home, seven children aged 9, two New Jersey jobs at 150,000 (401(k) 20,000, health 6,000) and 100,000 (401(k) 20,000), 26 paychecks each. The press wrote $127 into Form W-4 Step 4(c), but the result listed "$126 per paycheck", and NJ-W4 line 5 also differed from its box; pressing again did the same. Cause: with two people sharing a tax, the call after the copy can split the leftover refund again and give a `DECREASE` of a whole dollar for one of them (NY10 item 3 allows it), and R6 lists that `write` in place of the box. Choice: 21.4 B3 now copies every `write` of that call into its box and runs again, until a call gives none (at most 20 calls; 9 is the most needed for 12 to 53 paychecks). The boxes and the listed entries then hold the same amounts, the result is the plan for exactly the boxes, and a second press gives the same boxes. Rejected: listing the box value when the change is within `tolerance`, because the result's numbers (the big answer, the table) would then describe the lowered amounts while the list shows the box, the same mismatch moved elsewhere. Page only; NY10 is unchanged (the harness checks calls 1 and 2; later calls repeat call 2's rule).
+
+## 2026-12-16: Simpler result
+
+`docs/spec.md` 20.8.8 (S27 to S33) rebuilds the result of "Plan for next year" in both forms modes. The owner: "the plan for 2027 is still too long. it needs to be simpler. it needs to be clear what my tax refund/owed will be in 2028 with the generated numbers". The owner approved the mock `simple-plan-result-mock.html`; its numbers are invented. Page only: no engine change, no change to the input sent or the export format.
+
+### 2026-12-16: Simpler result 1. One big answer, after the changes
+
+The result opens with what happens at filing in <Y + 2> with the listed forms and payments: "About $0", "About $X back" or "About $X owed", and one sentence (S27). It is the sum of `balanceAfter`, the plan's own outcome after its changes, not `headline.kind` (which is the outcome if nothing changes) and not `headline.after` alone (which calls a refund up to `tolerance` "even"). So the big number is never "$0" while a tax still comes back; the sentence says when the refund is only the whole-dollar rounding. A `PAY_DIRECTLY` tax counts as paid (its `balanceAfter` is 0) and the sentence names the payment, so the person sees both the result and what it needs. "Owed" cannot occur under 20.5.3 to 20.5.5; the wording is there so a future rule can never be shown as "$0". Married filing separately shows one amount per return: two returns are settled separately, and adding them would hide that one spouse pays while the other gets money back.
+
+### 2026-12-16: Simpler result 2. One small table that adds up
+
+One row per tax with tax for <Y + 1>, taken out of pay after the changes, and the outcome in <Y + 2> (S28), each read from `tax`, `balanceAfter` and `directPayment`. Taken out of pay is `tax` - `balanceAfter` - `directPayment`, proved equal to the new `projected` for every status, so each row reads tax = taken out + paid directly + outcome, and the total row's outcome is the big answer. A tax paid directly says so on its row. Separate filing gets one block and one total per return, for the reason of item 1.
+
+### 2026-12-16: Simpler result 3. What changing nothing would give stays, as one line
+
+S9's sentence ("If you change nothing, ...") is still useful as the comparison and is kept word for word, as one small line under the table (S29). In "new" mode the boxes hold the new forms, so that number is not known and the line is not shown (R3's reason).
+
+### 2026-12-16: Simpler result 4. Short form list, every box one click away
+
+"new" mode lists only boxes that hold something to write: a chosen status, a checked box, an amount above $0, allowances above 0, and the plan's extra per paycheck even at $0, which is the line the person must change (S30). The full R4 to R7 list moves, unchanged, into a closed "Show every box" (S31), so nothing is lost. "current" mode's S10 list was already only the fields to change and keeps its content. The one-line Step 3 explanation (R14) and "Hand in every form listed" (R8) are short and stay.
+
+### 2026-12-16: Simpler result 5. Notes go to "More"
+
+Every line of 20.8.4, R9 and R13 moves into "More" under "Notes on this plan" (S32); the three-lines-in-view rule goes, since the owner found the result too long with three. Nothing is deleted. What the person must fill in (S12, R1, R10, R12, and the paychecks line of S11) stays in view, because without it there is no result.
+
+### 2026-12-16: Simpler result 6. Phone width
+
+The table has four columns at 360 px; tax names wrap and amounts never do, so nothing scrolls sideways (S33).
+
+### 2026-12-16: Simpler result 7. The pay sliders stay as they are
+
+Owner's added requirement: the Question 1 pay sliders (S4), with their minus and plus buttons and exact pay boxes, stay exactly as they are, in view, and the big answer, the table and the form list follow them at once. They are not moved into a fold. The page already recomputes the plan on every input, so this needs no new rule beyond saying so.
+
 ## 2026-12-15: Pay stub warning 1
 
 Choice: "How often paid" alone is not an entry of "Optional: fix the rest of <Y> too". A person's section counts as started, a current-year pay stub is sent, the title counts boxes and the helper's warnings can show only when some other catch-up box holds an entry for that person (`docs/spec.md` 20.8.5 S22a, 18.5 C1). A lone "How often paid" is still saved, exported and restored unchanged, and is sent once another box is filled.
