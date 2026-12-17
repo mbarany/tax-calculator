@@ -352,56 +352,16 @@
   .ss-notes { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 0.9rem; }
   .ss-notes li + li { margin-top: 4px; }
   #card-balance .ss-back, #card-balance .ss-split { margin-top: 2px; }
-  /* Optional catch-up for the rest of this year (section 16): each person's pay stub, then its plan. */
-  .w4-person { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .w4-person.w4-one { margin-top: 4px; padding-top: 0; border-top: 0; }
-  .w4-basics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 20px; }
-  @media (min-width: 600px) { .w4-basics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-  .w4-catchup > summary { font-weight: 600; cursor: pointer; }
-  .w4-catchup > .hint { margin: 6px 0 0; }
-  .w4-tax { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: end; }
-  .w4-tax .w4-tax-name { grid-column: 1 / -1; margin: 2px 0 0; font-weight: 600; }
-  .w4-tax .field { margin-bottom: 8px; }
-  .w4-tax .field label { font-weight: 400; font-size: 0.88rem; color: var(--muted); }
-  @media (min-width: 600px) {
-    .w4-tax { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
-    .w4-tax .w4-tax-name { grid-column: auto; align-self: center; margin: 0; }
-  }
-  .w4-fine { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-  .w4-fine > summary { font-weight: 600; cursor: pointer; }
-  .w4-fine-person { margin-top: 10px; }
-  .w4-fine-who { margin: 0 0 4px; font-weight: 600; }
   .w4-share-field { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .w4-share-field select { max-width: 320px; }
   .w4-share-field #w4-share-pct-field { margin-top: 8px; max-width: 200px; }
   .w4-share-field #w4-share-pct-field label { font-weight: 600; font-size: 0.95rem; }
   .link-btn { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-  .w4-plan { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .w4-out > p { margin: 0 0 8px; }
-  .w4-return-head { margin: 14px 0 4px; }
-  .w4-return > p { margin: 6px 0; }
-  .w4-block { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; margin: 12px 0; overflow-wrap: anywhere; }
-  .w4-block[data-status=INCREASE], .w4-block[data-status^=PAY_DIRECTLY] { border-left-color: var(--warn); }
-  .w4-block[data-status^=DECREASE], .w4-block[data-status=OVER_WITHHELD] { border-left-color: var(--good); }
-  .w4-block[data-status=MISSING_INPUT] { border-left-color: var(--bad); }
-  .w4-block h4 { margin: 0 0 2px; font-size: 1rem; }
-  .w4-block p { margin: 4px 0; }
   .w4-tag { display: inline-block; margin-left: 6px; font-size: 0.78rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
-  .w4-facts { color: var(--muted); font-size: 0.9rem; }
-  .w4-facts b { color: var(--text); font-weight: 600; }
-  .w4-actions { margin: 4px 0; padding-left: 20px; }
-  .w4-actions li + li { margin-top: 4px; }
-  .w4-why { color: var(--muted); font-size: 0.9rem; }
-  .w4-penalty, .w4-notes { margin: 8px 0; padding-left: 20px; color: var(--muted); font-size: 0.9rem; }
-  .w4-penalty b { color: var(--text); }
-  .w4-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 12px 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; }
-  .w4-copy p { flex: 1 1 100%; margin: 0; }
-  .w4-copy button { font-weight: 600; color: var(--accent); }
-  .w4-copy .hint { flex: 1 1 220px; }
   .w4-limits { margin-top: 10px; color: var(--muted); font-size: 0.9rem; }
   .w4-limits > summary { font-weight: 600; }
   .w4-limits ul { margin: 6px 0 0; padding-left: 20px; }
-  /* Plan for next year (docs/spec.md section 20): two questions, the forms, the catch-up, then the result. */
+  /* Plan for next year (docs/spec.md section 20): two questions, the forms, then the result. */
   .tab-divider { flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 0 4px;
     color: var(--muted); font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
   .tab-divider::before { content: ""; width: 2px; height: 22px; border-radius: 1px; background: var(--line); }
@@ -732,8 +692,8 @@
   // Less common situations (docs/spec.md section 17): Social Security taken out of each person's pay, all employers added.
   var SS_IDS = ['s0-ssw', 's1-ssw'];
   var CHECK_IDS = ['s0-age55', 's1-age55', 's0-yonkers', 's1-yonkers'];
-  // W-4 helper (docs/spec-w4-helper-draft.md): each person's pay stub entries, saved per year like every other field.
-  // A whole count (paychecks) and the couple's share are saved as typed text; the share's own box is w4-share.
+  // Each person's pay stub entries (docs/spec.md 20.8.5): no longer shown or sent since the catch-up was removed (2026-12-16),
+  // but kept in hidden boxes so saved data and export files keep them unchanged. The couple's share box is w4-share.
   var W4_TAXES = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
   var W4_TAX_NAMES = { fed: 'Federal', ny: 'New York State', nyc: 'New York City', yonkers: 'Yonkers', nj: 'New Jersey' };
   var W4_FREQUENCIES = [['weekly', 'Every week'], ['biweekly', 'Every two weeks'], ['semimonthly', 'Twice a month'], ['monthly', 'Every month']];
@@ -745,11 +705,6 @@
     W4_MONEY_IDS.push(p + 'pay');
     W4_TAXES.forEach(function (k) { W4_MONEY_IDS.push(p + 'td-' + k, p + 'pc-' + k); });
   });
-  // Every pay stub box belongs to "Optional: fix the rest of <year> too" (the catch-up, spec 20.8.5 S22); its closed
-  // "Fine-tune" holds pay per paycheck and the paychecks before a new form starts. s*-ps-next (18.11 P14) is kept, saved and
-  // exported but no longer shown or sent (20.8.7).
-  var W4_CATCHUP_FINE_IDS = ['s0-ps-pay', 's0-ps-before', 's1-ps-pay', 's1-ps-before'];
-  function isCatchUpId(id) { return /^s[01]-ps-(freq|left|before|pay|td-\w+|pc-\w+)$/.test(id); }
   // Plan for next year (docs/spec.md section 20): per person the two questions and the boxes copied from the current forms.
   var NX_MONEY_KEYS = ['pay', 'w4-step3', 'w4-step4a', 'w4-step4b', 'w4-step4c', 'it-line3', 'it-line4', 'it-line5', 'nj-line5'];
   var NX_WHOLE_KEYS = ['paychecks', 'it-line1', 'it-line2', 'nj-line4'];
@@ -1164,29 +1119,10 @@
       (hint ? '<span class="hint" id="' + hintId + '">' + hint + '</span>' : '') +
       '<input type="text" inputmode="numeric" class="whole-input" id="' + id + '" aria-describedby="' + described + '">' + fieldMsg(id) + '</div>';
   }
-  // "Plan for next year" (docs/spec.md 20.8): heading, Question 1 and 2, the forms to copy (closed), the catch-up for the rest
-  // of this year (closed, section 16), the result and "More" (closed). The catch-up keeps every pay stub box (S22).
-  function w4PersonHtml(i) {
-    var p = 's' + i + '-ps-', whose = i === 0 ? 'your' : 'your spouse\'s', sr = '<span class="sr">' + PEOPLE[i] + ', </span>';
-    return '<fieldset class="w4-person" id="w4-p' + i + '"><legend id="w4-legend' + i + '">' + PEOPLE[i] + '</legend>' +
-      '<div class="w4-basics">' + selectField(p + 'freq', 'How often paid', [['', 'Pick one']].concat(W4_FREQUENCIES),
-        i === 0 ? 'How often are you paid?' : 'How often is your spouse paid?') +
-      wholeField(p + 'left', sr + 'Paychecks left this year', 'After your latest pay stub') + '</div>' +
-      '<p class="w4-pc-head" id="' + p + 'pc-head">Income tax on ' + whose + ' latest paycheck</p><div class="w4-pcs">' +
-      W4_TAXES.map(function (k) {
-        return '<div class="w4-pc" id="' + p + k + '-row">' + moneyField(p + 'pc-' + k, W4_TAX_NAMES[k], '', W4_TAX_NAMES[k] + ' income tax on ' + whose + ' latest paycheck') + '</div>';
-      }).join('') + '</div>' +
-      '<p class="w4-pc-head">Income tax so far this year</p><div class="w4-pcs">' +
-      W4_TAXES.map(function (k) {
-        return '<div class="w4-pc" id="' + p + k + '-td-row">' + moneyField(p + 'td-' + k, W4_TAX_NAMES[k], '', W4_TAX_NAMES[k] + ' income tax so far this year, ' + whose + ' pay stub') + '</div>';
-      }).join('') + '</div>' +
-      '<input type="hidden" id="' + p + 'next" value=""></fieldset>';
-  }
-  function w4CatchUpFinePersonHtml(i) {
-    var p = 's' + i + '-ps-', sr = '<span class="sr">' + PEOPLE[i] + ', </span>';
-    return '<div class="w4-fine-person" id="w4-cu-fine-p' + i + '"><p class="w4-fine-who" id="w4-cu-fine-who' + i + '">' + PEOPLE[i] + '</p><div class="w4-basics">' +
-      moneyField(p + 'pay', sr + 'Pay per paycheck', 'Before deductions') +
-      wholeField(p + 'before', sr + 'Paychecks before a new form starts', 'Blank means 0.') + '</div></div>';
+  // "Plan for next year" (docs/spec.md 20.8): heading, Question 1 and 2, the forms to copy (closed), the result and "More" (closed).
+  // The pay stub boxes are hidden inputs only: kept, saved and exported, never shown or sent (20.8.5).
+  function w4KeptHtml() {
+    return W4_FREQ_IDS.concat(W4_WHOLE_IDS, W4_MONEY_IDS).map(function (id) { return '<input type="hidden" id="' + id + '" value="">'; }).join('');
   }
   function nxWho(i) { return i === 0 ? 'You' : 'Spouse'; }
   // Question 1, one row per person: the slider with its minus and plus buttons, the change, and the exact figure (S4).
@@ -1261,12 +1197,7 @@
         '<button type="button" class="link-btn nx-clear" id="nx-clear" data-nx-clear="1" hidden>Clear</button></div><p class="hint" id="nx-go-hint"></p></div>' +
         '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">current</option><option value="new">new</option></select>' +
         '<p class="hint" id="nx-forms-intro"></p>' + nxFormsPersonHtml(0) + nxFormsPersonHtml(1) + '</details></div>' +
-      '<details class="w4-catchup nx-fold" id="w4-catchup" data-open-key="w4-catchup"><summary id="w4-catchup-sum">Optional: fix the rest of the year too</summary>' +
-        '<p class="hint" id="w4-catchup-hint"></p>' +
-        '<div id="w4-catchup-boxes">' + w4PersonHtml(0) + w4PersonHtml(1) +
-        '<details class="w4-fine" id="w4-catchup-fine" data-open-key="w4-catchup-fine"><summary id="w4-catchup-fine-sum">Fine-tune</summary>' +
-        w4CatchUpFinePersonHtml(0) + w4CatchUpFinePersonHtml(1) + '</details></div>' +
-        '<div class="w4-plan" id="w4-plan" aria-live="polite"></div></details>' +
+      w4KeptHtml() +
       '<section class="nx-result-panel" id="nx-result-panel" aria-labelledby="nx-result-title"><h2 id="nx-result-title">Your plan for next year</h2>' +
         '<div id="nx-result" aria-live="polite"></div>' +
         '<div class="field w4-share-field" id="w4-share-field" hidden><label for="w4-share-mode">Who takes the extra</label>' +
@@ -1596,7 +1527,7 @@
       nj: nj ? 'R' : home === 'NJ' ? 'O' : null
     };
   }
-  // The people whose pay stub boxes show: everyone on the return who works.
+  // The people the plan for next year asks about: everyone on the return who works.
   function w4People(input) {
     return [0, 1].filter(function (i) { return !(isOnePerson(input) && i === 1) && input.spouses[i].workState !== 'none'; });
   }
@@ -1606,13 +1537,8 @@
     if (id === 'w4-share') return w4ShareApplies(input);
     var n = /^s([01])-nx-(.+)$/.exec(id);
     if (n) return nxFieldShown(input, Number(n[1]), n[2]);
-    var m = /^s([01])-ps-(?:(?:td|pc)-(\w+)|(\w+))$/.exec(id);
-    if (!m) return false;
-    var i = Number(m[1]);
-    if (w4People(input).indexOf(i) < 0) return false;
-    // The 18.11 P14 count is kept and saved, but no longer shown or sent (spec 20.8.7).
-    if (m[3] === 'next') return false;
-    return !m[2] || !!w4Roles(input, i)[m[2]];
+    // The pay stub boxes (s*-ps-*) are kept and saved, but never shown or sent (spec 20.8.5, 20.8.7).
+    return false;
   }
   // Spec 20.8.2 S8: the state whose tax a person's employer may take out ('nj' or 'ny'), or null when no tax is optional (16.5 "O").
   function nxOtherState(input, i) {
@@ -1643,67 +1569,11 @@
   // The plan year is the selected year plus one, looked up in PARAMS (spec 18.1: never a year comparison). null: not in this version.
   function w4NextYear(input) { return input.year + 1; }
   function w4NextParams(input) { var E = root.TaxEngine, P = E && E.PARAMS && E.PARAMS[w4NextYear(input)]; return P && P.withholding ? P : null; }
-  // One person's catch-up boxes that are shown and hold an entry (spec 20.8.5 S22: every pay stub box shown for them).
-  function w4CatchUpFilledIds(input, i) {
-    var p = 's' + i + '-ps-';
-    return W4_IDS.filter(function (id) { return id.indexOf(p) === 0 && isCatchUpId(id) && w4FieldShown(input, id) && w4Filled(id); });
-  }
-  // Spec 18.5 C1 with 20.8.5 S22a: started once a box other than how often paid holds an entry. A lone how often paid can be
-  // saved data from when it was the plan's first question, so it alone sends nothing, counts nothing and warns nothing.
-  function w4CatchUpEntered(input, i) {
-    return w4CatchUpFilledIds(input, i).some(function (id) { return !/-ps-freq$/.test(id); });
-  }
-  // Pay per paycheck from the yearly salary: salary / paychecks per year (PARAMS withholding.periodsPerYear), worked in whole
-  // cents and rounded half up, so it is the amount the hint shows and what typing that hint would send. null: no salary or no schedule.
-  function w4SalaryPay(input, i) {
-    var freq = val('s' + i + '-ps-freq'), E = root.TaxEngine, P = E && E.PARAMS && E.PARAMS[input.year];
-    var n = P && P.withholding && P.withholding.periodsPerYear && P.withholding.periodsPerYear[freq];
-    var cents = Math.round(num(input.spouses[i].salary) * 100);
-    if (SELECT_OPTIONS['s' + i + '-ps-freq'].indexOf(freq) <= 0 || !(n > 0) || !(cents > 0)) return null;
-    return Math.floor((2 * cents + n) / (2 * n)) / 100;
-  }
-  // One person's paystub as the engine reads it (draft section 3); null when every shown box is blank.
-  // A blank pay per paycheck is filled from the salary here only, never in the box, the saved data or the export file.
-  function w4Paystub(input, i) {
-    var p = 's' + i + '-ps-', ps = {}, roles = w4Roles(input, i), td = {}, pc = {};
-    var freq = val(p + 'freq');
-    if (SELECT_OPTIONS[p + 'freq'].indexOf(freq) > 0) ps.frequency = freq;
-    var left = w4Whole(val(p + 'left')), before = w4Whole(val(p + 'before')), pay = w4Money(val(p + 'pay'));
-    if (left !== null) ps.checksLeft = left;
-    if (before !== null) ps.checksBeforeChange = before;
-    if (pay === null && String(val(p + 'pay')).trim() === '') pay = w4SalaryPay(input, i);
-    if (pay !== null) ps.payPerCheck = pay;
-    W4_TAXES.forEach(function (k) {
-      if (!roles[k]) return;
-      var a = w4Money(val(p + 'td-' + k)), b = w4Money(val(p + 'pc-' + k));
-      if (a !== null) td[k] = a;
-      if (b !== null) pc[k] = b;
-    });
-    if (Object.keys(td).length) ps.withheldToDate = td;
-    if (Object.keys(pc).length) ps.withheldPerCheck = pc;
-    return Object.keys(ps).length ? ps : null;
-  }
   // "Your share of the extra" as typed: '' (by pay), or a percentage of the extra on Spouse 1.
   function w4ShareValue() {
     var s = cleanPctText(val('w4-share'));
     if (s === '' || !PCT_TEXT.test(s) || s.length > 12) return null;
     return Number((Number(s) / 100).toPrecision(12));
-  }
-  // Adds the helper keys for the catch-up (this year). A person gets a pay stub only when one of their catch-up boxes holds an
-  // entry (spec 18.5 C1), so the plan for next year never changes this year's input. With every helper box blank the input
-  // is exactly what it was without the helper.
-  function addW4Input(input) {
-    var any = false;
-    w4People(input).forEach(function (i) {
-      if (!w4CatchUpEntered(input, i)) return;
-      var ps = w4Paystub(input, i);
-      if (ps) { input.spouses[i].paystub = ps; any = true; }
-    });
-    if (any && w4ShareApplies(input)) {
-      var a = w4ShareValue();
-      if (a !== null) input.withholdingPlan = { extraShareA: a };
-    }
-    return input;
   }
   // ---------- Plan for next year: the input (docs/spec.md 20.3) ----------
   function nxText(id) { return String(val(id)).trim(); }
@@ -2053,34 +1923,7 @@
   }
   function setText(id, text) { var el = $(id); if (el && el.textContent !== text) el.textContent = text; }
   function syncW4Fields(input) {
-    var people = w4People(input), one = isOnePerson(input);
-    [0, 1].forEach(function (i) {
-      var working = people.indexOf(i) >= 0, box = $('w4-p' + i), legend = $('w4-legend' + i);
-      if (box) { box.hidden = !working; box.className = 'w4-person' + (people.length < 2 ? ' w4-one' : ''); }
-      // A name over each person's boxes only for a couple; one person's labels already say "you".
-      if (legend) { legend.textContent = i === 0 ? 'You' : 'Your spouse'; legend.className = people.length < 2 ? 'sr' : ''; }
-      var roles = working ? w4Roles(input, i) : {}, p = 's' + i + '-ps-';
-      W4_TAXES.forEach(function (k) {
-        var row = $(p + k + '-row'), cu = $(p + k + '-td-row');
-        if (row) row.hidden = !roles[k];
-        if (cu) cu.hidden = !roles[k];
-      });
-      var finePerson = $('w4-cu-fine-p' + i), who = $('w4-cu-fine-who' + i);
-      if (finePerson) finePerson.hidden = !working;
-      if (who) { who.hidden = people.length < 2; who.textContent = i === 0 ? 'You' : 'Your spouse'; }
-      var fromSalary = working ? w4SalaryPay(input, i) : null, payBox = $(p + 'pay'), payHint = $(p + 'pay-hint');
-      if (payBox && payBox.setAttribute) payBox.setAttribute('placeholder', fromSalary === null ? '' : formatMoneyInput(fromSalary));
-      if (payHint) payHint.textContent = fromSalary === null ? 'Before deductions' : 'Before deductions. From ' + (i === 0 ? 'your' : 'your spouse\'s') + ' yearly salary: ' + fmtMoneyAllCents(fromSalary);
-    });
-    // The catch-up fold says how many of its boxes hold an entry in use, so saved entries are never hidden from view (S22a).
-    var cuSum = $('w4-catchup-sum'), filled = w4CatchUpFilled(input), cuBoxes = $('w4-catchup-boxes');
-    if (cuSum) cuSum.textContent = 'Optional: fix the rest of ' + input.year + ' too' + (filled ? ' (' + plural(filled, 'box', 'boxes') + ' filled in)' : '');
-    setText('w4-catchup-hint', people.length ? 'Fill this in to also see what to change now so ' + input.year + ' comes out even.'
-      : 'No one on this return is working, so there are no paychecks to adjust.');
-    if (cuBoxes) cuBoxes.hidden = !people.length;
-    var cuFineSum = $('w4-catchup-fine-sum'), cuChanged = W4_CATCHUP_FINE_IDS.filter(function (id) { return w4FieldShown(input, id) && w4Filled(id); }).length;
-    if (cuFineSum) cuFineSum.textContent = cuChanged ? 'Fine-tune: ' + cuChanged + ' changed' : 'Fine-tune';
-    syncNxFields(input, people, one);
+    syncNxFields(input, w4People(input), isOnePerson(input));
   }
   // Plan for next year (spec 20.8.2): the two questions and the forms, for the people in w4People only (S3).
   function syncNxFields(input, people, one) {
@@ -2138,17 +1981,11 @@
         : state === 'ny' ? 'Does your New Jersey employer take New York tax out of your pay?' : '');
     });
   }
-  // How many of the catch-up's boxes hold an entry that is used now: only the started people's (spec 20.8.5 S22a).
-  function w4CatchUpFilled(input) {
-    return [0, 1].reduce(function (n, i) { return n + (w4CatchUpEntered(input, i) ? w4CatchUpFilledIds(input, i).length : 0); }, 0);
-  }
   // A check on a box in a closed fold opens it, once per new set of such checks, so a problem is never folded away.
   // The two large-extra warnings point at a pay box but are already shown under the plan.
   var w4FineIssuesNow = {};
   function openW4FineForChecks(checks) {
-    [['nx-forms', isNxFormId],
-      ['w4-catchup', isCatchUpId],
-      ['w4-catchup-fine', function (id) { return W4_CATCHUP_FINE_IDS.indexOf(id) >= 0; }]].forEach(function (f) {
+    [['nx-forms', isNxFormId]].forEach(function (f) {
       var key = checks.filter(function (c) {
         return f[1](c.field) && !c.confirmed && c.level !== 'info' && c.kind !== 'w4-large' && c.kind !== 'w4-over-pay';
       }).map(function (c) { return c.field + ':' + c.kind; }).join('|');
@@ -2360,7 +2197,7 @@
   // A New Jersey home with no Yonkers job sends exactly what it sent before the New York homes: no home, no city keys.
   // The W-4 helper's keys are added last, after the claims search of filing separately (which never looks at them).
   // The extra Social Security entries go last, after the helper's keys; neither is read by the claims search.
-  function gatherInput() { return addSsInput(addW4Input(gatherBaseInput())); }
+  function gatherInput() { return addSsInput(gatherBaseInput()); }
   function gatherBaseInput() {
     var status = filingStatusNow(), one = status === 'single' || status === 'hoh', separate = status === 'separate';
     var home = homeNow();
@@ -2590,7 +2427,7 @@
       // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
       Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
     }
-    ['nx-forms', 'w4-catchup', 'w4-catchup-fine', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
+    ['nx-forms', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
   }
   function restoreState() {
     var data = readSaved();
@@ -4627,11 +4464,13 @@
   // A form with nothing typed and every choice at its default (first visit, or after Clear all).
   // Choosing where you live or a filing status is not an entry: no red until a number or a job detail is given.
   var ABOUT_YOU_IDS = { home: true, 'filing-status': true };
+  // The kept pay stub boxes (spec 20.8.5) are never shown, so they are never an entry.
+  function isKeptStubId(id) { return /^s[01]-ps-/.test(id); }
   function nothingEntered() {
-    return MONEY_IDS.concat(PCT_IDS, W4_TEXT_IDS).every(function (id) { return String(val(id)).trim() === ''; }) &&
+    return MONEY_IDS.concat(PCT_IDS, W4_TEXT_IDS).every(function (id) { return isKeptStubId(id) || String(val(id)).trim() === ''; }) &&
       COUNT_GROUPS.every(function (g) { return parseCount(val(g.id)) === 0 && /^\s*0?\s*$/.test(String(val(g.id))); }) &&
       CHECK_IDS.every(function (id) { return !isChecked(id); }) &&
-      Object.keys(SELECT_DEFAULTS).every(function (id) { return ABOUT_YOU_IDS[id] || val(id) === SELECT_DEFAULTS[id]; });
+      Object.keys(SELECT_DEFAULTS).every(function (id) { return ABOUT_YOU_IDS[id] || isKeptStubId(id) || val(id) === SELECT_DEFAULTS[id]; });
   }
 
   function pageChecks(input, v) {
@@ -4751,8 +4590,7 @@
     return out;
   }
 
-  function w4Warnings(res) { return res && res.withholdingPlan && Array.isArray(res.withholdingPlan.warnings) ? res.withholdingPlan.warnings : []; }
-  function allChecks(input, v, warnings, w4List, nextList) {
+  function allChecks(input, v, warnings, nextList) {
     var list = pageChecks(input, v || {});
     if (nothingEntered()) return list;
     var kinds = {};
@@ -4766,13 +4604,7 @@
       if (meta.kind === 'health-fsa-hsa' && !meta.field) meta.field = num(input.spouses[0].healthFsa) > 0 || !(num(input.spouses[1].healthFsa) > 0) ? 's0-healthfsa' : 's1-healthfsa';
       list.push({ level: 'caution', kind: meta.kind, field: meta.field, text: text, source: 'engine' });
     });
-    (Array.isArray(w4List) ? w4List : []).forEach(function (wr) {
-      var info = w4WarningInfo(wr);
-      // A negative helper amount is already a page check on that box.
-      if (info.kind === 'bad-entry' && kinds['bad-entry']) return;
-      list.push({ level: 'caution', kind: info.kind, field: info.field, text: info.text, source: 'engine' });
-    });
-    // The plan for next year's warnings (spec 18.11 P10), each once: one the catch-up already lists is not repeated.
+    // The plan for next year's warnings (spec 18.11 P10), each once.
     var seen = {};
     list.forEach(function (c) { seen[c.kind + '|' + c.field + '|' + c.text] = true; });
     (Array.isArray(nextList) ? nextList : []).forEach(function (info) {
@@ -4938,9 +4770,6 @@
     if (sec && !sec.open) sec.open = true;
     var forms = isNxFormId(id) && $('nx-forms');
     if (forms && !forms.open) forms.open = true;
-    var catchUp = isCatchUpId(id) && $('w4-catchup'), catchUpFine = W4_CATCHUP_FINE_IDS.indexOf(id) >= 0 && $('w4-catchup-fine');
-    if (catchUp && !catchUp.open) catchUp.open = true;
-    if (catchUpFine && !catchUpFine.open) catchUpFine.open = true;
     setChecksOpen(false);
     saveState();
     if (el && el.focus) el.focus();
@@ -4956,7 +4785,7 @@
     el.innerHTML = h;
     renderedHtml[id] = h;
   }
-  var PART_IDS = ['band-numbers', 'band-checks', 'checks-drop', 'res-income', 'res-family', 'res-expenses', 'res-paid', 'res-full', 'all-numbers', 'res-notes', 'w4-plan', 'nx-head', 'nx-result', 'nx-more-body'];
+  var PART_IDS = ['band-numbers', 'band-checks', 'checks-drop', 'res-income', 'res-family', 'res-expenses', 'res-paid', 'res-full', 'all-numbers', 'res-notes', 'nx-head', 'nx-result', 'nx-more-body'];
   // Puts each rendered part where it belongs. Without parts (an error message) the message goes on every tab.
   function placeParts(html) {
     var parts = {}, re = /<!--part:([a-z0-9-]+)-->/g, m, last = null, lastEnd = 0;
@@ -4974,13 +4803,9 @@
     syncChecksDrop();
   }
 
-  // ---------- W-4 helper: the plan in plain words (draft sections 9, 14 and 15) ----------
+  // ---------- words the plan for next year reuses from the withholding helper (docs/spec.md 16.14) ----------
 
-  // Every status and reason code of the plan (draft section 9.3) has its words here; nothing is shown as a code.
-  var W4_RETURN_STATUS_TEXT = { READY: 'Plan ready', INCOMPLETE: 'More entries needed', NO_INPUT: 'Nothing entered' };
-  var W4_STATUS_TEXT = { MISSING_INPUT: 'Needs both pay stub amounts', NOT_APPLICABLE: 'Does not apply', BALANCED: 'On track',
-    INCREASE: 'Add to each paycheck', PAY_DIRECTLY_TOO_LATE: 'Pay directly', PAY_DIRECTLY_NO_LINE: 'Pay directly',
-    DECREASE_STEP3: 'Take out less', DECREASE_STEP3_CAPPED: 'Take out less', OVER_WITHHELD: 'Too much taken out' };
+  var W4_RETURN_STATUS_TEXT = { INCOMPLETE: 'More entries needed' };
   var W4_ESTIMATE_FORM = { fed: 'Form 1040-ES', ny: 'Form IT-2105', nyc: 'Form IT-2105', yonkers: 'Form IT-2105', nj: 'Form NJ-1040-ES' };
   var W4_REASON_TEXT = {
     NONE: function () { return 'No form line here can lower it.'; },
@@ -4995,288 +4820,10 @@
     },
     NO_JOB_FOR_TAX: function (k) { return 'No job on this return takes out this tax, so pay it directly with an estimated payment (' + W4_ESTIMATE_FORM[k].replace('Form ', '') + ').'; }
   };
-  var W4_LINE_TEXT = { W4_STEP4C: 'Form W-4, Step 4(c)', W4_STEP3: 'Form W-4, Step 3',
-    IT2104_LINE3: 'Form IT-2104, line 3', IT2104_LINE4: 'Form IT-2104, line 4',
-    IT2104_LINE5: 'Form IT-2104, line 5', NJW4_LINE5: 'Form NJ-W4, line 5', NONE: 'no form line' };
-  // 16.14 (New forms 14): the Step 3 amount is not what the dependents' credits are worth.
-  var W4_STEP3_NOT_CREDITS = 'The amount to add is not what the credits for your dependents are worth: it goes on top of whatever Step 3 already holds, so that the remaining paychecks take out less.';
   var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  var w4Now = null;
-  // While the plan for next year is written, w4Next holds its year and its numbers carry data-w4n (the catch-up keeps data-w4).
-  var w4Next = null;
-  function w4Who(input, i) { return i === 0 || isOnePerson(input) ? 'You' : 'Your spouse'; }
-  function w4Num(key, text) { return '<b ' + (w4Next ? 'data-w4n' : 'data-w4') + '="' + key + '">' + text + '</b>'; }
-  function w4Amount(key, v) { return w4Num(key, fmtMoney(Math.abs(v))); }
   function w4Date(d) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d));
     return m ? MONTH_NAMES[Number(m[2]) - 1] + ' ' + Number(m[3]) + ', ' + m[1] : 'January 15';
-  }
-  function w4Balance(key, v) {
-    if (v > 0) return 'you would still owe about ' + w4Amount(key, v);
-    if (v < 0) return 'a refund of about ' + w4Amount(key, v);
-    return 'about ' + w4Num(key, '$0') + ', nothing owed';
-  }
-  function w4Goto(id, text) { return '<button type="button" class="link-btn" data-goto="' + id + '">' + text + '</button>'; }
-  function w4PayPerCheck(input, i, k) {
-    var ps = input.spouses[i].paystub, pc = ps && ps.withheldPerCheck;
-    return pc && typeof pc[k] === 'number' ? pc[k] : 0;
-  }
-  // The boxes a person still has to fill in for a tax whose plan needs both amounts.
-  // The plan for next year asks only for the latest paycheck (spec 18.11 P6, P10).
-  function w4MissingTaxBoxes(input, i, k) {
-    var p = 's' + i + '-ps-', left = w4Whole(val(p + 'left'));
-    var out = [];
-    if (w4Next) return w4Money(val(p + 'pc-' + k)) === null ? [[p + 'pc-' + k, 'latest paycheck']] : [];
-    if (w4Money(val(p + 'td-' + k)) === null) out.push([p + 'td-' + k, 'so far this year']);
-    if (w4Money(val(p + 'pc-' + k)) === null && left !== 0) out.push([p + 'pc-' + k, 'latest paycheck']);
-    return out;
-  }
-  function w4TaxHtml(r, k, t, rp, input, notes) {
-    var key = r + '.' + k, rows = [], status = t.status, name = W4_TAX_NAMES[k] + ' income tax';
-    var tag = !w4Next ? W4_STATUS_TEXT[status] : status === 'MISSING_INPUT' ? 'Needs your latest paycheck' : /^DECREASE/.test(status) ? W4_STATUS_TEXT.OVER_WITHHELD : W4_STATUS_TEXT[status];
-    // The plan for next year drops the tag: each block's one line already says what to do (Next year 25).
-    var head = '<h4>' + name + (w4Next ? '' : ' <span class="w4-tag">' + tag + '</span>') + '</h4>';
-    var people = rp.people.map(function (i, n) { return { i: i, pp: t.people[n], key: key + '.s' + i }; });
-    if (status === 'MISSING_INPUT') {
-      var links = [];
-      rp.people.forEach(function (i) {
-        if (w4Roles(input, i)[k] !== 'R') return;
-        w4MissingTaxBoxes(input, i, k).forEach(function (b) {
-          links.push(w4Goto(b[0], (isOnePerson(input) || rp.people.length === 1 ? '' : (i === 0 ? 'your ' : 'your spouse\'s ')) + b[1]));
-        });
-      });
-      (notes.how = notes.how || []).push((notes.returnName ? notes.returnName + ', ' : '') + name + ': tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + '.');
-      return '<div class="w4-block" data-w4-tax="' + key + '" data-status="' + status + '">' + head +
-        '<p>Enter ' + joinWords(links) + ' to see the plan.</p></div>';
-    }
-    // The figures behind the plan go in the folded "How this is figured" list; the block keeps only what to do.
-    var facts = 'Tax for the year ' + w4Num(key + '.tax', fmtMoney(t.tax)) + SUMMARY_SEP + 'on track to be taken out ' + (w4Next ? 'in ' + w4Next.year + ' ' : '') +
-      w4Num(key + '.projected_withheld', fmtMoney(t.projected_withheld)) + SUMMARY_SEP +
-      (t.remaining > 0 ? 'short by ' : t.remaining < 0 ? 'too much by ' : 'difference ') + w4Amount(key + '.remaining', t.remaining) + '.';
-    var after = ' Expected when you file: ' + w4Balance(key + '.balance_after', t.balance_after) + '.';
-    var howName = (notes.returnName ? notes.returnName + ', ' : '') + name;
-    if (status === 'BALANCED') return block('<p>Nothing to change.</p>');
-    if (status === 'INCREASE') {
-      var counts = [];
-      people.forEach(function (x) {
-        if (!(x.pp.extra_per_check > 0)) return;
-        var checks = w4Num(x.key + '.checks', String(x.pp.checks));
-        // Spec 18.11 P3: next year's line is for the whole year, so the count moves to "How this is figured".
-        if (w4Next) {
-          rows.push(w4Who(input, x.i) + ': ' + W4_LINE_TEXT[x.pp.line] + ': add ' + w4Num(x.key + '.extra_per_check', fmtMoney(x.pp.extra_per_check)) +
-            ' per paycheck to what is there now.');
-          counts.push((isOnePerson(input) || people.length === 1 ? '' : x.i === 0 ? 'you ' : 'your spouse ') + checks);
-        } else {
-          rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT[x.pp.line] + ', add ' + w4Num(x.key + '.extra_per_check', fmtMoney(x.pp.extra_per_check)) +
-            ' per paycheck to what is there now, for ' + checks + ' paychecks.');
-        }
-        if (x.pp.line !== 'W4_STEP4C') notes.agreement = true;
-      });
-      if (!w4Next) notes.january = true;
-      return block(list(rows), after + (counts.length ? ' Paychecks with the extra: ' + counts.join(', ') + '.' : ''));
-    }
-    if (status === 'PAY_DIRECTLY_TOO_LATE' || status === 'PAY_DIRECTLY_NO_LINE') {
-      notes.payDirect = true;
-      var reason = W4_REASON_TEXT[t.reason] ? W4_REASON_TEXT[t.reason](k) : '';
-      // Spec 18.11 P7: paid during next year; the last date only when published, never a stand-in date.
-      if (w4Next) {
-        return block('<p>Pay ' + w4Num(key + '.direct_payment', fmtMoney(t.direct_payment)) + ' directly with estimated payments (' + W4_ESTIMATE_FORM[k] + ') during ' +
-          w4Next.year + '.' + (t.due_date ? ' The last payment is due ' + w4Num(key + '.due_date', w4Date(t.due_date)) + '.' : '') +
-          ' A payment counts from the day it is made, so paying it all at the end may still bring a penalty for earlier in the year.</p>', reason ? ' ' + reason : '');
-      }
-      return block('<p>Pay ' + w4Num(key + '.direct_payment', fmtMoney(t.direct_payment)) + ' directly by ' +
-        w4Num(key + '.due_date', w4Date(t.due_date)) + ' with an estimated payment (' + W4_ESTIMATE_FORM[k] + ').</p>', reason ? ' ' + reason : '');
-    }
-    if ((status === 'DECREASE_STEP3' || status === 'DECREASE_STEP3_CAPPED') && w4Next) {
-      // Spec 18.11 P15: no Step 3 amount for next year; each person's share of the decrease as an amount too much taken out.
-      people.forEach(function (x) {
-        if (!(x.pp.share > 0)) return;
-        rows.push(w4Who(input, x.i) + ': about ' + w4Num(x.key + '.share', fmtMoney(x.pp.share)) + ' more than needed will be taken out in ' + w4Next.year + '.');
-      });
-      notes.step3NotShown = true;
-      return block(list(rows) + (rows.length ? '<p>You get it back when you file.</p>' : ''), after);
-    }
-    if (status === 'DECREASE_STEP3' || status === 'DECREASE_STEP3_CAPPED') {
-      people.forEach(function (x) {
-        if (!(x.pp.step3_add > 0)) return;
-        rows.push(w4Who(input, x.i) + ': on ' + W4_LINE_TEXT.W4_STEP3 + ', add ' + w4Num(x.key + '.step3_add', fmtMoney(x.pp.step3_add)) +
-          ' to what is there now. Leave Step 4(c) as it is. Covers ' + w4Num(x.key + '.checks', String(x.pp.checks)) + ' paychecks.');
-      });
-      var year = input.year;
-      var method = '<p class="w4-why">If your W-4 is from before ' + year + ', ' +
-        'fill in a new ' + year + ' W-4 the same way and add the amount on Step 3.' +
-        (status === 'DECREASE_STEP3_CAPPED' ? ' This only brings federal withholding to zero; if Step 4(c) has an amount, lower it first.' : '') + '</p>' +
-        (rows.length ? '<p class="w4-why" id="w4-step3-not-credits">' + W4_STEP3_NOT_CREDITS + '</p>' : '');
-      notes.january = true;
-      return block(list(rows) + method, after);
-    }
-    if (status === 'OVER_WITHHELD') {
-      var takers = people.filter(function (x) { return x.pp.share > 0; });
-      var back = 'You get about ' + w4Amount(key + '.balance_after', t.balance_after) + ' back when you file.';
-      if (k === 'fed') {
-        if (t.reason === 'TOO_LATE') return block('<p>' + W4_REASON_TEXT.TOO_LATE() + ' ' + back + '</p>');
-        if (!takers.length) return block('<p>' + back + '</p>');
-        var none = takers.filter(function (x) { return w4PayPerCheck(input, x.i, 'fed') === 0; });
-        var why = none.length === takers.length
-          ? 'No federal income tax is taken out of ' + joinWords(none.map(function (x) { return x.i === 0 ? 'your' : 'your spouse\'s'; })) + ' paychecks now, so a new form cannot lower it.'
-          : 'The amount is too small to change on the form.';
-        return block('<p>' + why + ' ' + back + '</p>');
-      }
-      if (t.reason === 'TOO_LATE') return block('<p>' + W4_REASON_TEXT.TOO_LATE() + ' ' + back + '</p>');
-      if (!takers.length) return block('<p>' + W4_REASON_TEXT.NONE() + ' ' + back + '</p>');
-      people.forEach(function (x) {
-        if (!(x.pp.over_per_check > 0)) return;
-        rows.push(w4Who(input, x.i) + ': about ' + w4Num(x.key + '.over_per_check', fmtMoney(x.pp.over_per_check)) +
-          ' too much taken out per paycheck.');
-      });
-      if (rows.length) notes.noAllowances = true;
-      return block(list(rows) + '<p>' + back + '</p>');
-    }
-    return '';
-    function list(items) { return items.length ? '<ul class="w4-actions">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : ''; }
-    function block(body, more) {
-      (notes.how = notes.how || []).push(howName + ': ' + facts + (more || ''));
-      return '<div class="w4-block" data-w4-tax="' + key + '" data-status="' + status + '">' + head + body + '</div>';
-    }
-  }
-  // Draft section 8: the penalty-free amount per return, shown only for a tax still short.
-  function w4PenaltyHtml(r, rp, notes) {
-    var pf = rp.penalty_free, out = [];
-    if (!pf) return out;
-    var shortOf = function (ks) { return ks.some(function (k) { return rp[k] && rp[k].remaining > 0; }); };
-    var applies = function (k) { return rp[k] && rp[k].status !== 'NOT_APPLICABLE'; };
-    var nyName = applies('nyc') ? 'New York State and City together' : applies('yonkers') ? 'New York State and Yonkers together' : 'New York';
-    [['fed', ['fed'], 'Federal'], ['ny', ['ny', 'nyc', 'yonkers'], nyName], ['nj', ['nj'], 'New Jersey']].forEach(function (x) {
-      var v = pf[x[0]];
-      if (v === null || v === undefined || !shortOf(x[1])) return;
-      var key = r + '.penalty.' + x[0];
-      out.push((notes.returnName ? notes.returnName + ', ' : '') + x[2] + ': ' + (v > 0 ? 'withholding at least ' + w4Num(key, fmtMoney(v)) + ' more avoids a penalty.'
-        : 'no extra needed to avoid a penalty (' + w4Num(key, '$0') + ').') + ' To owe nothing, use the amounts above.');
-      if (x[0] !== 'nj' && pf.provisional) notes.provisional = true;
-    });
-    return out;
-  }
-  function w4ReturnHtml(r, rp, input, multi, notes) {
-    var title = rp.people[0] === 0 ? 'Your return' : 'Your spouse\'s return';
-    var head = multi ? '<h3 class="w4-return-head">' + title + '</h3>' : '';
-    notes.returnName = multi ? title : '';
-    if (rp.status === 'NO_INPUT') {
-      var who = rp.people[0];
-      if (input.spouses[who].workState === 'none') return '';
-      return '<section class="w4-return" data-w4-return="' + r + '" data-status="NO_INPUT">' + head + '<p>' +
-        W4_RETURN_STATUS_TEXT.NO_INPUT + ' for this return. ' + w4Goto('s' + who + '-ps-freq', 'Fill in ' + (who === 0 ? 'your' : 'your spouse\'s') + ' pay stub') +
-        ' to plan it.</p></section>';
-    }
-    if (rp.status === 'INCOMPLETE') {
-      var items = [];
-      rp.people.forEach(function (i) {
-        var s = input.spouses[i], p = 's' + i + '-ps-', whose = isOnePerson(input) || rp.people.length === 1 ? 'Your' : (i === 0 ? 'Your' : 'Your spouse\'s');
-        if (s.workState === 'none') return;
-        if (!s.paystub) { if (num(s.salary) > 0) items.push(w4Goto(p + 'freq', whose + ' pay stub')); return; }
-        var need = [];
-        if (!s.paystub.frequency) need.push(w4Goto(p + 'freq', 'how often paid'));
-        if (!w4Next && s.paystub.checksLeft === undefined) need.push(w4Goto(p + 'left', 'paychecks left'));
-        // The plan never asks for paychecks left; pay per paycheck only once the schedule is known (from the salary otherwise).
-        if (s.paystub.payPerCheck === undefined && (!w4Next || s.paystub.frequency)) need.push(w4Goto(p + 'pay', 'pay per paycheck'));
-        if (need.length) items.push(whose + ' ' + joinWords(need));
-      });
-      return '<section class="w4-return" data-w4-return="' + r + '" data-status="INCOMPLETE">' + head + '<p>' + W4_RETURN_STATUS_TEXT.INCOMPLETE +
-        (items.length ? ': ' : '.') + '</p>' +
-        (items.length ? '<ul class="w4-actions">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '') + '</section>';
-    }
-    var blocks = W4_TAXES.map(function (k) {
-      var t = rp[k];
-      // A tax with nothing to say (optional, nothing entered, no tax) is left out like one that does not apply.
-      var quiet = t && t.status === 'BALANCED' && t.tax === 0 && t.projected_withheld === 0;
-      return t && t.status !== 'NOT_APPLICABLE' && !quiet ? w4TaxHtml(r, k, t, rp, input, notes) : '';
-    }).join('');
-    if (inputHome(input) === 'Yonkers' && ['ny', 'yonkers'].some(function (k) { return rp[k] && rp[k].status === 'INCREASE'; })) notes.yonkersLine = true;
-    notes.penalty = (notes.penalty || []).concat(w4PenaltyHtml(r, rp, notes));
-    return '<section class="w4-return" data-w4-return="' + r + '" data-status="READY">' + head + blocks + '</section>';
-  }
-  function w4LimitsHtml(year) {
-    var E = root.TaxEngine, P = E && E.PARAMS && E.PARAMS[year];
-    var medi = P && P.fed && P.fed.addlMedicareWithholdThreshold, rate = P && P.fed && P.fed.addlMedicareRate;
-    var items = [
-      'Extra Social Security from two or more employers counts only if entered under Less common situations.',
-      'With two employers, each withholds the extra ' + (rate ? fmtPct(rate, 1) + ' ' : '') + 'Medicare only above ' +
-        (medi ? fmtMoney(medi) : 'its threshold') + ' of its own pay, so the plan may count more as withheld than your stubs show.',
-      'Use the New Jersey amounts on your stub as shown. They can be figured on different pay than federal.',
-      'Every amount is added to a form line, never a total to withhold.',
-      'Exempt is only for people who owed no federal income tax last year and expect none this year. It is not a way to lower withholding.',
-      'In years with 27 every-two-weeks or 53 weekly paydays, enter the paychecks you will actually get.'
-    ];
-    return '<details class="w4-limits" id="w4-limits" data-open-key="w4-limits"' + (openDetails['w4-limits'] ? ' open' : '') + '>' +
-      '<summary>What this helper does not cover</summary><ul>' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>';
-  }
-  // Projected year totals for the "Tax already taken out" boxes on screen, from each ready return (draft section 14).
-  function w4CopyTargets(plan, input) {
-    var out = [];
-    if (!plan || !input) return out;
-    var separate = isSeparate(input);
-    plan.returns.forEach(function (rp) {
-      if (rp.status !== 'READY') return;
-      var who = separate ? rp.people[0] : null, prefix = who === 1 ? 'sp-wh-' : 'wh-';
-      W4_TAXES.forEach(function (k) {
-        var t = rp[k];
-        if (!t || t.projected_withheld === null || !withholdingApplies(input, k, who)) return;
-        out.push({ id: prefix + k, tax: k, who: who, amount: t.projected_withheld });
-      });
-    });
-    return out;
-  }
-  function w4CopyHtml(plan, input) {
-    var t = w4CopyTargets(plan, input);
-    if (!t.length) return '';
-    var list = t.map(function (x) {
-      return (x.who === null ? '' : x.who === 1 ? 'your spouse, ' : 'you, ') + (x.tax === 'fed' ? 'federal' : W4_TAX_NAMES[x.tax]) +
-        ' ' + w4Num('copy.' + x.id, fmtMoney(x.amount));
-    }).join(', ');
-    return '<div class="w4-copy" id="w4-copy-box"><p>Projected for the year: ' + list + '.</p>' +
-      '<button type="button" id="w4-copy" data-w4-copy="1">Copy these into Tax already taken out</button>' +
-      '<span class="hint">Only when you click. Replaces what is in those boxes.</span></div>';
-  }
-  function copyW4Totals() {
-    var targets = w4CopyTargets(w4Now && w4Now.plan, w4Now && w4Now.input);
-    if (!targets.length) return null;
-    targets.forEach(function (t) {
-      setField(t.id, formatMoneyInput(t.amount));
-      var el = $(t.id); if (el && el.setAttribute) el.setAttribute('aria-invalid', 'false');
-    });
-    var run = recalc();
-    saveState();
-    return run;
-  }
-  function w4PlanHtml(res, input) {
-    var plan = res && res.withholdingPlan, people = w4People(input);
-    w4Now = { plan: plan || null, input: input };
-    var limits = w4LimitsHtml(input.year);
-    if (!plan) {
-      var intro = people.length ? '' : '<p class="hint">No one on this return is working, so there are no paychecks to adjust.</p>';
-      return '<div class="w4-out" data-w4-state="empty">' + intro + limits + '</div>';
-    }
-    var notes = {}, multi = plan.returns.length > 1;
-    var body = plan.returns.map(function (rp, r) { return w4ReturnHtml(r, rp, input, multi, notes); }).join('');
-    var large = plan.warnings.filter(function (w) { var k = w4WarningInfo(w).kind; return k === 'w4-large' || k === 'w4-over-pay'; }).map(function (w) { return w4WarningInfo(w).text; });
-    // Shown: what changes what you do. Folded under "How this is figured": the figures, the penalty floor and the method notes.
-    var lines = large.slice(), how = (notes.how || []).concat(notes.penalty || []);
-    if (notes.yonkersLine) lines.push('Extra on line 3 does not raise the Yonkers amount; the Yonkers extra goes on line 5.');
-      // Spec 20.8.5 S23: the January note points to the plan for next year (16.14's wording when no plan can be worked out).
-    if (notes.january) lines.push(w4NextNow && w4NextNow.available ? 'In January, take this extra back off and make the changes of the plan for ' + w4NextNow.year + ' above.'
-      : 'In January, give your employer a new form again. These amounts are too high for a whole year.');
-    if (notes.agreement) how.push('Your employer must agree to New York and New Jersey dollar amounts.');
-    if (notes.noAllowances) how.push('The New York and New Jersey forms cannot lower withholding by a chosen amount. You get the extra back when you file. ' +
-      'Their allowances follow the form worksheets, not the refund.');
-    if (notes.payDirect) how.push('A payment made in January counts only from that date; a penalty for earlier in the year may still apply.');
-    if (notes.provisional) how.push('The ' + input.year + ' federal and New York penalty forms are not out yet, so this uses the rules published so far.');
-    var ready = plan.returns.some(function (rp) { return rp.status === 'READY'; });
-    if (ready) how.push('Assumes each remaining paycheck withholds what the latest one did.');
-    how.push('A new form must start by the first payroll period ending 30 or more days after your employer gets it.');
-    return '<div class="w4-out" data-w4-state="plan">' + body +
-      (lines.length ? '<ul class="w4-notes">' + lines.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '') +
-      (ready ? w4CopyHtml(plan, input) : '') +
-      '<details class="w4-limits w4-how" id="w4-how" data-open-key="w4-how"' + (openDetails['w4-how'] ? ' open' : '') + '>' +
-      '<summary>How this is figured</summary><ul>' + how.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>' + limits + '</div>';
   }
   // ---------- the plan for next year: the result (docs/spec.md 20.8.3 to 20.8.6) ----------
 
@@ -5940,9 +5487,7 @@
     if ((m = /^(Spouse \d) extra withholding is more than half of each paycheck\.$/.exec(s))) {
       return { kind: 'w4-large', field: 's' + idx(m[1]) + '-nx-pay', text: 'The extra for ' + w4Them(m[1]) + ' is more than half of each paycheck. Check the ' + Y1 + ' pay and paychecks; paying part of it directly may be easier.' };
     }
-    var info = w4WarningInfo(w);
-    if (info.kind === 'w4-over-pay') info.field = info.field.replace(/-ps-pay$/, '-nx-pay');
-    return info;
+    return w4WarningInfo(w);
   }
   function w4NextChecks() {
     var nx = w4NextNow;
@@ -5950,86 +5495,24 @@
     return nx.plan.warnings.map(function (w) { return nxWarningInfo(w, nx); });
   }
 
-  // The section's line: the plan for next year when there is one, else the catch-up.
+  // The section's line: the plan for next year (spec 20.8).
   function w4Summary(input) {
     var nx = w4NextNow, plan = nx && nx.plan;
-    if (!W4_IDS.some(function (id) { return w4FieldShown(input, id) && w4Filled(id); })) return 'Not entered';
-    if (plan && NX_IDS.some(function (id) { return w4FieldShown(input, id) && w4Filled(id); })) {
-      var h = plan.headline;
-      if (h.kind === 'INCOMPLETE') return W4_RETURN_STATUS_TEXT.INCOMPLETE;
-      var changes = nxUnique(nxTaxes(plan).filter(function (e) { return e.t.status === 'PAY_DIRECTLY' || e.t.people.some(function (f) { return f.line !== 'NONE'; }); })
-        .map(function (e) { return nxTax(e.k, true); }));
-      return changes.length ? 'Changes for ' + joinWords(changes) : 'On track, nothing to change';
-    }
-    var cu = w4Now && w4Now.plan;
-    if (!cu) return 'Not entered';
-    var missing = false, list = [];
-    cu.returns.forEach(function (rp) {
-      if (rp.status === 'INCOMPLETE') missing = true;
-      if (rp.status !== 'READY') return;
-      W4_TAXES.forEach(function (k) {
-        var t = rp[k];
-        if (!t) return;
-        if (t.status === 'MISSING_INPUT') missing = true;
-        if (/^(INCREASE|DECREASE|PAY_DIRECTLY)/.test(t.status) && list.indexOf(k) < 0) list.push(k);
-      });
-    });
-    if (missing) return W4_RETURN_STATUS_TEXT.INCOMPLETE;
-    return list.length ? 'Changes for ' + joinWords(list.map(function (k) { return nxTax(k, true); })) : 'On track, nothing to change';
+    if (!plan || !NX_IDS.some(function (id) { return w4FieldShown(input, id) && w4Filled(id); })) return 'Not entered';
+    var h = plan.headline;
+    if (h.kind === 'INCOMPLETE') return W4_RETURN_STATUS_TEXT.INCOMPLETE;
+    var changes = nxUnique(nxTaxes(plan).filter(function (e) { return e.t.status === 'PAY_DIRECTLY' || e.t.people.some(function (f) { return f.line !== 'NONE'; }); })
+      .map(function (e) { return nxTax(e.k, true); }));
+    return changes.length ? 'Changes for ' + joinWords(changes) : 'On track, nothing to change';
   }
 
-  // Helper warnings (draft section 9.4, PW1 to PW12) in plain words, with the box each points at. Kept apart from
-  // WARNING_REWRITES: they come in withholdingPlan.warnings, and some read like the engine's own warnings.
-  var W4_TAX_KEY_BY_NAME = { federal: 'fed', 'New York State': 'ny', 'New York City': 'nyc', Yonkers: 'yonkers', 'New Jersey': 'nj' };
-  var W4_TAX_NAME_RE = '(federal|New York State|New York City|Yonkers|New Jersey)';
-  function w4Id(tag, name) { return (tag === 'Spouse 2' ? 's1-' : 's0-') + 'ps-' + name; }
+  // The plan for next year's warnings that its own rewrites (nxWarningInfo) leave: the share and the extra above the pay (16.9.4 PW9, PW12).
   function w4Them(tag) { return tag === 'Spouse 2' ? 'your spouse' : 'you'; }
-  // "<tag> <thing>" labels of PW6 and PW7.
-  function w4Label(label) {
-    var m = /^(Spouse \d) (paychecks left|paychecks before the change|pay per paycheck)$/.exec(label);
-    if (m) {
-      var what = { 'paychecks left': ['paychecks left', 'left'], 'paychecks before the change': ['paychecks before a new form starts', 'before'], 'pay per paycheck': ['pay per paycheck', 'pay'] }[m[2]];
-      return { text: whose(m[1]) + ' ' + what[0], field: w4Id(m[1], what[1]) };
-    }
-    m = new RegExp('^(Spouse \\d) ' + W4_TAX_NAME_RE + ' withheld (so far|per paycheck)$').exec(label);
-    if (m) {
-      var k = W4_TAX_KEY_BY_NAME[m[2]];
-      return { text: whose(m[1]) + ' ' + m[2] + ' income tax taken out ' + (m[3] === 'so far' ? 'so far this year' : 'on the latest paycheck'),
-        field: w4Id(m[1], (m[3] === 'so far' ? 'td-' : 'pc-') + k) };
-    }
-    return { text: label, field: null };
-  }
   var W4_WARNINGS = [
-    [/^(Spouse \d) has no job; pay stub entries ignored\.$/, 'w4-no-job', function (m) { return spouseField(m[1], 'work'); }, function (m) {
-      return (m[1] === 'Spouse 2' ? 'Your spouse is' : 'You are') + ' marked Not working, so the pay stub entries are not used.'; }],
-    [/^(Spouse \d) withholding plan needs pay frequency, paychecks left and pay per paycheck\.$/, 'w4-needs', function (m) {
-      var p = m[1] === 'Spouse 2' ? 's1-ps-' : 's0-ps-';
-      return SELECT_OPTIONS[p + 'freq'].indexOf(val(p + 'freq')) <= 0 ? p + 'freq' : w4Whole(val(p + 'left')) === null ? p + 'left' : p + 'pay';
-    }, function (m) {
-      return whose(m[1]) + ' pay stub needs three entries before the plan can be worked out: how often paid, paychecks left and pay per paycheck.'; }],
-    [/^(Spouse \d) pay frequency is not known; use weekly, biweekly, semimonthly or monthly\.$/, 'w4-freq', function (m) { return w4Id(m[1], 'freq'); }, function (m) {
-      return whose(m[1]) + ' pay schedule could not be read. Pick how often the pay comes.'; }],
-    [/^(Spouse \d) paychecks left must be a whole number from 0 to (\d+); set to (\d+)\.$/, 'w4-count', function (m) { return w4Id(m[1], 'left'); }, function (m) {
-      return whose(m[1]) + ' paychecks left must be a whole number from 0 to ' + m[2] + ' for that pay schedule, so ' + m[3] + ' was used.'; }],
-    [/^(Spouse \d) paychecks before the change must be a whole number from 0 to paychecks left; set to (\d+)\.$/, 'w4-count', function (m) { return w4Id(m[1], 'before'); }, function (m) {
-      return whose(m[1]) + ' paychecks before a new form starts must be from 0 to the paychecks left, so ' + m[2] + ' was used.'; }],
-    [/^(.*) is not a number; left blank\.$/, 'w4-not-number', function (m) { return w4Label(m[1]).field; }, function (m) {
-      return w4Label(m[1]).text + ' is not a number, so it was left blank.'; }],
-    [/^(.*) was negative; set to 0\.$/, 'bad-entry', function (m) { return w4Label(m[1]).field; }, function (m) {
-      return w4Label(m[1]).text + ' was negative, so $0 was used.'; }],
-    [/^(Spouse \d) works but has no pay stub entries; the withholding plan for this return is incomplete\.$/, 'w4-incomplete', function (m) { return w4Id(m[1], 'freq'); }, function (m) {
-      return (m[1] === 'Spouse 2' ? 'Your spouse works but has' : 'You work but have') + ' no pay stub entered, so the plan for this return cannot be worked out. Fill in that pay stub too.'; }],
     [/^withholdingPlan\.extraShareA must be between 0 and 1; set to ([01])\.$/, 'w4-share', function () { return 'w4-share'; }, function (m) {
       return 'Your share of the extra must be from 0% to 100%, so ' + (m[1] === '1' ? '100%' : '0%') + ' was used.'; }],
-    [new RegExp('^(Spouse \\d) ' + W4_TAX_NAME_RE + ' withheld so far and withheld per paycheck are both needed\\.$'), 'w4-missing', function (m) {
-      var k = W4_TAX_KEY_BY_NAME[m[2]];
-      return w4Money(val(w4Id(m[1], 'td-' + k))) === null ? w4Id(m[1], 'td-' + k) : w4Id(m[1], 'pc-' + k);
-    }, function (m) {
-      return whose(m[1]) + ' ' + m[2] + ' income tax needs both pay stub amounts: so far this year and on the latest paycheck.'; }],
-    [/^(Spouse \d) extra withholding is more than half of each paycheck\.$/, 'w4-large', function (m) { return w4Id(m[1], 'pay'); }, function (m) {
-      return 'The extra for ' + w4Them(m[1]) + ' is more than half of each paycheck. Check the pay stub numbers; paying part of it directly may be easier.'; }],
     [/^(Spouse \d) extra withholding plus what is already withheld is more than each paycheck; an employer cannot withhold more than the pay, so pay the rest directly\.$/, 'w4-over-pay',
-      function (m) { return w4Id(m[1], 'pay'); }, function (m) {
+      function (m) { return (m[1] === 'Spouse 2' ? 's1-' : 's0-') + 'nx-pay'; }, function (m) {
         return 'The extra for ' + w4Them(m[1]) + ' plus the tax already taken out is more than each paycheck. ' +
           'An employer cannot take out more than the pay, so pay the rest directly with an estimated payment.'; }]
   ];
@@ -6059,8 +5542,7 @@
       return pct > 0 ? '<span class="m-' + m[0] + '" style="width:' + pct + '%"></span>' : '';
     }).join('');
     try { w4NextNow = w4NextRun(input); } catch (e) { w4NextNow = { year: w4NextYear(input), available: false, input: null, plan: null }; }
-    var w4Html = w4PlanHtml(res, input);
-    var checks = allChecks(input, v, res && res.warnings, w4Warnings(res), w4NextChecks());
+    var checks = allChecks(input, v, res && res.warnings, w4NextChecks());
     var h = [
       part('band-numbers', '<div class="headline" id="headline" aria-live="polite">' +
         '<div class="stat stat-main" title="After taxes and paycheck deductions"><span class="small">Take-home</span><span class="big">' + w.cell('take_home') + '</span></div>' +
@@ -6076,7 +5558,6 @@
       part('res-full', breakdownCard(v, input, w, rw)),
       part('all-numbers', allNumbersCard(v, w, input)),
       part('res-notes', notesHtml()),
-      part('w4-plan', w4Html),
       part('nx-head', nxHeadHtml(input, w4NextNow)),
       part('nx-result', nxResultHtml(input, w4NextNow)),
       part('nx-more-body', nxMoreHtml(input, w4NextNow))
@@ -6114,13 +5595,12 @@
       html = renderError(e && e.message ? e.message : String(e));
       out.setAttribute('data-status', 'error');
       res = null;
-      w4Now = null;
       w4NextNow = null;
     }
     placeParts(html);
     syncNxResult(input);
     donation = syncDonations(input, res, noDonation, !!(opts && opts.keepScale));
-    var checks = allChecks(input, (res && res.values) || {}, res && res.warnings, w4Warnings(res), w4NextChecks());
+    var checks = allChecks(input, (res && res.values) || {}, res && res.warnings, w4NextChecks());
     if (res) pruneConfirmed(checks);
     lastChecks = checks;
     openW4FineForChecks(checks);
@@ -6292,11 +5772,9 @@
       onNavClick(e);
       var t = e && e.target, id = t && t.getAttribute && t.getAttribute('data-step');
       if (id) stepCount(id, Number(t.getAttribute('data-delta')) || 0);
-      // The W-4 helper's links to a box, and its copy button.
+      // The plan's links to a box.
       var link = t && t.closest ? t.closest('[data-goto]') : null;
       if (link && link.getAttribute('data-goto')) { if (e.preventDefault) e.preventDefault(); goTo(link.getAttribute('data-goto')); }
-      var copy = t && t.closest ? t.closest('[data-w4-copy]') : null;
-      if (copy) copyW4Totals();
       var step = t && t.closest ? t.closest('[data-nx-step]') : null;
       if (step) nxStep(Number(step.getAttribute('data-nx-who')), Number(step.getAttribute('data-nx-step')));
       if (t && t.closest && t.closest('[data-nx-go]')) nxPress();
@@ -6398,12 +5876,12 @@
     DEP_GROUPS: DEP_GROUPS.map(function (g) { return { id: g.id, label: g.label, age: g.age, student: g.student }; }),
     FILING_STATUSES: FILING_STATUSES.slice(), PCT_IDS: PCT_IDS.slice(), SHARE_KEYS: SHARE_KEYS, AUTO_SPLIT_MAX_DEPENDENTS: AUTO_SPLIT_MAX_DEPENDENTS,
     flushSplit: flushSplit, splitPending: function () { return !!splitPending; }, jointVersion: jointVersion, parseShare: parseShare,
-    W4_IDS: W4_IDS.slice(), NX_IDS: NX_IDS.slice(), W4_STATUS_TEXT: W4_STATUS_TEXT, W4_RETURN_STATUS_TEXT: W4_RETURN_STATUS_TEXT,
-    w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; }, W4_LINE_TEXT: W4_LINE_TEXT,
-    w4WarningInfo: w4WarningInfo, copyW4Totals: copyW4Totals, w4Roles: w4Roles,
+    W4_IDS: W4_IDS.slice(), NX_IDS: NX_IDS.slice(), W4_RETURN_STATUS_TEXT: W4_RETURN_STATUS_TEXT,
+    w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; },
+    w4WarningInfo: w4WarningInfo, w4Roles: w4Roles,
     nxPress: nxPress, nxFill: nxFill, nxClearForms: nxClearForms, closeNxReplaceDialog: closeNxReplaceDialog, nxNewMode: nxNewMode,
     nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, nxRealEntry: nxRealEntry, nxStep3Plan: nxStep3Plan, nxStep3Search: nxStep3Search, nxStep3Text: nxStep3Text, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
-    w4NextInput: w4NextInput, w4NextRun: w4NextRun, nxPayAt: nxPayAt, nxPercentOf: nxPercentOf, nxChangeText: nxChangeText, nxSlideTo: nxSlideTo, w4NextNow: function () { return w4NextNow; }, W4_CATCHUP_FINE_IDS: W4_CATCHUP_FINE_IDS.slice(),
+    w4NextInput: w4NextInput, w4NextRun: w4NextRun, nxPayAt: nxPayAt, nxPercentOf: nxPercentOf, nxChangeText: nxChangeText, nxSlideTo: nxSlideTo, w4NextNow: function () { return w4NextNow; },
     SS_IDS: SS_IDS.slice(), SS_TEXT: SS_TEXT, fmtMoneyCents: fmtMoneyCents, NOT_COVERED: NOT_COVERED.slice()
   };
 

@@ -265,36 +265,6 @@ const STATUS_SCENARIOS = [
     sep: { 'claim-dep-adult': '0', 'sp-wh-fed': '8,700', 'sp-wh-nj': '2,400' }, deps: [{ age: '40' }] }
 ];
 for (const sc of STATUS_SCENARIOS) sc.name = `${sc.year} ${sc.status}: ${sc.name}`;
-// ---------------------------------------------------------------- W-4 helper
-// Research 32 households typed into the helper: case 1 (New Jersey couple working in New York, short), case 5 (New York City single,
-// city over-withheld), case 6 (Yonkers, all of the extra on you) and case 8 (married filing separately, only you enter a stub).
-const W4_SCENARIOS = [
-  { name: 'case 1: 2025 New Jersey couple, both in New York, federal short', year: 2025, home: 'NJ', status: 'joint',
-    f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '150,000', 's1-salary': '90,000' },
-    stubs: [{ frequency: 'biweekly', checksLeft: 8, payPerCheck: 5769.23, withheldToDate: { fed: 15400, ny: 6300 }, withheldPerCheck: { fed: 850, ny: 350 } },
-      { frequency: 'semimonthly', checksLeft: 8, checksBeforeChange: 2, payPerCheck: 3750, withheldToDate: { fed: 5800, ny: 2900 }, withheldPerCheck: { fed: 360, ny: 180 } }],
-    expect: { '0.fed.s0.extra_per_check': '$368', '0.fed.s0.checks': '8', '0.fed.s1.extra_per_check': '$319', '0.fed.s1.checks': '6', '0.fed.balance_after': '$4',
-      '0.ny.remaining': '$3', '0.penalty.fed': '$1,281' }, summary: 'Changes for federal', catchUpFilled: 7 },
-  { name: 'case 5: 2026 New York City single, city over-withheld', year: 2026, home: 'NYC', status: 'single',
-    f: { 's0-work': 'NY', 's0-salary': '120,000' },
-    stubs: [{ frequency: 'monthly', checksLeft: 3, checksBeforeChange: 1, payPerCheck: 10000, withheldToDate: { fed: 14100, ny: 4500, nyc: 3300 }, withheldPerCheck: { fed: 1150, ny: 500, nyc: 280 } }],
-    expect: { '0.fed.s0.extra_per_check': '$10', '0.ny.s0.extra_per_check': '$91', '0.nyc.s0.over_per_check': '$118', '0.nyc.remaining': '$236' },
-    summary: 'Changes for federal, New York State and New York City', catchUpFilled: 5 },
-  { name: 'case 6: 2026 Yonkers couple, all of the extra on you', year: 2026, home: 'Yonkers', status: 'joint', share: 'you',
-    f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '160,000', 's1-salary': '60,000' },
-    stubs: [{ frequency: 'biweekly', checksLeft: 7, payPerCheck: 6153.85, withheldToDate: { fed: 19000, ny: 7000, yonkers: 1150 }, withheldPerCheck: { fed: 900, ny: 380, yonkers: 63 } },
-      { frequency: 'weekly', checksLeft: 14, checksBeforeChange: 2, payPerCheck: 1153.85, withheldToDate: { fed: 3300, ny: 1700, yonkers: 280 }, withheldPerCheck: { fed: 85, ny: 45, yonkers: 7.5 } }],
-    expect: { '0.fed.s0.extra_per_check': '$136', '0.ny.s0.extra_per_check': '$7', '0.yonkers.s0.extra_per_check': '$6', '0.yonkers.s0.checks': '7' },
-    summary: 'Changes for federal', catchUpFilled: 9 },
-  { name: 'case 8: 2026 New York State home, married filing separately, only you enter a stub', year: 2026, home: 'NY', status: 'separate',
-    f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '140,000', 's1-salary': '60,000' },
-    stubs: [{ frequency: 'biweekly', checksLeft: 4, payPerCheck: 5384.62, withheldToDate: { fed: 17800, ny: 6200 }, withheldPerCheck: { fed: 780, ny: 300 } }],
-    expect: { '0.fed.s0.extra_per_check': '$388', '0.fed.s0.checks': '4', '0.ny.s0.extra_per_check': '$47', '0.fed.balance_after': '$3' },
-    summary: 'Changes for federal', catchUpFilled: 3 }
-];
-// summary: the section line, which since the plan for next year (docs/spec.md 18.11) describes that plan, worked out by the page's
-// next-year calculation; catchUpFilled: the catch-up boxes typed (paychecks left, so far per tax, this year's count before a new form).
-const W4_PERIODS = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };
 // The plan for next year (docs/spec.md section 20): a couple whose pay does not change (simple view), the same couple after a raise
 // with their forms copied (exact view), and one person. next: the plan's boxes typed; forms: the forms fold; slide: slider steps for you.
 const NX_COUPLE_F = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 'wh-fed': '24,000', 'wh-ny': '7,500', 'wh-nj': '2,500' };
@@ -1181,163 +1151,35 @@ function checkHsa(dom, input, eng, label) {
       assert.strictEqual(await page.evalJs("document.getElementById('share-invest').value"), '30', 'split entries kept');
     });
 
-    console.log(`W-4 helper catch-up (${W4_SCENARIOS.length} research 32 households)`);
-    // Every pay stub box sits in the closed "Optional: fix the rest of <year> too" fold (docs/spec.md 20.8.5 S22).
-    const catchUpCount = sc => sc.stubs.reduce((n, s) => n + 1 + (s.checksLeft !== undefined) + (s.checksBeforeChange !== undefined) + 1 +
-      Object.keys(s.withheldToDate).length + Object.keys(s.withheldPerCheck).length, 0);
+    // Each element with the given attribute under the selector: its text and whether it is on screen.
     const shownIn = (sel, attr) => page.evalJs(`JSON.stringify((() => { const o = {};
       document.querySelectorAll('${sel} [${attr}]').forEach(e => { const r = e.getBoundingClientRect();
         o[e.getAttribute('${attr}')] = { text: e.textContent, visible: r.width > 0 && r.height > 0 }; });
       return o; })())`).then(JSON.parse);
-    const w4TypedPlans = {};
-    for (const sc of W4_SCENARIOS) {
-      await test(sc.name, async () => {
-        const before = page.problems.length;
-        await page.load();
-        await page.chooseYear(sc.year);
-        await page.click('#home-' + sc.home);
-        if (sc.status !== 'joint') await page.click('#fs-' + sc.status);
-        for (const [id, v] of Object.entries(sc.f)) {
-          if (/-work$/.test(id)) await page.choose(id, v); else if (v === true) await page.tick(id); else await page.type(id, v);
-        }
-        assert.strictEqual(await page.evalJs("document.getElementById('w4-catchup').open"), false, 'closed before anything is typed in it');
-        for (const [i, s] of sc.stubs.entries()) {
-          const p = 's' + i + '-ps-';
-          await page.choose(p + 'freq', s.frequency);
-          if (s.checksLeft !== undefined) await page.type(p + 'left', String(s.checksLeft));
-          if (s.checksBeforeChange !== undefined) await page.type(p + 'before', String(s.checksBeforeChange));
-          await page.type(p + 'pay', String(s.payPerCheck));
-          for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) {
-            if (s.withheldToDate[k] !== undefined) await page.type(p + 'td-' + k, String(s.withheldToDate[k]));
-            if (s.withheldPerCheck[k] !== undefined) await page.type(p + 'pc-' + k, String(s.withheldPerCheck[k]));
-          }
-        }
-        if (sc.share) await page.choose('w4-share-mode', sc.share);
-        await page.blur(); await page.settle();
-        const sent = await page.pageInput();
-        // What was typed reaches the engine as the research input.
-        assert.deepStrictEqual(sent.spouses.map(s => s.paystub || null), sc.stubs.map(s => s).concat(sc.stubs.length < sent.spouses.length ? [null] : []), 'pay stubs sent');
-        assert.deepStrictEqual(sent.withholdingPlan, sc.share === 'you' ? { extraShareA: 1 } : undefined, 'share sent');
-        const plan = Engine.computeTaxes(sent).withholdingPlan;
-        assert.strictEqual(await page.evalJs("document.getElementById('w4-catchup').open"), true, 'catch-up fold opened by typing in it');
-        assert.strictEqual(await page.evalJs("document.getElementById('w4-catchup-sum').textContent"), 'Optional: fix the rest of ' + sc.year + ' too (' + catchUpCount(sc) + ' boxes filled in)');
-        const shown = await shownIn('#w4-plan', 'data-w4');
-        assert.ok(Object.keys(shown).length >= 8, 'plan shown: ' + Object.keys(shown).join(' '));
-        for (const [key, { text, visible }] of Object.entries(shown)) {
-          assert.ok(visible, key + ' visible');
-          const parts = key.split('.'), last = parts[parts.length - 1];
-          let v;
-          if (parts[0] === 'copy') { const k = parts[1].replace(/^(sp-)?wh-/, ''), i = /^sp-/.test(parts[1]) ? 1 : 0;
-            // The copy box shows the projected yearly total per withheld box; with separate returns sp-wh- is your spouse's return.
-            v = plan.returns.find(x => sc.status !== 'separate' || x.people[0] === i)[k].projected_withheld; }
-          else {
-            const rp = plan.returns[Number(parts[0])];
-            v = parts[1] === 'penalty' ? rp.penalty_free[parts[2]] : parts.length === 4 ? rp[parts[1]].people[rp.people.indexOf(Number(parts[2].slice(1)))][last] : rp[parts[1]][parts[2]];
-          }
-          const want = last === 'checks' ? String(v) : last === 'due_date'
-            ? new Date(v + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-            : (/^(remaining|balance_after)$/.test(last) ? money(Math.abs(v)) : money(v));
-          assert.strictEqual(text, want, `${key}: page "${text}", engine ${v}`);
-        }
-        for (const [k, v] of Object.entries(sc.expect)) assert.strictEqual((shown[k] || {}).text, v, `research 32: ${k}`);
-        // The plan for next year never gets a pay stub (docs/spec.md 20.3 I2); its numbers are the engine's.
-        const nextIn = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)'));
-        assert.strictEqual(nextIn.year, sc.year + 1);
-        assert.ok(nextIn.spouses.every(s => !('paystub' in s) && !('withheld' in s) && !('socialSecurityWithheld' in s)), 'no stub, nothing withheld carried over');
-        assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().plan)')), JSON.parse(JSON.stringify(Engine.computeTaxes(nextIn).nextYearPlan)), 'plan for next year');
-        w4TypedPlans[sc.name] = await page.evalJs("document.getElementById('w4-plan').innerHTML");
-        // Every layout: nothing wider than the screen.
-        try {
-          for (const W of [360, 390, 768, 1280]) {
-            await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
-            const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
-              bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5) })`));
-            assert.ok(m.sw <= W && !m.bad.length, `${W}px: ${JSON.stringify(m)}`);
-          }
-        } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
-        // Saved: the plan comes back after a reload.
-        await page.load({ keep: true });
-        assert.deepStrictEqual(await page.pageInput(), sent, 'restored after reload');
-        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
-      });
-    }
-    // The same households with pay per paycheck left blank: it comes from the yearly salary, and every research 32 stub typed
-    // exactly salary / paychecks per year, so the input and the whole catch-up are the same as typed.
-    for (const sc of W4_SCENARIOS) {
-      await test(sc.name + ', pay per paycheck left blank', async () => {
-        const before = page.problems.length;
-        await page.load();
-        await page.chooseYear(sc.year);
-        await page.click('#home-' + sc.home);
-        if (sc.status !== 'joint') await page.click('#fs-' + sc.status);
-        for (const [id, v] of Object.entries(sc.f)) {
-          if (/-work$/.test(id)) await page.choose(id, v); else if (v === true) await page.tick(id); else await page.type(id, v);
-        }
-        const cuFineOpen = () => page.evalJs("document.getElementById('w4-catchup-fine').open");
-        for (const [i, s] of sc.stubs.entries()) {
-          const p = 's' + i + '-ps-';
-          await page.choose(p + 'freq', s.frequency);
-          if (s.checksLeft !== undefined) await page.type(p + 'left', String(s.checksLeft));
-          for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) {
-            if (s.withheldToDate[k] !== undefined) await page.type(p + 'td-' + k, String(s.withheldToDate[k]));
-            if (s.withheldPerCheck[k] !== undefined) await page.type(p + 'pc-' + k, String(s.withheldPerCheck[k]));
-          }
-        }
-        await page.blur(); await page.settle();
-        assert.strictEqual(await cuFineOpen(), false, 'catch-up fold\'s Fine-tune closed');
-        // Typed only in the Fine-tune fold: this year's paychecks before a new form starts. The share sits under the plan.
-        for (const [i, s] of sc.stubs.entries()) if (s.checksBeforeChange !== undefined) await page.type('s' + i + '-ps-before', String(s.checksBeforeChange));
-        if (sc.share) await page.choose('w4-share-mode', sc.share);
-        await page.blur(); await page.settle();
-        const sent = await page.pageInput();
-        assert.deepStrictEqual(sent.spouses.map(s => s.paystub || null), sc.stubs.map(s => s).concat(sc.stubs.length < sent.spouses.length ? [null] : []), 'pay stubs sent');
-        assert.strictEqual(await page.evalJs("document.getElementById('w4-plan').innerHTML"), w4TypedPlans[sc.name], 'same plan as with pay typed');
-        const cuChanged = sc.stubs.filter(s => s.checksBeforeChange !== undefined).length;
-        assert.strictEqual(await page.evalJs("document.getElementById('w4-catchup-fine-sum').textContent"), cuChanged ? 'Fine-tune: ' + cuChanged + ' changed' : 'Fine-tune');
-        assert.strictEqual(await page.evalJs("document.getElementById('s0-ps-pay').value"), '', 'the box stays blank');
-        assert.strictEqual(await page.evalJs("document.getElementById('s0-ps-pay').placeholder"), sc.stubs[0].payPerCheck.toLocaleString('en-US', { maximumFractionDigits: 2 }));
-        // The folds' open state is saved like the other folds.
-        const cuOpen = () => page.evalJs("document.getElementById('w4-catchup').open");
-        const cuToggle = async () => { await page.evalJs("document.querySelector('#w4-catchup > summary').click(), true"); await page.settle(); };
-        if (await cuOpen()) await cuToggle();
-        await page.load({ keep: true });
-        assert.strictEqual(await cuOpen(), false, 'catch-up closed after reload');
-        await cuToggle();
-        await page.load({ keep: true });
-        assert.strictEqual(await cuOpen(), true, 'catch-up open after reload');
-        assert.strictEqual(await page.evalJs("document.getElementById('s0-ps-pay').value"), '', 'still blank after reload');
-        assert.deepStrictEqual(await page.pageInput(), sent, 'restored after reload');
-        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
-      });
-    }
-    // 20.8.5 S22a: how often paid alone never starts the catch-up, typed or restored; one more box does.
-    await test('catch-up: how often paid alone sends nothing and warns nothing, after reload too; one more box brings the warning', async () => {
+    console.log('Pay stub entries after the catch-up was removed');
+    // docs/spec.md 20.8.5 (Catch-up removed, 2026-12-16): no fold, nothing on screen, nothing sent; old saved entries load and are kept.
+    await test('catch-up removed: old saved pay stub entries load without error, send nothing, and stay saved', async () => {
       const before = page.problems.length;
       await page.load();
       await page.chooseYear(2026);
       for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NJ']]) await page.choose(id, v);
       for (const [id, v] of [['s0-salary', '150000'], ['s1-salary', '90000'], ['wh-fed', '24000']]) await page.type(id, v);
       await page.blur(); await page.settle();
-      const base = await page.pageInput();
-      for (const id of ['s0-ps-freq', 's1-ps-freq']) await page.choose(id, 'semimonthly');
-      await page.blur(); await page.settle();
-      // Every text node outside scripts and styles, shown or folded away (the inline script holds the warning words too).
-      const bodyText = () => page.evalJs("(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let t = '', n; while ((n = w.nextNode())) if (!n.parentElement.closest('script, style')) t += n.nodeValue + ' '; return t; })()");
-      const sum = () => page.evalJs("document.getElementById('w4-catchup-sum').textContent");
-      for (const reload of [false, true]) {
-        if (reload) await page.load({ keep: true });
-        assert.strictEqual(await page.evalJs("document.getElementById('s1-ps-freq').value"), 'semimonthly', 'kept');
-        assert.deepStrictEqual(await page.pageInput(), base, 'nothing sent' + (reload ? ' after reload' : ''));
-        assert.strictEqual(await sum(), 'Optional: fix the rest of 2026 too');
-        assert.ok(!(await bodyText()).includes('needs three entries'), 'no warning');
-      }
-      await page.type('s0-ps-td-fed', '18000');
-      await page.blur(); await page.settle();
-      const sent = await page.pageInput();
-      assert.strictEqual(sent.spouses[0].paystub.frequency, 'semimonthly');
-      assert.ok(!sent.spouses[1].paystub, 'your spouse has not started');
-      assert.strictEqual(await sum(), 'Optional: fix the rest of 2026 too (2 boxes filled in)');
-      assert.ok((await bodyText()).includes('Your pay stub needs three entries before the plan can be worked out'), 'the real warning');
+      await page.click('#tab-next'); await page.settle();
+      const base = await page.pageInput(), baseText = await page.evalJs("document.getElementById('sec-w4').innerText");
+      const saved = JSON.parse(await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`));
+      Object.assign(saved.years['2026'], { 's0-ps-freq': 'biweekly', 's0-ps-left': '6', 's0-ps-pay': '5,000', 's0-ps-td-fed': '15,000', 's0-ps-pc-fed': '700',
+        's1-ps-freq': 'semimonthly', 's1-ps-next': '2' });
+      saved.open = Object.assign({}, saved.open, { 'w4-catchup': true });
+      await page.evalJs(`localStorage.setItem(${JSON.stringify(STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(saved))}), true`);
+      await page.load({ keep: true });
+      await page.click('#tab-next'); await page.settle();
+      assert.deepStrictEqual(await page.pageInput(), base, 'nothing sent');
+      assert.strictEqual(await page.evalJs("document.getElementById('sec-w4').innerText"), baseText, 'the same plan on screen');
+      assert.strictEqual(await page.evalJs("!document.getElementById('w4-catchup') && !document.body.innerText.includes('fix the rest')"), true, 'no catch-up fold');
+      assert.strictEqual(await page.evalJs("[...document.querySelectorAll('[id^=\"s0-ps-\"], [id^=\"s1-ps-\"]')].every(e => e.type === 'hidden')"), true, 'pay stub boxes hidden');
+      const again = JSON.parse(await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`)).years['2026'];
+      assert.deepStrictEqual([again['s0-ps-td-fed'], again['s1-ps-freq'], again['s1-ps-next']], ['15,000', 'semimonthly', '2'], 'kept');
       assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
@@ -1354,7 +1196,7 @@ function checkHsa(dom, input, eng, label) {
         if (sc.status) await page.click('#fs-' + sc.status);
         await page.click('#tab-next'); await page.settle();
         // page.fill opened every fold; close them as a user would before answering the questions.
-        await page.evalJs("['nx-forms', 'w4-catchup', 'nx-more'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
+        await page.evalJs("['nx-forms', 'nx-more'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
         await page.settle();
         assert.strictEqual(await page.evalJs("document.getElementById('nx-forms').open"), false, 'forms fold closed');
         for (const [id, v] of Object.entries(sc.next)) await page.type(id, v);
@@ -1443,7 +1285,7 @@ function checkHsa(dom, input, eng, label) {
         await page.blur();
         for (let i = 0; i < 100 && (await page.evalJs("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await page.settle();
         await page.click('#tab-next'); await page.settle();
-        await page.evalJs("['w4-catchup', 'nx-more'].forEach(id => { const d = document.getElementById(id); if (d && d.open) d.querySelector('summary').click(); }), true");
+        await page.evalJs("['nx-more'].forEach(id => { const d = document.getElementById(id); if (d && d.open) d.querySelector('summary').click(); }), true");
         for (const [id, v] of Object.entries(sc.next)) if (/-other$/.test(id)) await page.choose(id, v); else await page.type(id, v);
         await page.blur(); await page.settle();
         const thisYear = await page.pageInput();
