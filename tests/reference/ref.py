@@ -4030,6 +4030,8 @@ def _np_flat_tax(year, home, ppl, T, prior, a, xs):
     def no_plan():
         t["status"] = "NO_PLAN"
         t["route"] = "NONE"
+        for fl in field.values():                        # 22.6: share 0 on NO_PLAN, split or not
+            fl["share"] = 0
         return finish(blocked=True)
 
     def finish(blocked=False, after=None):
