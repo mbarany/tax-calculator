@@ -229,6 +229,8 @@ PARAMS = {
             # item 24 added (spec 21.3.1, New forms 16; research 37 Q1)
             "Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from "
             "the draft form",
+            # item 25 added (spec 21.3.5, State allowances 6; research 39 H4)
+            "Form NJ-W4 wage chart for 2027 not published; the chart on the 1-21 form is used",
         ],
     },
 }
@@ -3390,6 +3392,34 @@ _W4_STEP3 = {
 }
 
 
+# 21.3.5 Form IT-2104 worksheet figures, cents where money (research 39 2.1). Data only: no function here reads it.
+# 2027: H2 (the IT-2104-I web instructions, final); 2026: H3 page 4, the same values.
+def _it2104_worksheet():
+    return {
+        "perSmallCredit": 1,       # H2 "For lines 7, 8, and 9, enter 1 for each credit you expect to claim on your state return."
+        "perLargeCredit": 3,       # H2 "For lines 10, 11, and 12, enter 3 for each credit you expect to claim on your state return."
+        "nycSchool": 2,            # H2 line 13 "If you expect to be a resident of New York City for any part of the tax year, enter 2."
+        "hohOneJob": 2,            # H2 line 15 "Head of household status and only one job: If applicable, enter 2."
+        "unit": 100000,            # H2 lines 16 and 23 "Divide ... by $1,000. Drop any fraction"
+        # H2 "Standard deduction table": "Married filing jointly $16,050", "Single (cannot be claimed as a dependent)
+        # $8,000", "Head of household $11,200", "Married filing separate returns $8,000"
+        "stdDeductionTable": {"joint": 1605000, "single": 800000, "hoh": 1120000, "separate": 800000},
+        "nonwageThreshold": 100000,  # H2 "If you have more than $1,000 of income from sources other than wages"
+        "nonwageUnit": 100000,       # H2 "by one for each $1,000 of nonwage income"
+        "copyAbove": 14,             # H2 "If you claim more than 14 allowances, your employer must send a copy ..."
+    }
+
+
+# 21.3.5 Form NJ-W4 wage chart (H4 page 1, Instruction A, "WAGE CHART"; research 39 5.1). Data only. 2026: H4, the 1-21
+# form in force; 2027: carried over (no newer NJ-W4), provisional item 25. Bands in cents, both ends included; the
+# printed "0 / 10,000", "10,001 / 20,000", ... "80,001 / 90,000", "OVER 90,000".
+def _nj_wage_chart():
+    bands = [[0, 1000000]] + [[k * 1000000 + 100, (k + 1) * 1000000] for k in range(1, 9)] + [[9000001, None]]
+    cells = ["BBBBBBBBBB", "BBBBCCCCCC", "BBBAADDDDD", "BBAAAAAEEE", "BCAAAAAEEE",
+             "BCDAAAEEEE", "BCDAAEEEEE", "BCDEEEEEEE", "BCDEEEEEEE", "BCDEEEEEEE"]
+    return {"bands": bands, "cells": cells}
+
+
 def _paycheck_params(year):
     nys = {k: _ny_table(t) for k, t in _NYS_TEXT[year].items()}
     return {
@@ -3419,7 +3449,9 @@ def _paycheck_params(year):
                     "nonresidentRate": 5,            # thousandths, K14 / K13
                     "nonresidentLines": {n: _yonkers_nr_table(t) for n, t in _YNR_TEXT.items()}},
         "nj": {"allowance": {n: _cents(v) for n, v in _NJ_ALLOWANCE.items()},
-               "rates": {k: _nj_table(t) for k, t in _NJ_TEXT.items()}},
+               "rates": {k: _nj_table(t) for k, t in _NJ_TEXT.items()},
+               "wageChart": _nj_wage_chart()},
+        "ny": {"it2104Worksheet": _it2104_worksheet()},
     }
 
 

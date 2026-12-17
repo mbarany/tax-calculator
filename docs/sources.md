@@ -4,7 +4,7 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 
 - Ids are the short ids used in the research files and in `src/engine.js` comments (for example `RP25-32`, `I2441-26D`). A trailing `D` means an IRS draft. "Other ids" lists other spellings of the same document used in `src/engine.js`, `tests/` or other research files.
 - "Research" is the research file number (`docs/research/NN-*.md`) that quotes or cites the document.
-- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21, 23, 24, 25 and 28 on 2026-12-10, files 29 and 31 on 2026-12-12, file 32 on 2026-12-13, files 33 and 34 on 2026-12-14, files 35, 36 and 37 on 2026-12-15, file 38 on 2026-12-16. Files 26, 27 and 30 cite documents already fetched for earlier files. Ids W1 to W14, N1 to N13 and J1 to J7 are the source ids of research file 29, P1 to P20 those of file 32, E1 to E50 those of file 33 (file 33 gives each E id its id in this table), K1 to K24 those of file 35 (own section below), M1 to M11 those of file 36 (each the same document as a K row; the K row's "Other ids" names it), Q1 to Q3 those of file 37 (Q1 and Q2 are K4 and K5; Q3 has its own row in the research 35 section). V1 to V24 are those of file 38 (twelve are K rows, listed in its own section below; the rest have rows there). A row with both dates was fetched again for a later file.
+- Fetched: research files 01 to 13 fetched their sources on 2026-12-09, files 14 to 21, 23, 24, 25 and 28 on 2026-12-10, files 29 and 31 on 2026-12-12, file 32 on 2026-12-13, files 33 and 34 on 2026-12-14, files 35, 36 and 37 on 2026-12-15, files 38 and 39 on 2026-12-16. Files 26, 27 and 30 cite documents already fetched for earlier files. Ids W1 to W14, N1 to N13 and J1 to J7 are the source ids of research file 29, P1 to P20 those of file 32, E1 to E50 those of file 33 (file 33 gives each E id its id in this table), K1 to K24 those of file 35 (own section below), M1 to M11 those of file 36 (each the same document as a K row; the K row's "Other ids" names it), Q1 to Q3 those of file 37 (Q1 and Q2 are K4 and K5; Q3 has its own row in the research 35 section). V1 to V24 are those of file 38 (twelve are K rows, listed in its own section below; the rest have rows there). H1 to H6 are those of file 39, each an earlier row fetched again (own section below). A row with both dates was fetched again for a later file.
 - Some IRS `irs-pdf` URLs serve whichever edition is newest. When a newer year replaced the one a row is for, the row points at the `irs-prior` copy (for example `F1040-25`, `F8960-25`, `P596-25`).
 - Tax year: the year the document is for. "current text" is a statute or rule read as in force on the fetch date. "current" is a web page without a year. "n/a" is a bill or law cited for its history, not for a number.
 - Only government documents are listed. Third-party calculators surveyed in research files 06 and 21 are not sources of any number.
@@ -401,13 +401,13 @@ Ids K1 to K24 are the ids of `docs/research/35-employer-withholding-methods-and-
 | K13 | Y31, V21 | NY Dept. of Taxation and Finance | NYS-50-T-Y (1/27), web edition | 2027 | https://www.tax.ny.gov/forms/publications/wt/nys50-t-y.htm | 35, 38 | 2026-12-15, 2026-12-16 |
 | K14 | Y32 | NY Dept. of Taxation and Finance | NYS-50-T PDFs (1/26 editions, comparison) | 2026 | https://www.tax.ny.gov/pdf/publications/withholding/nys50_t_nys.pdf (also nys50_t_nyc.pdf, nys50_t_y.pdf) | 35 | 2026-12-15 |
 | K15 | M9, V18 | NY Dept. of Taxation and Finance | NYS-50 (2026), Employer's Guide, web edition | 2026 | https://www.tax.ny.gov/forms/publications/wt/nys50.htm | 35, 36, 38 | 2026-12-15, 2026-12-16 |
-| K16 | Y28, M6, V16 | NY Dept. of Taxation and Finance | IT-2104 fill-in, current forms path (PDF title "Tax Year 2027") | 2027 | https://www.tax.ny.gov/pdf/current_forms/it/it2104_fill_in.pdf | 35, 36, 38 | 2026-12-15, 2026-12-16 |
-| K17 | Y28, M7, V17 | NY Dept. of Taxation and Finance | IT-2104-I web page ("2027 Form IT-2104-I") | 2027 | https://www.tax.ny.gov/forms/current-forms/it/it2104i.htm | 35, 36, 38 | 2026-12-15, 2026-12-16 |
-| K18 |  | NY Dept. of Taxation and Finance | IT-2104-I PDF, current and 2026 paths (identical, 2026 edition) | 2026 | https://www.tax.ny.gov/pdf/current_forms/it/it2104i.pdf<br>https://www.tax.ny.gov/pdf/2026/inc/it2104i_2026.pdf | 35 | 2026-12-15 |
+| K16 | Y28, M6, V16, H1 | NY Dept. of Taxation and Finance | IT-2104 fill-in, current forms path (PDF title "Tax Year 2027") | 2027 | https://www.tax.ny.gov/pdf/current_forms/it/it2104_fill_in.pdf | 35, 36, 38, 39 | 2026-12-15, 2026-12-16 |
+| K17 | Y28, M7, V17, H2 | NY Dept. of Taxation and Finance | IT-2104-I web page ("2027 Form IT-2104-I") | 2027 | https://www.tax.ny.gov/forms/current-forms/it/it2104i.htm | 35, 36, 38, 39 | 2026-12-15, 2026-12-16 |
+| K18 | H3 | NY Dept. of Taxation and Finance | IT-2104-I PDF, current and 2026 paths (identical, 2026 edition) | 2026 | https://www.tax.ny.gov/pdf/current_forms/it/it2104i.pdf<br>https://www.tax.ny.gov/pdf/2026/inc/it2104i_2026.pdf | 35, 39 | 2026-12-15, 2026-12-16 |
 | K19 | M8 | NY Dept. of Taxation and Finance | IT-2104.1 (12/24), Certificate of Nonresidence and Allocation of Withholding Tax | current | https://www.tax.ny.gov/pdf/current_forms/it/it2104_1_fill_in.pdf | 35, 36 | 2026-12-15 |
 | K20 | Y27 | NY Dept. of Taxation and Finance | NY withholding forms index | current | https://www.tax.ny.gov/forms/withholding_cur_forms.htm | 35 | 2026-12-15 |
-| K21 | Y41, M10, V22 | NJ Division of Taxation | NJ-W4 (1-21) | current | https://www.nj.gov/treasury/taxation/pdf/current/njw4.pdf | 35, 36, 38 | 2026-12-15, 2026-12-16 |
-| K22 | Y42, M11, V23 | NJ Division of Taxation | NJ-WT (September 2025) | current | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | 35, 36, 38 | 2026-12-15, 2026-12-16 |
+| K21 | Y41, M10, V22, H4 | NJ Division of Taxation | NJ-W4 (1-21) | current | https://www.nj.gov/treasury/taxation/pdf/current/njw4.pdf | 35, 36, 38, 39 | 2026-12-15, 2026-12-16 |
+| K22 | Y42, M11, V23, H5 | NJ Division of Taxation | NJ-WT (September 2025) | current | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | 35, 36, 38, 39 | 2026-12-15, 2026-12-16 |
 | K23 |  | NJ Division of Taxation | New Jersey Withholding Rate Tables (on and after October 1, 2020) | current | https://www.nj.gov/treasury/taxation/pdf/withholdingtables.pdf | 35 | 2026-12-15 |
 | K24 |  | NJ Division of Taxation | NJ-165, Employee's Certificate of Nonresidence in New Jersey | current | https://www.nj.gov/treasury/taxation/pdf/current/nj165.pdf | 35 | 2026-12-15 |
 | Q3 | K1 (web edition) | IRS | Publication 15-T (2027), web edition ("For use in 2027"): the Form W-4 "Step 3." paragraph, Worksheet 1A lines 3a to 3c, "Electronic Substitute to Form W-4" | 2027 | https://www.irs.gov/publications/p15t | 37 | 2026-12-15 |
@@ -429,7 +429,20 @@ Source ids V1 to V24 of `research/38`. V1 to V4 and V16 to V23 are K rows above 
 | V13 |  | U.S. Code (Cornell LII mirror) | IRC section 3402, income tax collected at source | current text | https://www.law.cornell.edu/uscode/text/26/3402 | 38 | 2026-12-16 |
 | V14 |  | U.S. Code (Cornell LII mirror) | IRC section 6682, false information with respect to withholding | current text | https://www.law.cornell.edu/uscode/text/26/6682 | 38 | 2026-12-16 |
 | V15 |  | IRS | Schedule 2 (Form 1040) 2026 ("Created 4/27/26") | 2026 | https://www.irs.gov/pub/irs-pdf/f1040s2.pdf | 38 | 2026-12-16 |
-| V24 |  | NJ Division of Taxation | Form W-4 and NJ-W-4 page ("Last Updated: Wednesday, 05/28/25") | current | https://www.nj.gov/treasury/taxation/njit29.shtml | 38 | 2026-12-16 |
+| V24 | H6 | NJ Division of Taxation | Form W-4 and NJ-W-4 page ("Last Updated: Wednesday, 05/28/25") | current | https://www.nj.gov/treasury/taxation/njit29.shtml | 38, 39 | 2026-12-16 |
+
+## State allowances on a new form (research 39)
+
+Source ids H1 to H6 of `research/39`. Each is an earlier row fetched again on 2026-12-16 (its "Other ids" names the H id): H1 = K16, H2 = K17, H3 = K18, H4 = K21, H5 = K22, H6 = V24. No new document. The load-bearing quotes (the IT-2104 worksheet lines and "Do not claim more total allowances than you are entitled to", the IT-2104 certification, the NJ-W4 wage chart) were fetched a second time the same day and matched (`research/39` section 11).
+
+| Id | Same as | Title | Tax year | URL | Research | Fetched |
+|---|---|---|---|---|---|---|
+| H1 | K16 | IT-2104 fill-in (PDF title "Tax Year 2027") | 2027 | https://www.tax.ny.gov/pdf/current_forms/it/it2104_fill_in.pdf | 39 | 2026-12-16 |
+| H2 | K17 | IT-2104-I web page ("2027 Form IT-2104-I", "Updated: October 7, 2026") | 2027 | https://www.tax.ny.gov/forms/current-forms/it/it2104i.htm | 39 | 2026-12-16 |
+| H3 | K18 | IT-2104-I (2026) PDF | 2026 | https://www.tax.ny.gov/pdf/2026/inc/it2104i_2026.pdf | 39 | 2026-12-16 |
+| H4 | K21 | NJ-W4 (1-21), with the Instruction A wage chart | current | https://www.nj.gov/treasury/taxation/pdf/current/njw4.pdf | 39 | 2026-12-16 |
+| H5 | K22 | NJ-WT (September 2025) | current | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | 39 | 2026-12-16 |
+| H6 | V24 | Form W-4 and NJ-W-4 page ("Last Updated: Wednesday, 05/28/25") | current | https://www.nj.gov/treasury/taxation/njit29.shtml | 39 | 2026-12-16 |
 
 ## Checked and not published on 2026-12-09, 2026-12-10, 2026-12-12, 2026-12-13, 2026-12-14, 2026-12-15 and 2026-12-16
 
@@ -461,4 +474,5 @@ These returned HTTP 404. New York 2026 values rest on statute, withholding table
 | Social Security Administration contribution and benefit base (HTTP 403 to the fetch tools, not 404) | https://www.ssa.gov/oact/cola/cbb.html | 33 |
 | IT-2104 (2027) and IT-2104-I (2027) at the year path, and the IT-2104-I link printed on the 2027 form (the form and the web instructions are posted at the current-forms paths, rows K16, K17) | https://www.tax.ny.gov/pdf/2027/inc/it2104_2027_fill_in.pdf, https://www.tax.ny.gov/pdf/2027/inc/it2104i_2027.pdf, https://www.tax.ny.gov/r/it2104i-2027 | 35 |
 | New Jersey employer withholding index pages | https://www.nj.gov/treasury/taxation/businesses/withholding/index.shtml, https://www.nj.gov/treasury/taxation/employer-withholding.shtml | 35 |
+| N.J.S.A. 54A:7-1 (New Jersey withholding exemptions) at the New Jersey Legislature (the statutes app serves no section text; the statutes path returns 404) | https://lis.njleg.state.nj.us, https://www.njleg.state.nj.us/statutes | 39 |
 | IRC 3402 and 6682 at the official U.S. Code site (read from the Cornell LII mirror instead, rows V13, V14); New York Tax Law 671 and 685 at nysenate.gov (HTTP 403 to the fetch, not 404) | uscode.house.gov, title 26 sections 3402 and 6682; nysenate.gov, Tax Law sections 671 and 685 (exact URLs not recorded in `research/38`) | 38 |

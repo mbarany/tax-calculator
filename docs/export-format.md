@@ -130,15 +130,15 @@ Added with the W-4 helper (format 1, added fields only). The pay stub entries ar
 | `you.paystub.withheldPerCheck.fed`, `you.paystub.withheldPerCheck.ny`, `you.paystub.withheldPerCheck.nyc`, `you.paystub.withheldPerCheck.yonkers`, `you.paystub.withheldPerCheck.nj`, `spouse.paystub.withheldPerCheck.fed`, `spouse.paystub.withheldPerCheck.ny`, `spouse.paystub.withheldPerCheck.nyc`, `spouse.paystub.withheldPerCheck.yonkers`, `spouse.paystub.withheldPerCheck.nj` | money | Income tax taken out of the latest regular paycheck, per tax | empty |
 | `withholdingPlan.extraShareA` | number, 0 to 1 | Joint only: your share of each extra amount when both of you add to the same tax (`1` all on you, `0` all on your spouse). The page shows it as "Split by pay", "All on you", "All on your spouse" or a percentage you choose. A value above 1 is kept as typed; the calculation caps it at 1 and says so. | empty (split by pay) |
 
-The page sends a pay stub only for someone who works, and only the taxes that can apply to that person's job and home; entries for other taxes stay in the file and are restored when they apply again. `withholdingPlan.extraShareA` is sent only for a joint return with two people working and some pay stub entry.
+**Since 2026-12-16 the page no longer shows or sends the pay stub fields** (the "Optional: fix the rest of <year> too" fold was removed, `docs/spec.md` 20.8.5). They keep their meaning in this format: a file with them imports without error, they are kept in saved data, and the page writes them back to the next export file exactly as they were. Before that date the page sent a pay stub only for someone who works, and only the taxes that can apply to that person's job and home. `withholdingPlan.extraShareA` is still read and written; it feeds only the plan for next year now.
 
-With the first plan for next year (`docs/spec.md` section 18), `frequency`, `payPerCheck` and `withheldPerCheck` also fed that plan. Since the simple plan (section 20) every pay stub entry feeds only the "Optional: fix the rest of the year too" fold, for the selected year, and a person gets a pay stub there only when some entry other than `frequency` holds a value. A file whose only pay stub entry for a person is `frequency` (written while it was the plan's first question) imports it into "How often paid", sends nothing until another box is filled, and exports it unchanged (section 20.8.5 S22a). Added with the plan for next year (format 1, added fields only; a file without them imports exactly as before, and a page from before them skips them as unknown fields and lists them):
+With the first plan for next year (`docs/spec.md` section 18), `frequency`, `payPerCheck` and `withheldPerCheck` also fed that plan. From the simple plan (section 20) until 2026-12-16 every pay stub entry fed only the "Optional: fix the rest of the year too" fold; since then none is sent (see above), and every one, `frequency` included, is kept and exported unchanged. Added with the plan for next year (format 1, added fields only; a file without them imports exactly as before, and a page from before them skips them as unknown fields and lists them):
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
 | `you.nextYear.checksBeforeChange` / `spouse.nextYear.checksBeforeChange` | whole number | Paychecks next year paid before the new form starts | empty (0) |
 
-Since the simple plan for next year (`docs/spec.md` section 20), `nextYear.checksBeforeChange` is kept in the file and restored, but no longer sent: the plan counts every paycheck from the first one. The pay stub fields above keep their meaning and now feed only "Optional: fix the rest of <year> too" (the catch-up). `withholdingPlan.extraShareA` keeps its meaning and feeds both the catch-up and the plan.
+Since the simple plan for next year (`docs/spec.md` section 20), `nextYear.checksBeforeChange` is kept in the file and restored, but no longer sent: the plan counts every paycheck from the first one. The pay stub fields above keep their meaning and are kept the same way since the catch-up was removed (2026-12-16). `withholdingPlan.extraShareA` keeps its meaning and feeds the plan.
 
 ### Plan for next year: `you.nextYear` and `spouse.nextYear`
 
@@ -180,6 +180,20 @@ Added with the new forms worked out by the page (`docs/spec.md` section 21.8; fo
 
 A file without it, and saved data from before it, load as `"current"`; a value other than the two is skipped and listed, and the year loads as `"current"`. It is never sent to the calculation: the plan's numbers depend only on what the boxes hold. The "suggested" marks the button puts under the boxes are not saved or exported.
 
+### Plan for next year, amounts besides pay: `nextYear`, `you.nextYear` and `spouse.nextYear`
+
+Added with the donations slider and the pre-tax amount sliders of the plan for next year (`docs/spec.md` 20.8.9; format 1, added fields only). Each is the amount expected in the next year, written only when it differs from its default: this year's entry, held to the next year's limit for the dependent care FSA and the HSA (the 401(k) and health FSA default to the entry unchanged).
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `nextYear.donations` | money | Donations to charity expected in the next year, for the household | empty (this year's `donations`) |
+| `you.nextYear.k401` / `spouse.nextYear.k401` | money | 401(k) contributions expected in the next year | empty (this year's `k401`, held to the next year's limit) |
+| `you.nextYear.healthFsa` / `spouse.nextYear.healthFsa` | money | Health FSA expected in the next year | empty (this year's `healthFsa`, held to the next year's limit) |
+| `nextYear.dcfsa.amount` | money | Dependent care FSA expected in the next year, on the same person as `dcfsa.from` | empty (this year's `dcfsa.amount`, held to the next year's limit) |
+| `you.nextYear.hsa` / `spouse.nextYear.hsa` | money | HSA from paycheck expected in the next year | empty (this year's `hsa`, held to the next year's limit) |
+
+A file without them, and saved data from before them, load as empty: the plan uses this year's amounts (held to the limits). An amount above the next year's limit is kept as written, and the plan uses the limit.
+
 ### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
 
 Added with the "Less common situations" section (format 1, added fields only). Each person's own in every filing status (unlike `withheld`, which is the household total). A file without them imports exactly as before. A page from before them skips them as unknown fields and lists them.
@@ -209,7 +223,8 @@ The names follow the input the page sends to the calculation (`spouses[0]` is `y
 - `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group. At a New York home, `age4to5` of the `under6` children are sent at age 4 and the rest at age 3.
 - `home` becomes the calculation's `home` (left out for `"NJ"`). `workInYonkers` is sent as `true` only when it is used.
 - `withheld` is the household total; the calculation gets it on the first person. With `"separate"` it is your own, and `spouse.withheld` goes on the second person.
-- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names (except `formsMode`, which is never sent), with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
+- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names (except `formsMode`, which is never sent, and `k401`, `healthFsa` and `hsa`, which replace the person's own amounts in the next-year call, 20.3 rule I9), with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
+- `nextYear.donations` and `nextYear.dcfsa.amount` replace the next-year call's `donations` and `dcfsa.amount` (`docs/spec.md` 20.3 rule I9).
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.
 - `allocation.*Share*` are the calculation's own names; the page shows and saves them as percentages.

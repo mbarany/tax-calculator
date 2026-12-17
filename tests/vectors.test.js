@@ -4049,7 +4049,8 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     'Form W-4 for 2027 is a draft',
     'IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used',
     'New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used',
-    'Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form'
+    'Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form',
+    'Form NJ-W4 wage chart for 2027 not published; the chart on the 1-21 form is used'
   ]);
   check('2025 has no provisionalItems', P[2025].provisionalItems, undefined);
   check('2026 has no provisionalItems', P[2026].provisionalItems, undefined);
@@ -4919,6 +4920,38 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       const saved = P[2027].paycheck.fed.w4Step3; delete P[2027].paycheck.fed.w4Step3;
       try { check('21.3.2 no function reads w4Step3', JSON.stringify(E.computeTaxes(JSON.parse(JSON.stringify(hh)))), withGroup); }
       finally { P[2027].paycheck.fed.w4Step3 = saved; }
+    }
+    // 21.3.5 (State allowances 6): the IT-2104 worksheet figures (research/39 H2 for 2027, H3 page 4 for 2026) and the NJ-W4 wage
+    // chart (H4, 2027 carried over), in cents, exactly as the spec's tables give them.
+    const WORKSHEET = { perSmallCredit: 1, perLargeCredit: 3, nycSchool: 2, hohOneJob: 2, unit: 100000,
+      stdDeductionTable: { joint: 1605000, single: 800000, hoh: 1120000, separate: 800000 }, nonwageThreshold: 100000, nonwageUnit: 100000, copyAbove: 14 };
+    const CHART = {
+      bands: [[0, 1000000], [1000100, 2000000], [2000100, 3000000], [3000100, 4000000], [4000100, 5000000], [5000100, 6000000],
+        [6000100, 7000000], [7000100, 8000000], [8000100, 9000000], [9000001, null]],
+      cells: ['BBBBBBBBBB', 'BBBBCCCCCC', 'BBBAADDDDD', 'BBAAAAAEEE', 'BCAAAAAEEE', 'BCDAAAEEEE', 'BCDAAEEEEE', 'BCDEEEEEEE', 'BCDEEEEEEE', 'BCDEEEEEEE'] };
+    for (const y of [2026, 2027]) {
+      same(`21.3.5 it2104Worksheet ${y}`, P[y].paycheck.ny, { it2104Worksheet: WORKSHEET });
+      same(`21.3.5 wageChart ${y}`, P[y].paycheck.nj.wageChart, CHART);
+      check(`21.3.5 nj tables unchanged ${y}`, Object.keys(P[y].paycheck.nj).sort().join(','), 'allowance,rates,wageChart');
+    }
+    check('21.3.5 the two worksheets are separate objects', P[2026].paycheck.ny.it2104Worksheet === P[2027].paycheck.ny.it2104Worksheet, false);
+    check('21.3.5 the two charts are separate objects', P[2026].paycheck.nj.wageChart === P[2027].paycheck.nj.wageChart, false);
+    check('21.3.5 the Rate A to E tables are still the same in both years', P[2026].paycheck.nj.rates === P[2027].paycheck.nj.rates, true);
+    check('21.3.5 every chart row has ten letters A to E', CHART.cells.every(r => /^[A-E]{10}$/.test(r)), true);
+    // Data only: no function reads them. The same households give the same result with both groups removed.
+    {
+      const hhs = [
+        { year: 2027, filingStatus: 'joint', home: 'NYC', spouses: [{ salary: 95000, workState: 'NY', nextYear: { paychecks: 26, w4: { status: 'joint' }, it2104: { status: 'married', line1: 7, line2: 2 } } },
+          { salary: 0, workState: 'none' }], dependents: [{ age: 2 }, { age: 8 }], childcare: 10000 },
+        { year: 2027, filingStatus: 'joint', home: 'NJ', spouses: [{ salary: 300000, workState: 'NJ', nextYear: { paychecks: 26, w4: { status: 'joint' }, njw4: { filingBox: 2, rate: 'C' } } },
+          { salary: 15000, workState: 'NJ', nextYear: { paychecks: 26, w4: { status: 'joint' }, njw4: { filingBox: 2 } } }], dependents: [{ age: 8 }] }];
+      for (const hh of hhs) {
+        const withGroups = JSON.stringify(E.computeTaxes(JSON.parse(JSON.stringify(hh))));
+        const savedNy = P[2027].paycheck.ny, savedChart = P[2027].paycheck.nj.wageChart;
+        delete P[2027].paycheck.ny; delete P[2027].paycheck.nj.wageChart;
+        try { check(`21.3.5 no function reads it2104Worksheet or wageChart (${hh.home})`, JSON.stringify(E.computeTaxes(JSON.parse(JSON.stringify(hh)))), withGroups); }
+        finally { P[2027].paycheck.ny = savedNy; P[2027].paycheck.nj.wageChart = savedChart; }
+      }
     }
   }
 }
