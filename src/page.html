@@ -1806,6 +1806,49 @@
       var full = Math.round(agi * 100) <= limit ? nc * G.perChild + no * G.perOtherDependent : 0;
       out.byPerson[i] = { carry: carry, amount: carry ? full : 0, nc: nc, no: no, deps: ds.length, agi: agi, limit: limit };
     });
+    // Near zero 1, 21.3.1 steps 8 and 9, per return: K (cents), the child credits the return expects; M (dollars), the extra
+    // Medicare taken out above what the return owes; carrier, the person who carries Step 3 (null: nobody on the return works).
+    out.byReturn = (separate ? [0, 1] : [0]).map(function (r) {
+      var v = (separate ? res.returns && res.returns[r] && res.returns[r].values : res.values) || {}, n = function (k) { return Number(v[k]) || 0; };
+      var c = carriers.filter(function (i) { return !separate || i === r; })[0];
+      return { r: r, carrier: c === undefined ? null : c, K: 100 * (n('fed_ctc_nonrefundable') + n('fed_actc')),
+        M: Math.max(0, n('fed_addl_medicare_withheld') - n('fed_addl_medicare')) };
+    });
+    return out;
+  }
+  // 21.3.1 step 11 (Near zero 1 to 3): the Step 3 each carrier gets, in whole dollars, by person. x: X' with every box as step 1
+  // leaves it; s: nxStep3Plan of it. From A (the printed amount) up to U = max(A, K), the largest v whose call still leaves the
+  // federal balance at or below -M; b(v) never falls as v rises, so halving finds it. Separate returns share each call.
+  function nxStep3Search(x, s) {
+    var E = root.TaxEngine, out = {}, live = [];
+    s.people.forEach(function (i) { out[i] = s.byPerson[i].amount / 100; });
+    var run = function () {
+      var y = JSON.parse(JSON.stringify(x));
+      s.people.forEach(function (i) { var ny = y.spouses[i].nextYear; if (ny && ny.w4) ny.w4.step3 = out[i]; });
+      try { return E.computeTaxes(y).nextYearPlan; } catch (e) { return null; }
+    };
+    var fedOf = function (plan, r) { return plan && plan.returns && plan.returns[r] && plan.returns[r].fed; };
+    var room = s.byReturn.some(function (R) { var b = R.carrier === null ? null : s.byPerson[R.carrier]; return b && b.carry && R.K > b.amount; });
+    if (!room) return out;   // U = A everywhere: the printed amount, no call needed
+    var plan0 = run();
+    s.byReturn.forEach(function (R) {
+      var i = R.carrier, f = fedOf(plan0, R.r);
+      if (i === null || !s.byPerson[i].carry) return;
+      var ny = x.spouses[i].nextYear;
+      if (!ny || !ny.w4 || !f || f.route !== 'EXACT' || f.balance === null || f.balance > -R.M) return;
+      var lo = out[i], hi = Math.max(s.byPerson[i].amount, R.K) / 100 + 1;   // lo meets the test, hi (U + 1) is out of range
+      if (hi - lo > 1) live.push({ i: i, r: R.r, M: R.M, lo: lo, hi: hi });
+    });
+    while (live.length) {
+      live.forEach(function (L) { out[L.i] = Math.floor((L.lo + L.hi) / 2); });
+      var plan = run();
+      live.forEach(function (L) {
+        var f = fedOf(plan, L.r), mid = out[L.i];
+        if (f && f.balance !== null && f.balance <= -L.M) L.lo = mid; else L.hi = mid;
+        out[L.i] = L.lo;
+      });
+      live = live.filter(function (L) { return L.hi - L.lo > 1; });
+    }
     return out;
   }
   // ---------- New forms worked out by the page (docs/spec.md section 21) ----------
@@ -1869,12 +1912,8 @@
   function nxFill() {
     flushSplit();   // separate returns: every dependent's claimant settled before Step 3 counts them (21.3.1 step 1)
     var input = gatherBaseInput(), tagged = {};
-    // 21.3.1: Step 3 from a next-year call on the boxes as they stand; by NY2 its fed_agi does not depend on them.
-    var X = gatherInput(), x = w4NextInput(X), step3 = null;
-    if (x) { try { step3 = nxStep3Plan(x, root.TaxEngine.computeTaxes(JSON.parse(JSON.stringify(x))), w4NextParams(X)); } catch (e) { step3 = null; } }
     w4People(input).forEach(function (i) {
       var e = nxPlainEntries(input, i);
-      if (own(e, 'w4-step3') && step3 && step3.byPerson[i] && step3.byPerson[i].amount > 0) e['w4-step3'] = formatMoneyInput(step3.byPerson[i].amount / 100);
       Object.keys(e).forEach(function (k) {
         var id = 's' + i + '-nx-' + k, wasTagged = nxSuggested[id];
         // A status 21.3 leaves for the person to pick gets no tag, and a pick they made stays (B1, B4).
@@ -1893,6 +1932,14 @@
       var b = nxOtherFromWithheld(input, i);
       if (b) { setField(id, b.answer); nxMarkValid(id); tagged[id] = true; basis[id] = b; }
       else if (nxSuggested[id]) setField(id, '');
+    });
+    // 21.3.1 (Near zero 1): Step 3 last in step 1, from a next-year call on the boxes just written (Step 3 still 0): its fed_agi,
+    // K and M do not depend on the boxes (NY2); then the probe calls of step 10 give the amount of step 11.
+    var X = gatherInput(), x = w4NextInput(X), step3 = null, amounts = null;
+    if (x) { try { step3 = nxStep3Plan(x, root.TaxEngine.computeTaxes(JSON.parse(JSON.stringify(x))), w4NextParams(X)); } catch (e) { step3 = null; } }
+    if (step3) amounts = nxStep3Search(x, step3);
+    w4People(input).forEach(function (i) {
+      if (amounts && amounts[i] > 0 && tagged['s' + i + '-nx-w4-step3']) setField('s' + i + '-nx-w4-step3', formatMoneyInput(amounts[i]));
     });
     nxSuggested = tagged;
     nxOtherBasis = basis;
@@ -5348,7 +5395,8 @@
           (reason && t.reason !== 'NONE' ? ' ' + reason(k) : ''));
       } else if (t.status === 'OVER_WITHHELD') {
         var extra = fmtMoney(-t.balance);
-        lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms above.'
+        if (k === 'fed' && t.reason === 'NO_EXTRA_ON_FORM' && nxNewMode()) lines.push(nxFedOverText(nx, e));
+        else lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms above.'
           : t.reason === 'NO_EXTRA_ON_FORM' ? (nxNewMode() ? 'the new form already takes out about ' + extra + ' more than needed, which comes back when you file. ' +
             'Copying your current forms instead, or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'
             : 'your form has no extra amount to lower, so the ' + extra + ' comes back when you file.')
@@ -5631,17 +5679,46 @@
     if (!t || !nxFieldShown(input, i, 'w4-step3') || nxEntryValue('w4-step3', val(id)) !== 'empty') return '';
     return '<p class="hint nx-step3-why" data-nx-why="' + id + '">' + escapeHtml(t) + '</p>';
   }
-  // The first sentence that applies: no dependent on the person's return, or total income above the form's limit. '' otherwise.
+  // 21.3.1 for return r of the shown plan, in dollars: A (printed), K (expected credits), M (extra Medicare), U = max(A, K), and S, the
+  // Step 3 the carrier's box holds (the step 11 amount after a press). null when nobody on r carries Step 3.
+  function nxStep3Return(nx, r) {
+    var s = nx && nx.step3, R = s && s.byReturn && s.byReturn[r], b = R && R.carrier !== null ? s.byPerson[R.carrier] : null;
+    if (!b || !b.carry) return null;
+    var ny = nx.input.spouses[R.carrier].nextYear, v = ny && ny.w4 ? ny.w4.step3 : 0;
+    var A = b.amount / 100, K = R.K / 100;
+    return { r: r, i: R.carrier, A: A, K: K, M: R.M, U: Math.max(A, K), S: typeof v === 'number' ? v : v === undefined ? 0 : null };
+  }
+  // R9 (d) and M5's "the most": one dollar more on Step 3 leaves the federal balance above -M (21.3.1 step 11). Checked with one call,
+  // so a box the person changed after the press is never described as the most.
+  function nxStep3IsMost(nx, q) {
+    try {
+      var y = JSON.parse(JSON.stringify(nx.input));
+      y.spouses[q.i].nextYear.w4.step3 = q.S + 1;
+      var f = root.TaxEngine.computeTaxes(y).nextYearPlan.returns[q.r].fed;
+      return f.balance !== null && f.balance > -q.M;
+    } catch (e) { return false; }
+  }
+  // The return person i files on, in the plan's order.
+  function nxReturnOf(nx, i) { return nx.step3 && nx.step3.status === 'separate' ? i : 0; }
+  // The first sentence that applies (R14, changed by Near zero 6): no dependent on the person's return; above the form's limit, the
+  // credits are $0, or the forms need an extra amount, or only extra Medicare comes back. '' otherwise.
   function nxStep3Text(nx, i) {
     var s = nx && nx.step3, b = s && s.byPerson[i];
     if (!b || !b.carry) return '';
     if (!b.deps) return s.status === 'separate' ? 'Step 3 is empty because no dependents entered on this page are claimed on ' + nxPersons(nx.input, i) + ' return.'
       : 'Step 3 is empty because no dependents are entered on this page.';
-    if (Math.round(b.agi * 100) > b.limit) return 'Step 3 is empty because the form fills it in only when total income is ' + fmtMoney(b.limit / 100) +
-      ' or less, and this page expects ' + fmtMoney(b.agi) + ' for ' + nx.year + '.';
-    return '';
+    if (Math.round(b.agi * 100) <= b.limit) return '';
+    var r = nxReturnOf(nx, i), q = nxStep3Return(nx, r);
+    if (!q || !(q.K > 0)) return 'Step 3 is empty because at the ' + fmtMoney(b.agi) + ' of total income this page expects for ' + nx.year + ', the credits for your dependents shrink to $0.';
+    var on = s.status === 'separate' ? [i] : s.people, fed = nx.plan && nx.plan.returns[r] && nx.plan.returns[r].fed;
+    var extra = on.some(function (m) { return (w4Money(val('s' + m + '-nx-w4-step4c')) || 0) > 0; }) ||
+      !!(fed && fed.people || []).some(function (f) { return f.write !== null && f.write !== undefined; });
+    if (extra) return 'Step 3 is empty because your forms need an extra amount on Step 4(c) to cover your federal tax; putting the ' + fmtMoney(q.K) +
+      ' of credits this page expects for your dependents on Step 3 would only make that extra larger by the same amount.';
+    return 'Step 3 is empty because your forms take out no more federal income tax than needed; what comes back is extra Medicare tax, which Step 3 is not for.';
   }
-  // 21.7 M5 (New forms 16): what each Step 3 amount is based on, per person who carries it with at least one dependent.
+  // 21.7 M5 (New forms 16, changed by Near zero 6): what each Step 3 amount is based on, per person who carries it with at least one
+  // dependent. Above the income limit: the amount the page put on Step 3 and the credits it expects; nothing when Step 3 is empty.
   function nxStep3Notes(nx) {
     var s = nx && nx.step3, out = [];
     if (!s) return out;
@@ -5649,13 +5726,40 @@
     s.people.forEach(function (i) {
       var b = s.byPerson[i];
       if (!b || !b.carry || !b.deps) return;
+      var joint = s.status === 'joint' && s.people.length === 2 ? ' It goes on ' + nxPersons(x, i) + ' form, the higher-paid job, and the other form leaves Step 3 empty.' : '';
+      if (Math.round(b.agi * 100) > b.limit) {
+        var q = nxStep3Return(nx, nxReturnOf(nx, i));
+        if (!q || !(q.S > 0)) return;
+        var put = q.S === q.K ? ' The page puts all of it on Step 3.'
+          : q.S < q.K && q.S > q.A && nxStep3IsMost(nx, q) ? ' The page puts ' + fmtMoney(q.S) + ' of it on Step 3, the most that leaves no tax to pay when you file.' : '';
+        out.push('Form W-4 Step 3 for ' + nxPerson(x, i) + ': ' + fmtMoney(q.S) + '. The form prints amounts for ' + plural(b.nc, 'child', 'children') + ' under ' +
+          G.childAgeLimit + ' and ' + plural(b.no, 'other dependent', 'other dependents') + ' only when total income is ' + fmtMoney(b.limit / 100) +
+          ' or less, and this page expects ' + fmtMoney(b.agi) + ' for ' + Y1 + '. Above that the credits for these dependents get smaller but do not stop: this page expects ' +
+          fmtMoney(q.K) + ' of them on your ' + Y1 + ' return, and federal rules let you count on Step 3 the credits you reasonably expect to claim.' + put + joint +
+          ' Other credits, such as the credit for child care, are left out of Step 3.');
+        return;
+      }
       out.push('Form W-4 Step 3 for ' + nxPerson(x, i) + ': ' + plural(b.nc, 'child', 'children') + ' under ' + G.childAgeLimit + ' at ' + fmtMoney(G.perChild / 100) +
         ' each and ' + plural(b.no, 'other dependent', 'other dependents') + ' at ' + fmtMoney(G.perOtherDependent / 100) + ' each, from the dependents entered on this page, ' +
         'as Step 3 of the ' + Y1 + ' form counts them. The form gives these amounts only when total income is ' + fmtMoney(b.limit / 100) + ' or less; this page expects ' +
-        fmtMoney(b.agi) + '.' + (s.status === 'joint' && s.people.length === 2 ? ' It goes on ' + nxPersons(x, i) + ' form, the higher-paid job, and the other form leaves Step 3 empty.' : '') +
+        fmtMoney(b.agi) + '.' + joint +
         ' The form also lets you add other credits to Step 3. The page leaves them out: Step 4(c) is worked out against your tax after every credit, so ' + Y1 + ' still comes out even.');
     });
     return out;
+  }
+  // R9 federal (Near zero 5), "new" mode, OVER_WITHHELD NO_EXTRA_ON_FORM: what comes back and why the plan cannot lower it.
+  function nxFedOverText(nx, e) {
+    var t = e.t, x = -t.balance, sep = nx.step3 && nx.step3.status === 'separate';
+    var head = sep ? 'Federal, ' + (e.r === 0 ? 'your return' : 'your spouse\'s return') + ': ' : 'Federal: ';
+    var q = nxStep3Return(nx, e.r), M = q ? q.M : (nx.step3 && nx.step3.byReturn && nx.step3.byReturn[e.r] ? nx.step3.byReturn[e.r].M : 0);
+    var out = head + (t.projected === 0 ? 'about ' + fmtMoney(x) + ' comes back when you file.' : 'the new forms already take out about ' + fmtMoney(x) + ' more than needed, which comes back when you file.');
+    var m = Math.min(M, x);
+    if (m > 0) out += ' About ' + fmtMoney(m) + ' of it is extra Medicare tax that an employer must take out of pay above $200,000 even when your return owes less of it; ' +
+      'you cannot ask the employer to stop, so it comes back when you file.';
+    if (t.projected === 0) out += ' The new forms take out no federal income tax at all, so nothing more can come off; the rest is credits paid to you when you file.';
+    else if (q && q.U > 0 && q.S === q.U) out += ' Step 3 already holds all the credits for your dependents that this page expects for ' + nx.year + ', so it cannot go higher.';
+    else if (q && q.S > q.A && q.S < q.U && nxStep3IsMost(nx, q)) out += ' One dollar more on Step 3 would leave tax to pay when you file.';
+    return out + ' Claiming other credits on the new form is your own choice, which the page cannot work out for you.';
   }
   // R7: Form IT-2104.1 for a person with a percent box shown. An empty box counts as 100, as the calculation reads it (20.4.1).
   var NX_PCT_PARTS = [['it-nypct', 'Part 1', 'New York', 'the extra amount'], ['it-ykpct', 'Part 3', 'Yonkers', 'the amount to pay']];
@@ -6276,7 +6380,7 @@
     w4ReasonText: function (code, tax) { return W4_REASON_TEXT[code] ? W4_REASON_TEXT[code](tax) : null; }, W4_LINE_TEXT: W4_LINE_TEXT,
     w4WarningInfo: w4WarningInfo, copyW4Totals: copyW4Totals, w4Roles: w4Roles,
     nxPress: nxPress, nxFill: nxFill, nxClearForms: nxClearForms, closeNxReplaceDialog: closeNxReplaceDialog, nxNewMode: nxNewMode,
-    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, nxRealEntry: nxRealEntry, nxStep3Plan: nxStep3Plan, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
+    nxSuggested: function () { return Object.keys(nxSuggested).sort(); }, nxPlainEntries: nxPlainEntries, nxPctLines: nxPctLines, nxRealEntry: nxRealEntry, nxStep3Plan: nxStep3Plan, nxStep3Search: nxStep3Search, nxStep3Text: nxStep3Text, NX_REPLACE_QUESTION: NX_REPLACE_QUESTION,
     w4NextInput: w4NextInput, w4NextRun: w4NextRun, nxPayAt: nxPayAt, nxPercentOf: nxPercentOf, nxChangeText: nxChangeText, nxSlideTo: nxSlideTo, w4NextNow: function () { return w4NextNow; }, W4_CATCHUP_FINE_IDS: W4_CATCHUP_FINE_IDS.slice(),
     SS_IDS: SS_IDS.slice(), SS_TEXT: SS_TEXT, fmtMoneyCents: fmtMoneyCents, NOT_COVERED: NOT_COVERED.slice()
   };

@@ -23,7 +23,7 @@ if (require.main === module && !process.execArgv.some(a => a.startsWith('--max-o
   process.exit(r.status === null ? 1 : r.status);
 }
 const E = require('../../src/engine.js');
-const { generate, NJ_LOW_T, nnStep3, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG } = require('./gen.js');
+const { generate, NJ_LOW_T, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnSearchInit, nnSearchRun } = require('./gen.js');
 const DIAG = require('./diagnoses.js');
 
 // Every file this harness writes goes next to run.js, whatever the working directory (realpath: no symlinked copy).
@@ -167,8 +167,7 @@ function shardMain() {
   const idx = scen.map((s, k) => k).filter(own), mine = idx.map(k => scen[k]);
   const rerunCases = [['invariants', statusInvariantCases(scen)], ['home invariants', homeInvariantCases(scen)],
     ['helper invariant 2', planInvariantCases(scen)], ['ny10 reruns', ny10Reruns(scen).map(r => ({ i: r.i, input: r.x }))],
-    ['social security invariants', ssInvariantCases(scen)], ['next-year invariants', nextInvariantCases(scen)],
-    ['new forms call 0', nfCall0Cases(scen)]]
+    ['social security invariants', ssInvariantCases(scen)], ['next-year invariants', nextInvariantCases(scen)]]
     .map(([what, V]) => [what, V.filter(v => own(v.i))]);
   // Engine: the scenarios, the engineValues calls runInvariants makes on them (recorded), and the reruns.
   const engGroups = [];
@@ -183,6 +182,25 @@ function shardMain() {
   engGroups.push(['engine invariant reruns', RECORD]);
   RECORD = null;
   for (const [what, V] of rerunCases) engGroups.push([`engine ${what}`, V.map(v => [`er:${inputKey(v.input)}`, rerunEngine(v.input)])]);
+  // Form W-4 Step 3 (21.3.1 steps 8 to 11): call 0 and the probe calls of both builds run here, round by round (each
+  // round's inputs depend on the last round's results), and every result is recorded under its input as a rerun.
+  const refDone = [];     // [what, keys, results]: reference results already computed
+  if (nfSelected()) {
+    const ownScen = scen.map((s, k) => (own(k) ? s : { set: '' }));
+    const C0 = nfCall0Cases(ownScen);
+    const recE = what => xs => { const res = xs.map(x => rerunEngine(x)); engGroups.push([`engine ${what}`, xs.map((x, k) => [`er:${inputKey(x)}`, res[k]])]); return res; };
+    const recR = what => xs => {
+      if (!xs.length) return [];
+      const res = runReference(xs, `shard ${i}/${n} ${what}`);
+      refDone.push([`reference ${what}`, xs.map(x => `r:${inputKey(x)}`), res]);
+      return res;
+    };
+    const e0 = recE('new forms call 0')(C0.map(v => v.input)), r0 = recR('new forms call 0')(C0.map(v => v.input));
+    const refW4 = {};
+    runReference(NF_PARAMS.map(x => x.ref), 'reference parameters').forEach((x, k) => { const pth = NF_PARAMS[k].path; if (pth[1] === 'paycheck') refW4[pth[0]] = x.missing ? undefined : x.value; });
+    nfStep3Side(ownScen, C0, e0, y => nnG(E.PARAMS, y), recE('new forms Step 3 probes'));
+    nfStep3Side(ownScen, C0, r0, y => refW4[y], recR('new forms Step 3 probes'));
+  }
   // Reference: the scenarios and the reruns.
   const refGroups = [['reference', mine.map((s, j) => ({ key: `b:${idx[j]}:${inputKey(s.input)}`, input: s.input }))],
     ...rerunCases.map(([what, V]) => [`reference ${what}`, V.map(v => ({ key: `r:${inputKey(v.input)}`, input: v.input }))])];
@@ -199,7 +217,7 @@ function shardMain() {
     fs.writeSync(fd, data); fs.writeSync(fd, '\n');
   };
   try {
-    const groups = [...engGroups.map(([w, l]) => [w, l.length]), ...refGroups.map(([w, l]) => [w, l.length])];
+    const groups = [...engGroups.map(([w, l]) => [w, l.length]), ...refDone.map(([w, l]) => [w, l.length]), ...refGroups.map(([w, l]) => [w, l.length])];
     fs.writeSync(fd, JSON.stringify({ format: SHARD_FORMAT, shard: i, of: n, total: scen.length, sets: SET_FILTER, fingerprint: shardFingerprint(scen), groups }) + '\n');
     for (const [what, list] of engGroups) for (let k = 0; k < list.length; k += REF_CHUNK) {
       const part = list.slice(k, k + REF_CHUNK), results = part.map(x => x[1]);
@@ -208,6 +226,8 @@ function shardMain() {
       if (!util.isDeepStrictEqual(v8.deserialize(data), results)) throw new Error(`${what}: results do not survive serialization`);
       chunk('engine', part.map(x => x[0]), data);
     }
+    // Reference results computed above (Step 3 probes), as runReference returns them.
+    for (const [, keys, res] of refDone) for (let k = 0; k < keys.length; k += REF_CHUNK) chunk('ref', keys.slice(k, k + REF_CHUNK), Buffer.from(JSON.stringify(res.slice(k, k + REF_CHUNK)), 'utf8'));
     // The reference's output text exactly as it wrote it (detail and trace left out: run.js deletes them unread).
     runReferenceChunks(parts.map(p => p.map(x => x.input)), `shard ${i}/${n}`, { REF_RUNNER_SLIM: '1' }, (k, text) => {
       chunk('ref', parts[k].map(x => x.key), Buffer.from(text, 'utf8'));
@@ -216,7 +236,7 @@ function shardMain() {
     fs.closeSync(fd);
   }
   fs.renameSync(tmp, file);
-  console.log(`shard ${i}/${n}: ${[...engGroups, ...refGroups].map(([w, l]) => `${w} ${l.length}`).join(', ')}; wrote ${path.relative(process.cwd(), file)} (${(fs.statSync(file).size / 1e6).toFixed(1)} MB) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  console.log(`shard ${i}/${n}: ${[...engGroups, ...refDone.map(([w, l]) => [w, l]), ...refGroups].map(([w, l]) => `${w} ${l.length}`).join(', ')}; wrote ${path.relative(process.cwd(), file)} (${(fs.statSync(file).size / 1e6).toFixed(1)} MB) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 // Reads one line (without the newline) starting at offset; returns [text, next offset].
 function readLineAt(fd, offset, file) {
@@ -2965,6 +2985,20 @@ function nfCall0Cases(scen) {
   scen.forEach((s, i) => { if (isNyNewSet(s.set) && nnStep3NeedsCall0(s.input)) V.push({ i, input: nnCall0(s.input) }); });
   return V;
 }
+// Steps 1 to 11 for one build (Near zero 1): its own call 0 results (c0res, in C0's order), its own w4Step3 (Gof(year))
+// and its own probe calls (runBatch: inputs -> results, one call per round of the search, every household together).
+// Returns a Map from scenario index to the search state (gen.js nnSearchInit); a call 0 that threw gives { c0Threw }.
+function nfStep3Side(scen, C0, c0res, Gof, runBatch) {
+  const at = new Map(C0.map((v, k) => [v.i, k])), states = new Map();
+  scen.forEach((s, i) => {
+    if (!isNyNewSet(s.set)) return;
+    const k = at.get(i), c0 = k === undefined ? null : c0res[k];
+    if (c0 && c0.error) { states.set(i, { c0Threw: true }); return; }
+    try { states.set(i, nnSearchInit(nnCall0(s.input), Gof(s.input.year), c0)); } catch (e) { states.set(i, { error: String(e.message || e) }); }
+  });
+  nnSearchRun([...states.values()].filter(st => st.jobs), runBatch);
+  return states;
+}
 // 21.3.2 and 18.10.10: the data both builds gain (New forms 16), compared value for value: the engine's from E.PARAMS,
 // the reference's through ref_runner.py ({"__params__": path}); a key a build does not have reads { missing: true }.
 const NF_PARAMS = [2025, 2026, 2027].flatMap(y => [[y, 'paycheck', 'fed', 'w4Step3'], [y, 'provisionalItems']]).map(p => ({ path: p, ref: { __params__: p } }));
@@ -3023,6 +3057,54 @@ const NF_CASES = {
     v1: { fed_agi: 600000 },
     c1: {},
     c2: {}
+  },
+  // Near zero 1 (21.3.1 steps 8 to 11): Step 3 S_r from the search, the next-year values and the federal tax at S_r
+  'spec 21.11 case N5': {
+    input: [[0, 'w4', 'step3', 14900]],
+    v1: { fed_agi: 424000, fed_regular_tax: 78510, fed_ctc_nonrefundable: 14900, fed_actc: 0, fed_addl_medicare: 1566, fed_addl_medicare_withheld: 2016, fed_total_tax: 65176 },
+    c1: { 'returns[0].fed.tax': 63160, 'returns[0].fed.projected': 63610, 'returns[0].fed.balance': -450, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'NO_EXTRA_ON_FORM', 'returns[0].fed.tolerance': 25,
+      'returns[0].nj.status': 'OVER_WITHHELD', 'returns[0].nj.reason': 'NO_EXTRA_ON_FORM', 'returns[0].nj.balance': -3120 },
+    c2: {}
+  },
+  'spec 21.11 case N6': {
+    input: [[0, 'w4', 'step3', 16100]],
+    v1: { fed_agi: 399000, fed_ctc_nonrefundable: 16100, fed_actc: 0, fed_addl_medicare: 1341, fed_addl_medicare_withheld: 1791, fed_total_tax: 57751 },
+    c1: { 'returns[0].fed.tax': 55960, 'returns[0].fed.projected': 56410, 'returns[0].fed.balance': -450, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'NO_EXTRA_ON_FORM' },
+    c2: {}
+  },
+  'spec 21.11 case N7': {
+    input: [[0, 'w4', 'step3', 16050]],
+    v1: { fed_agi: 401000, fed_ctc_nonrefundable: 16050, fed_actc: 0, fed_addl_medicare: 1359, fed_addl_medicare_withheld: 1809, fed_total_tax: 58299 },
+    c1: { 'returns[0].fed.tax': 56490, 'returns[0].fed.projected': 56940, 'returns[0].fed.balance': -450, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'NO_EXTRA_ON_FORM' },
+    c2: {}
+  },
+  'spec 21.11 case N8': {
+    input: [[0, 'w4', 'step3', 4545]],
+    v1: { fed_ctc_nonrefundable: 4550, fed_actc: 0, fed_addl_medicare: 1359, fed_addl_medicare_withheld: 1809, fed_total_tax: 69799 },
+    c1: { 'returns[0].fed.tax': 67990, 'returns[0].fed.projected': 68445, 'returns[0].fed.balance': -455, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'NO_EXTRA_ON_FORM' },
+    c2: {}
+  },
+  // S = A = 0 (b(0) = 632 > -M): B2 writes 23 and 2 dollars (16.7.4 split 586 and 46)
+  'spec 21.11 case N9': {
+    input: [[0, 'w4', 'step3', 0], [1, 'w4', 'step3', 0], [0, 'w4', 'step4c', 23], [1, 'w4', 'step4c', 2]],
+    v1: { fed_agi: 410000, fed_ctc_nonrefundable: 6400, fed_actc: 0, fed_addl_medicare: 1440, fed_addl_medicare_withheld: 1620, fed_total_tax: 70190 },
+    c1: { 'returns[0].fed.tax': 68570, 'returns[0].fed.projected': 67938, 'returns[0].fed.balance': 632, 'returns[0].fed.status': 'INCREASE', 'returns[0].fed.tolerance': 50,
+      'returns[0].fed.people[0].share': 586, 'returns[0].fed.people[1].share': 46, 'returns[0].fed.people[0].write': 2300, 'returns[0].fed.people[1].write': 200, 'returns[0].fed.balanceAfter': -18 },
+    c2: { 'returns[0].fed.balance': -18 }
+  },
+  // married filing separately: each return searched on its own; return B keeps A = K = 2,300 and B2 writes $1
+  'spec 21.11 case N10': {
+    input: [[0, 'w4', 'step3', 2419], [1, 'w4', 'step3', 2300], [1, 'w4', 'step4c', 1]],
+    c1: { 'returns[0].fed.tax': 41556, 'returns[0].fed.projected': 41562, 'returns[0].fed.balance': -6, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'NO_EXTRA_ON_FORM', 'returns[0].fed.tolerance': 25,
+      'returns[1].fed.tax': 2655, 'returns[1].fed.projected': 2652, 'returns[1].fed.balance': 3, 'returns[1].fed.status': 'INCREASE', 'returns[1].fed.balanceAfter': -23 },
+    c2: { 'returns[0].fed.balance': -6, 'returns[1].fed.balance': -23 }
+  },
+  // credit partly refundable: the printed 9,200 kept above K = 7,133; line 3c is 0, nothing taken out
+  'spec 21.11 case N11': {
+    input: [[0, 'w4', 'step3', 9200]],
+    v1: { fed_agi: 40000, fed_regular_tax: 1508, fed_ctc_nonrefundable: 1508, fed_actc: 5625, fed_eitc: 5260, fed_total_tax: -10885 },
+    c1: { 'returns[0].fed.tax': -10885, 'returns[0].fed.projected': 0, 'returns[0].fed.balance': -10885, 'returns[0].fed.status': 'OVER_WITHHELD', 'returns[0].fed.reason': 'NO_EXTRA_ON_FORM' },
+    c2: {}
   }
 };
 function nfPick(x, ks) {
@@ -3048,7 +3130,8 @@ function nfSection(scen, eng, ref, mism) {
   const built = new Set(V.map(v => v.i));
   const G = {}, R = {}, COV = {}, c2m = [];
   let n = 0, a1 = 0, a2 = 0, notBuilt = 0;
-  const KINDS = ['NY10-step3', 'NY10-box', 'NY10-1', 'NY10-2', 'NY10-3', 'NY10-4', 'NY10-5'];
+  const KINDS = ['NY10-step3', 'NY10-box', 'NY10-1', 'NY10-2', 'NY10-3', 'NY10-4', 'NY10-5', 'NY10-6', 'NY10-7', 'NY10-8', 'NY10-9'];
+  const STEP3_KINDS = ['NY10-step3', 'NY10-6', 'NY10-7', 'NY10-8', 'NY10-9'];   // noted per household above, not per call 2
   const note = (side, kind, ok, s, info) => {
     const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null, smallest: null, causes: {} };
     if (ok === null) { o.skipped++; return; }
@@ -3061,26 +3144,90 @@ function nfSection(scen, eng, ref, mism) {
     if (!o.smallest || len < o.smallest.len) o.smallest = Object.assign({ id: s.id, label: s.label, len, input: s.input }, info || {});
   };
   const cov = k => { COV[k] = (COV[k] || 0) + 1; };
-  // Form W-4 Step 3 (21.3.1): each build's own call 1 against the scenario's input
+  // Form W-4 Step 3 (21.3.1 steps 1 to 11): each build's own call 0, its own w4Step3 and its own probe calls give its own
+  // call 1, which must be the scenario's input (NY10-step3); items 6 to 9 of 21.10 check what the search returned.
   const PRM = nfSelected() ? nfParamRows() : [];
   const refW4 = {};
   PRM.forEach(x => { if (x.path[1] === 'paycheck') refW4[x.path[0]] = x.r.missing ? undefined : x.r.value; });
-  const C0 = nfCall0Cases(scen), c0At = new Map(C0.map((v, k) => [v.i, k]));
+  const C0 = nfCall0Cases(scen);
   const e0 = C0.map(v => rerunEngine(v.input, 'new forms call 0'));
   const r0 = C0.length ? referenceResults(C0.map(v => v.input), 'new forms call 0') : [];
-  const step3Bad = { engine: new Set(), reference: new Set() }, S3INFO = new Map();
+  const SS = {
+    engine: nfStep3Side(scen, C0, e0, y => nnG(E.PARAMS, y), xs => xs.map(x => rerunEngine(x, 'new forms Step 3 probe'))),
+    reference: nfStep3Side(scen, C0, r0, y => refW4[y], xs => (xs.length ? referenceResults(xs, 'new forms Step 3 probe') : []))
+  };
+  const step3Bad = { engine: new Set(), reference: new Set() }, S3INFO = new Map(), PROBES = { engine: 0, reference: 0 };
+  const isKept = t => t.status === 'BALANCED' || (t.status === 'OVER_WITHHELD' && t.reason === 'NO_EXTRA_ON_FORM');
+  const fedBrief = t => (t ? { route: t.route, status: t.status, reason: t.reason, balance: t.balance } : null);
   scen.forEach((s, i) => {
     if (!isNyNewSet(s.set)) return;
-    const k = c0At.get(i), x0 = nnCall0(s.input), got = {};
-    for (const [side, c0, G] of [['engine', k === undefined ? null : e0[k], nnG(E.PARAMS, s.input.year)], ['reference', k === undefined ? null : r0[k], refW4[s.input.year]]]) {
-      if (c0 && c0.error) { note(side, 'NY10-step3', null, s); step3Bad[side].add(i); continue; }
-      let o;
-      try { o = nnStep3(x0, G, c0); } catch (e) { o = { error: String(e.message || e) }; }
-      got[side] = o.error || o.step3;
-      const ok = !o.error && util.isDeepStrictEqual(nnFillStep3(clone(x0), o.step3), s.input);
+    const got = {};
+    for (const side of ['engine', 'reference']) {
+      const st = SS[side].get(i);
+      if (st.c0Threw) { note(side, 'NY10-step3', null, s); step3Bad[side].add(i); continue; }
+      PROBES[side] += st.calls || 0;
+      got[side] = st.error || st.step3;
+      const ok = !st.error && util.isDeepStrictEqual(nnFillStep3(nnCall0(s.input), st.step3), s.input);
       if (!ok) step3Bad[side].add(i);
-      if (side === 'engine' && ok) S3INFO.set(i, o.info);
-      note(side, 'NY10-step3', ok, s, ok ? null : { cause: o.error ? 'rule threw' : 'Step 3 differs from the scenario', step3: got, scenario: nnW4Step3Of(s.input) });
+      if (side === 'engine' && ok) S3INFO.set(i, st.info);
+      note(side, 'NY10-step3', ok, s, ok ? null : { cause: st.error ? 'rule threw' : 'Step 3 differs from the scenario', step3: got, scenario: nnW4Step3Of(s.input) });
+    }
+    // 21.10 item 9: both builds find the same Step 3 (each from its own outputs and its own search)
+    const se = SS.engine.get(i), sr = SS.reference.get(i);
+    if (se.c0Threw || sr.c0Threw) ['engine', 'reference'].forEach(side => note(side, 'NY10-9', null, s));
+    else {
+      const ok9 = !se.error && !sr.error && util.isDeepStrictEqual(se.step3, sr.step3);
+      const why = ok9 ? null : { cause: se.error || sr.error ? 'a search threw' : 'Step 3 differs between the builds', step3: { engine: se.error || se.step3, reference: sr.error || sr.step3 }, scenario: nnW4Step3Of(s.input) };
+      ['engine', 'reference'].forEach(side => note(side, 'NY10-9', ok9, s, why));
+    }
+    // 21.10 items 6 to 8, each build on its own search and its own call 1 (the scenario input, when NY10-step3 holds)
+    for (const side of ['engine', 'reference']) {
+      const st = SS[side].get(i), b1 = side === 'engine' ? eng[i] : ref[i];
+      if (st.c0Threw || st.error || step3Bad[side].has(i) || !b1 || b1.error || !hasNp(b1)) { ['NY10-6', 'NY10-7', 'NY10-8'].forEach(kd => note(side, kd, null, s)); continue; }
+      let f6 = null, f7 = null, f8 = null, any = false, any7 = false;
+      st.info.forEach(o => {
+        if (o.carrier === null) return;
+        any = true;
+        const A = o.A / 100, S = o.S, U = o.U, M = o.M, job = st.jobs.find(j => j.o === o), pA = job ? job.probes[A] : undefined;
+        const t1 = b1[NP_KEY].returns[o.r] && b1[NP_KEY].returns[o.r].fed;
+        const at = { tax: `returns[${o.r}].fed`, call1: { A, K: o.K / 100, M, U, S, fed: fedBrief(t1) }, call2: { probeAtA: pA || null, probeAtSplus1: job && job.probes[S + 1] ? job.probes[S + 1] : null } };
+        if (!t1) { f6 = f6 || Object.assign({ cause: 'no federal tax in call 1' }, at); return; }
+        if (side === 'engine') {
+          if (S > A) cov(`Step 3 raised above the printed amount: ${o.how}${M > 0 ? ', M > 0' : ''}${A > 0 ? ', A > 0' : ''}`);
+          else if (U > A) cov(`Step 3 kept at the printed amount below K: ${o.how}`);
+          else if (A > o.K && A > 0) cov('Step 3 printed amount above K (kept)');
+          if (S > A && S === U && t1.balance < -M) cov('Step 3 at U with money still back beyond M');
+        }
+        // 6. A <= S <= max(A, U); S = A when call 1's federal route is not EXACT
+        if (!f6 && !(A <= S && S <= Math.max(A, U))) f6 = Object.assign({ cause: 'S outside [A, max(A, U)]' }, at);
+        else if (!f6 && t1.route !== 'EXACT' && S !== A) f6 = Object.assign({ cause: `S above A with call 1 route ${t1.route}` }, at);
+        // 7. S > A only when b(A) <= -M; then call 1 balance <= -M, status BALANCED or OVER_WITHHELD NO_EXTRA_ON_FORM,
+        // and call 1's federal balance is the probe's b(S) (b_r reads only the Forms W-4 of the people on r)
+        if (S > A) {
+          any7 = true;
+          let why = null;
+          if (!pA || pA.route !== 'EXACT' || !(pA.balance <= -M)) why = 'S > A without b(A) <= -M on route EXACT';
+          else if (!(t1.balance <= -M)) why = 'call 1 federal balance above -M';
+          else if (!isKept(t1)) why = `call 1 federal status ${t1.status}/${t1.reason}`;
+          else if (job.probes[S] && job.probes[S].balance !== t1.balance) why = 'call 1 federal balance differs from the probe b(S)';
+          if (why && !f7) f7 = Object.assign({ cause: why }, at);
+        }
+        // 8. S is the largest: S = U, or b(S + 1) > -M (S > A), or b(A) > -M / route not EXACT (S = A)
+        if (S !== U && !f8) {
+          if (S > A) {
+            const p = job && job.probes[S + 1];
+            if (!p) f8 = Object.assign({ cause: 'S + 1 not probed' }, at);
+            else if (!(p.balance > -M)) f8 = Object.assign({ cause: 'b(S + 1) <= -M' }, at);
+          } else if (U > A) {
+            if (!pA) f8 = Object.assign({ cause: 'S = A < U without a probe at A' }, at);
+            else if (pA.route === 'EXACT' && pA.balance <= -M) f8 = Object.assign({ cause: 'S = A < U with b(A) <= -M on route EXACT' }, at);
+          } else if (S < Math.max(A, U)) f8 = Object.assign({ cause: 'S below U without a search' }, at);
+        }
+      });
+      if (!any) { ['NY10-6', 'NY10-7', 'NY10-8'].forEach(kd => note(side, kd, null, s)); continue; }
+      note(side, 'NY10-6', !f6, s, f6);
+      if (any7) note(side, 'NY10-7', !f7, s, f7);
+      note(side, 'NY10-8', !f8, s, f8);
     }
     const st = statusOf(s.input), info = S3INFO.get(i);
     if (info) info.forEach(o => {
@@ -3125,7 +3272,7 @@ function nfSection(scen, eng, ref, mism) {
     if (e1.error === undefined && hasNp(e1)) nfWrites(e1).forEach(() => cov('call 1 writes'));
     const sameWrites = JSON.stringify(nfWrites(e1)) === JSON.stringify(nfWrites(r1));
     for (const [side, b1, b2] of [['engine', e1, e2], ['reference', r1, r2]]) {
-      if (b1.error || b2.error || !hasNp(b1) || !hasNp(b2) || (side === 'reference' && !sameWrites) || step3Bad[side].has(v.i)) { KINDS.filter(kd => kd !== 'NY10-step3').forEach(kd => note(side, kd, null, s)); continue; }
+      if (b1.error || b2.error || !hasNp(b1) || !hasNp(b2) || (side === 'reference' && !sameWrites) || step3Bad[side].has(v.i)) { KINDS.filter(kd => !STEP3_KINDS.includes(kd)).forEach(kd => note(side, kd, null, s)); continue; }
       note(side, 'NY10-box', side === 'engine' ? !v.bad.length : true, s, v.bad.length ? { cause: v.bad[0].replace(/Spouse \d/, 'Spouse n') } : null);
       const p1 = b1[NP_KEY], p2 = b2[NP_KEY];
       let f1 = null, f2 = null, f3 = null, f4 = null, has3 = false, all5 = true;
@@ -3174,7 +3321,7 @@ function nfSection(scen, eng, ref, mism) {
       }
     }
   });
-  // Worked cases N1 to N3, to the cent (writes and amounts as the outputs carry them)
+  // Worked cases N1 to N11, to the cent (writes and amounts as the outputs carry them)
   const caseLines = [];
   let caseFail = { engine: 0, reference: 0 };
   Object.entries(NF_CASES).forEach(([label, want]) => {
@@ -3197,8 +3344,9 @@ function nfSection(scen, eng, ref, mism) {
   });
   // Report
   const L = ['## New forms worked out by the page (sets nynew-*, docs/spec.md section 21)', ''];
-  L.push(`Seed 20401215, appended after every earlier set. Each household is call 1 of NY10 (21.10): next-year input X' as 20.3 builds it, with every working person's forms at the plain entries of 21.3 for the household's filing status (the harness's own table, gen.js nnPlain): Form W-4 status by the 21.3 column, Step 2(c) not checked, Step 3 by 21.3.1 (each build's own call 0 fed_agi and PARAMS[year].paycheck.fed.w4Step3: per child under 17 and per other dependent on the return when its income is at most the status's limit, on the higher-paid person's form for joint, Spouse 1 on equal pay, each person's own return for separate), Steps 4(a) to 4(c) 0; Form IT-2104 "married" (joint) or "single", lines 1 and 3 at 0, lines 2 and 4 at 0 only at a New York City home, line 5 at 0 only at a Yonkers home; Form NJ-W4 box 2, 1, 4 or 3, no letter, lines 4 and 5 at 0. Married filing separately with a New York job runs three times: IT-2104 status not chosen, "single" and "married". Question 2, the IT-2104.1 percentages, the other-state answer, pay and extraShareA as the nyplan-* sets draw them. Call 2: every non-null write of the engine's call 1 put on the box its line names (21.4 table), dollars with two decimals, nothing else changed; both builds run it. nynew-cases: N1 to N4 of 21.11. nynew-grid: every status x home x job pair x paychecks (12, 24, 26, 27, 52, 53, another count, blank) x pay (same, raise, cut), other-state answer no, yes, blank in turn. nynew-pair: joint couples with both people writing on the same tax, paycheck pairs such as 52 and 12. nynew-edge: pay near 0 and very high, Yonkers job at low pay, paychecks not covered, plan years 2026 and 2025, Question 2 blank. nynew-fuzz: everything random, some past the section 3 limits. nynew-dep: dependents 0 to 8 of ages around 17 (students too) at every status and home; pay at each income limit -$1,000, -$1, at, +$1, +$1,000 for every status; joint equal pay and either spouse paid more; separate with claimedBy on Spouse 1, on Spouse 2, split and missing (default claimant); head of household with children, others or both; low pay with 6 to 8 children (Step 3 above the federal amount before Step 4(c)). Call 0 (each build, households with a dependent on a return whose person has a Form W-4): the scenario with every Step 3 at 0.`, '');
+  L.push(`Seed 20401215, appended after every earlier set. Each household is call 1 of NY10 (21.10): next-year input X' as 20.3 builds it, with every working person's forms at the plain entries of 21.3 for the household's filing status (the harness's own table, gen.js nnPlain): Form W-4 status by the 21.3 column, Step 2(c) not checked, Step 3 by 21.3.1 (each build's own call 0 fed_agi and PARAMS[year].paycheck.fed.w4Step3: per child under 17 and per other dependent on the return when its income is at most the status's limit, on the higher-paid person's form for joint, Spouse 1 on equal pay, each person's own return for separate), Steps 4(a) to 4(c) 0; Form IT-2104 "married" (joint) or "single", lines 1 and 3 at 0, lines 2 and 4 at 0 only at a New York City home, line 5 at 0 only at a Yonkers home; Form NJ-W4 box 2, 1, 4 or 3, no letter, lines 4 and 5 at 0. Married filing separately with a New York job runs three times: IT-2104 status not chosen, "single" and "married". Question 2, the IT-2104.1 percentages, the other-state answer, pay and extraShareA as the nyplan-* sets draw them. Call 2: every non-null write of the engine's call 1 put on the box its line names (21.4 table), dollars with two decimals, nothing else changed; both builds run it. nynew-cases: N1 to N11 of 21.11. nynew-grid: every status x home x job pair x paychecks (12, 24, 26, 27, 52, 53, another count, blank) x pay (same, raise, cut), other-state answer no, yes, blank in turn. nynew-pair: joint couples with both people writing on the same tax, paycheck pairs such as 52 and 12. nynew-edge: pay near 0 and very high, Yonkers job at low pay, paychecks not covered, plan years 2026 and 2025, Question 2 blank. nynew-fuzz: everything random, some past the section 3 limits. nynew-dep: dependents 0 to 8 of ages around 17 (students too) at every status and home; pay at each income limit -$1,000, -$1, at, +$1, +$1,000 for every status; joint equal pay and either spouse paid more; separate with claimedBy on Spouse 1, on Spouse 2, split and missing (default claimant); head of household with children, others or both; low pay with 6 to 8 children (Step 3 above the federal amount before Step 4(c)). nynew-credit (own seed 20401216): income at each status's limit -$1,000, -$1, at, +$1, +$1,000, +$24,000 and far enough above that the credit is gone, one and two earners, plan years 2027 and 2026; joint couples with Additional Medicare taken out above what is owed (Spouse 1 above $200,000, household pay below and above $250,000) and other statuses above $200,000; credits partly refundable at low pay with 3 to 8 dependents; income above the limit from interest with low pay; 0 to 8 dependents of both kinds, New York and New Jersey jobs, every home. Call 0 (each build, households with a dependent on a return whose person has a Form W-4): the scenario with every Step 3 at 0; it gives I_r, K_r = 100 x (fed_ctc_nonrefundable + fed_actc) and M_r = max(0, fed_addl_medicare_withheld - fed_addl_medicare). Steps 10 and 11 (Near zero 1): where U_r = max(A_r, K_r) / 100 is above A_r / 100, each build probes X'_0 (every Step 3 at A_r on its carrier) with the carrier's Step 3 at v, first at A_r / 100 and then by halving [A_r / 100, U_r] for the largest v with nextYearPlan.returns[r].fed.balance <= -M_r; the reference's probes of every household run together, one reference run per round.`, '');
   L.push(`Call 1, every output key (the whole nextYearPlan included): ${a1} of ${n} agree. Call 2, every output key: ${a2} of ${V.length} agree${notBuilt ? `; ${notBuilt} households without a call 2 (engine call 1 threw or has no plan)` : ''}.`, '');
+  L.push(`Form W-4 Step 3 probe calls (21.3.1 step 10): engine ${PROBES.engine}, reference ${PROBES.reference}.`, '');
   L.push(`Reached (engine): ${Object.entries(COV).sort().map(([k2, c]) => `${k2} ${c}`).join(', ')}.`, '');
   L.push('| Set, status, year | Households | Call 1 agrees | Call 2 agrees |', '|---|---|---|---|');
   Object.keys(G).sort().forEach(k2 => { const o = G[k2]; L.push(`| ${k2} | ${o.n} | ${o.a1} | ${o.a2} |`); });
@@ -3210,7 +3358,11 @@ function nfSection(scen, eng, ref, mism) {
     'NY10-2': 'NY10 item 2: a tax that is not an exact-route INCREASE in call 1 has an identical TaxNext in call 2 (every key)',
     'NY10-3': 'NY10 item 3 (households with an exact-route INCREASE): in call 2 route EXACT, tax unchanged, balance = call 1 balanceAfter, -tolerance <= balance <= 0, status BALANCED (balance 0), OVER_WITHHELD UNDER_A_DOLLAR, or DECREASE only with two people writing and balance < balanceAfter <= 0',
     'NY10-4': 'NY10 item 4: call 2 has no INCREASE on route EXACT',
-    'NY10-5': 'NY10 item 5 (households where every tax not NOT_APPLICABLE is on route EXACT and not PAY_DIRECTLY in call 1): call 2 headline owe 0, kind EVEN or REFUND'
+    'NY10-5': 'NY10 item 5 (households where every tax not NOT_APPLICABLE is on route EXACT and not PAY_DIRECTLY in call 1): call 2 headline owe 0, kind EVEN or REFUND',
+    'NY10-6': 'NY10 item 6 (households with a Form W-4 carrying Step 3): A_r / 100 <= S_r <= max(A_r / 100, U_r), and S_r = A_r / 100 when call 1\'s federal route for r is not EXACT',
+    'NY10-7': 'NY10 item 7 (households with S_r > A_r / 100): the call on X\'_0 had federal balance <= -M_r on route EXACT; call 1 federal balance <= -M_r, status BALANCED or OVER_WITHHELD NO_EXTRA_ON_FORM, and equal to the probe b_r(S_r)',
+    'NY10-8': 'NY10 item 8 (households with a Form W-4 carrying Step 3): S_r = U_r, or b_r(S_r + 1) > -M_r when S_r > A_r / 100, or (S_r = A_r / 100) the call on X\'_0 had balance > -M_r or a route other than EXACT',
+    'NY10-9': 'NY10 item 9: both builds give the same Step 3 for every person (each from its own call 0, w4Step3 and probe calls); counted once per household on each side'
   };
   L.push('### Invariant NY10 (21.10; engine and reference, each against its own call 1)', '');
   const summary = [], json = { call1: { agree: a1, n }, call2: { agree: a2, n: V.length, mismatches: c2m.slice(0, 50) }, invariants: {}, cases: caseLines };
@@ -3235,9 +3387,9 @@ function nfSection(scen, eng, ref, mism) {
     const e = R[`engine|${kind}`], r = R[`reference|${kind}`];
     gateNote(`new forms invariant ${kind}`, e ? e.fail : 0, r ? r.fail : 0);
   });
-  L.push('', '### Worked cases N1 to N4 (21.11), to the cent', '');
+  L.push('', '### Worked cases N1 to N11 (21.11), to the cent', '');
   L.push(...(caseLines.length ? caseLines : ['Not run (--sets without nynew-cases).']), '');
-  gateNote('new forms worked cases N1 to N4', caseFail.engine, caseFail.reference);
+  gateNote('new forms worked cases N1 to N11', caseFail.engine, caseFail.reference);
   L.push('### Form W-4 Step 3 data (21.3.2) and the provisional list (18.10.10), engine vs reference', '');
   if (!PRM.length) L.push('Not run (--sets without nynew-).', '');
   PRM.forEach(x => {
@@ -3257,7 +3409,7 @@ function nfSection(scen, eng, ref, mism) {
   }
   if (notBuilt) GATE.push(`new forms call 2: ${notBuilt} households without a call 2`);
   console.log(`new forms sets: call 1 agree ${a1}/${n}, call 2 agree ${a2}/${V.length}`);
-  return { md: L, summary, json, line: `New forms worked out by the page (sets nynew-*, docs/spec.md section 21): call 1 ${a1} of ${n} and call 2 ${a2} of ${V.length} agree on every key; NY10, Form W-4 Step 3 and worked cases N1 to N4 below.` };
+  return { md: L, summary, json, line: `New forms worked out by the page (sets nynew-*, docs/spec.md section 21): call 1 ${a1} of ${n} and call 2 ${a2} of ${V.length} agree on every key; NY10 (items 1 to 9), Form W-4 Step 3 and worked cases N1 to N11 below.` };
 }
 
 const SET_FILTER = (() => {

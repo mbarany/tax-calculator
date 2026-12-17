@@ -316,17 +316,39 @@ for (const w of NX_SCENARIOS[1].want) delete w.salary;
 // value in words, or WRITE for the plan's amount; writes: at least this many extra-amount lines filled.
 const NF_W4 = (status, i, step3 = 'empty') => Object.fromEntries([['w4-status', status], ['w4-step2', 'not checked'], ['w4-step3', step3], ['w4-step4a', 'empty'], ['w4-step4b', 'empty'], ['w4-step4c', 'WRITE']]
   .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
-// 21.3.1 (New forms 16): the Step 3 amount each person's form should hold, worked here from the engine's PARAMS and its own next-year
-// fed_agi for the input the page sent (dollars). Joint: the higher next-year pay carries it (equal: you); separate: each their own return.
+// 21.3.1 (New forms 16, steps 8 to 11 since Near zero 1): the Step 3 amount each person's form should hold, worked here from the
+// engine's PARAMS and its own next-year values for the input the page sent (dollars). Joint: the higher next-year pay carries it
+// (equal: you); separate: each their own return. A is the printed amount; when the plain forms take out more federal tax than the extra
+// Medicare M, it rises toward K (the child credits the return expects) to the largest whole dollar whose call keeps the federal balance
+// at or below -M, found here by halving on the plain forms (every extra-amount line 0, other people's Step 3 at their own A or 0).
 function step3Want(x) {
   const G = Engine.PARAMS[x.year].paycheck.fed.w4Step3, res = Engine.computeTaxes(JSON.parse(JSON.stringify(x))), status = x.filingStatus || 'joint';
   const people = [0, 1].filter(i => !((status === 'single' || status === 'hoh') && i === 1) && x.spouses[i].workState !== 'none');
   const carriers = status === 'separate' ? people : status === 'joint' && people.length === 2 ? [x.spouses[1].salary > x.spouses[0].salary ? 1 : 0] : people.slice(0, 1);
-  const out = {};
+  const out = {}, info = {};
   for (const i of people) {
     const r = status === 'separate' ? i : 0, deps = status === 'separate' ? x.dependents.filter(d => d.claimedBy === r) : x.dependents;
-    const nc = deps.filter(d => d.age < G.childAgeLimit).length, agi = status === 'separate' ? res.returns[r].values.fed_agi : res.values.fed_agi;
+    const v = status === 'separate' ? res.returns[r].values : res.values;
+    const nc = deps.filter(d => d.age < G.childAgeLimit).length, agi = v.fed_agi;
     out[i] = carriers.includes(i) && agi * 100 <= G.incomeLimit[status] ? (nc * G.perChild + (deps.length - nc) * G.perOtherDependent) / 100 : 0;
+    if (carriers.includes(i)) info[i] = { r, K: v.fed_ctc_nonrefundable + v.fed_actc, M: Math.max(0, v.fed_addl_medicare_withheld - v.fed_addl_medicare) };
+  }
+  const plainForms = JSON.parse(JSON.stringify(x));
+  for (const s of plainForms.spouses) if (s.nextYear) for (const [form, k] of [['w4', 'step4c'], ['it2104', 'line3'], ['it2104', 'line4'], ['it2104', 'line5'], ['njw4', 'line5']])
+    if (s.nextYear[form] && k in s.nextYear[form]) s.nextYear[form][k] = 0;
+  const b = (i, val) => {
+    const y = JSON.parse(JSON.stringify(plainForms));
+    for (const j of people) y.spouses[j].nextYear.w4.step3 = j === i ? val : out[j];
+    return Engine.computeTaxes(y).nextYearPlan.returns[info[i].r].fed;
+  };
+  for (const i of Object.keys(info).map(Number)) {
+    const { K, M } = info[i], A = out[i], U = Math.max(A, K), f = b(i, A);
+    if (U <= A || f.route !== 'EXACT' || f.balance > -M) continue;
+    let lo = A, hi = U + 1;
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (b(i, mid).balance <= -M) lo = mid; else hi = mid; }
+    // The answer, checked on its own: it meets the test, and one dollar more (within U) does not.
+    assert.ok(b(i, lo).balance <= -M && (lo === U || b(i, lo + 1).balance > -M), 'Step 3 ' + lo + ' is the largest');
+    out[i] = lo;
   }
   return out;
 }
@@ -378,7 +400,8 @@ const NF_SCENARIOS = [
     next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, writes: 2, step3: { 0: 0, 1: 0 },
     plain: [{ w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
     tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3'],
-    text: ['Step 3 is empty because the form fills it in only when total income is $400,000 or less, and this page expects $600,000 for 2027.'],
+    // R14 case 2, changed by Near zero 6 (docs/spec.md 21.6 R14): the credits for these dependents are $0 at $600,000.
+    text: ['Step 3 is empty because at the $600,000 of total income this page expects for 2027, the credits for your dependents shrink to $0.'],
     listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0), NF_NJ('box 2, Married/Civil Union Couple Joint', 0),
       NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
   { key: 'step3-separate', shot: 'step3-separate', name: 'new forms Step 3, married filing separately: each form carries the dependents its own return claims',
@@ -388,7 +411,24 @@ const NF_SCENARIOS = [
     plain: [{ w4: { status: 'single', step3: 500 }, it2104: { line1: 0, nyPercent: 100 } }, { w4: { status: 'single', step3: 4600 }, njw4: { filingBox: 3, line4: 0 } }],
     tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-other'],
     listed: Object.assign(NF_W4('Single or Married filing separately', 0, '$500'), NF_IT('Single or Head of household', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
-      NF_W4('Single or Married filing separately', 1, '$4,600'), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) }
+      NF_W4('Single or Married filing separately', 1, '$4,600'), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) },
+  // Near zero 1 (docs/spec.md 21.11 case N5): seven children, one earner at $424,000. Step 3 rises to the $14,900 of credits the return
+  // expects; federal $450 back (the extra Medicare), New Jersey $3,120 back. press: the press is timed and its engine calls counted.
+  { key: 'step3-n5', shot: 'step3-n5', name: 'near zero, case N5: seven children, one earner at $424,000: Step 3 $14,900 and every text',
+    year: 2026, f: { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '424,000', 'wh-fed': '60,000', 'wh-nj': '20,000' },
+    deps: [9, 9, 9, 9, 9, 9, 9].map(a => ({ age: String(a) })), next: { 's0-nx-paychecks': '26' }, writes: 0, step3: { 0: 14900 }, press: true,
+    plain: [{ w4: { status: 'joint', step3: 14900, step4c: 0 }, njw4: { filingBox: 2, line4: 0 } }],
+    tagged: ['s0-nx-w4-step3'],
+    big: 'About $3,570 back',
+    text: ['Form W-4 Step 3 for you: $14,900. The form prints amounts for 7 children under 17 and 0 other dependents only when total income is $400,000 or less, ' +
+      'and this page expects $424,000 for 2027. Above that the credits for these dependents get smaller but do not stop: this page expects $14,900 of them on your ' +
+      '2027 return, and federal rules let you count on Step 3 the credits you reasonably expect to claim. The page puts all of it on Step 3. Other credits, such as ' +
+      'the credit for child care, are left out of Step 3.',
+      'Federal: the new forms already take out about $450 more than needed, which comes back when you file. About $450 of it is extra Medicare tax that an employer ' +
+      'must take out of pay above $200,000 even when your return owes less of it; you cannot ask the employer to stop, so it comes back when you file. Step 3 already ' +
+      'holds all the credits for your dependents that this page expects for 2027, so it cannot go higher. Claiming other credits on the new form is your own choice, ' +
+      'which the page cannot work out for you.'],
+    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$14,900'), NF_NJ('box 2, Married/Civil Union Couple Joint', 0)) }
 ];
 // docs/spec.md 20.8.2 S4: position k gives salary + sign(k) x 500 x roundHalfUp(|k|% of salary / 500), shown with commas.
 const NX_PAY_AT = (typed, k) => { const c = Math.round(Number(typed.replace(/,/g, '')) * 100); const step = Math.floor((2 * Math.abs(k) * c + 5e6) / 1e7);
@@ -1426,6 +1466,19 @@ function checkHsa(dom, input, eng, label) {
           for (const [id, v] of Object.entries(sc.pick)) assert.strictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), v, id + ' kept');
         }
         await page.settle();
+        if (sc.press) {
+          // Near zero 3: a second press gives the same boxes, within the engine-call cap, and stays responsive. Counted and timed in the page.
+          const boxes = "JSON.stringify(TaxUI.NX_IDS.map(id => [id, document.getElementById(id) ? document.getElementById(id).value : null]))";
+          const was = await page.evalJs(boxes);
+          const m = JSON.parse(await page.evalJs(`(() => { const E = TaxEngine, f = E.computeTaxes; let n = 0; E.computeTaxes = function (y) { n++; return f.call(this, y); };
+            const t = performance.now(); try { TaxUI.nxFill(); } finally { E.computeTaxes = f; } return JSON.stringify({ n, ms: performance.now() - t }); })()`));
+          await page.settle();
+          assert.strictEqual(await page.evalJs(boxes), was, 'a second press changes nothing');
+          // 1 call for I, K and M, at most 16 probes (21.3.1 step 11), then B2, at most 20 repeats of B3, and the result.
+          assert.ok(m.n <= 1 + 16 + 1 + 20 + 2, 'engine calls per press: ' + m.n);
+          assert.ok(m.ms < 1000, 'press took ' + m.ms + ' ms');
+          console.log(`    N5 press in Chrome: ${m.n} engine calls, ${m.ms.toFixed(0)} ms`);
+        }
         assert.deepStrictEqual(await page.pageInput(), thisYear, 'this year\'s input never changes');
         const nx = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow())'));
         assert.ok(!JSON.stringify(nx.input).includes('formsMode'), 'the mode is never sent');
@@ -1491,6 +1544,7 @@ function checkHsa(dom, input, eng, label) {
           wantShown[sep ? 'result.' + R.r : 'result'] = 'About ' + after(aft);
         }
         assert.deepStrictEqual(shown, wantShown, 'big answer');
+        if (sc.big) assert.strictEqual(wantShown.result, sc.big, 'the worked case\'s big answer');
         const cells = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-sum [data-nx-cell]')].map(e => { const r = e.getBoundingClientRect();
           return [e.getAttribute('data-nx-cell'), r.width > 0 && r.height > 0 ? e.textContent : 'HIDDEN']; })))`));
         assert.deepStrictEqual(cells, wantCells, 'table');

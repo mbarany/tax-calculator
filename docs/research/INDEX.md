@@ -1,6 +1,6 @@
 # Research index
 
-The research files are the evidence: quoted official text plus URLs, fetched 2026-12-09 (files 01 to 13) and 2026-12-10 (files 14 to 21; files 22, 23 and 28 were worked by hand that day; files 24, 25 and 26 check the outside-tool differences of that day's runs; file 27 measures the federal and state loop), 2026-12-12 (files 29 to 31, the withholding helper), 2026-12-13 (file 32), 2026-12-14 (files 33 and 34) and 2026-12-15 (files 35 to 37). They are long (about 1.2 MB in all). Find the file and heading here, then read only that section. `docs/spec.md` holds the rules as decided; the research holds why. Document ids are listed in `docs/sources.md`.
+The research files are the evidence: quoted official text plus URLs, fetched 2026-12-09 (files 01 to 13) and 2026-12-10 (files 14 to 21; files 22, 23 and 28 were worked by hand that day; files 24, 25 and 26 check the outside-tool differences of that day's runs; file 27 measures the federal and state loop), 2026-12-12 (files 29 to 31, the withholding helper), 2026-12-13 (file 32), 2026-12-14 (files 33 and 34) 2026-12-15 (files 35 to 37) and 2026-12-16 (file 38). They are long (about 1.2 MB in all). Find the file and heading here, then read only that section. `docs/spec.md` holds the rules as decided; the research holds why. Document ids are listed in `docs/sources.md`.
 
 Most files cover tax years 2025 and 2026; file 34 covers 2027, used only by the W-4 helper's plan for next year. Some also quote 2024 editions; the calculator no longer covers 2024. Files 01 to 09 end with `UNVERIFIED`, `AMBIGUITIES / DECISIONS` and `TEST CASES` sections; the test cases feed `tests/vectors.test.js`.
 
@@ -155,6 +155,9 @@ Answer table; 1. Sources (M1 to M11, each a K id of file 35); 2. Federal Form W-
 
 ### 37-w4-step-3-on-a-new-form.md
 Answer table (a to d); 1. Sources (Q1 to Q3); 2. The Step 3 line; 3. Which form; 4. Who counts; 5. How the employer applies Step 3; 6. Not established
+
+### 38-lowering-withholding.md
+Answer table (questions 1 to 6); 1. Sources (V1 to V24, tried and not usable); 2. Federal Form W-4 Step 3 above the printed formula (2.1 form and instructions, 2.2 Publication 505, 2.3 the IRS Estimator, 2.4 code and regulations, 2.5 penalties, 2.6 reading); 3. Step 4(b) and the other lowering entries, Additional Medicare Tax over-withholding; 4. Additional Medicare Tax; 5. New York IT-2104 (5.1 how many allowances, 5.2 more than 14, 5.3 penalty, 5.4 effect per allowance, 5.5 asking for less); 6. New Jersey NJ-W4 (6.1 line 4, 6.2 amount per allowance, 6.3 rate letters, 6.4 asking for less); 7. Purpose of each form; 8. Each lever; 9. Open points
 
 ## Not here
 
