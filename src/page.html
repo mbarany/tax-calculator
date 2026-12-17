@@ -532,6 +532,25 @@
   .nx-entries { margin: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
   .nx-entry { display: inline-block; max-width: 100%; }   /* one entry stays on one line unless it is wider than the screen */
   .nx-status-changed { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--band-bg); font-weight: 600; }
+  /* Section 23: "Compare with <Y>", closed under the short list; labels and words wrap, amounts do not. */
+  .cy { margin-top: 12px; }
+  .cy > summary { color: var(--accent); font-weight: 600; cursor: pointer; }
+  .cy-body { overflow-wrap: anywhere; }
+  .cy-intro, .cy-assume-head { margin: 8px 0 0; }
+  .cy-assume { margin: 4px 0 8px; padding-left: 20px; font-size: 0.92rem; }
+  .cy-tax { margin: 12px 0 0; }
+  .cy-tax h4 { margin: 0 0 2px; font-size: 0.98rem; }
+  .cy-entered, .cy-line, .cy-note, .cy-none { margin: 4px 0; }
+  .cy-rows { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.86rem; }
+  .cy-rows th, .cy-rows td { padding: 5px 4px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+  .cy-rows thead th { font-size: 0.76rem; line-height: 1.25; color: var(--muted); vertical-align: bottom; }
+  .cy-rows th[scope=row] { font-weight: 600; }
+  .cy-rows td.num { white-space: nowrap; text-align: right; padding-right: 8px; overflow-wrap: normal; }
+  .cy-mark { display: block; font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+  .cy-details { margin-top: 10px; }
+  .cy-details > summary { cursor: pointer; }
+  .cy-det-head { margin: 8px 0 0; font-weight: 600; }
+  .cy-det { margin: 2px 0 0; padding-left: 20px; font-size: 0.88rem; }
   @media (max-width: 480px) {
     .nx-slide { grid-template-columns: minmax(0, 1fr); }
     .nx-read, .nx-slide > .field-msg, .nxa-hint { grid-column: 1; }
@@ -1303,7 +1322,7 @@
         '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">current</option><option value="new">new</option></select></div>' +
       w4KeptHtml() +
       '<section class="nx-result-panel" id="nx-result-panel" aria-labelledby="nx-result-title"><h2 id="nx-result-title">Your plan for next year</h2>' +
-        '<div id="nx-result" aria-live="polite"></div>' +
+        '<div id="nx-result" aria-live="polite"></div><div id="cy-box"></div>' +
         '<div class="field w4-share-field" id="w4-share-field" hidden><label for="w4-share-mode">Who takes the extra</label>' +
         '<select id="w4-share-mode" aria-describedby="w4-share-msg"><option value="">Split by pay</option><option value="you">All on you</option>' +
         '<option value="spouse">All on your spouse</option><option value="custom">A share you choose</option></select>' +
@@ -5509,6 +5528,412 @@
     if (home !== 'NYC' && home !== 'Yonkers') return [];
     return keys.filter(function (k) { return k !== 'it-line3' && (home === 'Yonkers' || k !== 'it-line1'); });
   }
+  // ---------- Compare with <Y>: what your forms probably looked like (docs/spec.md section 23) ----------
+  // Page behavior only (This year's forms 1): every figure is a section 19 function of the engine's _internal with PARAMS[Y].paycheck
+  // and this year's entries. The rows are cached by what they read (23.10); the <Y + 1> column is read from the shown plan each time.
+  var CY_LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  var CY_OPEN_KEYS = ['cy', 'cy-details'];
+  var cyCache = { key: null, data: null };
+  PART_IDS.push('cy-box');   // its own box after the result, so the result's text is unchanged
+  // roundHalfUp(n, d) of 19.2 on integers, exact in BigInt.
+  function cyRound(n, d) { var two = BigInt(2), N = BigInt(n), D = BigInt(d); return Number((two * N + D) / (two * D)); }
+  function cyDollars(c) { return Math.floor((Math.abs(c) + 50) / 100); }
+  function cyCents(c) { return fmtMoneyCents(c / 100); }
+  function cyGapWords(gap) { var d = cyDollars(gap); return d === 0 ? 'about the same' : 'about ' + fmtMoney(d) + (gap > 0 ? ' more' : ' less'); }
+  // CY11: the shown gap in whole dollars is within the tolerance, so the words never contradict each other.
+  function cyMatches(gap, tau) { return cyDollars(gap) <= tau / 100; }
+  function cyPct(h) { return Math.floor(h / 100) + '.' + ('0' + (h % 100)).slice(-2) + '%'; }
+  // CY1: the section shows when PARAMS[Y].paycheck exists and the result shows the big answer (20.8.8 S27).
+  function cyShown(X, res, nx) {
+    var E = root.TaxEngine, P = E && E.PARAMS && X && E.PARAMS[X.year];
+    if (!res || !P || !P.paycheck || !E._internal || !nx || !nx.available || !nx.plan) return false;
+    return nxNewMode() ? !nxNewBlocked(nx.plan) : nxHasResult(nx.plan);
+  }
+  // Everything the rows read besides X: the paychecks answers, the switch and its two boxes (23.10).
+  function cyKey(X) {
+    return JSON.stringify([X, [0, 1].map(function (i) {
+      var p = 's' + i + '-nx-';
+      return [nxText(p + 'paychecks'), isChecked(p + 'flat'), nxText(p + 'flat-pct'), nxText(p + 'flat-wh')];
+    })]);
+  }
+  // CY7 and CY8: per working person this year's pay and pre-tax amounts (cents), the paychecks P, the table count N and the wages per paycheck.
+  function cyPeople(X) {
+    var I = root.TaxEngine._internal, out = {}, dcOwner = isOnePerson(X) ? 0 : X.dcfsa && X.dcfsa.spouse === 1 ? 1 : 0;
+    var c = function (v) { return Math.max(0, Math.round(num(v) * 100)); };
+    w4People(X).forEach(function (i) {
+      var s = X.spouses[i], P = w4Whole(nxText('s' + i + '-nx-paychecks'));
+      var o = { i: i, S: c(s.salary), k: c(s.k401), h: c(s.healthPremiums), f: c(s.healthFsa), s: c(s.hsa), d: dcOwner === i ? c(X.dcfsa && X.dcfsa.amount) : 0,
+        P: P, N: P !== null && own(NX_TABLE_COUNT, P) ? NX_TABLE_COUNT[P] : null };
+      o.after = Math.max(0, o.S - o.k - o.h - o.f - o.s - o.d);
+      if (o.N) {
+        var sh = function (a) { return I.paycheckShare(a, P); }, w = I.paycheckWithholdingWages(sh(o.S), sh(o.k), sh(o.h), sh(o.f), sh(o.s), sh(o.d));
+        o.g = sh(o.S); o.wFed = w.fed; o.wNj = w.nj;
+      }
+      out[i] = o;
+    });
+    return out;
+  }
+  // "on your form" after a label, only when two people are in the tax (CY17).
+  function cyOn(ctx, b) { return b.Q.length > 1 ? ' on ' + nxPersons(ctx.X, b.c) + ' form' : ''; }
+  function cyFinish(row, b, tau) { row.gap = row.C - (row.W === undefined ? b.E : row.W); row.match = row.bad ? false : cyMatches(row.gap, tau === undefined ? b.tau : tau); return row; }
+  function cyPer(b, f) { var out = {}; b.Q.forEach(function (i) { out[i] = f(i); }); return out; }
+  function cySum(ctx, b, per) { return b.Q.reduce(function (a, i) { return a + per[i] * ctx.pp[i].P; }, 0); }
+  // 23.4: Form W-4, per Step 2(c) setting a Step 3 found by halving or a Step 4(c), on the carrier.
+  function cyFed(ctx, b) {
+    var I = ctx.I, pp = ctx.pp, c = b.c, E = b.E, st = NX_PLAIN_STATUS['w4-status'][ctx.status];
+    var amt = function (i, box, s3, s4) { return I.fedPaycheck(ctx.Y, pp[i].wFed, pp[i].N, st, box, s3, 0, 0, s4, false); };
+    return (b.Q.length === 2 ? [false, true] : [false]).map(function (box) {
+      var at = function (s3, s4) { return cyPer(b, function (i) { return i === c ? amt(i, box, s3, s4) : amt(i, box, 0, 0); }); };
+      var plainPer = at(0, 0), B = cySum(ctx, b, plainPer), row = { box: box, v: 0, e: 0, U: null, nothing: false };
+      if (E <= B) {
+        var U = Math.ceil(pp[c].N * (plainPer[c] + 1) / 100), C = function (v) { return cySum(ctx, b, at(100 * v, 0)); };
+        row.U = U;
+        if (C(U) >= E) { row.v = U; row.nothing = true; }
+        else {
+          var lo = 0, hi = U;   // C(lo) >= E, C(hi) < E; C never rises with v (CY14)
+          while (hi - lo > 1) { var mid = Math.floor((lo + hi) / 2); if (C(mid) >= E) lo = mid; else hi = mid; }
+          row.v = lo;
+        }
+        row.per = at(100 * row.v, 0);
+      } else {
+        row.e = Math.ceil((E - B) / (100 * pp[c].P));
+        row.per = at(0, 100 * row.e);
+      }
+      row.C = cySum(ctx, b, row.per);
+      var whose = nxPersons(ctx.X, c);
+      var tail = row.nothing ? ', ' + whose + ' job takes out nothing (Step 3 ' + fmtMoney(U) + ' or more)'
+        : row.v > 0 ? ', Step 3 ' + fmtMoney(row.v) + cyOn(ctx, b) : row.e > 0 ? ', Step 4(c) ' + fmtMoney(row.e) + ' a paycheck' + cyOn(ctx, b) : '';
+      row.label = (b.Q.length === 2 ? (box ? 'Two jobs box checked on both forms' : 'Two jobs box not checked') : 'Form W-4 as plain') + tail;
+      if (row.v > 0 && b.UY !== null && row.v > b.UY) {
+        row.mark = 'more than Step 3 holds for your dependents (' + cyCents(100 * b.UY) + '); the rest would have to be other credits, or deductions on Step 4(b)';
+      }
+      row.vals = { step2: cyPer(b, function () { return box; }), step3: cyPer(b, function (i) { return i === c ? 100 * row.v : 0; }),
+        step4c: cyPer(b, function (i) { return i === c ? 100 * row.e : 0; }) };
+      row.solved = row.v > 0 ? 100 * row.v : row.e > 0 ? 100 * row.e * pp[c].P : 0;
+      if (row.U !== null) b.details.push('Step 3 search' + (b.Q.length === 2 ? ', two jobs box ' + (box ? 'checked on both forms' : 'not checked') : '') + ': from $0 to ' + fmtMoney(row.U) +
+        ', where ' + whose + ' job takes out nothing.');
+      return cyFinish(row, b);
+    }).sort(function (p, q) { return p.solved - q.solved || (p.box ? 1 : 0) - (q.box ? 1 : 0); });   // CY16
+  }
+  // CY17, CY20, CY21: the tables of New York State, New York City or the Yonkers resident surcharge, per IT-2104 status.
+  var CY_TABLE_TAX = {
+    ny: { line: 'Line 3', count: 'line1', extra: 'line3', table: 'nys', fn: function (I, Y, w, N, st, a, x) { return I.nysPaycheck(Y, w, N, st, a, x, 10000).total; } },
+    nyc: { line: 'Line 4', count: 'line2', extra: 'line4', table: 'nyc', fn: function (I, Y, w, N, st, a, x) { return I.nycPaycheck(Y, w, N, st, a, x).total; } },
+    yonkers: { line: 'Line 5', count: 'line1', extra: 'line5', table: 'nys', fn: function (I, Y, w, N, st, a, x) { return I.yonkersResidentPaycheck(Y, w, N, st, a, x).total; } }
+  };
+  function cyTables(ctx, b) {
+    var T = CY_TABLE_TAX[b.k], pp = ctx.pp, c = b.c, E = b.E, I = ctx.I;
+    var statuses = ctx.status === 'joint' || ctx.status === 'separate' ? ['married', 'higherSingle'] : ['single'];
+    return statuses.map(function (st) {
+      var es = st === 'higherSingle' ? 'single' : st;   // Paycheck 4: the single tables and single Table B
+      var amt = function (i, a, x) { return T.fn(I, ctx.Y, pp[i].wFed, pp[i].N, es, a, x); };
+      var at = function (a, x) { return cyPer(b, function (i) { return i === c ? amt(i, a, x) : amt(i, 0, 0); }); };
+      var row = { st: st, a: 0, e: 0 }, a0 = cySum(ctx, b, at(0, 0));
+      if (E <= a0) {
+        var Cc = ctx.PC[T.table].tableC[pp[c].N], Z = Math.ceil(pp[c].g / Cc), best = null;
+        for (var a = 0; a <= Z; a++) {   // every count: not always monotone at the cent (21.3.3 step 17)
+          var per = at(a, 0), C = cySum(ctx, b, per);
+          if (best === null || Math.abs(C - E) < Math.abs(best.C - E)) best = { a: a, per: per, C: C };
+        }
+        row.a = best.a; row.per = best.per; row.Z = Z;
+      } else {
+        row.e = Math.ceil((E - a0) / (100 * pp[c].P));
+        row.per = at(0, 100 * row.e);
+      }
+      row.C = cySum(ctx, b, row.per);
+      row.label = nxChoiceWords('it-status', st) + ', ' + (row.e > 0 ? T.line + ' ' + fmtMoney(row.e) + ' a paycheck' : nxAllowances(row.a)) + cyOn(ctx, b);
+      var marks = [];
+      if (b.WY !== null && row.a > b.WY) marks.push('more allowances than the form\'s worksheet gives you (' + b.WY + ')');
+      if (b.k === 'ny') ctx.nyCount[b.r + '.' + st] = row.a;
+      if (b.k === 'yonkers' && own(ctx.nyCount, b.r + '.' + st) && ctx.nyCount[b.r + '.' + st] !== row.a) {
+        marks.push('line 1 is one entry for New York State and Yonkers; the two taxes point to different counts');
+      }
+      if (marks.length) row.mark = marks.join('; ');
+      row.vals = { st: cyPer(b, function () { return st; }), count: cyPer(b, function (i) { return i === c ? row.a : 0; }),
+        extra: cyPer(b, function (i) { return i === c ? 100 * row.e : 0; }) };
+      return cyFinish(row, b);
+    });
+  }
+  // CY18: a fixed percent of pay, per person whose own New York State amount is known, on two bases.
+  function cyFlatRows(ctx, b) {
+    var X = ctx.X, rows = [], unknown = false;
+    b.Q.forEach(function (i) {
+      var o = ctx.pp[i], W = null, on = nxFlatOn(X, i);
+      if (on && nxFieldShown(X, i, 'flat-wh')) { var m = w4Money(val('s' + i + '-nx-flat-wh')); if (m !== null) W = Math.round(m * 100); }
+      if (W === null && nxFlatOnlyNyPerson(X, i)) W = b.E;
+      if (W === null) { unknown = true; return; }
+      var t = on ? cleanPctText(nxText('s' + i + '-nx-flat-pct')) : '', typed = t !== '' && PCT_TEXT.test(t) ? Math.round(Number(t) * 100) : null;
+      [['after', o.after, ' of pay after amounts taken out before tax'], ['total', o.S, ' of total pay']].forEach(function (B) {
+        if (!(B[1] > 0)) return;
+        var h = cyRound(BigInt(W) * BigInt(10000), B[1]), F = cyRound(BigInt(100 * h) * BigInt(B[1]), 1000000);
+        var row = { flat: true, i: i, base: B[0], h: h, C: F, W: W, bad: h > 10000, per: null };
+        row.label = cyPct(h) + B[2] + ' (' + cyCents(B[1]) + ')' + (b.Q.length > 1 ? ' for ' + nxPerson(X, i) : '') + (typed === h ? ', the percent you typed' : '');
+        if (row.bad) row.mark = 'above 100%, not possible';
+        rows.push(cyFinish(row, b, 100 * o.P));
+      });
+    });
+    if (unknown) b.lines.push('Fixed percent: the ' + ctx.Y + ' New York State amount is one total for both of you, so the page cannot check a percent for each of you.');
+    return rows;
+  }
+  // 23.7: Form NJ-W4, no letter or a letter on the carrier; line 5 when every candidate takes out less.
+  function cyNj(ctx, b) {
+    var I = ctx.I, pp = ctx.pp, c = b.c, E = b.E, box = NX_PLAIN_STATUS['nj-box'][ctx.status], R0 = box === '1' || box === '3' ? 'A' : 'B';
+    var amt = function (i, rate, x5) { return I.njPaycheck(pp[i].wNj, pp[i].N, rate, 0, x5, ctx.Y).total; };
+    var make = function (L, e) {
+      var per = cyPer(b, function (i) { return i === c ? amt(i, L || R0, 100 * e) : amt(i, R0, 0); });
+      var row = { letter: L, e: e, per: per, C: cySum(ctx, b, per), R0: R0 };
+      row.label = (L ? 'Rate ' + L : 'No letter (rate ' + R0 + ')') + (e > 0 ? ', Line 5 ' + fmtMoney(e) + ' a paycheck' : '') + cyOn(ctx, b);
+      row.vals = { letter: cyPer(b, function (i) { return i === c ? L : null; }), extra: cyPer(b, function (i) { return i === c ? 100 * e : 0; }) };
+      return cyFinish(row, b);
+    };
+    var cands = [null].concat(CY_LETTERS.filter(function (L) { return L !== R0; })).map(function (L) { return make(L, 0); });
+    var best = cands.reduce(function (p, q) { return Math.abs(q.gap) < Math.abs(p.gap) ? q : p; });
+    var rows = [best];
+    if (cands.every(function (r) { return E > r.C; })) rows.push(make(null, Math.ceil((E - cands[0].C) / (100 * pp[c].P))));
+    b.details.push('Every rate on ' + nxPersons(ctx.X, c) + ' form: ' + cands.map(function (r) {
+      return (r.letter ? 'rate ' + r.letter : 'no letter (rate ' + R0 + ')') + ' ' + nxCentsDollars(r.C);
+    }).join(', ') + '.');
+    return rows;
+  }
+  // CY22: the Yonkers earnings tax of a Yonkers worker, with no form entry.
+  function cyYonkersWorker(ctx, b) {
+    var pp = ctx.pp, per = cyPer(b, function (i) { return ctx.I.yonkersNonresidentPaycheck(pp[i].wFed, pp[i].N, 10000, ctx.Y); });
+    var row = cyFinish({ worker: true, per: per, C: cySum(ctx, b, per), label: 'Yonkers tax as the employer\'s method gives it (no form entry)' }, b);
+    if (b.Q.some(function (i) { var L = ctx.PC.yonkers.nonresidentLines[pp[i].N]; return pp[i].wFed < L[L.length - 1][0]; })) {
+      b.details.push('Employers may use another method at this pay, which can differ by a few dollars a year.');
+    }
+    return [row];
+  }
+  // M6's words for what the worksheet of this year counted (21.3.3 steps 12 to 14).
+  function cyWorksheetWords(st, R, line) {
+    var l = R.ny.lines, w = [];
+    if (l[6] > 0) w.push(l[6] + ' ' + (l[6] === 1 ? 'dependent' : 'dependents'));
+    if (line === 1) {
+      if (l[8] > 0) w.push(l[8] + ' for the household credit');
+      if (l[10] > 0) w.push(l[10] + ' for the child and dependent care credit');
+      if (l[11] > 0) w.push(l[11] + ' for the earned income credit');
+      if (l[12] > 0) w.push(l[12] + ' for the Empire State child credit');
+      if (l[13] > 0) w.push(l[13] + ' for the New York City school tax credit');
+    }
+    if (l[15] > 0) w.push(l[15] + ' for head of household with one job');
+    if (l[18] > 0) w.push(l[18] + ' for itemized deductions above ' + fmtMoney(st.G.stdDeductionTable[st.status] / 100));
+    if (R.ny.R > 0) w.push('minus ' + R.ny.R + ' for ' + fmtMoneyCents(R.ny.q / 100) + ' of interest, dividends and gains');
+    return w.length ? w.join(', ') : 'nothing to count';
+  }
+  // CY5, CY6, CY29: per return and applicable tax, the block or one plain line.
+  function cyCompute(X, res) {
+    var Eng = root.TaxEngine, Y = X.year, P = Eng.PARAMS[Y], status = FILING_STATUSES.indexOf(X.filingStatus) >= 0 ? X.filingStatus : 'joint';
+    var sep = status === 'separate', people = w4People(X), home = inputHome(X);
+    var ctx = { X: X, Y: Y, I: Eng._internal, PC: P.paycheck, status: status, pp: cyPeople(X), nyCount: {} };
+    var s3 = null, st = null;
+    try { s3 = nxStep3Plan(X, res, P); st = nxStatePlan(X, res, P); } catch (e) { s3 = null; st = null; }
+    var blocks = [];
+    (sep ? [0, 1] : [0]).forEach(function (r) {
+      var on = people.filter(function (i) { return !sep || i === r; });
+      W4_TAXES.forEach(function (k) {
+        var roles = on.map(function (i) { return w4Roles(X, i)[k]; });
+        if (!roles.some(Boolean)) return;
+        var Q = on.filter(function (i, n) { return roles[n] === 'R'; }), wh = X.spouses[sep ? r : 0].withheld || {}, Ev = wh[k];
+        var name = nxTax(k) + (sep ? ', ' + (r === 0 ? 'your return' : 'your spouse\'s return') : '');
+        var b = { r: r, k: k, name: name, Q: Q, E: Ev === null || Ev === undefined || !isFinite(Number(Ev)) ? null : Math.round(Number(Ev) * 100),
+          rows: [], lines: [], details: [], optional: on.filter(function (i, n) { return roles[n] === 'O'; }) };
+        blocks.push(b);
+        var badP = Q.filter(function (i) { return !ctx.pp[i].N; })[0];
+        if (b.E === null) b.none = name + ': no ' + Y + ' amount entered under "Tax already taken out", so there is nothing to compare.';
+        else if (badP !== undefined) b.none = name + ': the page needs ' + nxPersons(X, badP) + ' paychecks as 12, 24, 26 or 52 (27 or 53 with an extra payday) to work out the ' + Y + ' forms.';
+        else if (Q.length && Q.every(function (i) { return ctx.pp[i].S === 0; })) b.none = name + ': no ' + Y + ' pay entered for this job.';
+        else if (!Q.length && b.E > 0) b.none = name + ': the ' + cyCents(b.E) + ' was taken out by an employer that does not have to take ' + nxTax(k) + ' tax out, and no form line sets how much.';
+        else if (!Q.length) b.none = name + ': no employer here has to take ' + nxTax(k) + ' tax out, and you entered $0, so there is nothing to compare.';
+        if (b.none) return;
+        b.tau = 100 * Q.reduce(function (a, i) { return a + ctx.pp[i].P; }, 0);   // CY11
+        b.c = Q.length === 2 && ctx.pp[Q[1]].S > ctx.pp[Q[0]].S ? Q[1] : Q[0];     // CY10
+        var R = st && st.byReturn[sep ? r : 0], line = k === 'nyc' ? 2 : 1;
+        b.WY = R && R.ny ? (k === 'nyc' ? R.ny.W2 : R.ny.W1) : null;
+        if (b.WY !== null && (k === 'ny' || k === 'nyc' || (k === 'yonkers' && home === 'Yonkers'))) {
+          b.details.push('Form IT-2104 worksheet for ' + Y + ', line ' + line + ': ' + nxAllowances(b.WY) + ' (' + cyWorksheetWords(st, R, line) + ').');
+        }
+        if (k === 'fed') {
+          var S = s3 && s3.byReturn && s3.byReturn[sep ? r : 0];
+          var A = s3 ? on.reduce(function (a, i) { return Math.max(a, s3.byPerson[i] ? s3.byPerson[i].amount : 0); }, 0) : 0;
+          b.UY = S ? Math.max(A, S.K) / 100 : null;
+          b.rows = cyFed(ctx, b);
+        } else if (k === 'ny') {
+          var tables = cyTables(ctx, b), flat = cyFlatRows(ctx, b);
+          b.flatFirst = Q.some(function (i) { return nxFlatOn(X, i); });   // CY19
+          b.rows = b.flatFirst ? flat.concat(tables) : tables.concat(flat);
+        } else if (k === 'nj') b.rows = cyNj(ctx, b);
+        else if (k === 'yonkers' && home !== 'Yonkers') b.rows = cyYonkersWorker(ctx, b);
+        else b.rows = cyTables(ctx, b);
+        b.rows = b.rows.slice(0, 4);
+        b.rows.forEach(function (row) {
+          if (!row.per) return;
+          b.details.push(row.label + ': ' + b.Q.map(function (i) { return cyCents(row.per[i]) + ' a paycheck' + (b.Q.length > 1 ? ' for ' + nxPerson(X, i) : ''); }).join(', ') + '.');
+        });
+      });
+    });
+    return { blocks: blocks, assume: cyAssumptions(X, ctx, blocks) };
+  }
+  // CY4: what the rows assume, in plain view.
+  function cyAssumptions(X, ctx, blocks) {
+    var Y = X.year, people = w4People(X), home = inputHome(X), pp = ctx.pp;
+    var pcs = function (i) { return pp[i].P === null ? 'none' : String(pp[i].P); };
+    var out = [Y + ' had the same number of paychecks as you entered for ' + (Y + 1) + ': ' + (people.length === 2 ? 'you ' + pcs(people[0]) + ', your spouse ' + pcs(people[1]) : people.map(pcs).join('')) + '.',
+      'Your pay was the same on every paycheck: your ' + Y + ' pay divided by your paychecks. The same for 401(k), health and other amounts taken from pay before tax.',
+      'Your forms did not change during ' + Y + '.',
+      'Each form\'s filing status matches your return, and every form line not named in a row was empty or 0.',
+      'Your employer figured each paycheck to the cent by the published method, without rounding to the dollar.'];
+    people.forEach(function (i) {
+      if (home === 'NJ' && X.spouses[i].workState === 'NY') out.push('All the work at ' + nxPersons(X, i) + ' New York job was done in New York State (no Form IT-2104.1).');
+    });
+    people.forEach(function (i) {
+      if (home !== 'Yonkers' && w4Roles(X, i).yonkers === 'R') out.push('All the work at ' + nxPersons(X, i) + ' Yonkers job was done in Yonkers.');
+    });
+    blocks.forEach(function (b) {
+      if (b.none) return;
+      b.optional.forEach(function (i) { out.push(nxTax(b.k) + ' tax: ' + nxPersons(X, i) + ' ' + NX_STATE_NAME[X.spouses[i].workState] + ' employer took none out.'); });
+    });
+    if (people.some(function (i) { var o = pp[i]; return X.spouses[i].workState === 'NJ' && o.h + o.f + o.s + o.d > 0; })) {
+      out.push('New Jersey tax was figured on pay after 401(k) only, as the New Jersey return counts it.');
+    }
+    return nxUnique(out);
+  }
+  // CY26: the <Y + 1> boxes of person i as the shown next-year call used them, the plan's write in place of its box (R6). Money in cents.
+  function cyPlanOf(nx, i) {
+    var x = nx.input, ny = (x && x.spouses[i] && x.spouses[i].nextYear) || {}, wr = nxWrites(nx), p = 's' + i + '-nx-';
+    var money = function (form, key, id) { if (own(wr, p + id)) return wr[p + id]; var f = ny[form], v = f && f[key]; return typeof v === 'number' && isFinite(v) ? Math.round(v * 100) : 0; };
+    var whole = function (form, key) { var f = ny[form], v = f && f[key]; return typeof v === 'number' && isFinite(v) ? v : 0; };
+    return { step2: !!(ny.w4 && ny.w4.step2 === true), step3: money('w4', 'step3', 'w4-step3'), step4c: money('w4', 'step4c', 'w4-step4c'),
+      st: ny.it2104 && typeof ny.it2104.status === 'string' ? ny.it2104.status : '', line1: whole('it2104', 'line1'), line2: whole('it2104', 'line2'),
+      line3: money('it2104', 'line3', 'it-line3'), line4: money('it2104', 'line4', 'it-line4'), line5: money('it2104', 'line5', 'it-line5'),
+      letter: ny.njw4 && ny.njw4.rate ? String(ny.njw4.rate) : null, nj5: money('njw4', 'line5', 'nj-line5') };
+  }
+  // One value for the people of a tax: once when all agree, else "<value> (you), <value> (your spouse)".
+  function cyEach(X, Q, vals, fmt) {
+    var v = Q.map(function (i) { return vals[i]; });
+    if (Q.length === 1 || v.every(function (a) { return a === v[0]; })) return fmt(v[0], false);
+    return Q.map(function (i, n) { return fmt(v[n], true) + ' (' + nxPerson(X, i) + ')'; }).join(', ');
+  }
+  // "What changes" for one box: "<name> goes from $a to $b on your form, and from $c to $d on your spouse's".
+  function cyGoes(X, Q, name, from, to, fmt) {
+    var d = Q.filter(function (i) { return from[i] !== to[i]; }), ft = function (i) { return 'from ' + fmt(from[i]) + ' to ' + fmt(to[i]); };
+    if (!d.length) return null;
+    if (Q.length === 1) return name + ' goes ' + ft(d[0]);
+    if (d.length === 1) return name + ' goes ' + ft(d[0]) + ' on ' + nxPersons(X, d[0]) + ' form';
+    return name + ' goes ' + ft(d[0]) + ' on ' + nxPersons(X, d[0]) + ' form, and ' + ft(d[1]) + ' on ' + nxPersons(X, d[1]);
+  }
+  function cyNonZero(Q, a, b) { return Q.some(function (i) { return a[i] !== 0 || b[i] !== 0; }); }
+  // CY26: the <Y + 1> entries of the boxes a row names, and what changes, read from the shown plan.
+  function cyNextCells(X, b, row, nx) {
+    var Q = row.flat ? [row.i] : b.Q, Y1 = X.year + 1, plan = nx.plan, t = plan.returns[b.r] && plan.returns[b.r][b.k];
+    var pl = {}; Q.forEach(function (i) { pl[i] = cyPlanOf(nx, i); });
+    var pick = function (key) { var o = {}; Q.forEach(function (i) { o[i] = pl[i][key]; }); return o; };
+    var money = function (c) { return cyCents(c); }, out = [], parts = [];
+    var flatOf = function (i) { var w = nxFlatRows(plan).filter(function (f) { return f.r === b.r && f.f.spouse === i; })[0]; return w ? w.f.flat : null; };
+    if (row.worker) return ['no form entry', 'Same entries'];
+    if (row.flat) {
+      var F = flatOf(row.i);
+      if (!F) return t && t.route === 'SIMPLE' && !nxNewMode() ? ['as now', 'Same entries'] : ['the tables (no percent)', 'The ' + Y1 + ' plan uses New York\'s tables and Form IT-2104'];
+      var q = F.percentWrite !== null ? F.percentWrite : F.percentNow;
+      if (q === null) return ['the percent you have now', 'Same entries'];
+      var qs = nxFlatPct(q, F.decimals === null ? 4 : F.decimals), sameBase = F.priorBase !== null || row.base === 'after';
+      if (!sameBase) return [qs, 'The ' + Y1 + ' plan sets ' + qs + ' of pay after amounts taken out before tax'];
+      return [qs, q === 100 * row.h ? 'Same entries' : 'The percent goes from ' + cyPct(row.h) + ' to ' + qs];
+    }
+    if (!nxNewMode() && t && t.route === 'SIMPLE') {
+      var adds = t.people.filter(function (f) { return Q.indexOf(f.spouse) >= 0 && f.add > 0; });
+      return ['as now', adds.length ? 'as now, plus ' + adds.map(function (f) { return fmtMoney(f.add) + ' a paycheck' + (Q.length > 1 ? ' on ' + nxPersons(X, f.spouse) + ' form' : ''); }).join(' and ') : 'Same entries'];
+    }
+    if (b.k === 'fed') {
+      var s2 = pick('step2'), s3 = pick('step3'), s4 = pick('step4c'), all = function (v) { return Q.every(function (i) { return s2[i] === v; }); };
+      if (Q.length === 2) parts.push(all(false) ? 'not checked on both' : all(true) ? 'checked on both' : cyEach(X, Q, s2, function (v) { return v ? 'checked' : 'not checked'; }));
+      if (cyNonZero(Q, row.vals.step3, s3)) parts.push('Step 3 ' + cyEach(X, Q, s3, money));
+      if (cyNonZero(Q, row.vals.step4c, s4)) parts.push('Step 4(c) ' + cyEach(X, Q, s4, money));
+      if (Q.some(function (i) { return s2[i] !== row.vals.step2[i]; })) {
+        out.push('The two jobs box is ' + (all(false) ? 'not checked' : all(true) ? 'checked on both forms' : 'checked only on ' + nxPersons(X, Q.filter(function (i) { return s2[i]; })[0]) + ' form') + ' in the ' + Y1 + ' plan');
+      }
+      out.push(cyGoes(X, Q, 'Step 3', row.vals.step3, s3, money), cyGoes(X, Q, 'Step 4(c)', row.vals.step4c, s4, money));
+      return [parts.join('; ') || 'as plain', nxUnique(out).join('. ') || 'Same entries'];
+    }
+    if (b.k === 'nj') {
+      var L = pick('letter'), x5 = pick('nj5'), R0 = row.R0;
+      parts.push(cyEach(X, Q, L, function (v, two) { return v ? 'rate ' + v : 'no letter' + (two ? '' : ' (rate ' + R0 + ')'); }));
+      if (cyNonZero(Q, row.vals.extra, x5)) parts.push('line 5 ' + cyEach(X, Q, x5, money));
+      var dl = Q.filter(function (i) { return L[i] !== row.vals.letter[i]; });
+      if (dl.length) {
+        var lw = function (i) { return (L[i] ? 'rate ' + L[i] : 'no rate letter (rate ' + R0 + ')') + (Q.length > 1 ? ' on ' + nxPersons(X, i) + ' form' : ''); };
+        out.push((nxNewMode() ? 'The ' + Y1 + ' plan uses ' : 'The forms you copied for ' + Y1 + ' have ') + dl.map(lw).join(' and '));
+      }
+      out.push(cyGoes(X, Q, 'Line 5', row.vals.extra, x5, money));
+      return [parts.join('; '), nxUnique(out).join('. ') || 'Same entries'];
+    }
+    // New York State, New York City, Yonkers on the tables.
+    var T = CY_TABLE_TAX[b.k], flats = b.k === 'ny' ? Q.filter(function (i) { return !!flatOf(i); }) : [];
+    if (flats.length === Q.length) {
+      return ['a fixed percent, ' + cyEach(X, Q, cyPer({ Q: Q }, function (i) { var F2 = flatOf(i), q2 = F2.percentWrite !== null ? F2.percentWrite : F2.percentNow;
+        return q2 === null ? 'the percent you have now' : nxFlatPct(q2, F2.decimals === null ? 4 : F2.decimals); }), String), 'The ' + Y1 + ' plan uses a fixed percent of pay'];
+    }
+    var tq = Q.filter(function (i) { return flats.indexOf(i) < 0; }), st = pick('st'), cnt = pick(T.count), ex = pick(T.extra);
+    parts.push(cyEach(X, tq, st, function (v) { return nxChoiceWords('it-status', v); }), T.count.replace('line', 'line ') + ' ' + cyEach(X, tq, cnt, String),
+      T.extra.replace('line', 'line ') + ' ' + cyEach(X, tq, ex, money));
+    if (tq.some(function (i) { return st[i] !== row.vals.st[i] || cnt[i] !== row.vals.count[i]; })) {
+      out.push('The ' + Y1 + ' plan uses ' + cyEach(X, tq, st, function (v) { return nxChoiceWords('it-status', v); }) + ' with ' + cyEach(X, tq, cnt, nxAllowances));
+    }
+    if (flats.length) out.push('The ' + Y1 + ' plan uses a fixed percent of pay on ' + nxPersons(X, flats[0]) + ' form');
+    out.push(cyGoes(X, tq, T.line, row.vals.extra, ex, money));
+    return [parts.join(', ') + (flats.length ? '; a fixed percent on ' + nxPersons(X, flats[0]) + ' pay' : ''), nxUnique(out).join('. ') || 'Same entries'];
+  }
+  // CY27: one block per tax, a table of at most 4 rows and one line under it.
+  function cyBlockHtml(X, b, nx) {
+    var key = b.r + '.' + b.k, Y = X.year;
+    if (b.none) return '<p class="cy-none" data-cy-tax="' + key + '">' + escapeHtml(b.none) + '</p>';
+    var rows = b.rows.map(function (row, n) {
+      var next = cyNextCells(X, b, row, nx);
+      return '<tr data-cy-row="' + key + '.' + n + '"><th scope="row" data-cy="label">' + escapeHtml(row.label) +
+        (row.mark ? '<span class="cy-mark" data-cy="mark">' + escapeHtml(row.mark) + '</span>' : '') + '</th>' +
+        '<td class="num" data-cy="amount">' + nxCentsDollars(row.C) + '</td>' +
+        '<td data-cy="gap">' + cyGapWords(row.gap) + (row.match ? ', matches' : '') + '</td>' +
+        '<td data-cy="next">' + escapeHtml(next[0]) + '</td><td data-cy="change">' + escapeHtml(next[1]) + '</td></tr>';
+    }).join('');
+    var m = b.rows.filter(function (row) { return row.match; }).length, tau = fmtMoney(b.tau / 100), line;
+    if (m && b.rows.length === 1) line = 'This matches what you entered, within ' + tau + '.';
+    else if (m) line = m + ' of these ' + (m === 1 ? 'matches' : 'match') + ' what you entered, within ' + tau + '.';
+    else {
+      var close = b.rows.reduce(function (p, q) { return Math.abs(q.gap) < Math.abs(p.gap) ? q : p; });
+      line = 'None of these comes within ' + tau + ' of what you entered. The closest, ' + close.label + ', takes out ' + cyGapWords(close.gap) +
+        '. Your forms probably had other entries, or changed during ' + Y + '.';
+    }
+    return '<div class="cy-tax" data-cy-tax="' + key + '"><h4>' + escapeHtml(b.name) + '</h4><p class="cy-entered">You entered ' + cyCents(b.E) + ' for ' + Y + '.</p>' +
+      '<table class="cy-rows"><thead><tr><th scope="col">Way the forms could have been filled in</th><th scope="col" class="num">Would have taken out in ' + Y + '</th>' +
+      '<th scope="col">Compared with what you entered</th><th scope="col">' + (Y + 1) + ' plan</th><th scope="col">What changes</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      b.lines.map(function (s) { return '<p class="cy-note">' + escapeHtml(s) + '</p>'; }).join('') +
+      '<p class="cy-line" data-cy-line="' + key + '">' + escapeHtml(line) + '</p></div>';
+  }
+  // The section (CY2, CY3): closed by default; its open state is kept while the page is open and never saved (23.1, NP7).
+  function cyHtml(X, res, nx) {
+    if (!cyShown(X, res, nx)) return '';
+    var key = cyKey(X), data;
+    if (cyCache.key === key) data = cyCache.data;
+    else {
+      try { data = cyCompute(X, res); } catch (e) { data = null; }
+      cyCache = { key: key, data: data };
+    }
+    if (!data) return '';
+    CY_OPEN_KEYS.forEach(function (k) {
+      if (Object.prototype.propertyIsEnumerable.call(openDetails, k) || !(k in openDetails)) {
+        var v = openDetails[k] === true;
+        delete openDetails[k];
+        Object.defineProperty(openDetails, k, { value: v, writable: true, enumerable: false, configurable: true });
+      }
+    });
+    var Y = X.year, details = data.blocks.filter(function (b) { return !b.none && b.details.length; });
+    return '<details class="cy" id="cy" data-open-key="cy"' + (openDetails.cy ? ' open' : '') + '><summary id="cy-sum">Compare with ' + Y + ': what your forms probably looked like</summary>' +
+      '<div class="cy-body"><p class="cy-intro">A guess, not your real forms. Each row is a way your forms could have been filled in that takes out about what you entered for ' + Y +
+      ' under "Tax already taken out". The page cannot know which one you had.</p><p class="cy-assume-head">What this assumes:</p>' +
+      nxList('cy-assume', 'cy-assume', data.assume.map(escapeHtml)) + data.blocks.map(function (b) { return cyBlockHtml(X, b, nx); }).join('') +
+      '<details class="cy-details" id="cy-details" data-open-key="cy-details"' + (openDetails['cy-details'] ? ' open' : '') + '><summary>Details</summary>' +
+      (details.length ? details.map(function (b) { return '<p class="cy-det-head">' + escapeHtml(b.name) + '</p>' + nxList('cy-det', '', b.details.map(escapeHtml)); }).join('')
+        : '<p>Nothing more to show.</p>') + '</details></div></details>';
+  }
   function nxList(cls, id, items) {
     return items.length ? '<ul class="' + cls + '"' + (id ? ' id="' + id + '"' : '') + '>' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '';
   }
@@ -6362,6 +6787,7 @@
       part('res-notes', notesHtml()),
       part('nx-head', nxHeadHtml(input, w4NextNow)),
       part('nx-result', nxResultHtml(input, w4NextNow)),
+      part('cy-box', cyHtml(input, res, w4NextNow)),
       part('nx-more-body', nxMoreHtml(input, w4NextNow))
     ];
     return h.join('');

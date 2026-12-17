@@ -5893,6 +5893,280 @@ test('fixtures: format-1-ny-flat.json uses every field of the fixed percent (doc
   for (const n of flat) assert.ok(used.has(n.replace(/^spouse\./, 'you.')), 'fixture uses ' + n);
 });
 
+console.log('Compare with this year (fake DOM)');
+// docs/spec.md section 23: the closed section under the short list, with the worked cases 31 to 35 of 23.12.
+const CY_C31 = { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '150,000', 's1-salary': '120,000', 'wh-fed': '42,304', 'wh-ny': '14,454', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' };
+const CY_C32 = { 's0-work': 'NY', 's0-salary': '90,000', 's0-k401': '6,000', 's0-health': '2,400', 'wh-fed': '10,321.92', 'wh-ny': '3,842', 's0-nx-paychecks': '24',
+  's0-nx-w4-status': 'single', 's0-nx-w4-step4c': '50', 's0-nx-it-status': 'single', 's0-nx-it-line1': '0' };
+const CY_C33 = { 's0-work': 'NY', 's0-salary': '200,000', 's0-k401': '20,000', 'wh-fed': '', 'wh-ny': '9,900', 's0-nx-paychecks': '26', 's0-nx-flat': true,
+  's0-nx-w4-status': 'single', 's0-nx-other': 'no' };
+const CY_C34 = { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '60,000', 'wh-fed': '', 'wh-nj': '5,929', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26',
+  's0-nx-w4-status': 'joint', 's1-nx-w4-status': 'joint', 's0-nx-nj-box': '2', 's1-nx-nj-box': '2', 's0-nx-nj-rate': 'C', 's0-nx-nj-line4': '0', 's0-nx-nj-line5': '0',
+  's1-nx-nj-line4': '0', 's1-nx-nj-line5': '0' };
+// Case 35 as 23.12 lists it has no Form W-4 and no federal amount, so federal has no plan and no big answer shows (CY1); the W-4 copied here
+// gives the big answer and changes nothing New Jersey reads.
+const CY_C35 = { 's0-work': 'NJ', 's0-salary': '70,000', 'wh-fed': '', 'wh-nj': '1,200', 's0-nx-paychecks': '26', 's0-nx-w4-status': 'single', 's0-nx-nj-box': '1',
+  's0-nx-nj-line4': '0', 's0-nx-nj-line5': '0' };
+const CY_CASES = [['31', CY_C31, { home: 'NY' }, true], ['32', CY_C32, { home: 'NY', status: 'single' }], ['33', CY_C33, { status: 'single' }], ['34', CY_C34, {}],
+  ['35', CY_C35, { status: 'single' }]];
+// The section is in its own box after the result (#cy-box); cyRead keeps what it showed at that moment.
+const cyRead = p => Object.assign(nextRead(p), { cy: p.el('cy-box').innerHTML });
+const cyPage = (f, o, press) => { const r = nextPage(f, o); if (press) NF_PRESS(r.p); return cyRead(r.p); };
+const cySection = r => (r.cy && r.cy.startsWith('<details class="cy"') ? r.cy : null);
+// Each row of one tax as [label, mark, amount, gap words, <Y + 1> entry, what changes]; the line under the table; the CY29 line.
+function cyRows(r, key) {
+  const s = cySection(r), out = [];
+  for (const m of s.matchAll(/<tr data-cy-row="([^"]+)">([^]*?)<\/tr>/g)) {
+    if (!m[1].startsWith(key + '.')) continue;
+    const cell = n => { const c = new RegExp('data-cy="' + n + '">([^<]*)<').exec(m[2]); return c ? unescape(c[1]) : null; };
+    out.push(['label', 'mark', 'amount', 'gap', 'next', 'change'].map(cell));
+  }
+  return out;
+}
+const cyLine = (r, key) => { const m = new RegExp('data-cy-line="' + key + '">([^<]*)<').exec(cySection(r)); return m ? unescape(m[1]) : null; };
+const cyNone = (r, key) => { const m = new RegExp('<p class="cy-none" data-cy-tax="' + key + '">([^<]*)<').exec(cySection(r)); return m ? unescape(m[1]) : null; };
+const cyTaxKeys = r => [...cySection(r).matchAll(/data-cy-tax="([^"]+)"/g)].map(m => m[1]);
+const CY_NOT_ENTERED = name => name + ': no 2026 amount entered under "Tax already taken out", so there is nothing to compare.';
+test('compare with this year CY2 to CY4: closed, after the short list, "Show every box" and R8, before S13 and "More"; the opening lines and every assumption', () => {
+  const r = cyPage(CY_C31, { home: 'NY' }, true), s = cySection(r);
+  assert.ok(s.startsWith('<details class="cy" id="cy" data-open-key="cy"><summary id="cy-sum">Compare with 2026: what your forms probably looked like</summary>'), s.slice(0, 200));
+  const at = x => { const i = r.html.indexOf(x); assert.ok(i >= 0, x); return i; };
+  // R8 shares the short list's last line since 20.8.10 K5 (id nx-left, under the list); "Show every box" follows it.
+  assert.ok(at('id="nx-intro"') < at('id="nx-left"') && at('id="nx-left"') < at('id="nx-every"') && !r.html.includes('id="cy"'), 'the short list, R8 and "Show every box" in the result');
+  const next = panelHtml(r.p, 'next'), pos = x => { const i = next.indexOf(x); assert.ok(i >= 0, x); return i; };
+  assert.ok(pos('id="nx-result"') < pos('id="cy-box"') && pos('id="cy-box"') < pos('id="w4-share-field"') && pos('id="w4-share-field"') < pos('id="nx-more"') &&
+    pos('id="nx-more"') < pos('id="nx-forms"'), 'after the result, before S13 and "More"; "Your forms" last (20.8.10 K1)');
+  assert.ok(r.words(s).includes('A guess, not your real forms. Each row is a way your forms could have been filled in that takes out about what you entered for 2026 under "Tax already taken out". The page cannot know which one you had. What this assumes:'));
+  const assume = [...s.match(/<ul class="cy-assume" id="cy-assume">([^]*?)<\/ul>/)[1].matchAll(/<li>([^<]*)<\/li>/g)].map(m => unescape(m[1]));
+  assert.deepStrictEqual(assume, ['2026 had the same number of paychecks as you entered for 2027: you 26, your spouse 26.',
+    'Your pay was the same on every paycheck: your 2026 pay divided by your paychecks. The same for 401(k), health and other amounts taken from pay before tax.',
+    'Your forms did not change during 2026.', 'Each form\'s filing status matches your return, and every form line not named in a row was empty or 0.',
+    'Your employer figured each paycheck to the cent by the published method, without rounding to the dollar.']);
+  assert.ok(/<details class="cy-details" id="cy-details" data-open-key="cy-details"><summary>Details<\/summary>/.test(s), 'the nested Details fold, closed');
+  assert.ok(s.indexOf('data-cy-tax="0.nj"') < 0 && s.indexOf('data-cy-tax="0.fed"') < s.indexOf('data-cy-tax="0.ny"') && s.indexOf('data-cy-tax="0.ny"') < s.indexOf('id="cy-details"'));
+  // Assumptions (6), (8) and (9) where they apply; (1) for one person.
+  const a33 = r.words(cySection(cyPage(CY_C33, { status: 'single' })));
+  assert.ok(a33.includes('for 2027: 26.') && a33.includes('All the work at your New York job was done in New York State (no Form IT-2104.1).'), a33);
+  const nj = r.words(cySection(cyPage(Object.assign({}, CY_C34, { 's1-health': '1,200', 'wh-fed': '20,000' }), {})));
+  assert.ok(nj.includes('New Jersey tax was figured on pay after 401(k) only, as the New Jersey return counts it.'), nj);
+  const opt = cyPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '60,000', 'wh-fed': '20,000', 'wh-ny': '5,000', 'wh-nj': '1,500',
+    's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 's0-nx-other': 'no' }, {});
+  assert.ok(opt.words(cySection(opt)).includes('New Jersey tax: your New York employer took none out.'), opt.words(cySection(opt)));
+  const yk = cyPage({ 's0-work': 'NY', 's0-yonkers': true, 's0-salary': '90,000', 'wh-fed': '10,000', 'wh-ny': '3,000', 'wh-yonkers': '450', 's0-nx-paychecks': '24' }, { home: 'NY', status: 'single' });
+  assert.ok(yk.words(cySection(yk)).includes('All the work at your Yonkers job was done in Yonkers.'));
+  assert.deepStrictEqual(cyRows(yk, '0.yonkers'), [['Yonkers tax as the employer\'s method gives it (no form entry)', null, '$450', 'about the same, matches', 'no form entry', 'Same entries']]);
+});
+test('compare with this year case 31: two New York jobs, "checked on both" matches; New York State on two readings', () => {
+  const r = cyPage(CY_C31, { home: 'NY' }, true), t = r.plan.returns[0];
+  assert.deepStrictEqual([r.p.el('nx-mode').value, t.fed.balanceAfter, t.ny.balanceAfter], ['new', -24, -19]);
+  assert.deepStrictEqual(['s0-nx-w4-step4c', 's1-nx-w4-step4c', 's0-nx-it-line3', 's1-nx-it-line3', 's0-nx-w4-step2', 's0-nx-it-line1'].map(id => r.p.el(id).value), ['365', '292', '12', '9', '', '0']);
+  assert.deepStrictEqual(cyRows(r, '0.fed'), [
+    ['Two jobs box checked on both forms', null, '$42,304', 'about the same, matches', 'not checked on both; Step 4(c) $365 (you), $292 (your spouse)',
+      'The two jobs box is not checked in the 2027 plan. Step 4(c) goes from $0 to $365 on your form, and from $0 to $292 on your spouse\'s'],
+    ['Two jobs box not checked, Step 4(c) $651 a paycheck on your form', null, '$42,306', 'about $2 more, matches', 'not checked on both; Step 4(c) $365 (you), $292 (your spouse)',
+      'Step 4(c) goes from $651 to $365 on your form, and from $0 to $292 on your spouse\'s']]);
+  assert.strictEqual(cyLine(r, '0.fed'), '2 of these match what you entered, within $52.');
+  assert.deepStrictEqual(cyRows(r, '0.ny'), [
+    ['Married, 0 allowances on your form', null, '$14,454', 'about the same, matches', 'Married, line 1 0, line 3 $12 (you), $9 (your spouse)',
+      'Line 3 goes from $0 to $12 on your form, and from $0 to $9 on your spouse\'s'],
+    ['Married, but withhold at higher single rate, 5 allowances on your form', 'more allowances than the form\'s worksheet gives you (0)', '$14,441', 'about $13 less, matches',
+      'Married, line 1 0, line 3 $12 (you), $9 (your spouse)', 'The 2027 plan uses Married with 0 allowances. Line 3 goes from $0 to $12 on your form, and from $0 to $9 on your spouse\'s']]);
+  assert.ok(cySection(r).includes('<p class="cy-note">Fixed percent: the 2026 New York State amount is one total for both of you, so the page cannot check a percent for each of you.</p>'));
+  assert.strictEqual(cyLine(r, '0.ny'), '2 of these match what you entered, within $52.');
+  assert.deepStrictEqual(cyTaxKeys(r), ['0.fed', '0.ny']);
+  const det = r.words(cySection(r).slice(cySection(r).indexOf('id="cy-details"')));
+  for (const s of ['Step 3 search, two jobs box checked on both forms: from $0 to $24,735, where your job takes out nothing.',
+    'Two jobs box checked on both forms: $951.31 a paycheck for you, $675.77 a paycheck for your spouse.',
+    'Two jobs box not checked, Step 4(c) $651 a paycheck on your form: $1,241 a paycheck for you, $386.15 a paycheck for your spouse.',
+    'Form IT-2104 worksheet for 2026, line 1: 0 allowances (nothing to count).',
+    'Married, but withhold at higher single rate, 5 allowances on your form: $313.91 a paycheck for you, $241.52 a paycheck for your spouse.']) assert.ok(det.includes(s), s);
+});
+test('compare with this year case 32: one job with an extra amount; "current" mode; New York State reading (b) on two bases', () => {
+  const r = cyPage(CY_C32, { home: 'NY', status: 'single' }), t = r.plan.returns[0], f = t.fed.people[0];
+  assert.deepStrictEqual([r.p.el('nx-mode').value, t.fed.status, f.current, f.write, t.fed.balanceAfter, t.ny.status, t.ny.reason, t.ny.balanceAfter],
+    ['', 'DECREASE', 5000, 100, -9, 'OVER_WITHHELD', 'NO_EXTRA_ON_FORM', -32]);
+  assert.deepStrictEqual(cyRows(r, '0.fed'), [['Form W-4 as plain, Step 4(c) $50 a paycheck', null, '$10,322', 'about the same, matches', 'Step 4(c) $1', 'Step 4(c) goes from $50 to $1']]);
+  assert.strictEqual(cyLine(r, '0.fed'), 'This matches what you entered, within $24.');
+  assert.deepStrictEqual(cyRows(r, '0.ny'), [
+    ['Single or Head of household, 0 allowances', null, '$3,842', 'about the same, matches', 'Single or Head of household, line 1 0, line 3 $0', 'Same entries'],
+    ['4.71% of pay after amounts taken out before tax ($81,600)', null, '$3,843', 'about $1 more, matches', 'the tables (no percent)', 'The 2027 plan uses New York\'s tables and Form IT-2104'],
+    ['4.27% of total pay ($90,000)', null, '$3,843', 'about $1 more, matches', 'the tables (no percent)', 'The 2027 plan uses New York\'s tables and Form IT-2104']]);
+  assert.strictEqual(cyLine(r, '0.ny'), '3 of these match what you entered, within $24.');
+});
+test('compare with this year case 33: a fixed percent on two bases first, and the tables only past the worksheet', () => {
+  const r = cyPage(CY_C33, { status: 'single' }), t = r.plan.returns[0].ny, F = t.people.find(x => x.spouse === 0).flat;
+  assert.deepStrictEqual([t.route, F.percentWrite, F.takenOutAfter, t.tax, t.balanceAfter], ['FLAT', 56000, 1008000, 9976, -104]);
+  assert.strictEqual(cyNone(r, '0.fed'), CY_NOT_ENTERED('Federal'));
+  assert.strictEqual(cyNone(r, '0.nj'), CY_NOT_ENTERED('New Jersey'));
+  assert.deepStrictEqual(cyRows(r, '0.ny'), [
+    ['5.50% of pay after amounts taken out before tax ($180,000)', null, '$9,900', 'about the same, matches', '5.6%', 'The percent goes from 5.50% to 5.6%'],
+    ['4.95% of total pay ($200,000)', null, '$9,900', 'about the same, matches', '5.6%', 'The 2027 plan sets 5.6% of pay after amounts taken out before tax'],
+    ['Single or Head of household, 11 allowances', 'more allowances than the form\'s worksheet gives you (0)', '$9,926', 'about $26 more, matches', 'a fixed percent, 5.6%',
+      'The 2027 plan uses a fixed percent of pay']]);
+  assert.strictEqual(cyLine(r, '0.ny'), '3 of these match what you entered, within $26.');
+  assert.deepStrictEqual(cyTaxKeys(r), ['0.fed', '0.ny', '0.nj']);
+  // A typed percent equal to the row's: "the percent you typed".
+  const typed = cyPage(Object.assign({}, CY_C33, { 's0-nx-flat-pct': '5.50' }), { status: 'single' });
+  assert.strictEqual(cyRows(typed, '0.ny')[0][0], '5.50% of pay after amounts taken out before tax ($180,000), the percent you typed');
+});
+test('compare with this year case 34: a New Jersey rate letter; federal has no amount', () => {
+  const r = cyPage(CY_C34, {}), t = r.plan.returns[0].nj;
+  assert.deepStrictEqual(plain([t.status, t.people.map(f => f.write), t.balanceAfter]), ['INCREASE', [3600, 1800], -38]);
+  assert.strictEqual(cyNone(r, '0.fed'), CY_NOT_ENTERED('Federal'));
+  assert.deepStrictEqual(cyRows(r, '0.nj'), [['Rate C on your form', null, '$5,930', 'about $1 more, matches', 'rate C (you), no letter (your spouse); line 5 $36 (you), $18 (your spouse)',
+    'Line 5 goes from $0 to $36 on your form, and from $0 to $18 on your spouse\'s']]);
+  assert.strictEqual(cyLine(r, '0.nj'), 'This matches what you entered, within $52.');
+  assert.ok(r.words(cySection(r)).includes('Every rate on your form: no letter (rate B) $5,440, rate A $7,268, rate C $5,930, rate D $6,150, rate E $6,848.'));
+  assert.ok(r.words(cySection(r)).includes('Rate C on your form: $182.67 a paycheck for you, $45.39 a paycheck for your spouse.'));
+});
+test('compare with this year case 35: no setup comes close; the closest is named', () => {
+  const r = cyPage(CY_C35, { status: 'single' }), t = r.plan.returns[0].nj;
+  assert.deepStrictEqual([t.status, t.reason, t.projected, t.balance], ['OVER_WITHHELD', 'NO_EXTRA_ON_FORM', 2637, -316]);
+  assert.deepStrictEqual(cyRows(r, '0.nj'), [['Rate B', null, '$1,430', 'about $230 more', 'no letter (rate A)', 'The forms you copied for 2027 have no rate letter (rate A)']]);
+  assert.strictEqual(cyLine(r, '0.nj'), 'None of these comes within $26 of what you entered. The closest, Rate B, takes out about $230 more. Your forms probably had other entries, or changed during 2026.');
+  assert.ok(r.words(cySection(r)).includes('Every rate on your form: no letter (rate A) $2,637, rate B $1,430, rate C $1,949, rate D $2,169, rate E $2,628.'));
+  assert.strictEqual(cyNone(r, '0.fed'), CY_NOT_ENTERED('Federal'));
+  // Above every candidate: a second row with line 5 (CY25).
+  const hi = cyPage(Object.assign({}, CY_C35, { 'wh-nj': '3,000' }), { status: 'single' });
+  assert.deepStrictEqual(cyRows(hi, '0.nj').map(x => x.slice(0, 4)), [['No letter (rate A)', null, '$2,637', 'about $363 less'],
+    ['No letter (rate A), Line 5 $14 a paycheck', null, '$3,001', 'about $1 more, matches']]);
+  assert.strictEqual(cyLine(hi, '0.nj'), '1 of these matches what you entered, within $26.');
+});
+test('compare with this year NP9: every amount is the section 19 functions times the paychecks, every searched entry is the rule\'s', () => {
+  const I = loadPage().engine._internal, Y = 2026, sh = (a, P) => I.paycheckShare(a, P), yr = (per, P) => per * P;
+  const dollars = c => '$' + Math.floor((c + 50) / 100).toLocaleString('en-US');
+  // Case 31 federal: Step 3 0 on "checked on both" is the largest v with C(v) >= E (C(1) < E); Step 4(c) 651 the smallest e with C(e) >= E.
+  const E31 = 4230400, g1 = sh(15000000, 26), g2 = sh(12000000, 26);
+  const fed = (box, s3, s4) => yr(I.fedPaycheck(Y, g1, 26, 'joint', box, s3, 0, 0, s4, false), 26) + yr(I.fedPaycheck(Y, g2, 26, 'joint', box, 0, 0, 0, 0, false), 26);
+  assert.ok(fed(true, 0, 0) >= E31 && fed(true, 100, 0) < E31, 'v + 1 takes out less than entered');
+  assert.ok(fed(false, 0, 65100) >= E31 && fed(false, 0, 65000) < E31, 'e - 1 takes out less than entered');
+  const r31 = cyPage(CY_C31, { home: 'NY' }, true);
+  assert.deepStrictEqual(cyRows(r31, '0.fed').map(x => x[2]), [dollars(fed(true, 0, 0)), dollars(fed(false, 0, 65100))]);
+  // New York State: a is the closest; a - 1 and a + 1 are no closer.
+  const E31n = 1445400, ny = (st, a) => yr(I.nysPaycheck(Y, g1, 26, st, a, 0, 10000).total, 26) + yr(I.nysPaycheck(Y, g2, 26, st, 0, 0, 10000).total, 26);
+  const gap = c => Math.abs(c - E31n);
+  assert.ok(gap(ny('married', 0)) <= gap(ny('married', 1)));
+  assert.ok(gap(ny('single', 5)) < gap(ny('single', 4)) && gap(ny('single', 5)) <= gap(ny('single', 6)));
+  assert.deepStrictEqual(cyRows(r31, '0.ny').map(x => x[2]), [dollars(ny('married', 0)), dollars(ny('single', 5))]);
+  // Case 32: federal on pay after 401(k) and health, Step 4(c) 50; New York State reading (b) on both bases.
+  const g = sh(9000000, 24), w = g - sh(600000, 24) - sh(240000, 24), r32 = cyPage(CY_C32, { home: 'NY', status: 'single' });
+  assert.ok(yr(I.fedPaycheck(Y, w, 24, 'single', false, 0, 0, 0, 5000, false), 24) >= 1032192 && yr(I.fedPaycheck(Y, w, 24, 'single', false, 0, 0, 0, 4900, false), 24) < 1032192);
+  assert.strictEqual(cyRows(r32, '0.fed')[0][2], dollars(yr(I.fedPaycheck(Y, w, 24, 'single', false, 0, 0, 0, 5000, false), 24)));
+  assert.strictEqual(cyRows(r32, '0.ny')[0][2], dollars(yr(I.nysPaycheck(Y, w, 24, 'single', 0, 0, 10000).total, 24)));
+  const hOf = b => Math.floor((2 * 384200 * 10000 + b) / (2 * b)), FOf = (h, b) => Math.floor((2 * 100 * h * b + 1000000) / 2000000);
+  assert.deepStrictEqual([hOf(8160000), hOf(9000000)], [471, 427]);
+  assert.deepStrictEqual(cyRows(r32, '0.ny').slice(1).map(x => x[2]), [dollars(FOf(471, 8160000)), dollars(FOf(427, 9000000))]);
+  // Case 33: 11 allowances is closer than 10 and 12.
+  const w33 = sh(20000000, 26) - sh(2000000, 26), ny33 = a => yr(I.nysPaycheck(Y, w33, 26, 'single', a, 0, 10000).total, 26), g33 = a => Math.abs(ny33(a) - 990000);
+  assert.ok(g33(11) < g33(10) && g33(11) <= g33(12));
+  assert.strictEqual(cyRows(cyPage(CY_C33, { status: 'single' }), '0.ny')[2][2], dollars(ny33(11)));
+  // Cases 34 and 35: every New Jersey candidate, the shown one the closest.
+  const a = sh(12000000, 26), b = sh(6000000, 26), nj34 = L => yr(I.njPaycheck(a, 26, L, 0, 0, Y).total, 26) + yr(I.njPaycheck(b, 26, 'B', 0, 0, Y).total, 26);
+  const c34 = ['B', 'A', 'C', 'D', 'E'].map(L => Math.abs(nj34(L) - 592900));
+  assert.strictEqual(Math.min(...c34), c34[2]);
+  assert.strictEqual(cyRows(cyPage(CY_C34, {}), '0.nj')[0][2], dollars(nj34('C')));
+  const nj35 = L => yr(I.njPaycheck(sh(7000000, 26), 26, L, 0, 0, Y).total, 26), c35 = ['A', 'B', 'C', 'D', 'E'].map(L => Math.abs(nj35(L) - 120000));
+  assert.strictEqual(Math.min(...c35), c35[1]);
+  assert.strictEqual(cyRows(cyPage(CY_C35, { status: 'single' }), '0.nj')[0][2], dollars(nj35('B')));
+});
+test('compare with this year NP8: only with paycheck tables and the big answer; each tax gets its block or exactly one plain line', () => {
+  for (const [name, f, o, press] of CY_CASES) assert.ok(cySection(cyPage(f, o, press)) !== null, 'case ' + name);
+  // 2025 has no paycheck tables; case 35 as 23.12 lists it has no big answer; the stub engine has no plan.
+  const y25 = cyPage(CY_C32, { home: 'NY', status: 'single', year: 2025 });
+  assert.ok(y25.plan && 'result' in y25.shown && y25.cy === '', '2025');
+  const noBig = cyPage(Object.assign({}, CY_C35, { 's0-nx-w4-status': '' }), { status: 'single' });
+  assert.ok(!('result' in noBig.shown) && noBig.cy === '', 'no big answer');
+  // CY29 (2), (3), (4), and an optional tax with $0 entered and no one who must take it out.
+  const p2 = cyPage({ 's0-work': 'NY', 's0-salary': '90,000', 'wh-fed': '10,000', 'wh-ny': '3,000', 's0-nx-paychecks': '25' }, { home: 'NY', status: 'single' });
+  assert.deepStrictEqual([cyNone(p2, '0.fed'), cyNone(p2, '0.ny')], ['Federal', 'New York State'].map(n => n + ': the page needs your paychecks as 12, 24, 26 or 52 (27 or 53 with an extra payday) to work out the 2026 forms.'));
+  const p3 = cyPage({ 's0-work': 'NY', 's0-salary': '0', 'wh-fed': '100', 'wh-ny': '50', 's0-nx-paychecks': '26' }, { home: 'NY', status: 'single' });
+  assert.deepStrictEqual([cyNone(p3, '0.fed'), cyNone(p3, '0.ny')], ['Federal: no 2026 pay entered for this job.', 'New York State: no 2026 pay entered for this job.']);
+  const p4f = { 's0-work': 'NY', 's0-salary': '100,000', 'wh-fed': '15,000', 'wh-ny': '5,000', 'wh-nj': '300', 's0-nx-paychecks': '26', 's0-nx-other': 'yes' };
+  const p4 = cyPage(p4f, { status: 'single' });
+  assert.strictEqual(cyNone(p4, '0.nj'), 'New Jersey: the $300 was taken out by an employer that does not have to take New Jersey tax out, and no form line sets how much.');
+  assert.ok(!p4.words(cySection(p4)).includes('employer took none out'), 'no assumption for a tax with no rows');
+  const p0 = cyPage(Object.assign({}, p4f, { 'wh-nj': '0', 's0-nx-other': 'no' }), { status: 'single' });
+  assert.strictEqual(cyNone(p0, '0.nj'), 'New Jersey: no employer here has to take New Jersey tax out, and you entered $0, so there is nothing to compare.');
+  // Every applicable tax once: a NYC couple with a Yonkers job, joint and separate.
+  const nyc = { 's0-work': 'NY', 's1-work': 'NY', 's1-yonkers': true, 's0-salary': '150,000', 's1-salary': '90,000', 'wh-fed': '30,000', 'wh-ny': '9,000', 'wh-nyc': '5,000', 'wh-yonkers': '400',
+    's0-nx-paychecks': '26', 's1-nx-paychecks': '24' };
+  assert.deepStrictEqual(cyTaxKeys(cyPage(nyc, { home: 'NYC' })), ['0.fed', '0.ny', '0.nyc', '0.yonkers']);
+  const sep = cyPage(Object.assign({}, nyc, { 'sp-wh-fed': '9,000', 'sp-wh-ny': '3,000', 'sp-wh-nyc': '2,000', 'sp-wh-yonkers': '300' }), { home: 'NYC', status: 'separate' });
+  assert.deepStrictEqual(cyTaxKeys(sep), ['0.fed', '0.ny', '0.nyc', '1.fed', '1.ny', '1.nyc', '1.yonkers']);
+  assert.ok(sep.words(cySection(sep)).includes('Federal, your spouse\'s return You entered $9,000 for 2026.'));
+  for (const [key, rows] of [['0.ny', 4], ['1.yonkers', 1]]) assert.strictEqual(cyRows(sep, key).length, rows, key);
+  assert.ok(cyRows(sep, '0.ny').length <= 4 && cyRows(cyPage(nyc, { home: 'NYC' }), '0.nyc').every(x => /^Married/.test(x[0])));
+});
+test('compare with this year NP7: nothing sent or saved changes; the fold\'s state is kept while the page is open, never saved; rows only recompute on their inputs', () => {
+  const storage = memoryStorage(), r = cyRead(nextPage(CY_C34, { storage }).p), p = r.p;
+  const X = p.input(), X1 = plain(r.nx.input), saved = storage.getItem(p.ui.STORAGE_KEY), file = p.ui.exportText(2026, '2026-12-17');
+  assert.deepStrictEqual(plain(r.plan), plain(p.engine.computeTaxes(r.nx.input).nextYearPlan), 'the plan is the engine\'s');
+  p.el('inputs').dispatch('toggle', { getAttribute: () => 'cy', open: true });
+  p.el('inputs').dispatch('toggle', { getAttribute: () => 'cy-details', open: true });
+  const o = cyRead(p);
+  assert.ok(o.cy.includes('<details class="cy" id="cy" data-open-key="cy" open>') && o.cy.includes('id="cy-details" data-open-key="cy-details" open>'), 'kept open');
+  assert.deepStrictEqual([p.input(), plain(o.nx.input), storage.getItem(p.ui.STORAGE_KEY), p.ui.exportText(2026, '2026-12-17')], [X, X1, saved, file]);
+  assert.deepStrictEqual(plain(o.plan), plain(r.plan));
+  p.el('inputs').dispatch('toggle', { getAttribute: () => 'cy', open: false });
+  assert.strictEqual(storage.getItem(p.ui.STORAGE_KEY), saved);
+  assert.ok(cyRead(p).cy.includes('<details class="cy" id="cy" data-open-key="cy">'), 'closed again');
+  // 23.10: a move of the <Y + 1> pay slider reads the new plan but makes no section 19 call; a paychecks answer recomputes.
+  const I = p.engine._internal, real = I.njPaycheck;
+  let calls = 0;
+  I.njPaycheck = function () { calls++; return real.apply(this, arguments); };
+  try {
+    p.el('s0-nx-range').value = '10'; p.el('inputs').dispatch('input', p.el('s0-nx-range'));
+    const s = cyRead(p);
+    assert.notStrictEqual(p.el('s0-nx-pay').value, '');
+    assert.notDeepStrictEqual(plain(s.plan), plain(r.plan), 'the plan moved');
+    assert.strictEqual(calls, 0, 'no section 19 call on a slider move');
+    assert.deepStrictEqual(cyRows(s, '0.nj').map(x => x.slice(0, 4)), cyRows(r, '0.nj').map(x => x.slice(0, 4)));
+    assert.notStrictEqual(cyRows(s, '0.nj')[0][4], cyRows(r, '0.nj')[0][4], 'the 2027 column follows the shown plan');
+    p.type('s1-nx-paychecks', '24');
+    nextRead(p);
+    assert.ok(calls > 0, 'a paychecks answer recomputes');
+  } finally { I.njPaycheck = real; }
+});
+// NP10 (headless Chrome, run with the other layout checks): the section opened fits without sideways scrolling; amounts do not wrap.
+async function cyLayoutCheck(W, f, home) {
+  const s = cdpSession(CHROME);
+  const timer = setTimeout(() => s.close(), 60000);
+  try {
+    const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (m, p) => s.send(m, p, sessionId);
+    const evalJs = async expr => (await call('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+    await call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 600 });
+    await call('Page.enable');
+    await call('Page.navigate', { url: 'file://' + built.out });
+    for (let i = 0; i < 100 && (await evalJs("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) await new Promise(r => setTimeout(r, 50));
+    await evalJs(`(() => { const h = document.getElementById('home-${home}'); h.checked = true; h.dispatchEvent(new Event('change', { bubbles: true }));
+      const f = ${JSON.stringify(f)}; for (const [k, v] of Object.entries(f)) document.getElementById(k).value = v;
+      document.getElementById('inputs').dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('tab-next').click(); return 1; })()`);
+    if (home === 'NY') await evalJs("document.getElementById('nx-go').click(), true");
+    await evalJs("(() => { document.getElementById('cy').open = true; document.getElementById('cy-details').open = true; return 1; })()");
+    return JSON.parse(await evalJs(`JSON.stringify((() => { const W = window.innerWidth, c = document.getElementById('cy'), bad = [];
+      c.querySelectorAll('*').forEach(e => { const r = e.getBoundingClientRect(); if (r.width > 0 && (r.right > W + 0.5 || r.left < -0.5)) bad.push(e.tagName.toLowerCase() + '.' + e.className + ' right=' + Math.round(r.right)); });
+      const nums = [...c.querySelectorAll('td.num')];
+      return { W, sw: document.documentElement.scrollWidth, open: c.open, rows: c.querySelectorAll('tr[data-cy-row]').length, bad: bad.slice(0, 6),
+        wrapped: nums.filter(e => getComputedStyle(e).whiteSpace !== 'nowrap' || e.scrollWidth > e.clientWidth + 0.5).map(e => e.textContent) }; })())`));
+  } finally { clearTimeout(timer); s.close(); }
+}
+async function cyLayoutTest() {
+  await asyncTest('compare with this year NP10: the section and its tables, opened, fit at 360 and 1280 px without sideways scrolling; amounts do not wrap', async () => {
+    for (const W of [360, 1280]) {
+      for (const [f, home, rows] of [[CY_C31, 'NY', 4], [CY_C34, 'NJ', 1]]) {
+        const m = await cyLayoutCheck(W, f, home), label = `${home} at ${W}px`;
+        assert.deepStrictEqual([m.W, m.open, m.rows], [W, true, rows], label);
+        assert.ok(m.sw <= W, `${label}: page is ${m.sw}px wide; ${m.bad.join(', ')}`);
+        assert.deepStrictEqual(m.bad, [], label + ': past the edge');
+        assert.deepStrictEqual(m.wrapped, [], label + ': amounts wrapped or cut');
+      }
+    }
+  });
+}
+
 console.log('Public page');
 test('footer on every tab: estimate wording, source link, years covered from the supported list', () => {
   const p = loadPage();
@@ -6651,6 +6925,7 @@ async function planStepCheck() {
 
 (async () => {
   if (CHROME) {
+    await cyLayoutTest();
     for (const scheme of ['light', 'dark']) {
       await asyncTest(`phone 390x844 (${scheme} mode): no horizontal overflow, blank, stress-filled open and collapsed, on every tab`, async () => {
         const r = await phoneCheck(scheme);

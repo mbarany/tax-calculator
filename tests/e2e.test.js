@@ -2315,30 +2315,33 @@ function checkHsa(dom, input, eng, label) {
     });
 
     await test('every collapsible keeps its open or closed state across a reload; Clear leaves them as they were', async () => {
+      // docs/spec.md 23.1 and NP7: the two folds of "Compare with <Y>" keep their state only while the page is open and are never saved.
+      const savedOpenState = async () => { const o = await openState(); delete o.cy; delete o['cy-details']; return o; };
       const sc = SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name));
       await page.load();
       await page.fill(Object.assign({}, sc, { f: Object.assign({}, sc.f, { 'donations': '3,000' }) }));
-      const all = await openState();
+      const all = await savedOpenState();
       for (const k of ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld',
         'row-fed', 'row-payroll', 'row-ny', 'row-nj', 'donations', 'notes']) assert.ok(k in all, 'collapsible missing: ' + k);
-      assert.ok(!('all' in all) && !('income' in all), 'All the numbers and the income table are not collapsible');
+      // The "All the numbers" card itself and the income table are not collapsible; the card's table folds as "all-table" (20.8.10 K2).
+      assert.ok(!('all' in all) && !('income' in all) && 'all-table' in all, 'All the numbers and the income table are not collapsible');
       // Flip a mixed set: every other one ends up open, the rest closed.
       const keys = Object.keys(all), want = {};
       keys.forEach((k, i) => { want[k] = i % 2 === 0; });
       for (const k of keys) {
         const sel = k.startsWith('sec-') ? `#${k} > summary` : `[data-open-key="${k}"] > summary`;
-        if ((await openState())[k] !== want[k]) await page.click(sel);
+        if ((await savedOpenState())[k] !== want[k]) await page.click(sel);
       }
       await page.settle();
-      assert.deepStrictEqual(await openState(), want, 'states set');
+      assert.deepStrictEqual(await savedOpenState(), want, 'states set');
       await page.load({ keep: true });
-      assert.deepStrictEqual(await openState(), want, 'states after reload');
+      assert.deepStrictEqual(await savedOpenState(), want, 'states after reload');
       await page.clearViaMenu();
       await page.settle();
-      const after = await openState();
+      const after = await savedOpenState();
       for (const [k, v] of Object.entries(after)) assert.strictEqual(v, want[k], 'kept after Clear: ' + k);
       await page.load({ keep: true });
-      assert.deepStrictEqual(await openState(), after, 'same after reload');
+      assert.deepStrictEqual(await savedOpenState(), after, 'same after reload');
     });
 
     const tabState = () => page.evalJs(`JSON.stringify({
@@ -3189,6 +3192,38 @@ function checkHsa(dom, input, eng, label) {
       assert.deepStrictEqual(input, want);
       await page.openAll();
       checkShown(await page.read(), input, Engine.computeTaxes(input).values, runReference([input])[0].values, 'migrated version 1 data');
+    });
+
+    console.log('Compare with this year (docs/spec.md section 23)');
+    await test('compare with this year case 34: typed into the page, the section opens under the result and shows the New Jersey row the section 19 functions give', async () => {
+      const before = page.problems.length;
+      await page.load();
+      await page.fill({ year: 2026, deps: [], f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '60,000', 'wh-nj': '5,929' } });
+      await page.click('#tab-next'); await page.settle();
+      for (const [id, v] of Object.entries({ 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' })) await page.type(id, v);
+      for (const [id, v] of Object.entries({ 's0-nx-w4-status': 'joint', 's1-nx-w4-status': 'joint', 's0-nx-nj-box': '2', 's1-nx-nj-box': '2', 's0-nx-nj-rate': 'C' })) await page.choose(id, v);
+      for (const id of ['s0-nx-nj-line4', 's0-nx-nj-line5', 's1-nx-nj-line4', 's1-nx-nj-line5']) await page.type(id, '0');
+      await page.blur(); await page.settle();
+      const saved = await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), sent = await page.pageInput();
+      const nx = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow())'));
+      assert.strictEqual(await page.evalJs("document.getElementById('cy').open"), false, 'closed by default');
+      await page.click('#cy > summary'); await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('cy').open"), true, 'opened');
+      const row = JSON.parse(await page.evalJs(`JSON.stringify([...document.querySelectorAll('#cy tr[data-cy-row="0.nj.0"] [data-cy]')].map(e => [e.getAttribute('data-cy'), e.textContent, !!e.getClientRects().length]))`));
+      // The amount recomputed here from the engine's section 19 functions: Spouse 1 at rate C, Spouse 2 with no letter (rate B), 26 paychecks.
+      const I = Engine._internal, sh = a => I.paycheckShare(a, 26);
+      const C = 26 * (I.njPaycheck(sh(12000000), 26, 'C', 0, 0, 2026).total + I.njPaycheck(sh(6000000), 26, 'B', 0, 0, 2026).total);
+      assert.deepStrictEqual(row, [['label', 'Rate C on your form', true], ['amount', money(Math.floor((C + 50) / 100)), true], ['gap', 'about $1 more, matches', true],
+        ['next', 'rate C (you), no letter (your spouse); line 5 $36 (you), $18 (your spouse)', true],
+        ['change', 'Line 5 goes from $0 to $36 on your form, and from $0 to $18 on your spouse\'s', true]]);
+      assert.strictEqual(money(Math.floor((C + 50) / 100)), '$5,930');
+      assert.strictEqual(await page.evalJs("document.querySelector('#cy [data-cy-line=\"0.nj\"]').textContent"), 'This matches what you entered, within $52.');
+      assert.strictEqual(await page.evalJs("document.querySelector('#cy [data-cy-tax=\"0.fed\"]').textContent"), 'Federal: no 2026 amount entered under "Tax already taken out", so there is nothing to compare.');
+      // NP7: opening it changes nothing sent or saved.
+      assert.deepStrictEqual(await page.pageInput(), sent);
+      assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')), nx.input);
+      assert.strictEqual(await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), saved);
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
     await test('no console errors or exceptions during the whole run', () => assert.deepStrictEqual(page.problems, []));
