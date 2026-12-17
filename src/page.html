@@ -405,6 +405,16 @@
   .nx-read .money input { margin: 0; }
   .nx-slide > .field-msg { grid-column: 2; }
   .nx-slide.nx-no-slider .nx-read { justify-content: flex-start; }
+  /* Shorter plan step: on a wide screen the change and the box sit on the slider line. */
+  @media (min-width: 600px) {
+    .nx-slide { grid-template-columns: 64px minmax(0, 1fr) 120px auto; }
+    .nx-slide .nx-read { display: contents; }
+    .nx-slide .nx-who { grid-column: 1; grid-row: 1; } .nx-slide .nx-ctl { grid-column: 2; grid-row: 1; }
+    .nx-slide .nx-chg { grid-column: 3; grid-row: 1; } .nx-slide .nx-read label { grid-column: 4; grid-row: 1; }
+    .nx-slide.nx-no-slider .nx-read label { grid-column: 2 / 5; }
+    .nx-slide > .field-msg { grid-column: 2 / 5; }
+    .nxa-hint { grid-column: 2 / 5; }
+  }
   .nxa-block { margin-top: 12px; }
   .nxa-title { margin: 0 0 6px; font-weight: 600; }
   .nxa-hint { grid-column: 2; margin: 0; }
@@ -429,6 +439,11 @@
   /* The forms to copy: per person a heading bar, per form a short heading and one even grid (4 columns wide, 2 on a phone),
      every label on one line so the boxes of a row line up. */
   .nx-person { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+  @media (min-width: 900px) {
+    .nx-people.nx-pair-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+    .nx-people.nx-pair-cols .nx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nx-people.nx-pair-cols .nx-other select { max-width: none; }
+  }
   .nx-person > legend { float: left; width: 100%; margin: 0 0 2px; padding: 5px 10px; border-radius: 6px; background: var(--band-bg); font-weight: 700; }
   .nx-person > legend.sr { float: none; width: 1px; padding: 0; }
   .nx-person > legend + * { clear: both; }
@@ -438,9 +453,15 @@
   .nx-grid > .nx-wide { grid-column: span 2; }
   .nx-grid .field { margin-bottom: 10px; }
   .nx-grid .field label { font-size: 0.9rem; overflow-wrap: anywhere; }
-  .nx-grid .field label .nx-num { display: block; font-weight: 600; white-space: nowrap; }
-  /* Room for two lines of words under every number, so the boxes of a row line up when one name wraps (S7). */
-  .nx-grid .field label .nx-words { display: block; min-height: 2.5em; font-size: 0.82rem; font-weight: 400; color: var(--muted); line-height: 1.25; }
+  /* S7 (Shorter plan step): number and words on one label, wrapping only when needed; the boxes of a row still line up at the bottom
+     (each cell is as tall as its row and the label takes the room above the box). The "suggested" tag sits beside the name (21.4 B4). */
+  .nx-grid > .nx-cell { position: relative; display: flex; flex-direction: column; }
+  .nx-grid .field { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .nx-grid .field label { display: block; margin-bottom: auto; padding-bottom: 4px; }
+  .nx-grid .nx-cell.is-sugg .field label { padding-right: 76px; }
+  .nx-grid .field label .nx-num { font-weight: 600; white-space: nowrap; }
+  .nx-grid .field label .nx-words { margin-left: 6px; font-size: 0.82rem; font-weight: 400; color: var(--muted); line-height: 1.25; }
+  .nx-grid .nx-sugg { position: absolute; top: 1px; right: 0; margin: 0; }
   .nx-grid select, .nx-other select { width: 100%; min-width: 0; text-overflow: ellipsis; }
   .nx-other { margin-top: 2px; }
   .nx-other .field { margin-bottom: 4px; }
@@ -464,6 +485,13 @@
   .nx-rows td { text-align: right; padding-left: 12px; }
   .nx-rows tr.hl th { color: var(--text); font-weight: 600; }
   .nx-rows tr.hl td, .nx-rows td b { font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* S30 (Shorter plan step): one table, a column per person; a form's name heads its rows; a note for one person spans the table. */
+  .nx-pair { width: 100%; }
+  .nx-pair thead th { text-align: right; padding-left: 12px; font-weight: 600; color: var(--text); }
+  .nx-pair td { width: 30%; }
+  .nx-pair tr.nx-grp th { color: var(--text); font-weight: 600; padding-top: 10px; }
+  .nx-pair tr.nx-note td { text-align: left; padding-left: 0; width: auto; }
+  .nx-pair tr.nx-note p { margin: 0; }
   .nx-big { margin: 4px 0 10px; padding: 14px 16px; border-radius: 10px; background: var(--band-bg); border: 1px solid var(--line); text-align: center; }
   .nx-big-lbl { margin: 0; color: var(--muted); font-size: 0.92rem; }
   .nx-big-amt { margin: 2px 0; font-size: 1.9rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -504,7 +532,6 @@
   .nx-entries { margin: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
   .nx-entry { display: inline-block; max-width: 100%; }   /* one entry stays on one line unless it is wider than the screen */
   .nx-status-changed { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--band-bg); font-weight: 600; }
-  .nx-both { margin: 8px 0 0; }
   @media (max-width: 480px) {
     .nx-slide { grid-template-columns: minmax(0, 1fr); }
     .nx-read, .nx-slide > .field-msg, .nxa-hint { grid-column: 1; }
@@ -1270,12 +1297,10 @@
         '<div class="nx-two" id="nx-two">' + [0, 1].map(function (i) {
           return '<div id="s' + i + '-nx-paychecks-cell">' + wholeField('s' + i + '-nx-paychecks', '<span id="s' + i + '-nx-paychecks-who">' + (i === 0 ? 'You' : 'Spouse') + '</span>') + '</div>';
         }).join('') + '</div><p class="hint" id="nx-q2-hint"></p></div>' +
-      '<details class="nx-fold" id="nx-forms" data-open-key="nx-forms"><summary id="nx-forms-sum"><span class="nx-sum-title">Your forms</span>' +
-        '<span class="hint nx-sum-sub">Copy from your current forms, or let the page work out new ones.</span></summary>' +
+        // Shorter plan step (20.8.1 S3): the button sits under the questions, the result right under it, and "Your forms" last.
         '<div class="nx-do" id="nx-do"><div class="nx-do-row"><button type="button" class="nx-go" id="nx-go" data-nx-go="1">Work it out for me</button>' +
         '<button type="button" class="link-btn nx-clear" id="nx-clear" data-nx-clear="1" hidden>Clear</button></div><p class="hint" id="nx-go-hint"></p></div>' +
-        '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">current</option><option value="new">new</option></select>' +
-        '<p class="hint" id="nx-forms-intro"></p>' + nxFormsPersonHtml(0) + nxFormsPersonHtml(1) + '</details></div>' +
+        '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">current</option><option value="new">new</option></select></div>' +
       w4KeptHtml() +
       '<section class="nx-result-panel" id="nx-result-panel" aria-labelledby="nx-result-title"><h2 id="nx-result-title">Your plan for next year</h2>' +
         '<div id="nx-result" aria-live="polite"></div>' +
@@ -1286,7 +1311,10 @@
         '<input type="text" inputmode="decimal" class="pct-input" id="w4-share-pct" placeholder="50" aria-describedby="w4-share-msg"><span aria-hidden="true">%</span></span></div>' +
         '<input type="hidden" id="w4-share" value="">' + fieldMsg('w4-share') + '</div>' +
         '</section>' +
-      '<details class="nx-fold" id="nx-more" data-open-key="nx-more"><summary>More</summary><div id="nx-more-body"></div></details>';
+      '<details class="nx-fold" id="nx-more" data-open-key="nx-more"><summary>More</summary><div id="nx-more-body"></div></details>' +
+      '<details class="nx-fold" id="nx-forms" data-open-key="nx-forms"><summary id="nx-forms-sum"><span class="nx-sum-title">Your forms</span>' +
+        '<span class="hint nx-sum-sub" id="nx-forms-sub"></span></summary>' +
+        '<div class="nx-people" id="nx-people">' + nxFormsPersonHtml(0) + nxFormsPersonHtml(1) + '</div></details>';
   }
   // Inline icons (stroke follows the text color). Paths are simple 24x24 outlines.
   var ICON_PATHS = {
@@ -1774,7 +1802,7 @@
   }
   // Spec 20.8.9 A5: the hint under one amount.
   function nxaHint(s, Y1) {
-    if (s.max === null) return 'Slide, tap + and -, or type the exact figure.';
+    if (s.max === null) return '';   // donations: Question 1's hint above says it once (Shorter plan step)
     var usual = ' is above the usual ' + Y1 + ' limit of ' + fmtMoney(s.max) + ' and is used as entered.';
     if (s.over && s.top > s.max) return fmtMoney(s.top) + ', this year\'s amount, is the most here and is used. It' + usual;
     if (s.over) return 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + ', so ' + fmtMoney(s.max) + ' is used.';
@@ -2245,8 +2273,11 @@
     setText('nx-q1-text', 'Do you expect your pay to change in ' + Y1 + '?');
     setText('nx-q2-text', 'How many paychecks will you get in ' + Y1 + '?');
     setText('nx-q2-hint', '12 monthly, 24 twice a month, 26 every two weeks, 52 weekly. 27 or 53 if ' + Y1 + ' has one extra payday.');
-    setText('nx-forms-intro', 'Copying instead? Copy each form as it is now, before any change for the rest of ' + input.year +
-      ', and leave a box empty if its line is empty.');
+    // L1, L3 (Shorter plan step): one line under the title says both ways to fill the boxes.
+    setText('nx-forms-sub', 'Copy each form as it is now, before any change for the rest of ' + input.year + ', leaving a box empty if its line is empty, or let the page work out new ones.');
+    var forms = $('nx-forms'), peopleBox = $('nx-people');
+    if (forms) forms.hidden = !P || !people.length;
+    if (peopleBox) peopleBox.className = 'nx-people' + (people.length === 2 ? ' nx-pair-cols' : '');
     setText('nx-go-hint', 'Fills every box with entries for new forms that make ' + Y1 + ' come out even. Change any box afterwards.');
     var clear = $('nx-clear');
     if (clear) clear.hidden = !nxNewMode();
@@ -2339,7 +2370,9 @@
       }
       var cents = Math.round(s.def * 100), now = Math.round(s.value * 100), chg = $(s.id + '-chg');
       if (chg) { chg.textContent = nxChangeText(cents, now); chg.className = 'nx-chg' + (now > cents ? ' up' : now < cents ? ' down' : ''); }
-      setText(s.id + '-hint', nxaHint(s, Y1));
+      var hintText = nxaHint(s, Y1), hintEl = $(s.id + '-hint');
+      setText(s.id + '-hint', hintText);
+      if (hintEl) hintEl.hidden = !hintText;
     });
     NXA_KINDS.forEach(function (k) {
       var block = $('nxa-' + k.key + '-block');
@@ -4613,9 +4646,11 @@
         return k === null ? '<td class="num muted">-</td>' : '<td class="num">' + keyOrCopy(w, v, k) + '</td>';
       }).join('') + '</tr>';
     }).join('');
-    var h = '<div class="table-scroll"><table class="compare"><thead><tr><th></th>' +
+    // F (Shorter plan step): the table starts folded under its heading, like "More numbers".
+    var h = '<details class="more-numbers" id="all-table" data-open-key="all-table"' + (openDetails['all-table'] ? ' open' : '') +
+      '><summary>Show the table: every amount, tax by tax</summary><div class="table-scroll"><table class="compare"><thead><tr><th></th>' +
       cols.map(function (i) { var j = JURISDICTIONS[i]; return '<th class="num j-' + ['fed', 'ny', 'nj'][i] + '" scope="col">' + (nyHome && i === 1 ? 'New York State' : j) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + body + '</tbody></table></div>';
+      '</tr></thead><tbody>' + body + '</tbody></table></div></details>';
     // HSA counted after the limits, per person; all $0 joins the "$0 for you" line.
     var hsaLine = '';
     if ('hsa_total' in v) {
@@ -5812,6 +5847,53 @@
     }).join('');
     return html + (left ? '<p class="hint nx-left" id="nx-left">Boxes not listed stay empty or 0. "Show every box" lists them all.</p>' : '');
   }
+  // S30, R8 (Shorter plan step): with two people, one table with a column per person; notes for one person are full-width rows that
+  // start with "You:" or "Spouse:", and one line under it says to hand in every form and that unlisted boxes stay empty.
+  function nxShortPairHtml(input, nx) {
+    var writes = nxWrites(nx), left = false, people = w4People(input), who = ['You', 'Spouse'];
+    var note = function (i, html) { return html ? '<tr class="nx-note"><td colspan="3">' + html.replace(/^(<p[^>]*>)/, '$1' + who[i] + ': ') + '</td></tr>' : ''; };
+    var cell = function (i, k, html) { return '<td' + (k ? ' data-nx-short="s' + i + '-nx-' + k + '"' : '') + '>' + html + '</td>'; };
+    var body = '';
+    // 22.9 B13: the percent to set comes first, as its own group, for each person on it.
+    var flats = people.map(function (i) { return nxFlatOn(input, i) ? nxFlatField(nx, i) : null; });
+    if (flats.some(Boolean)) {
+      body += '<tr class="nx-grp"><th scope="rowgroup" colspan="3">' + NX_FORM_NAME.NY_FLAT_PERCENT + '</th></tr><tr class="hl"><th scope="row">Percent of pay for ' + nx.year + '</th>' +
+        people.map(function (i, n) { return flats[n] ? '<td data-nx-short="s' + i + '-nx-flat-pct">' + nxFlatValueHtml(flats[n]) + '</td>' : '<td class="muted">-</td>'; }).join('') + '</tr>';
+    }
+    NX_ENTRY_FORMS.forEach(function (F) {
+      var per = people.map(function (i) {
+        var p = 's' + i + '-nx-', shown = F[2].filter(function (k) { return nxFieldShown(input, i, k); }), flatIt = nxFlatOn(input, i) && F[0] === 'it' && shown.length;
+        if (flatIt) shown = nxFlatItKeys(input, shown);
+        var real = shown.filter(function (k) { return nxRealEntry(k, val(p + k), writes[p + k]); });
+        if (real.length < shown.length) left = true;
+        return { i: i, p: p, shown: shown, real: real, flatIt: flatIt };
+      });
+      var keys = F[2].filter(function (k) { return per.some(function (e) { return e.real.indexOf(k) >= 0; }); });
+      var notes = per.map(function (e) {
+        return (e.flatIt ? note(e.i, '<p class="nx-flat-it" data-nx-short="' + e.p + 'flat-it">' + escapeHtml(nxFlatFormSentence(input)) + '</p>') : '') +
+          (F[0] === 'w4' && e.shown.length ? note(e.i, nxStep3Why(input, e.i, nx)) : F[0] === 'it' && e.shown.length ? note(e.i, nxOver14Html(input, e.i, nx)) : '');
+      }).join('');
+      if (!keys.length && !notes) return;
+      body += '<tr class="nx-grp"><th scope="rowgroup" colspan="3">' + F[1] + '</th></tr>' + keys.map(function (k) {
+        var extra = NX_EXTRA_KEYS[k];
+        return '<tr' + (extra ? ' class="hl"' : '') + '><th scope="row">' + escapeHtml(nxName(k)) + (extra ? ', per paycheck' : '') + '</th>' + per.map(function (e) {
+          if (e.shown.indexOf(k) < 0) return '<td class="muted">-</td>';
+          var v = nxEntryValue(k, val(e.p + k), writes[e.p + k]);
+          if (extra) v = v === 'empty' ? '$0' : v.replace(/ per paycheck$/, '');
+          return cell(e.i, k, extra ? '<b>' + escapeHtml(v) + '</b>' : escapeHtml(v));
+        }).join('') + '</tr>';
+      }).join('') + notes;
+    });
+    people.forEach(function (i) {
+      var pct = nxPctLines(input, i);
+      if (pct.length && !pct.some(function (e) { return /your own entry/.test(e[1]); })) { left = true; pct = []; }
+      else pct = pct.filter(function (e) { if (/your own entry/.test(e[1])) return true; left = true; return false; });
+      body += pct.map(function (e) { return note(i, '<p class="nx-short-pct" data-nx-short="' + e[0] + '">' + escapeHtml(e[1]) + '</p>'); }).join('');
+    });
+    return '<div class="table-scroll"><table class="nx-rows nx-pair" id="nx-pair"><thead><tr><td></td><th scope="col">You</th><th scope="col">Spouse</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+      '<p class="hint nx-left" id="nx-left">Hand in every form listed, for both of you: the entries are worked out together.' +
+      (left ? ' Boxes not listed stay empty or 0. "Show every box" lists them all.' : '') + '</p>';
+  }
   function nxNewFormsHtml(input, nx) {
     var writes = nxWrites(nx);
     return w4People(input).map(function (i) {
@@ -6083,10 +6165,10 @@
         nxList('nx-list', 'nx-fill', nxUnique(off.map(function (e) { return nxNewBlockedText(nx, e); })));
     }
     out += nxBigHtml(nx, 'with the forms below') + nxFlatHintHtml(nx) + nxTableHtml(nx);
-    out += '<p class="hint nx-intro" id="nx-intro">Hand in new forms with these entries:</p>' + nxShortFormsHtml(input, nx);
+    var pair = w4People(input).length === 2;
+    out += '<p class="hint nx-intro" id="nx-intro">Hand in new forms with these entries:</p>' + (pair ? nxShortPairHtml(input, nx) : nxShortFormsHtml(input, nx));
     out += '<details class="nx-every" id="nx-every" data-open-key="nx-every"' + (openDetails['nx-every'] ? ' open' : '') + '><summary>Show every box</summary>' +
       nxNewFormsHtml(input, nx) + '</details>';
-    if (w4People(input).length === 2) out += '<p class="nx-both" id="nx-both">Hand in every form listed, for both of you: the entries are worked out together.</p>';
     return out;
   }
   // 21.7 M1 to M5, under "How this was figured", only in "new" mode and only where they apply.

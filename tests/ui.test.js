@@ -113,6 +113,8 @@ function section(h, startMarker) {
   const end = h.indexOf('</details>', i);
   return h.slice(i, end < 0 ? undefined : end);
 }
+// The "All the numbers" card to its end: its table and "More numbers" are both folds (20.8.10 K2), so section() would stop at the first.
+function cardAll(h) { const i = h.indexOf('id="card-all"'); return i < 0 ? '' : h.slice(i, h.indexOf('</section>', i)); }
 function lineValues(h, rowId) {
   const out = {};
   const re = /data-line="([a-z_]+)">([^<]*)</g;
@@ -552,7 +554,7 @@ test('without withholding or donations, the table holds those keys itself', () =
   p.set({ 's0-salary': '100,000' });
   const run = p.recalc();
   checkDisplay(p, run);
-  const all = section(run.html, 'id="card-all"');
+  const all = cardAll(run.html);
   for (const k of ['fed_withheld', 'ny_balance', 'donation_savings']) assert.ok(all.includes('data-key="' + k + '"'), k);
 });
 console.log('Robustness');
@@ -745,7 +747,7 @@ test('donations box wording: saves, raises, unchanged with the reason, rule of t
   assert.ok(r.box.includes('Giving $1,000 saves $300 in tax. Real cost to you: $700.'), r.box);
   assert.ok(r.box.includes('Each $100 more or less from here changes your tax by about $30.'), r.box);
   assert.ok(r.box.includes('From $0 to $10,000, each $100 saves about $30.'), r.box);
-  assert.ok(!r.run.html.includes('card-donations') && section(r.run.html, 'id="card-all"').includes('data-key="donation_savings">lowered by $300<'), 'one key, in All the numbers');
+  assert.ok(!r.run.html.includes('card-donations') && cardAll(r.run.html).includes('data-key="donation_savings">lowered by $300<'), 'one key, in All the numbers');
   r = curvePage(d => 5000 + 0.045 * d, {}, '1,000');
   assert.ok(r.box.includes('Giving $1,000 raises your tax by $45. Real cost to you: $1,045.'), r.box);
   r = curvePage(d => 20000 - 0.24 * Math.min(d, 2000) - 0.33 * Math.max(0, d - 6000), {}, '4,000');
@@ -3456,7 +3458,7 @@ const NX_SINGLE = { 's0-work': 'NJ', 's0-salary': '78,000', 'wh-fed': '8,000', '
 // docs/spec.md 20.8.9: the export names of the amounts besides pay.
 const NXA_PATHS = ['nextYear.donations', 'you.nextYear.k401', 'spouse.nextYear.k401', 'you.nextYear.healthFsa', 'spouse.nextYear.healthFsa',
   'nextYear.dcfsa.amount', 'you.nextYear.hsa', 'spouse.nextYear.hsa'];
-test('plan for next year: its own step after Full breakdown, in the order of S3, folds closed, exact question texts', () => {
+test('plan for next year: its own step after Full breakdown, in the order of S3 as changed by 20.8.10 K1, folds closed, exact question texts', () => {
   const r = nextPage(NX_COUPLE);
   const cats = r.p.ui.CATEGORIES || null;
   assert.deepStrictEqual(Array.from(r.p.ui.TAB_IDS).slice(-2), ['full', 'next']);
@@ -3465,11 +3467,14 @@ test('plan for next year: its own step after Full breakdown, in the order of S3,
   const at = id => { const i = next.indexOf(id); assert.ok(i >= 0, id); return i; };
   // docs/spec.md 20.8.5: the catch-up fold is gone (Catch-up removed, 2026-12-16).
   assert.ok(!next.includes('id="w4-catchup"') && !next.includes('Optional: fix the rest'), 'no catch-up fold');
-  const order = ['id="nx-head"', 'id="nx-q1"', 'id="nx-q2"', 'id="nx-forms"', 'id="nx-result-panel"', 'id="nx-more"'];
+  // 20.8.10 K1 (Shorter plan step): the button, then the result and "More", and "Your forms" last.
+  const order = ['id="nx-head"', 'id="nx-q1"', 'id="nx-q2"', 'id="nx-go"', 'id="nx-result-panel"', 'id="nx-more"', 'id="nx-forms"'];
   order.slice(1).forEach((id, n) => assert.ok(at(order[n]) < at(id), order[n] + ' before ' + id));
   for (const id of ['nx-forms', 'nx-more']) assert.strictEqual(r.p.el(id).open, false, id + ' closed');
-  // Renamed "Your forms" with its sub-line by docs/spec.md 21.5 L1.
-  assert.ok(/<details class="nx-fold" id="nx-forms" data-open-key="nx-forms"><summary id="nx-forms-sum"><span class="nx-sum-title">Your forms<\/span><span class="hint nx-sum-sub">Copy from your current forms, or let the page work out new ones.<\/span><\/summary>/.test(next));
+  // Renamed "Your forms" by docs/spec.md 21.5 L1; one sub-line since 20.8.10 K7.
+  assert.ok(/<details class="nx-fold" id="nx-forms" data-open-key="nx-forms"><summary id="nx-forms-sum"><span class="nx-sum-title">Your forms<\/span><span class="hint nx-sum-sub" id="nx-forms-sub"><\/span><\/summary>/.test(next));
+  assert.strictEqual(r.p.el('nx-forms-sub').textContent, 'Copy each form as it is now, before any change for the rest of 2026, leaving a box empty if its line is empty, or let the page work out new ones.');
+  assert.ok(!next.includes('id="nx-forms-intro"'), 'K7: no intro line of its own');
   assert.ok(/<details class="nx-fold" id="nx-more" data-open-key="nx-more"><summary>More<\/summary>/.test(next));
   // S2, S4, S5, S6 word for word.
   assert.ok(/^Plan for 2027 \(provisional\) Not yet published for 2027 /.test(r.headText) && r.headText.endsWith('Two questions. Uses everything you already entered.'), r.headText);
@@ -3477,8 +3482,6 @@ test('plan for next year: its own step after Full breakdown, in the order of S3,
   assert.ok(next.includes('<p class="hint" id="nx-q1-hint">Slide, tap + and -, or type the exact figure.</p>'));
   assert.strictEqual(r.p.el('nx-q2-text').textContent, 'How many paychecks will you get in 2027?');
   assert.strictEqual(r.p.el('nx-q2-hint').textContent, '12 monthly, 24 twice a month, 26 every two weeks, 52 weekly. 27 or 53 if 2027 has one extra payday.');
-  assert.strictEqual(r.p.el('nx-forms-intro').textContent, 'Copying instead? Copy each form as it is now, before any change for the rest of 2026, ' +
-    'and leave a box empty if its line is empty.', '21.5 L3');
   assert.strictEqual(r.p.el('nx-result-title').textContent, 'Your plan for 2027');
   assert.strictEqual(r.p.el('tab-divider-text').textContent, '2026 ends here');
   // Rows "You" and "Spouse"; two columns of paychecks for a couple, one for one person, nothing for someone not working.
@@ -3919,7 +3922,11 @@ test('every existing export fixture gives what the page gave before the plan for
       assert.deepStrictEqual(plain(run.result.values), w.values, `${f} ${y}: values`);
       assert.ok(!('withholdingPlan' in run.result), `${f} ${y}: no current-year plan`);
       assert.ok(!('w4-plan' in parts), `${f} ${y}: no catch-up part`);
-      for (const id of Object.keys(w.html)) if (id !== 'w4-plan') assert.strictEqual(sha(parts[id] || ''), w.html[id], `${f} ${y}: ${id} unchanged`);
+      // 20.8.10 K2 folds the "All the numbers" table: the part is the recorded one once that fold's wrapper is taken off, nothing else.
+      const unfold = h => { const head = '<details class="more-numbers" id="all-table" data-open-key="all-table"><summary>Show the table: every amount, tax by tax</summary>';
+        const i = h.indexOf(head); if (i < 0) return h; const j = h.indexOf('</table></div></details>', i);
+        return h.slice(0, i) + h.slice(i + head.length, j) + '</table></div>' + h.slice(j + '</table></div></details>'.length); };
+      for (const id of Object.keys(w.html)) if (id !== 'w4-plan') assert.strictEqual(sha(id === 'all-numbers' ? unfold(parts[id] || '') : parts[id] || ''), w.html[id], `${f} ${y}: ${id} unchanged`);
       assert.deepStrictEqual(plain(run.checks.filter(c => c.source !== 'plan').map(c => [c.level, c.kind, c.field, c.text])), w.checks.filter(c => !isStubCheck(c)), `${f} ${y}: checks`);
     }
   }
@@ -3998,7 +4005,8 @@ test('amounts 20.8.9: donations under Question 1, the four pre-tax amounts in on
   }
   assert.strictEqual(p.el('nxa-don').getAttribute('placeholder'), '4,000');
   assert.strictEqual(p.el('nxa-don-range').getAttribute('max'), '10000', 'donations: at least $10,000');
-  assert.strictEqual(p.el('nxa-don-hint').textContent, 'Slide, tap + and -, or type the exact figure.');
+  // A5 as changed by 20.8.10 K6: Question 1's hint right above says it; the donations slider has no hint of its own.
+  assert.deepStrictEqual([p.el('nxa-don-hint').textContent, p.el('nxa-don-hint').hidden], ['', true]);
   // Untouched, the next-year input carries this year's amounts, the 401(k) above the limit included.
   const X = plain(r.run.input), x = plain(r.nx.input);
   assert.deepStrictEqual([x.donations, x.dcfsa, x.spouses.map(s => [s.k401, s.healthFsa, s.hsa])],
@@ -4214,17 +4222,21 @@ const NF_N1 = { 's0-work': 'NY', 's0-salary': '48,000', 'interest': '4,000', 'wh
 const NF_N2 = { 's0-work': 'NJ', 's0-salary': '78,000', 'wh-fed': '6,500', 'wh-nj': '2,080', 's0-nx-pay': '91,000', 's0-nx-paychecks': '26' };
 // The default household: joint, New Jersey home, one New York job and one New Jersey job.
 const NF_COUPLE = Object.assign({}, NX_COUPLE, { 's0-nx-other': 'no' });
-test('new forms: "Your forms" holds the button, its hint and Clear at the top, then the copying intro; tags sit under each box (21.5)', () => {
+test('new forms: the button, its hint and Clear above the result, "Your forms" last; tags sit beside each box name (21.5, 20.8.10 K1, K3)', () => {
   const r = nextPage(NF_COUPLE), next = panelHtml(r.p, 'next');
   const at = s => { const i = next.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at('id="nx-forms-sum"') < at('id="nx-go"') && at('id="nx-go"') < at('id="nx-clear"') && at('id="nx-clear"') < at('id="nx-go-hint"') && at('id="nx-go-hint"') < at('id="nx-forms-intro"') &&
-    at('id="nx-forms-intro"') < at('id="s0-nx-forms"'), 'L2, L3 order');
+  assert.ok(at('id="nx-q2"') < at('id="nx-go"') && at('id="nx-go"') < at('id="nx-clear"') && at('id="nx-clear"') < at('id="nx-go-hint"') && at('id="nx-go-hint"') < at('id="nx-result-panel"') &&
+    at('id="nx-result-panel"') < at('id="nx-forms-sum"') && at('id="nx-forms-sum"') < at('id="s0-nx-forms"'), 'L2 as changed by K1: the button outside "Your forms", above the result');
+  assert.ok(next.indexOf('id="nx-go"') < next.indexOf('<details') || !next.slice(0, next.indexOf('id="nx-go"')).includes('id="nx-forms"'), 'the button is not inside a fold');
+  // K3: the tag sits at the right end of the label line of a grid box, and the label keeps room for it; no reserved second line.
+  assert.ok(/\.nx-grid \.nx-sugg \{ position: absolute; top: 1px; right: 0;/.test(template) && /\.nx-grid \.nx-cell\.is-sugg \.field label \{ padding-right: 76px; \}/.test(template));
+  assert.ok(!/\.nx-words \{[^}]*min-height/.test(template), 'no reserved second label line');
   assert.ok(next.includes('<button type="button" class="nx-go" id="nx-go" data-nx-go="1">Work it out for me</button>'));
   assert.ok(next.includes('<button type="button" class="link-btn nx-clear" id="nx-clear" data-nx-clear="1" hidden>Clear</button>'));
   assert.strictEqual(r.p.el('nx-go-hint').textContent, 'Fills every box with entries for new forms that make 2027 come out even. Change any box afterwards.');
   assert.strictEqual(r.p.el('nx-clear').hidden, true, 'Clear only in "new" mode');
   assert.strictEqual(r.p.el('nx-do').hidden, false);
-  // B4, L5: the tag is under the box, after it and before the box's message, never inside the label.
+  // B4, L5: the tag follows the box in the page's order (placed beside the name by K3's style), before the box's message, never inside the label.
   for (const k of NF_FILL) {
     const id = 's0-nx-' + k, cell = next.slice(at('id="' + id + '-field"'), next.indexOf('</div></div>', at('id="' + id + '-field"')));
     assert.ok(cell.indexOf('id="' + id + '"') < cell.indexOf('id="' + id + '-sugg"') && cell.indexOf('id="' + id + '-sugg"') < cell.indexOf('id="' + id + '-msg"'), id);
@@ -4484,8 +4496,11 @@ test('new forms R7, R8 and the notes in "More": the default couple at a New Jers
   assert.ok(['EVEN', 'BACK', 'OWED'].includes(/data-kind="([A-Z_]+)"/.exec(n.html)[1]) && n.html.includes('data-mode="new"'));
   assert.ok(n.text.startsWith(nxBigWant(plan, n.nx.input, 'with the forms below')), n.text);
   nxCheckTable(n);
-  // S30: the typed 80 is a real entry, so it is listed in the short list too, as the person's own.
-  assert.ok(n.html.includes('<p class="nx-short-pct" data-nx-short="s0-nx-it-nypct">Form IT-2104.1, Part 1: 80% (your own entry).'), n.html);
+  // S30: the typed 80 is a real entry, so it is listed in the short list too, as the person's own; for two people a row across
+  // the table that starts "You:" (20.8.10 K5), and R8 opens the one line under it.
+  assert.ok(n.html.includes('<tr class="nx-note"><td colspan="3"><p class="nx-short-pct" data-nx-short="s0-nx-it-nypct">You: Form IT-2104.1, Part 1: 80% (your own entry).'), n.html);
+  assert.ok(/<p class="hint nx-left" id="nx-left">Hand in every form listed, for both of you: the entries are worked out together\.( Boxes not listed stay empty or 0\. "Show every box" lists them all\.)?<\/p>/.test(n.html), 'K5: one line');
+  assert.ok(!n.html.includes('id="nx-both"'), 'K5: no separate R8 line');
   // NY10 item 5, right after the press: with no tax paid directly, the plan never owes. (The 80 typed after it lowers New York
   // withholding, so the plan may owe again, R3.)
   if (!['fed', 'ny', 'nj'].some(k => fresh.returns[0][k].status === 'PAY_DIRECTLY')) assert.ok(fresh.headline.owe === 0 && fresh.headline.kind !== 'OWE', JSON.stringify(fresh.headline));
@@ -4746,7 +4761,14 @@ test('simpler result S30 and S31: the short list holds only real entries, and "S
   const full = {}, short = {};
   const every = /<details class="nx-every"[^]*<\/details>/.exec(n.html)[0];
   for (const m of every.matchAll(/data-nx-entry="([^"]+)">([^<]*)</g)) full[m[1]] = unescape(m[2]).replace(/ ·$/, '');
-  for (const m of n.html.matchAll(/data-nx-short="([^"]+)"><th scope="row">([^<]*)<\/th><td>(?:<b>)?([^<]*)</g)) short[m[1]] = unescape(m[2]) + ': ' + unescape(m[3]);
+  // 20.8.10 K5: one table with a column per person; each cell carries its box id, the row its name (", per paycheck" on the extras).
+  const pair = /<table class="nx-rows nx-pair" id="nx-pair">[^]*?<\/table>/.exec(n.html)[0];
+  for (const tr of pair.matchAll(/<tr(?: class="hl")?><th scope="row">([^<]*)<\/th>([^]*?)<\/tr>/g)) {
+    const name = unescape(tr[1]), extra = / per paycheck$/.test(name);
+    for (const c of tr[2].matchAll(/<td data-nx-short="([^"]+)">(?:<b>)?([^<]*)</g)) {
+      short[c[1]] = extra ? name.replace(/, per paycheck$/, '') + ': ' + unescape(c[2]) + ' per paycheck' : name + ': ' + unescape(c[2]);
+    }
+  }
   // Every box the page shows for each person is in the full list (R4 to R7), nothing lost.
   for (const id of Object.keys(full)) assert.ok(/-nx-/.test(id), id);
   // You: W-4 six boxes, IT-2104 four (status, lines 1 and 3, no city lines at a New Jersey home), IT-2104.1; your spouse: W-4 six, NJ-W4 four.
@@ -4757,7 +4779,8 @@ test('simpler result S30 and S31: the short list holds only real entries, and "S
   // Real entries: the statuses, the $4,600 Step 3 and every extra per paycheck the plan wrote, the extras in bold.
   assert.strictEqual(short['s0-nx-w4-step3'], 'Step 3, dependents and other credits: $4,600');
   for (const f of NX_TAX_ORDER.flatMap(k => n.plan.returns[0][k].people)) if (f.write !== null) assert.ok(Object.keys(short).some(id => id.startsWith('s' + f.spouse + '-nx-')), 'person ' + f.spouse);
-  assert.ok(/<tr class="hl" data-nx-short="s0-nx-w4-step4c"><th scope="row">Step 4\(c\), extra withholding<\/th><td><b>\$[\d,]+ per paycheck<\/b>/.test(n.html), 'the extra is emphasized');
+  assert.ok(/<tr class="hl"><th scope="row">Step 4\(c\), extra withholding, per paycheck<\/th><td data-nx-short="s0-nx-w4-step4c"><b>\$[\d,]+<\/b><\/td><td data-nx-short="s1-nx-w4-step4c"><b>\$[\d,]+<\/b>/.test(n.html), 'the extra is emphasized');
+  assert.ok(pair.includes('<thead><tr><td></td><th scope="col">You</th><th scope="col">Spouse</th></tr></thead>') && pair.includes('<tr class="nx-grp"><th scope="rowgroup" colspan="3">Form W-4 (federal)</th></tr>'), 'K5 columns and form rows');
   assert.ok(n.text.includes('Boxes not listed stay empty or 0. "Show every box" lists them all.'));
   assert.ok(n.text.includes('Hand in every form listed, for both of you: the entries are worked out together.'), 'R8 stays');
   // The fold is closed by default.
@@ -5370,7 +5393,8 @@ test('state allowances, case N13: itemized deductions, 15 of 23 allowances, more
   assert.ok(n.moreText.includes('New York State: one more allowance would leave tax to pay when you file, so about $36 comes back.'), n.moreText);
   // R15 under Spouse 1's Form IT-2104 entries, in the short list (in view) and in "Show every box".
   assert.strictEqual(n.html.split('data-nx-over14="s0"').length, 3, 'twice: short list and every box');
-  assert.ok(n.text.includes('Form IT-2104 (New York) Status Married Line 1, allowances 15 ' + SA_OVER14), n.text);
+  // 20.8.10 K5: a couple's short list is one table; the note is a row across it that starts "You:".
+  assert.ok(n.text.includes('Form IT-2104 (New York) Status Married - Line 1, allowances 15 - You: ' + SA_OVER14), n.text);
   assert.ok(n.text.includes('Line 1, allowances: 15 · Line 3, extra state amount: empty ' + SA_OVER14), n.text);
   assert.ok(n.moreText.includes('Form IT-2104 line 1 for you: 15 allowances. The form\'s worksheet gives 23: 2 dependents, 21 for itemized deductions above $16,050. ' +
     'The page claims 15, the most that leaves no tax to pay when you file.'), n.moreText);
@@ -5402,7 +5426,7 @@ test('state allowances, case N14: the rate letter C on the higher earner, ties t
     return n.p.engine.computeTaxes(x).nextYearPlan.returns[0].nj.balance; };
   assert.deepStrictEqual([nj('', ''), nj('C', ''), nj('', 'C'), nj('C', 'C')], [-1035, -755, -1035, -755]);
   assert.deepStrictEqual([saTax(n, 'nj').status, saTax(n, 'nj').reason, saTax(n, 'nj').balance], ['OVER_WITHHELD', 'NO_EXTRA_ON_FORM', -755]);
-  assert.ok(n.text.includes('Form NJ-W4 (New Jersey) Line 2, filing status box 2, Married/Civil Union Couple Joint Line 3, rate letter C'), n.text);
+  assert.ok(n.text.includes('Form NJ-W4 (New Jersey) Line 2, filing status box 2, Married/Civil Union Couple Joint box 2, Married/Civil Union Couple Joint Line 3, rate letter C no letter'), n.text);
   assert.ok(n.moreText.includes('New Jersey: the new form already takes out about $755 more than needed, which comes back when you file. ' +
     'The form does not say how many allowances you may claim, so the page leaves line 4 at 0.'), n.moreText);
   assert.ok(n.moreText.includes('Form NJ-W4 line 3 for you: rate C, from the form\'s wage chart for $300,000 of your wages and $15,000 of other wages in the household. ' +
@@ -6573,6 +6597,58 @@ async function asyncTest(name, fn) {
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${String(e && e.stack || e).split('\n').slice(0, 4).join('\n       ')}`); }
 }
 
+// docs/spec.md 20.8.10 K8: the audit household of the Shorter plan step, typed as a person would, then "Work it out for me",
+// measured as the mock's measure3.js does (document.scrollingElement.scrollHeight), at 1280 and 390 px wide.
+const PLAN_STEP_BEFORE = { 1280: { step: 3707, big: 2600, doc: 4013 }, 390: { step: 5119, big: 3707, doc: 5524 } };   // measured on the page before 20.8.10
+async function planStepCheck() {
+  const s = cdpSession(CHROME);
+  const timer = setTimeout(() => s.close(), 90000);
+  const out = {};
+  try {
+    const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+    const call = (m, p) => s.send(m, p, sessionId);
+    await call('Page.enable');
+    const ev = async e => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const ready = async () => { for (let i = 0; i < 200 && (await ev("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) await wait(25); };
+    for (const [W, H, mobile] of [[1280, 800, false], [390, 844, true]]) {
+      await call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile });
+      await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+      await call('Page.navigate', { url: 'file://' + built.out }); await ready();
+      await ev('localStorage.clear(), true'); await call('Page.navigate', { url: 'file://' + built.out }); await ready(); await wait(200);
+      const reveal = id => ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); const panel = e.closest('[role=tabpanel]');
+        if (panel && panel.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click();
+        for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) if (!d.open) d.querySelector('summary').click(); return true; })()`);
+      const type = async (id, t) => { await reveal(id); await ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.focus(); e.select(); return true; })()`);
+        await call('Input.insertText', { text: t }); };
+      const choose = async (id, v) => { await reveal(id); await ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.focus(); e.value = ${JSON.stringify(v)};
+        e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`); };
+      const blur = () => ev('document.activeElement && document.activeElement.blur(), true');
+      await choose('year', '2026'); await choose('s0-work', 'NY'); await choose('s1-work', 'NY');
+      for (const [id, v] of [['s0-salary', '115,000'], ['s1-salary', '105,000'], ['wh-fed', '14,000'], ['wh-ny', '5,200']]) await type(id, v);
+      await blur(); await wait(300);
+      for (let i = 0; i < 100 && (await ev("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await wait(150);
+      await ev("document.getElementById('tab-next').click(), true"); await wait(200);
+      await ev("(() => { const d = document.getElementById('nx-more'); if (d && d.open) d.querySelector('summary').click(); return true; })()");
+      await type('s0-nx-paychecks', '26'); await type('s1-nx-paychecks', '24'); await choose('s0-nx-other', 'no'); await choose('s1-nx-other', 'no'); await blur(); await wait(200);
+      await ev("document.getElementById('nx-go').click(), true"); await wait(600);
+      await ev("document.getElementById('tab-next').click(), true"); await wait(250);
+      out[W] = await ev(`(() => { const r = id => document.getElementById(id).getBoundingClientRect(), top = id => r(id).top + scrollY;
+        const sugg = document.getElementById('s0-nx-w4-step3-sugg'), lab = document.querySelector('label[for="s0-nx-w4-step3"]'), box = document.getElementById('s0-nx-w4-step3');
+        const past = [...document.querySelectorAll('#sec-w4 *')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > innerWidth + 0.5; }).map(e => e.id || e.className).slice(0, 5);
+        return { W: innerWidth, doc: document.scrollingElement.scrollHeight, step: Math.round(r('sec-w4').height), big: Math.round(top('nx-headline') - top('sec-w4')),
+          formsOpen: document.getElementById('nx-forms').open, formsBelow: top('nx-forms') > top('nx-more'), sw: document.documentElement.scrollWidth, past,
+          side: Math.abs(r('s0-nx-forms').top - r('s1-nx-forms').top) < 1 && r('s1-nx-forms').left > r('s0-nx-forms').right,
+          sliderLine: Math.abs(r('s0-nx-range').top + r('s0-nx-range').height / 2 - (r('s0-nx-pay').top + r('s0-nx-pay').height / 2)) < 12,
+          tagBeside: !sugg.hidden && sugg.getBoundingClientRect().bottom <= box.getBoundingClientRect().top + 0.5 && sugg.getBoundingClientRect().top >= lab.getBoundingClientRect().top - 2,
+          pair: !!document.getElementById('nx-pair'), allTableClosed: document.getElementById('all-table') ? !document.getElementById('all-table').open : null }; })()`);
+    }
+  } finally { clearTimeout(timer); s.close(); }
+  return out;
+}
+
 (async () => {
   if (CHROME) {
     for (const scheme of ['light', 'dark']) {
@@ -6668,6 +6744,22 @@ async function asyncTest(name, fn) {
         const fss = [['fs-separate', 'separate'], ['fs-single', 'single'], ['fs-hoh', 'hoh'], ['fs-joint', 'joint'], ['fs-hoh', 'hoh']];
         r.fs.forEach((st, i) => pick(st, fss[i][0], fss[i][1], [fss[i][0] + '-hint']));
         assert.deepStrictEqual([r.homeAfter.saved, r.homeAfter.checked], ['NYC', ['home-NYC']], 'arrows in one group leave the other alone');
+      });
+      if (scheme === 'light') await asyncTest('Shorter plan step (20.8.10 K8): after the press, the big answer near the top and the step shorter than before, at 1280 and 390 wide; nothing hidden', async () => {
+        const r = await planStepCheck();
+        console.log('       measured: ' + JSON.stringify({ 1280: [r[1280].big, r[1280].step, r[1280].doc], 390: [r[390].big, r[390].step, r[390].doc] }));
+        for (const [W, maxBig] of [[1280, 1100], [390, 1500]]) {
+          const m = r[W], label = W + 'px';
+          assert.strictEqual(m.W, W, label);
+          assert.ok(m.big <= maxBig, `${label}: the big answer is ${m.big}px below the step's top`);
+          assert.ok(m.step < PLAN_STEP_BEFORE[W].step && m.doc < PLAN_STEP_BEFORE[W].doc, `${label}: the step is ${m.step}px (before ${PLAN_STEP_BEFORE[W].step}), the page ${m.doc}px`);
+          assert.ok(m.formsOpen && m.formsBelow, `${label}: "Your forms" open after the press, below the result (K1)`);
+          assert.ok(m.sw <= W && !m.past.length, `${label}: past the right edge: ${m.past.join(', ')}`);
+          assert.ok(m.tagBeside, `${label}: the "suggested" tag sits on the label line (K3)`);
+          assert.ok(m.pair, `${label}: one short-list table for the couple (K5)`);
+        }
+        assert.deepStrictEqual([r[1280].side, r[390].side], [true, false], 'K4: side by side wide, stacked on a phone');
+        assert.deepStrictEqual([r[1280].sliderLine, r[390].sliderLine], [true, false], 'K6: change and box on the slider line wide only');
       });
       await asyncTest(`header band (${scheme} mode): nothing spills out of it at 1280, 1024, 768 and 390px; at most 96px tall at 1280px`, async () => {
         const rows = await bandCheck(scheme);

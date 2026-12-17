@@ -1420,17 +1420,17 @@ function checkHsa(dom, input, eng, label) {
             const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
               bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5) })`));
             assert.ok(m.sw <= W && !m.bad.length, `${W}px: ${JSON.stringify(m)}`);
-            // The forms to copy: every label's number on one line, its words under it (S7, New forms 14: they may wrap, never cut or overlap),
-            // the boxes of a grid row at one height, no option text cut in its select.
+            // The forms to copy: every label's number on one line, its words after it on the same line, wrapping only when needed (S7 as changed
+            // by 20.8.10 K3: never cut or overlapping the box), the boxes of a grid row lined up at the bottom, no option text cut in its select.
             const g = JSON.parse(await page.evalJs(`(() => { const d = document.getElementById('nx-forms'), was = d.open; d.open = true;
               const cut = [...d.querySelectorAll('.nx-grid label')].filter(l => { if (!l.offsetParent) return false;
                 const num = l.querySelector('.nx-num'), words = l.querySelector('.nx-words'), box = document.getElementById(l.htmlFor);
                 return l.scrollWidth > l.clientWidth + 0.5 || !num || num.getBoundingClientRect().height > 26 || num.scrollWidth > num.clientWidth + 0.5 ||
-                  (words && (words.scrollWidth > words.clientWidth + 0.5 || words.getBoundingClientRect().top < num.getBoundingClientRect().bottom - 0.5)) ||
+                  (words && words.scrollWidth > words.clientWidth + 0.5) ||
                   l.getBoundingClientRect().bottom > box.getBoundingClientRect().top + 0.5; }).map(l => l.htmlFor);
               const rows = [...d.querySelectorAll('.nx-grid')].filter(x => x.offsetParent).flatMap(grid => {
                 const tops = {}; [...grid.querySelectorAll('label')].filter(l => l.offsetParent).forEach(l => { const box = document.getElementById(l.htmlFor);
-                  const k = Math.round(l.getBoundingClientRect().top); (tops[k] = tops[k] || []).push(Math.round(box.getBoundingClientRect().top)); });
+                  const k = Math.round(l.getBoundingClientRect().top); (tops[k] = tops[k] || []).push(Math.round(box.getBoundingClientRect().bottom)); });
                 return Object.values(tops).filter(t => Math.max(...t) - Math.min(...t) > 1); });
               const ctx = document.createElement('canvas').getContext('2d');
               const wide = [...d.querySelectorAll('select')].filter(s => s.offsetParent).filter(s => { ctx.font = getComputedStyle(s).font;
@@ -1595,7 +1595,13 @@ function checkHsa(dom, input, eng, label) {
         if (pay > 0) assert.ok((await page.evalJs("document.getElementById('nx-big-sub').textContent")).startsWith('After you pay ' + money(pay) + ' of '), 'names the direct payment');
         assert.strictEqual(plan.headline.kind === 'OWE' ? pay > 0 : true, true, 'what is owed is paid directly');
         // The short list: only real entries, every one equal to the full list's words (20.8.8 S30).
-        const short = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-result [data-nx-short]')].map(e => [e.getAttribute('data-nx-short'), e.cells ? e.cells[0].textContent + ': ' + e.cells[1].textContent : e.textContent])))`));
+        // 20.8.10 K5: a couple's list is one table, each cell carrying its box id and its row the name (", per paycheck" on the extras);
+        // a note for one person starts "You:" or "Spouse:".
+        const short = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-result [data-nx-short]')].map(e => {
+          if (e.cells) return [e.getAttribute('data-nx-short'), e.cells[0].textContent + ': ' + e.cells[1].textContent];
+          if (e.tagName === 'TD') { const name = e.parentElement.cells[0].textContent, extra = / per paycheck$/.test(name);
+            return [e.getAttribute('data-nx-short'), name.replace(/, per paycheck$/, '') + ': ' + e.textContent + (extra ? ' per paycheck' : '')]; }
+          return [e.getAttribute('data-nx-short'), e.closest('.nx-pair') ? e.textContent.replace(/^(You|Spouse): /, '') : e.textContent]; })))`));
         for (const [id, t] of Object.entries(short)) assert.strictEqual(listed[id].text.replace(/\s·$/, '').replace(/ \(it goes on only[^)]*\)/, ''), t, 'short ' + id);
         for (const [id, x] of Object.entries(listed)) if (!(id in short)) assert.ok(/: (empty|0|not checked|no letter)( \(it goes on only one form in a household, the higher-paid job\))?$|^Form IT-2104\.1: not needed/.test(x.text.replace(/\s·$/, '')), 'left out ' + id + ': ' + x.text);
         await page.click('#nx-every > summary'); await page.settle();
@@ -2223,7 +2229,8 @@ function checkHsa(dom, input, eng, label) {
       // Less common situations names W-2 box 4 and Form 843 on purpose (docs/spec.md section 17.10): its texts are checked word for word,
       // and only those two phrases are let through there.
       const text = (await page.evalJs(`[...document.querySelectorAll('#inputs label, #inputs .hint, #inputs legend, #inputs h2, #inputs h3, #inputs summary')]
-        .filter(e => !e.closest('#sec-ss') && !e.closest('#nx-forms')).map(e => e.textContent).join(' | ')`))
+        .filter(e => !e.closest('#sec-ss') && !e.closest('#nx-forms') && !e.closest('#nx-do')).map(e => e.textContent).join(' | ')`))
+        // The button's hint (21.5 L2) speaks of the forms' boxes; it sat inside "Your forms" until 20.8.10 K1 moved it above the result.
         // docs/spec.md 20.8 S18 names the W-2 under Tax already taken out; the plan's forms fold names the forms (S7) on purpose.
         .split('For all of 2026: the year-to-date amounts on your last 2026 pay stub, or your W-2. The plan for 2027 uses these.').join(' ');
       for (const t of ['Federal income tax', 'New Jersey income tax', 'Qualified dividends']) {
