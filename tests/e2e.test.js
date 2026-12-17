@@ -1635,6 +1635,87 @@ function checkHsa(dom, input, eng, label) {
       });
     }
 
+    console.log('New York State tax as a fixed percent of pay');
+    // docs/spec.md section 22, typed into the real page: case 19 (5.5 typed, with the two-decimal hint) and joint case 22 with "5.00" typed.
+    const FLAT_SCENARIOS = [
+      { key: 'case19', name: 'fixed percent case 19: single, one New York job, 5.5 typed; every shown number is the engine\'s, the hint from a second engine call', status: 'single',
+        f: { 's0-work': 'NY', 's0-salary': '200,000', 'wh-fed': '36,375', 'wh-ny': '10,890', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '26' }, forms: {},
+        pct: '5.5', wh: null, want: { on: true, percent: 5.5, percentDecimals: 1, priorPreTax: 0 }, q: '5.7%', now: '5.5%', shot: true },
+      { key: 'case22', name: 'fixed percent case 22: joint, two New York jobs, "5.00" typed and own tax entered; the other job stays on the tables', status: null,
+        f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '150,000', 's1-salary': '100,000', 'wh-fed': '40,000', 'wh-ny': '12,000', 'wh-nj': '0' },
+        next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, forms: { 's1-nx-it-status': 'married', 's1-nx-it-line1': '0', 's1-nx-w4-status': 'joint' },
+        pct: '5.00', wh: '7,200', want: { on: true, percent: 5, percentDecimals: 2, priorWithheld: 7200, priorPreTax: 0 }, q: '6.12%', now: '5.00%' }];
+    for (const sc of FLAT_SCENARIOS) {
+      await test(sc.name, async () => {
+        const before = page.problems.length;
+        await page.load();
+        await page.fill(Object.assign({ year: 2026, deps: [] }, sc));
+        if (sc.status) await page.click('#fs-' + sc.status);
+        await page.click('#tab-next'); await page.settle();
+        await page.evalJs("['nx-forms', 'nx-more'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
+        await page.settle();
+        for (const [id, v] of Object.entries(sc.next)) await page.type(id, v);
+        for (const [id, v] of Object.entries(sc.forms)) if (/-(status|step2|box|rate|other)$/.test(id)) await page.choose(id, v); else await page.type(id, v);
+        await page.blur(); await page.settle();
+        assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-flat-fold').open"), false, 'the fold starts closed');
+        await page.tick('s0-nx-flat'); await page.settle();
+        assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-flat-fold').open"), true, 'open with the box checked');
+        await page.type('s0-nx-flat-pct', sc.pct);
+        assert.strictEqual(await page.evalJs("!!document.getElementById('s0-nx-flat-wh').offsetParent"), sc.wh !== null, 'the own-tax box shows only when 22.4.1 rule 2 cannot apply');
+        if (sc.wh) await page.type('s0-nx-flat-wh', sc.wh);
+        await page.blur(); await page.settle();
+        const nx = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow())'));
+        assert.deepStrictEqual(nx.input.spouses[0].nextYear.nyFlat, sc.want, 'nyFlat sent');
+        const plan = JSON.parse(JSON.stringify(Engine.computeTaxes(nx.input).nextYearPlan));
+        assert.deepStrictEqual(nx.plan, plan, 'the page reads the engine\'s nextYearPlan');
+        const t = plan.returns[0].ny, F = t.people.find(f => f.spouse === 0).flat;
+        assert.strictEqual(t.status, 'INCREASE');
+        const shown = await shownIn('#nx-result-panel', 'data-nx'), cells = await shownIn('#nx-result-panel', 'data-nx-cell');
+        assert.deepStrictEqual(shown['ny.0'], { text: sc.q, visible: true }, 'the percent to set');
+        const pct = (q, d) => (q / 10000).toFixed(d) + '%';
+        assert.strictEqual(pct(F.percentWrite, F.decimals), sc.q);
+        const after = b => b < 0 ? money(-b) + ' back' : b > 0 ? money(b) + ' owed' : '$0';
+        assert.deepStrictEqual([cells['0.ny.tax'].text, cells['0.ny.taken'].text], [money(t.tax), money(t.tax - t.balanceAfter)], 'New York State row');
+        assert.strictEqual(cells['0.ny.after'].text, after(t.balanceAfter));
+        const total = plan.returns[0], keys = ['fed', 'ny', 'nyc', 'yonkers', 'nj'].filter(k => total[k] && total[k].status !== 'NOT_APPLICABLE');
+        const sumAfter = keys.reduce((a, k) => a + total[k].balanceAfter, 0);
+        assert.strictEqual(cells['0.total.after'].text, after(sumAfter), 'total');
+        assert.strictEqual(shown.result.text, 'About ' + after(sumAfter), 'big answer');
+        const text = await page.evalJs("document.getElementById('nx-result').textContent.replace(/\\s+/g, ' ')");
+        assert.ok(text.includes('Percent of pay for 2027' + sc.q + ' (now ' + sc.now + ')') || text.includes('Percent of pay for 2027 ' + sc.q + ' (now ' + sc.now + ')'), text);
+        // P12: one more engine call with two decimals; the hint shows only when fewer were typed.
+        const y = JSON.parse(JSON.stringify(nx.input)); y.spouses[0].nextYear.nyFlat.percentDecimals = 2;
+        const t2 = Engine.computeTaxes(y).nextYearPlan.returns[0].ny, F2 = t2.people.find(f => f.spouse === 0).flat;
+        const hint = 'If your payroll accepts two decimals, ' + pct(F2.percentWrite, 2) + ' leaves about ' + money(-t2.balanceAfter) + ' coming back.';
+        assert.strictEqual(text.includes(hint), F.decimals < 2, hint);
+        if (sc.shot) {
+          try {
+            for (const W of [1280, 360]) {
+              await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
+              await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+              await page.settle();
+              const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
+                bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5),
+                cut: [...document.querySelectorAll('.nx-flat-fold summary, .nx-flat-fold label, .nx-flat-fold .hint, #nx-flat-hint, .nx-entry, .ff-form')].filter(e => e.offsetParent &&
+                  (e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > innerWidth + 0.5)).map(e => e.id || e.htmlFor || e.className).slice(0, 5) })`));
+              assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
+              const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
+                clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('s0-nx-flat-fold').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
+                  const top = Math.min(a.top, b.top), bottom = Math.max(a.bottom, b.bottom);
+                  return JSON.stringify({ x: 0, y: top + scrollY - 8, width: innerWidth, height: Math.ceil(bottom - top) + 16, scale: 1 }); })()`)) });
+              fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `ny-flat-case19-${W}-light.png`), Buffer.from(data, 'base64'));
+            }
+          } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+        }
+        // Saved: the same next-year input after a reload, the fold open again.
+        await page.load({ keep: true }); await page.settle();
+        assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')), nx.input, 'restored after reload');
+        assert.deepStrictEqual([await page.evalJs("document.getElementById('s0-nx-flat-pct').value"), await page.evalJs("document.getElementById('s0-nx-flat-fold').open")], [sc.pct, true]);
+        assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+        assert.deepStrictEqual(page.requests.filter(u => !/^(file:|data:|about:)/.test(u)), [], 'no network requests');
+      });
+    }
+
     console.log('NY 2026 gifts and NJ no-tax threshold');
     await test('2026 New York itemizer with donations: every engine call sends the floor option false; totals equal the engine and the reference', async () => {
       const i = SCENARIOS.findIndex(x => x.year === 2026 && /^2026 itemizers: property tax, mortgage, big donations$/.test(x.name));
