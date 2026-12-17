@@ -3905,6 +3905,218 @@ def _np_tax(year, home, j, ppl, T, prior, a, xs, es):
     return done()
 
 
+# ---------------------------------------------------------------------------
+# Spec 22: New York State tax as a fixed percent of pay. Exact integers: p in millionths of pay, amounts in cents.
+# ---------------------------------------------------------------------------
+NF_MILLION = 1000000
+
+
+def _nf_decimals(v):
+    """22.3: digits after the point in the shortest decimal string of a number (repr gives the shortest for floats)."""
+    t = D(str(v))
+    if t == 0:
+        return 0
+    return max(0, -t.normalize().as_tuple().exponent)
+
+
+def _nf_clean(tag, nf, warn):
+    """22.3 for one person whose option is on. Returns the cleaned entries; percent / decimals None when blank or invalid."""
+    out = {"p": None, "p_blank": False, "p_invalid": False, "d": None, "d_invalid": False, "W_own": None, "A0": 0}
+    v = nf.get("percent")
+    count = 0
+    if _wh_blank(v):
+        out["p_blank"] = True
+    elif _wh_number(v) and 0 <= D(str(v)) <= 100 and _nf_decimals(v) <= 4:
+        count = _nf_decimals(v)
+        out["p"] = int(D(str(v)) * 10000)
+    else:
+        out["p_invalid"] = True
+        warn("%s next-year nyFlat.percent is not valid; that form is not used." % tag)
+    v = nf.get("percentDecimals")
+    if _wh_blank(v):
+        out["d"] = count
+    elif _np_whole(v) and count <= D(str(v)) <= 4:
+        out["d"] = int(D(str(v)))
+    else:
+        out["d_invalid"] = True
+        warn("%s next-year nyFlat.percentDecimals is not valid; that form is not used." % tag)
+
+    def prior_money(v, path):
+        if _wh_blank(v):
+            return None
+        if not _wh_number(v):
+            warn("%s next-year %s is not a number; left blank." % (tag, path))
+            return None
+        if D(str(v)) < 0:
+            warn("%s next-year %s was negative; set to 0." % (tag, path))
+            return 0
+        return _wh_cents(v)
+
+    out["W_own"] = prior_money(nf.get("priorWithheld"), "nyFlat.priorWithheld")
+    a0 = prior_money(nf.get("priorPreTax"), "nyFlat.priorPreTax")
+    out["A0"] = 0 if a0 is None else a0
+    return out
+
+
+def nf_amount(q, base):
+    """22.4.3 F(q) = roundHalfUp(q x B', 1,000,000) cents."""
+    return (2 * q * base + NF_MILLION) // (2 * NF_MILLION)
+
+
+def nf_percent_for(G, step, base):
+    """22.5.3 step 4: the smallest whole multiple k of the step with F(k x step) >= G (k = 0 when G <= 0)."""
+    if G <= 0:
+        return 0
+    num, den = (2 * G - 1) * NF_MILLION, 2 * step * base
+    return -(-num // den) * step
+
+
+def _np_flat_tax(year, home, ppl, T, prior, a, xs):
+    """22.5: the `ny` TaxNext of a return with at least one flat person (ppl in spouse order)."""
+    flat = [p for p in ppl if p["flat"] is not None]
+    table = [p for p in ppl if p["flat"] is None]
+    field = {p["i"]: {"spouse": p["i"], "line": "NONE", "share": 0,
+                      "paychecks": p["P"] if p["working"] and p["P"] is not None else 0,
+                      "add": 0, "current": None, "write": None} for p in ppl}
+    t = {"status": None, "reason": "NONE", "route": "NONE", "exactBlockedBy": None, "exactBlockedSpouse": None,
+         "simpleBlockedBy": None, "flatBlockedBy": None, "flatBlockedSpouse": None, "tax": T, "projected": None,
+         "balance": None, "balanceAfter": None, "tolerance": 0, "readingGap": 0, "directPayment": 0, "dueDate": None}
+    # 22.4: per flat person, W, the readings and the base
+    ro_all = [p for p in ppl if p["working"] and any(_wh_roles(p, home, "ny")[:2])]
+    st = {}
+    for p in flat:
+        c = p["flat"]
+        W = c["W_own"]
+        if W is None and prior is not None and [q["i"] for q in ro_all] == [p["i"]]:
+            W = prior                                     # 22.4.1 rule 2
+        pp = c["p"]
+        step = 10 ** (4 - c["d"]) if c["d"] is not None else None
+        S, S2 = p["prior_salary"], p["S"]
+        prior_base = base = None
+        gap = 0
+        if W is not None and pp is not None and pp > 0:
+            prior_base = W * NF_MILLION // pp
+            if S is not None:
+                w = max(0, S - c["A0"])
+                w2 = max(0, S2 - p["k"] - p["h"] - p["f"] - p["s"] - p["d"])
+                rd = []
+                if S > 0:
+                    rd.append(W * NF_MILLION * S2 // (pp * S))
+                if w > 0:
+                    rd.append(W * NF_MILLION * w2 // (pp * w))
+                if rd:
+                    base, gap = min(rd), max(rd) - min(rd)
+        if pp is None:
+            code = "FLAT_PERCENT_MISSING" if c["p_blank"] else "FLAT_ENTRY_INVALID"
+        elif c["d_invalid"]:
+            code = "FLAT_ENTRY_INVALID"
+        elif W is None:
+            code = "FLAT_WITHHELD_MISSING"
+        elif pp == 0 or W == 0 or S is None or base is None or base == 0:
+            code = "FLAT_BASE_UNKNOWN"
+        else:
+            code = None
+        st[p["i"]] = {"W": W, "p": pp, "step": step, "priorBase": prior_base, "base": base, "gap": gap, "code": code}
+    # 22.5.1: the table part by 20.4.3 over the table R/O people only
+    ro = [p for p in table if p["working"] and any(_wh_roles(p, home, "ny")[:2])]
+    if ro:
+        code, sp = _np_exact_block(year, home, "ny", ro)
+        simple = "PAY_CHANGED" if any(p["changed"] for p in table) else ("PRIOR_WITHHELD_BLANK" if prior is None else None)
+        t.update(exactBlockedBy=code, exactBlockedSpouse=sp, simpleBlockedBy=simple)
+        table_route = "EXACT" if code is None else "SIMPLE" if simple is None else "NONE"
+    else:
+        table_route = "FLAT"
+
+    def no_plan():
+        t["status"] = "NO_PLAN"
+        t["route"] = "NONE"
+        return finish(blocked=True)
+
+    def finish(blocked=False, after=None):
+        for p in flat:
+            s = st[p["i"]]
+            obj = {"percentNow": s["p"], "decimals": p["flat"]["d"], "step": s["step"], "priorWithheld": s["W"],
+                   "priorBase": s["priorBase"], "base": s["base"], "baseGap": 0 if blocked else s["gap"],
+                   "takenOutNow": None, "target": None, "percentWrite": None, "takenOutAfter": None}
+            if not blocked:
+                obj["takenOutNow"] = s["F"]
+                obj["target"] = s.get("G")
+                obj["percentWrite"] = s.get("write")
+                obj["takenOutAfter"] = nf_amount(s["write"], s["base"]) if s.get("write") is not None else s["F"]
+            field[p["i"]]["flat"] = obj
+            if obj["percentWrite"] is not None:
+                field[p["i"]]["line"] = "NY_FLAT_PERCENT"
+        t["people"] = [field[p["i"]] for p in ppl]
+        return t
+
+    for p in flat:                                       # checks 1 to 4, person first
+        if st[p["i"]]["code"] is not None:
+            t.update(flatBlockedBy=st[p["i"]]["code"], flatBlockedSpouse=p["i"])
+            return no_plan()
+    W_sum = sum(st[p["i"]]["W"] for p in flat)
+    if table_route == "SIMPLE" and W_sum > prior:        # check 5
+        t["flatBlockedBy"] = "FLAT_WITHHELD_ABOVE_TOTAL"
+        return no_plan()
+    if table_route == "NONE":
+        return no_plan()
+    t["route"] = table_route
+    # 22.5.2
+    if table_route == "EXACT":
+        C_table, gaps = 0, 0
+        for p in ro:
+            r = _np_readings(year, home, "ny", p)
+            xs[(p["i"], "ny")] = min(r)
+            C_table += min(r) * p["P"]
+            gaps += (max(r) - min(r)) * p["P"]
+        t["readingGap"] = -(-gaps // 100)
+    elif table_route == "SIMPLE":
+        C_table = prior - W_sum
+    else:
+        C_table = 0
+    for p in flat:
+        s = st[p["i"]]
+        s["F"] = nf_amount(s["p"], s["base"])
+    C = C_table + sum(st[p["i"]]["F"] for p in flat)
+    projected = (C + 50) // 100
+    bal = T - projected
+    t.update(projected=projected, balance=bal)
+    one_steps = sum(-(-st[p["i"]]["step"] * st[p["i"]]["base"] // NF_MILLION) for p in flat)
+    t["tolerance"] = -(-one_steps // 100)
+    # 22.5.3
+    if bal == 0:
+        t.update(status="BALANCED", balanceAfter=0)
+        return finish()
+    if len(flat) == 1:
+        shares = {flat[0]["i"]: bal}
+    else:
+        mag = _np_split(abs(bal), flat, a)
+        shares = {i: (v if bal > 0 else -v) for i, v in mag.items()}
+    q = {}
+    for p in flat:
+        s = st[p["i"]]
+        field[p["i"]]["share"] = shares[p["i"]]
+        s["G"] = s["F"] + 100 * shares[p["i"]]
+        q[p["i"]] = nf_percent_for(s["G"], s["step"], s["base"])
+    for p in flat:                                       # check 6
+        if q[p["i"]] > NF_MILLION:
+            t.update(flatBlockedBy="FLAT_ABOVE_ALL_PAY", flatBlockedSpouse=p["i"], projected=None, balance=None,
+                     tolerance=0, readingGap=0)
+            return no_plan()
+    C2 = C_table + sum(nf_amount(q[p["i"]], st[p["i"]]["base"]) for p in flat)
+    after = T - (C2 + 50) // 100
+    if bal > 0:
+        t.update(status="INCREASE", balanceAfter=after)
+    elif after > bal:
+        t.update(status="DECREASE", balanceAfter=after)
+    else:
+        t.update(status="OVER_WITHHELD", reason="UNDER_A_STEP", balanceAfter=bal)
+        return finish()
+    for p in flat:
+        if q[p["i"]] != st[p["i"]]["p"]:
+            st[p["i"]]["write"] = q[p["i"]]
+    return finish()
+
+
 def plan_next_year(year, status, home, people, withholding_plan, return_values):
     """Spec 20.11 stage: year, filing status, home, the cleaned people (two entries: workState, salary,
     yonkersWorker, k401, healthPremiums, healthFsa, hsa, dcfsa as yearly dollars, and the raw nextYear),
@@ -3932,6 +4144,8 @@ def plan_next_year(year, status, home, people, withholding_plan, return_values):
         p.update(_np_clean(SPOUSE_TAGS[i], ny if p["has"] else None, warn))
         p["P"] = p["paychecks"]
         p["changed"] = not (ws == "none" or (p["has"] and p["prior_salary"] is not None and p["prior_salary"] == p["S"]))
+        nf = ny.get("nyFlat") if p["has"] and ws == "NY" else None       # 22.2: read only for a New York worker
+        p["flat"] = _nf_clean(SPOUSE_TAGS[i], nf, warn) if isinstance(nf, dict) and nf.get("on") is True else None
         P[i] = p
     a = None
     if status == "joint" and P[0]["working"] and P[1]["working"]:      # 20.4.1 household, NW5 (as 16.4 V8)
@@ -3957,7 +4171,10 @@ def plan_next_year(year, status, home, people, withholding_plan, return_values):
         holder = P[g[0]]                                 # joint and one-person: spouses[0]; separate: spouses[r]
         ret = {"people": list(g)}
         for j in WH_TAXES:
-            ret[j] = _np_tax(year, home, j, ppl, T[j], holder["prior"][j], a, xs, es)
+            if j == "ny" and any(p["flat"] is not None for p in ppl):     # 22.5
+                ret[j] = _np_flat_tax(year, home, ppl, T[j], holder["prior"][j], a, xs)
+            else:
+                ret[j] = _np_tax(year, home, j, ppl, T[j], holder["prior"][j], a, xs, es)
         rets.append(ret)
     for r, g in enumerate(groups):                       # 20.5.8 large-extra warnings
         for i in g:
