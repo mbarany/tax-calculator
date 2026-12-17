@@ -4183,7 +4183,8 @@ def plan_next_year(year, status, home, people, withholding_plan, return_values):
             if not p["working"] or e_sum <= 0:
                 continue
             gp = round_half_up(p["S"], p["P"])
-            mine = [j for j in WH_TAXES if any(_wh_roles(p, home, j)[:2])]
+            # 22.6: NW6 and NW7 do not count a flat person's ny
+            mine = [j for j in WH_TAXES if any(_wh_roles(p, home, j)[:2]) and not (j == "ny" and p["flat"] is not None)]
             if all(rets[r][j]["route"] == "EXACT" for j in mine) and \
                     e_sum * 100 + sum(xs.get((i, j), 0) for j in mine) > gp:
                 warn("%s extra withholding plus what is already withheld is more than each paycheck; an employer cannot "

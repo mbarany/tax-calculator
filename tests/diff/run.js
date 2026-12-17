@@ -168,7 +168,8 @@ function shardMain() {
   const idx = scen.map((s, k) => k).filter(own), mine = idx.map(k => scen[k]);
   const rerunCases = [['invariants', statusInvariantCases(scen)], ['home invariants', homeInvariantCases(scen)],
     ['helper invariant 2', planInvariantCases(scen)], ['ny10 reruns', ny10Reruns(scen).map(r => ({ i: r.i, input: r.x }))],
-    ['social security invariants', ssInvariantCases(scen)], ['next-year invariants', nextInvariantCases(scen)]]
+    ['social security invariants', ssInvariantCases(scen)], ['next-year invariants', nextInvariantCases(scen)],
+    ['flat percent invariants', fpInvariantCases(scen)]]
     .map(([what, V]) => [what, V.filter(v => own(v.i))]);
   // Engine: the scenarios, the engineValues calls runInvariants makes on them (recorded), and the reruns.
   const engGroups = [];
@@ -658,8 +659,10 @@ function main() {
   const SSI = ssInvariants(scen, eng, ref);
   const NXI = nextInvariants(scen, eng, ref);
   const NPI = npInvariants(scen, eng, ref);
+  const FPI = fpInvariants(scen, eng, ref, NPI.nf6);
   const PCS = paycheckSection();
   const NPS = npSection(scen, eng, ref, mism);
+  const FPS = fpSection(scen, eng, ref, mism, FPI);
   const NF = nfSection(scen, eng, ref, mism);
   const N10 = baselineCheck(scen, eng);
 
@@ -674,7 +677,7 @@ function main() {
       smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
     mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json, planInvariants: PI.json,
     socialSecurityInvariants: SSI.json, nextYearInvariants: NXI.json, nextYearPlanInvariants: NPI.json,
-    newForms: NF.json
+    flatPercentInvariants: FPI.json, newForms: NF.json
   }, null, 1));
 
   const L = [];
@@ -715,6 +718,7 @@ function main() {
   }
   L.push(N10);
   L.push(NPS.line);
+  L.push(FPS.line);
   L.push(NF.line);
   if (PCS.line) L.push(PCS.line);
   {   // the provisional notes name the year computed (ruling Next year 23); compared as exact strings in warnings(new)
@@ -865,6 +869,7 @@ function main() {
   L.push('## Next-year plan invariants (docs/spec.md section 20.10; engine and reference)', '');
   L.push('NP1 and NP2 are page tests. Reruns: every nyplan-* and nynew-* household without nextYear (NY1, NY2), with each write on its line (NY6), joint swapped and separate with the other spouse\'s nextYear removed (NY8). NY3 and NY7 run where section 3 changes nothing in the household (the cleaned people equal the input); "not checked" counts the others and households where a side threw.', '');
   L.push(...NPI.md, '');
+  L.push(...FPS.md);
   L.push(...NF.md);
   L.push(...PCS.md);
   L.push('## Extra Social Security invariants (docs/spec.md section 17.7; engine and reference)', '');
@@ -874,7 +879,8 @@ function main() {
   L.push('## Engine invariants (joint households)', '');
   L.push(...INV.md);
   const gate = [...invariantGate([['filing-status invariant', FSI.json], ['home invariant', HI.json], ['helper invariant', PI.json],
-    ['social security invariant', SSI.json], ['next-year invariant', NXI.json], ['next-year plan invariant', NPI.json]]), ...GATE];
+    ['social security invariant', SSI.json], ['next-year invariant', NXI.json], ['next-year plan invariant', NPI.json],
+    ['flat percent invariant', FPI.json]]), ...GATE];
   if (PCS.fail) gate.push(`section 19 functions: ${PCS.fail} calls differ`);
   L.push('', '## Invariant gate', '');
   L.push('Every invariant group above, on both sides, fails the run (exit 1) when it has a failure: filing-status, home, helper, extra Social Security and next-year invariants (N2 to N7, and N10 against the baseline), the NJ no-tax threshold invariants, the NY 2026 gift floor option reruns and the engine invariants. Engine invariants 3b, 7a and 7b list expected exceptions, each with the rule that causes it (shown under them); there only an exception no known rule explains counts as a failure.', '');
@@ -893,6 +899,7 @@ function main() {
   console.log(SSI.summary.join('\n'));
   console.log(NXI.summary.join('\n'));
   console.log(NPI.summary.join('\n'));
+  console.log(FPI.summary.join('\n'));
   console.log(NF.summary.join('\n'));
   if (mism.length || failures.length) {
     console.log(`FAILED: ${mism.length} mismatching scenarios, ${failures.length} with crashes, NaN, non-integer amounts or missing keys (see tests/diff/report.md)`);
@@ -1723,7 +1730,7 @@ function homeInvariantResults(scen, eng, ref, V, engV, refV) {
 // result.withholdingPlan is compared whole: every key on either side, nested; arrays by index in the order the draft
 // fixes (returns by return index, people by ReturnPlan.people); warnings as a set (section 9.1). One side having the
 // key and the other not is a mismatch (key "withholdingPlan").
-const isPlanSet = set => set.startsWith('plan-');
+const isPlanSet = set => set.startsWith('plan-') && set !== 'plan-nyflat';     // plan-nyflat is a next-year plan set (section 22)
 // Helper input outside plan-*: ssx-* households with a pay stub (spec 17.8). They get the helper invariants, not invariant 1.
 const hasStub = inp => Array.isArray(inp.spouses) && inp.spouses.some(sp => sp && typeof sp === 'object' && sp.paystub !== undefined);
 const isHelperScenario = s => isPlanSet(s.set) || ((isSsSet(s.set) || isNextPlanSet(s.set)) && hasStub(s.input));
@@ -2531,7 +2538,8 @@ function invariantGate(groups) {
 const PCK = require('./paycheck.js');
 // nynew-* (section 21) are next-year households too: NY1 to NY9 run on them as well (their own report section is below).
 const isNyNewSet = set => set.startsWith('nynew-');
-const isNpSet = set => set.startsWith('nyplan-') || isNyNewSet(set);
+const isFpSet = set => set === 'plan-nyflat';
+const isNpSet = set => set.startsWith('nyplan-') || isNyNewSet(set) || isFpSet(set);
 const NP_KEY = 'nextYearPlan';
 const NP_TAXES = PLAN_TAXES;
 const hasNp = x => !!x && !x.error && hasOwn(x, NP_KEY);
@@ -2795,18 +2803,28 @@ function npInvariants(scen, eng, ref) {
           if (t.status === 'DECREASE') note(side, 'NY5', t.balance < t.balanceAfter && t.balanceAfter <= 0 &&
             (t.people || []).every(q => q.write === null || (q.write >= 0 && q.write <= q.current)), s.id);
           if (!clean) { note(side, 'NY3', null, s.id); return; }
-          const ro = g.map(k => model[k]).filter(p => p && npRole(p.sp, p.home, j)).map(p => ({ p, role: npRole(p.sp, p.home, j) }));
-          if (!ro.length && t.tax === 0) { note(side, 'NY3', t.status === 'NOT_APPLICABLE', s.id); return; }
+          // 22.7 item 8: on a return with a flat person, ny is checked for its table part (the flat people left out)
+          const flatHere = j === 'ny' ? g.filter(k => fpOn(inp).includes(k)) : [];
+          const ro = g.filter(k => !flatHere.includes(k)).map(k => model[k]).filter(p => p && npRole(p.sp, p.home, j)).map(p => ({ p, role: npRole(p.sp, p.home, j) }));
+          if (!ro.length && !flatHere.length && t.tax === 0) { note(side, 'NY3', t.status === 'NOT_APPLICABLE', s.id); return; }
           if (t.status === 'NOT_APPLICABLE') { note(side, 'NY3', false, s.id); return; }
           const fails = ro.map(x => npExactFails(inp, x.p, j, x.role));
           const exactOk = fails.every(f => !f.length);
           const priorC = model[holder].ny ? model[holder].ny.prior[j] : null;
-          const simpleOk = g.every(k => npPayUnchanged(model[k])) && priorC !== null;
-          const want = exactOk ? 'EXACT' : simpleOk ? 'SIMPLE' : 'NONE';
-          note(side, 'NY3', t.route === want && (t.exactBlockedBy === null) === exactOk && (t.simpleBlockedBy === null) === simpleOk, s.id);
-          if (t.route === 'SIMPLE') note(side, 'NY9', BigInt(t.projected) === (priorC + 50n) / 100n, s.id);
+          const simpleOk = g.filter(k => !flatHere.includes(k)).every(k => npPayUnchanged(model[k])) && priorC !== null;
+          const flatSum = key => (t.people || []).filter(q => q.flat).reduce((a, q) => a + BigInt(q.flat[key] === null ? 0 : q.flat[key]), 0n);
+          const flatTaken = flatHere.length ? flatSum('takenOutNow') : 0n, flatW = flatHere.length ? flatSum('priorWithheld') : 0n;
+          if (flatHere.length) {
+            const want = t.flatBlockedBy !== null ? 'NONE' : !ro.length ? 'FLAT' : exactOk ? 'EXACT' : simpleOk ? 'SIMPLE' : 'NONE';
+            note(side, 'NY3', t.route === want && (ro.length ? (t.exactBlockedBy === null) === exactOk && (t.simpleBlockedBy === null) === simpleOk
+              : t.exactBlockedBy === null && t.simpleBlockedBy === null), s.id);
+          } else {
+            const want = exactOk ? 'EXACT' : simpleOk ? 'SIMPLE' : 'NONE';
+            note(side, 'NY3', t.route === want && (t.exactBlockedBy === null) === exactOk && (t.simpleBlockedBy === null) === simpleOk, s.id);
+          }
+          if (t.route === 'SIMPLE') note(side, 'NY9', BigInt(t.projected) === (priorC - flatW + flatTaken + 50n) / 100n, s.id);
           if (t.route === 'EXACT') {
-            let C = 0n;
+            let C = flatTaken;
             ro.forEach(({ p, role }) => {
               const ny = p.ny, N = NP_COVERED[ny.P];
               const form = { w4: ny.w4, it2104: ny.it2104, njw4: ny.njw4 };
@@ -2848,21 +2866,27 @@ function npInvariants(scen, eng, ref) {
           warnSet(pb.warnings.map(w => (/ next-year priorWithheld\./.test(w) ? w : swapTag(w)))) === warnSet(px.warnings);   // the prior amount stays on Spouse 1
         NP_TAXES.forEach(j => {
           const t = pb.returns[0][j], u = px.returns[0][j];
-          const rest = o => { const c = Object.assign({}, o); delete c.people; delete c.exactBlockedBy; delete c.exactBlockedSpouse; return JSON.stringify(c); };
+          const rest = o => { const c = Object.assign({}, o); delete c.people; delete c.exactBlockedBy; delete c.exactBlockedSpouse; delete c.flatBlockedBy; delete c.flatBlockedSpouse; return JSON.stringify(c); };
           if (rest(t) !== rest(u)) ok = false;
           if (JSON.stringify(bySp(t.people.map(sw))) !== JSON.stringify(bySp(u.people))) ok = false;
-          const same = t.exactBlockedBy === u.exactBlockedBy && (t.exactBlockedSpouse === null ? u.exactBlockedSpouse === null : u.exactBlockedSpouse === 1 - t.exactBlockedSpouse);
-          // Allowed only when both people fail a check (20.4.3 reports the first in spouse order): then Spouse 1 is blocked in
-          // both runs, and the rerun's Spouse 1 is this run's Spouse 2.
-          if (!same && !(t.exactBlockedSpouse === 0 && u.exactBlockedSpouse === 0)) ok = false;
+          // Allowed only when both people fail a check (20.4.3 and 22.5.1 report the first in spouse order): then Spouse 1 is
+          // blocked in both runs, and the rerun's Spouse 1 is this run's Spouse 2. flatBlockedBy exists only on a flat ny.
+          for (const [code, who] of [['exactBlockedBy', 'exactBlockedSpouse'], ['flatBlockedBy', 'flatBlockedSpouse']]) {
+            if (hasOwn(t, code) !== hasOwn(u, code)) { ok = false; continue; }
+            const same = t[code] === u[code] && (t[who] === null || t[who] === undefined ? u[who] === t[who] : u[who] === 1 - t[who]);
+            if (!same && !(t[who] === 0 && u[who] === 0)) ok = false;
+          }
         });
         note(side, 'NY8-swap', ok, id);
+        if (isFpSet(s.set) && fpOn(s.input).length) note(side, 'NF6-swap', ok, id);
         return;
       }
       const kp = v.keep, tag = `Spouse ${kp + 1}`;
       const wk = p => warnSet((p ? p.warnings : []).filter(w => String(w).startsWith(tag)));
-      note(side, 'NY8-alone', !!pb && !!px && JSON.stringify(pb.returns[kp]) === JSON.stringify(px.returns[kp]) &&
-        JSON.stringify(pb.persons[kp]) === JSON.stringify(px.persons[kp]) && wk(pb) === wk(px), id);
+      const okAlone = !!pb && !!px && JSON.stringify(pb.returns[kp]) === JSON.stringify(px.returns[kp]) &&
+        JSON.stringify(pb.persons[kp]) === JSON.stringify(px.persons[kp]) && wk(pb) === wk(px);
+      note(side, 'NY8-alone', okAlone, id);
+      if (isFpSet(s.set) && fpOn(s.input).length) note(side, 'NF6-alone', okAlone, id);
     });
   }
   const NAMES = {
@@ -2871,16 +2895,18 @@ function npInvariants(scen, eng, ref) {
     'NY1-stripped': 'NY1. nyplan-* and nynew-* rerun with every nextYear removed: no nextYearPlan key',
     'NY1-identical': 'NY1. nyplan-* and nynew-* households that request no plan: the whole result byte-identical to the rerun without nextYear',
     NY2: 'NY2. filingStatus, home, values, warnings, returns and withholdingPlan identical with and without every nextYear key',
-    NY3: 'NY3. routes, per return and tax (section 3 changes nothing in the household): NOT_APPLICABLE exactly when no R/O person and T = 0; route EXACT when every R/O person passes 20.4.3 checks 1 to 7, else SIMPLE when every person on the return has pay unchanged and the prior amount is not blank, else NONE; exactBlockedBy and simpleBlockedBy null exactly when that route is available',
+    NY3: 'NY3. routes, per return and tax (section 3 changes nothing in the household): NOT_APPLICABLE exactly when no R/O person and T = 0; route EXACT when every R/O person passes 20.4.3 checks 1 to 7, else SIMPLE when every person on the return has pay unchanged and the prior amount is not blank, else NONE; exactBlockedBy and simpleBlockedBy null exactly when that route is available. ny on a return with a flat person (22.5.1): the same over the table people only, FLAT when there is no table R/O person, NONE when flatBlockedBy is set',
     NY4: 'NY4. INCREASE: -tolerance <= balanceAfter <= 0 and the shares sum to balance',
     NY5: 'NY5. DECREASE: balance < balanceAfter <= 0, every write between 0 and current',
     NY6: 'NY6. every exact-route INCREASE or DECREASE line set to its write and run again: that tax\'s balance equals this run\'s balanceAfter, route still EXACT',
-    NY7: 'NY7. exact route: projected = floor((sum over R/O people of the smallest reading x P + 50) / 100), readings from the section 19 functions (compared call by call below) on the harness\'s own wage bases',
+    NY7: 'NY7. exact route: projected = floor((sum over R/O people of the smallest reading x P (+ the flat people\'s F(p), 22.5.2) + 50) / 100), readings from the section 19 functions (compared call by call below) on the harness\'s own wage bases',
     'NY8-swap': 'NY8. joint swap (every per-person key with nextYear; the household prior amount stays on Spouse 1, 20.3; dcfsa.spouse and extraShareA s -> 1 - s swapped; weights not tied, share null or 4 decimals): FieldNext numbers and exactBlockedSpouse swap, every tax-level, person and headline value identical, warnings with Spouse 1 / 2 exchanged. exactBlockedBy may differ only when both people fail a check (Spouse 1 blocked in both runs)',
     'NY8-alone': 'NY8. separate: the other spouse\'s nextYear removed: this spouse\'s ReturnNext, PersonNext and warnings identical',
-    NY9: 'NY9. simple route: projected = the prior amount in cents rounded half up to whole dollars'
+    NY9: 'NY9. simple route: projected = the prior amount in cents rounded half up to whole dollars (22.5.2 on a return with a flat person: the prior amount minus the flat people\'s W plus their F(p))'
   };
   const md = [], summary = [], json = {};
+  const nf6 = {};
+  ['NF6-swap', 'NF6-alone'].forEach(kind => ['engine', 'reference'].forEach(side => { nf6[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null }; }));
   Object.keys(NAMES).forEach(kind => {
     const parts = ['engine', 'reference'].map(side => {
       const o = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
@@ -2890,7 +2916,7 @@ function npInvariants(scen, eng, ref) {
     md.push(`- ${NAMES[kind]}: ${parts.join('; ')}.`);
     summary.push(`next-year plan invariant ${kind}: ${parts.join('; ')}`);
   });
-  return { md, summary, json };
+  return { md, summary, json, nf6 };
 }
 function npSection(scen, eng, ref, mism) {
   const L = ['## Plan for next year, simple view (sets nyplan-*, docs/spec.md section 20)', ''];
@@ -2937,6 +2963,232 @@ function npSection(scen, eng, ref, mism) {
   L.push('');
   console.log(`next-year plan sets agree ${ag}/${n}`);
   return { md: L, line: `Plan for next year, simple view (sets nyplan-*, docs/spec.md section 20): ${ag} of ${n} agree on every key, the whole nextYearPlan included.` };
+}
+
+// ---------------------------------------------------------------- New York State tax as a fixed percent of pay (docs/spec.md section 22)
+// Set plan-nyflat. Compared whole above (nextYearPlan key by key, flat and flatBlockedBy included); NY1 to NY9 run on it
+// with the npInvariants above (22.7 item 8). Here: the worked cases of 22.11 on both builds and invariants NF1 to NF7.
+// The flat people (22.3): people on the returns with workState "NY" whose nextYear.nyFlat.on is exactly true.
+function fpOn(inp) {
+  return npPeopleOf(inp).filter(i => { const sp = spousesOf(inp)[i]; return npObj(sp) && sp.workState === 'NY' && npObj(sp.nextYear) && npObj(sp.nextYear.nyFlat) && sp.nextYear.nyFlat.on === true; });
+}
+const FP_MILLION = 1000000n;
+const fpF = (q, base) => (2n * BigInt(q) * BigInt(base) + FP_MILLION) / (2n * FP_MILLION);     // 22.4.3
+const fpQ = o => (o.percentWrite !== null ? o.percentWrite : o.percentNow);
+const fpPlanned = t => !!t && t.status !== 'NO_PLAN' && t.status !== 'NOT_APPLICABLE';
+// Shortest decimal string digits after the point (22.3), for the NF4 percent pair.
+const fpTyped = v => { const s = String(v); return s.includes('e') ? null : s.includes('.') ? s.split('.')[1].length : 0; };
+// Reruns (no engine result needed): strip (every nyFlat removed: NF1, NF7), off (every nyFlat.on false: NF1),
+// pairT (more mortgage interest: a lower or equal T, NF4) and pairP (one flat person's percent raised by whole steps, NF4).
+function fpInvariantCases(scen) {
+  const V = [];
+  scen.forEach((s, i) => {
+    if (!isFpSet(s.set)) return;
+    const inp = s.input, on = fpOn(inp);
+    const strip = clone(inp), off = clone(inp);
+    spousesOf(strip).forEach(sp => { if (npObj(sp) && npObj(sp.nextYear)) delete sp.nextYear.nyFlat; });
+    spousesOf(off).forEach(sp => { if (npObj(sp) && npObj(sp.nextYear) && npObj(sp.nextYear.nyFlat)) sp.nextYear.nyFlat.on = false; });
+    V.push({ kind: 'strip', i, input: strip });
+    if (!on.length) return;
+    V.push({ kind: 'off', i, input: off });
+    if (s.id % 2 === 0) {
+      const y = clone(inp);
+      y.mortgageInterest = (Number(y.mortgageInterest) || 0) + [3000, 10000, 30000][s.id % 3];
+      V.push({ kind: 'pairT', i, input: y });
+      return;
+    }
+    const f = on.find(k => { const v = inp.spouses[k].nextYear.nyFlat.percent; return npIsNum(v) && v > 0 && v < 100 && fpTyped(v) !== null && fpTyped(v) <= 4; });
+    if (f === undefined) return;
+    const nf = inp.spouses[f].nextYear.nyFlat, typed = fpTyped(nf.percent);
+    const d = npIsNum(nf.percentDecimals) && Number.isInteger(nf.percentDecimals) && nf.percentDecimals >= typed && nf.percentDecimals <= 4 ? nf.percentDecimals : typed;
+    const step = 10 ** (4 - d), pm = Math.round(nf.percent * 1e4);
+    const y = clone(inp);
+    y.spouses[f].nextYear.nyFlat.percent = Math.min(1000000, pm + step * (1 + (s.id % 7) * 3)) / 1e4;
+    y.spouses[f].nextYear.nyFlat.percentDecimals = d;
+    V.push({ kind: 'pairP', i, input: y, who: f });
+  });
+  return V;
+}
+function fpInvariants(scen, eng, ref, nf6) {
+  const V = fpInvariantCases(scen);
+  const engV = V.map(v => rerunEngine(v.input, 'flat percent invariants'));
+  const refV = V.length ? referenceResults(V.map(v => v.input), 'flat percent invariants') : [];
+  const R = {};
+  const note = (side, kind, ok, id) => {
+    const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+    if (ok === null) { o.skipped++; return; }
+    o.n++;
+    if (!ok) { o.fail++; if (o.first === null) o.first = id; }
+  };
+  const flatsOf = t => (t && Array.isArray(t.people) ? t.people.filter(q => npObj(q.flat)) : []);
+  const pickOut = y => JSON.stringify([y.filingStatus, y.home, y.values, y.warnings, y.returns, y.withholdingPlan]);
+  for (const [side, base, rer] of [['engine', eng, engV], ['reference', ref, refV]]) {
+    scen.forEach((s, i) => {
+      if (!isFpSet(s.set)) return;
+      const b = base[i], inp = s.input;
+      if (b.error || !hasNp(b)) return;
+      const on = fpOn(inp);
+      npGroupsOf(inp).forEach((g, r) => {
+        const t = b[NP_KEY].returns[r] && b[NP_KEY].returns[r].ny;
+        if (!g.some(k => on.includes(k))) return;
+        const fl = flatsOf(t);
+        note(side, 'NF0', fl.length === g.filter(k => on.includes(k)).length && hasOwn(t, 'flatBlockedBy') && hasOwn(t, 'flatBlockedSpouse'), s.id);
+        if (t.status === 'INCREASE') note(side, 'NF2', -t.tolerance <= t.balanceAfter && t.balanceAfter <= 0, s.id);
+        if (t.status === 'DECREASE') {
+          const allK = fl.every(q => fpQ(q.flat) >= q.flat.step);
+          note(side, 'NF2', t.balance < t.balanceAfter && t.balanceAfter <= 0 && (!allK || -t.balanceAfter <= t.tolerance), s.id);
+        }
+        fl.forEach(q => {
+          const o = q.flat;
+          if (o.percentWrite === null) return;
+          let ok = o.takenOutAfter >= o.target && BigInt(o.takenOutAfter) === fpF(o.percentWrite, o.base);
+          if (o.percentWrite >= o.step) ok = ok && fpF(o.percentWrite - o.step, o.base) < BigInt(o.target);
+          note(side, 'NF3', ok, s.id);
+          note(side, 'NF4-F', (o.percentWrite > o.percentNow) === (o.takenOutAfter > o.takenOutNow) || o.takenOutAfter === o.takenOutNow, s.id);
+        });
+        // NF5: section 3 changes nothing, salary = priorSalary and w' = w
+        if (!npSection3Clean(inp)) { if (fl.length) note(side, 'NF5', null, s.id); return; }
+        const model = npPeopleModel(inp);
+        fl.forEach(q => {
+          const p = model[q.spouse], nf = inp.spouses[q.spouse].nextYear.nyFlat, o = q.flat;
+          if (!p.ny || p.ny.priorSalary === null || p.ny.priorSalary !== BigInt(p.S)) return;
+          const a0 = npBlankV(nf.priorPreTax) ? 0n : npIsNum(nf.priorPreTax) ? (nf.priorPreTax < 0 ? 0n : decimalToCents(String(nf.priorPreTax))) : 0n;
+          const S = BigInt(p.S), w = S - a0 > 0n ? S - a0 : 0n, w2x = S - BigInt(p.k + p.h + p.f + p.s + p.d), w2 = w2x > 0n ? w2x : 0n;
+          if (w !== w2 || o.base === null || o.takenOutNow === null) return;
+          note(side, 'NF5', o.base === o.priorBase && (o.priorWithheld - o.takenOutNow === 0 || o.priorWithheld - o.takenOutNow === 1), s.id);
+        });
+      });
+    });
+    const stripOf = {};
+    V.forEach((v, k) => { if (v.kind === 'strip') stripOf[v.i] = rer[k]; });
+    V.forEach((v, k) => {
+      const b = base[v.i], x = rer[k], s = scen[v.i], id = s.id, inp = s.input, on = fpOn(inp);
+      const kindOf = { strip: on.length ? 'NF7' : 'NF1', off: 'NF1-off', pairT: 'NF4-T', pairP: 'NF4-P' }[v.kind];
+      if (b.error || x.error) { note(side, kindOf, null, id); return; }
+      if (v.kind === 'strip') {
+        if (!on.length) { note(side, 'NF1', JSON.stringify(b) === JSON.stringify(x), id); return; }
+        let ok = pickOut(b) === pickOut(x) && hasNp(b) === hasNp(x);
+        if (ok && hasNp(b)) npGroupsOf(inp).forEach((g, r) => NP_TAXES.forEach(j => {
+          if (j === 'ny' && g.some(q => on.includes(q))) return;
+          if (JSON.stringify(b[NP_KEY].returns[r][j]) !== JSON.stringify(x[NP_KEY].returns[r][j])) ok = false;
+        }));
+        note(side, 'NF7', ok, id);
+        return;
+      }
+      if (v.kind === 'off') { const st = stripOf[v.i]; note(side, 'NF1-off', !!st && !st.error && JSON.stringify(x) === JSON.stringify(st), id); return; }
+      if (!hasNp(b) || !hasNp(x)) { note(side, kindOf, null, id); return; }
+      npGroupsOf(inp).forEach((g, r) => {
+        const t = b[NP_KEY].returns[r].ny, u = x[NP_KEY].returns[r].ny;
+        if (!g.some(q => on.includes(q))) return;
+        if (!fpPlanned(t) || !fpPlanned(u)) { note(side, kindOf, null, id); return; }
+        const qs = (tt, who) => fpQ(flatsOf(tt).find(q => q.spouse === who).flat);
+        if (v.kind === 'pairT') {
+          flatsOf(t).forEach(q => {
+            const q1 = qs(t, q.spouse), q2 = qs(u, q.spouse);
+            note(side, 'NF4-T', u.tax >= t.tax ? q2 >= q1 : q2 <= q1, id);
+          });
+        } else if (g.includes(v.who)) note(side, 'NF4-P', qs(u, v.who) >= qs(t, v.who), id);
+      });
+    });
+  }
+  Object.entries(nf6 || {}).forEach(([k, o]) => { R[k] = o; });
+  const NAMES = {
+    NF0: 'Shape (22.6): on a return with a flat person, its ny TaxNext has flatBlockedBy and flatBlockedSpouse and one flat object per flat person',
+    NF1: 'NF1. no person on the returns with nyFlat.on exactly true: the whole result byte-identical to the same input with every nyFlat removed',
+    'NF1-off': 'NF1. every nyFlat.on set to false: the whole result byte-identical to the same input with every nyFlat removed',
+    NF2: 'NF2. flat ny INCREASE: -tolerance <= balanceAfter <= 0; DECREASE: balance < balanceAfter <= 0 and -balanceAfter <= tolerance when every flat person has k >= 1',
+    NF3: 'NF3. percentWrite not null: takenOutAfter = F(percentWrite) >= target, and F(percentWrite - step) < target when percentWrite >= step (F from base, exact integers)',
+    'NF4-T': 'NF4. more mortgage interest on the same household (base unchanged): a higher or equal T never gives a lower percent (percentWrite, else percentNow), per flat person; both runs planned',
+    'NF4-P': 'NF4. one flat person\'s percent raised by whole steps (same W, same decimals): that person\'s percent never lower; both runs planned',
+    'NF4-F': 'NF4. F nondecreasing: takenOutAfter above takenOutNow exactly when percentWrite is above percentNow (or equal amounts)',
+    NF5: 'NF5. salary = priorSalary and w\' = w (section 3 changes nothing): base = priorBase and takenOutNow is W or W - 1 cents',
+    'NF6-swap': 'NF6. NY8 swap on plan-nyflat households with a flat person (nyFlat moves with the rest of nextYear; flatBlockedSpouse swaps like exactBlockedSpouse)',
+    'NF6-alone': 'NF6. separate: the other spouse\'s nextYear removed: this spouse\'s ReturnNext, PersonNext and warnings identical',
+    NF7: 'NF7. option removed (every nyFlat dropped): every TaxNext other than ny of a return with a flat person, and every output outside nextYearPlan, identical'
+  };
+  const md = [], summary = [], json = {};
+  Object.keys(NAMES).forEach(kind => {
+    const parts = ['engine', 'reference'].map(side => {
+      const o = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null };
+      json[`${side}|${kind}`] = o;
+      return `${side} ${o.n - o.fail}/${o.n} hold${o.fail ? ` (first failure #${o.first})` : ''}${o.skipped ? `, ${o.skipped} not checked` : ''}`;
+    });
+    md.push(`- ${NAMES[kind]}: ${parts.join('; ')}.`);
+    summary.push(`flat percent invariant ${kind}: ${parts.join('; ')}`);
+  });
+  return { md, summary, json };
+}
+// Worked cases of 22.11, expected values copied from the spec text (both builds).
+const FP_CASES = {
+  'case 19': { t: { status: 'INCREASE', route: 'FLAT', reason: 'NONE', tax: 11136, projected: 10890, balance: 246, balanceAfter: -150, tolerance: 198, flatBlockedBy: null },
+    f: { percentNow: 55000, decimals: 1, step: 1000, priorWithheld: 1089000, priorBase: 19800000, base: 19800000, baseGap: 0, takenOutNow: 1089000, target: 1113600, percentWrite: 57000, takenOutAfter: 1128600 },
+    p: { line: 'NY_FLAT_PERCENT', share: 246, write: null } },
+  'case 20': { t: { status: 'INCREASE', route: 'FLAT', tax: 12296, projected: 11979, balance: 317, balanceAfter: -119, tolerance: 218 },
+    f: { base: 21780000, takenOutNow: 1197900, target: 1229600, percentWrite: 57000, takenOutAfter: 1241460 } },
+  'case 21': { t: { status: 'INCREASE', route: 'FLAT', tax: 11136, projected: 10474, balance: 662, balanceAfter: -16, tolerance: 20 },
+    f: { percentNow: 52500, decimals: 2, step: 100, priorWithheld: 997500, base: 19950000, baseGap: 50000, takenOutNow: 1047375, target: 1113575, percentWrite: 55900, takenOutAfter: 1115205 } },
+  'case 22': { t: { status: 'INCREASE', route: 'EXACT', tax: 13569, projected: 11970, balance: 1599, balanceAfter: -1281, tolerance: 1440, exactBlockedBy: null, flatBlockedBy: null },
+    f: { percentNow: 50000, decimals: 0, step: 10000, priorWithheld: 720000, base: 14400000, takenOutNow: 720000, target: 879900, percentWrite: 70000, takenOutAfter: 1008000 },
+    p1: { line: 'NONE', write: null } },
+  'case 22 (5.00)': { t: { status: 'INCREASE', balanceAfter: -14, tolerance: 15 }, f: { decimals: 2, step: 100, percentWrite: 61200, takenOutAfter: 881280 } },
+  'case 23': { t: { status: 'NO_PLAN', route: 'NONE', flatBlockedBy: 'FLAT_WITHHELD_MISSING', flatBlockedSpouse: 0, exactBlockedBy: null }, h: { kind: 'INCOMPLETE' } },
+  'case 23 (single)': { t: { status: 'NO_PLAN', route: 'NONE', flatBlockedBy: 'FLAT_WITHHELD_MISSING', flatBlockedSpouse: 0 } },
+  'case 24': { t: { status: 'DECREASE', route: 'FLAT', projected: 13860, balance: -2724, balanceAfter: -744, tolerance: 1980 },
+    f: { base: 19800000, takenOutNow: 1386000, target: 1113600, percentWrite: 60000, takenOutAfter: 1188000 }, p: { line: 'NY_FLAT_PERCENT', share: -2724 } }
+};
+function fpCaseCheck(want, x) {
+  if (!x || x.error || !hasNp(x)) return ['no nextYearPlan'];
+  const t = x[NP_KEY].returns[0].ny, bad = [];
+  const cmp = (what, o, w) => Object.entries(w).forEach(([k, v]) => { if (!o || o[k] !== v) bad.push(`${what}.${k} ${o ? JSON.stringify(o[k]) : 'missing'} (spec ${JSON.stringify(v)})`); });
+  const fld = i => (t.people || []).find(q => q.spouse === i);
+  cmp('ny', t, want.t);
+  if (want.f) cmp('flat', fld(0) && fld(0).flat, want.f);
+  if (want.p) cmp('spouse 1', fld(0), want.p);
+  if (want.p1) { cmp('spouse 2', fld(1), want.p1); if (fld(1) && hasOwn(fld(1), 'flat')) bad.push('spouse 2 has a flat object'); }
+  if (want.h) cmp('headline', x[NP_KEY].headline, want.h);
+  return bad;
+}
+function fpSection(scen, eng, ref, mism, FPI) {
+  const L = ['## New York State tax as a fixed percent of pay (set plan-nyflat, docs/spec.md section 22)', ''];
+  const mismById = {}; mism.forEach(m => { mismById[m.id] = m; });
+  let n = 0, ag = 0, np = 0, eThrew = 0, rThrew = 0;
+  const ST = {}, CODES = {}, rows = [];
+  let caseFail = 0;
+  scen.forEach((s, i) => {
+    if (!isFpSet(s.set)) return;
+    n++;
+    if (eng[i].error) eThrew++;
+    if (ref[i].error) rThrew++;
+    if (eng[i].error || ref[i].error) return;
+    if (!mismById[s.id]) ag++;
+    if (!npDiffs(eng[i], ref[i]).length) np++;
+    for (const [side, x] of [['engine', eng[i]], ['reference', ref[i]]]) {
+      if (!hasNp(x)) continue;
+      x[NP_KEY].returns.forEach(rt => {
+        const t = rt.ny;
+        if (!hasOwn(t, 'flatBlockedBy')) return;
+        const k = `${side} ${t.status}/${t.reason}/${t.route}`; ST[k] = (ST[k] || 0) + 1;
+        if (t.flatBlockedBy) { const c = `${side} ${t.flatBlockedBy}`; CODES[c] = (CODES[c] || 0) + 1; }
+      });
+    }
+    const m = s.label.match(/^spec 22\.11 (.+)$/);
+    if (m && FP_CASES[m[1]]) {
+      const be = fpCaseCheck(FP_CASES[m[1]], eng[i]), br = fpCaseCheck(FP_CASES[m[1]], ref[i]);
+      if (be.length || br.length) caseFail++;
+      rows.push(`| ${m[1]} | ${be.length ? be.join('; ') : 'as spec'} | ${br.length ? br.join('; ') : 'as spec'} |`);
+    }
+  });
+  gateNote('flat percent worked cases 22.11', caseFail, 0);
+  L.push(`Seed 20421217, appended after every earlier set: next-year inputs X' as 20.3 builds them (plan year 2027, some 2026), every status and home, one or two New York jobs (some at a Yonkers job), per New York worker the option on or off (missing, on false, "yes", 1, nyFlat not an object); percent blank, 0, whole, 1 to 4 decimals, 100 and invalid (101, -1, 5 decimals, a string); percentDecimals blank, matching, larger and smaller than typed; the person's own tax blank, 0, small, near the percent of pay and odd entries; the household New York amount blank, below and above the flat people's own amounts, or near the tax; pay unchanged, raised and cut; amounts before tax unchanged and changed; table people with complete forms, without forms, pay unchanged and changed; married filing separately. The 22.11 cases are fixed. Scenarios: ${n}; full agreement on every key: ${ag}; nextYearPlan agrees: ${np}; engine threw ${eThrew}, reference threw ${rThrew}.`, '');
+  L.push(`New York State on returns with a flat person, statuses / reasons / routes reached: ${Object.entries(ST).sort().map(([k, v]) => `${k} ${v}`).join(', ')}.`, '');
+  L.push(`flatBlockedBy codes reached: ${Object.entries(CODES).sort().map(([k, v]) => `${k} ${v}`).join(', ')}.`, '');
+  L.push('### Worked cases of 22.11 (expected values from the spec text)', '');
+  L.push('| Case | Engine | Reference |', '|---|---|---|', ...rows, '');
+  L.push('### Invariants NF1 to NF7 (22.7; engine and reference)', '');
+  L.push('NY1 to NY9 also run on plan-nyflat (listed with the next-year plan invariants). Reruns: every household with every nyFlat removed (NF1, NF7) and with every nyFlat.on false (NF1); even ids with more mortgage interest, odd ids with one flat person\'s percent raised by whole steps (NF4).', '');
+  L.push(...FPI.md, '');
+  console.log(`flat percent set agrees ${ag}/${n}; worked cases ${caseFail ? 'FAILED ' + caseFail : 'as spec'}`);
+  return { md: L, line: `New York State tax as a fixed percent of pay (set plan-nyflat, docs/spec.md section 22): ${ag} of ${n} agree on every key; worked cases 19 to 24 ${caseFail ? `${caseFail} differ from the spec` : 'as the spec on both builds'}.` };
 }
 
 // ---------------------------------------------------------------- new forms worked out by the page (docs/spec.md section 21)
