@@ -1183,6 +1183,83 @@ function checkHsa(dom, input, eng, label) {
       assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
+    console.log('Plan for next year: amounts besides pay');
+    // docs/spec.md 20.8.9: the donations slider moved with the keyboard, the health FSA raised to the 2027 limit with the slider,
+    // a 401(k) raised by typing; each time the plan on screen is the engine's plan for the next-year input, called directly here.
+    await test('amounts 20.8.9: donations slider, health FSA to the 2027 limit, 401(k) raised; the plan is a direct engine call; 1280 and 360', async () => {
+      const before = page.problems.length;
+      await page.load();
+      await page.chooseYear(2026);
+      for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NJ']]) await page.choose(id, v);
+      for (const [id, v] of [['s0-salary', '150000'], ['s1-salary', '90000'], ['wh-fed', '24000'], ['wh-ny', '7500'], ['wh-nj', '2500'],
+        ['donations', '4000'], ['s0-k401', '12000'], ['s0-healthfsa', '2000'], ['s1-k401', '6000']]) await page.type(id, v);
+      await page.click('#tab-next'); await page.settle();
+      await page.type('s0-nx-paychecks', '26'); await page.type('s1-nx-paychecks', '24');
+      await page.blur(); await page.settle();
+      const thisYear = await page.pageInput(), P1 = Engine.PARAMS[2027];
+      const nxNow = async () => JSON.parse(await page.evalJs('JSON.stringify({ input: TaxUI.w4NextNow().input, plan: TaxUI.w4NextNow().plan })'));
+      const samePlan = async tag => {
+        const nx = await nxNow();
+        assert.deepStrictEqual(nx.plan, JSON.parse(JSON.stringify(Engine.computeTaxes(nx.input).nextYearPlan)), tag + ': plan is the engine\'s');
+        assert.deepStrictEqual(await page.pageInput(), thisYear, tag + ': this year\'s input unchanged');
+        return nx;
+      };
+      const start = await samePlan('start');
+      assert.strictEqual(start.input.donations, 4000);
+      const bigText = () => page.evalJs("document.getElementById('nx-result').textContent");
+      const startText = await bigText();
+      // Donations: focus the slider and press the right arrow ten times, $100 each.
+      await page.evalJs("document.getElementById('nxa-don-range').focus(), true");
+      for (let n = 0; n < 10; n++) {
+        await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+        await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight' });
+      }
+      await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('nxa-don').value"), '5,000');
+      assert.strictEqual(await page.evalJs("document.getElementById('nxa-don-chg').textContent"), '+$1,000 (+25%)');
+      const don = await samePlan('donations');
+      assert.strictEqual(don.input.donations, 5000);
+      // The fold, closed, then opened; the health FSA slider dragged to its end, the 2027 limit.
+      assert.strictEqual(await page.evalJs("document.getElementById('nx-amounts').open"), false, 'closed by default');
+      await page.click('#nx-amounts > summary'); await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('s0-nxa-hfsa-range').max"), String(P1.healthFsaLimit));
+      await page.evalJs(`(() => { const e = document.getElementById('s0-nxa-hfsa-range'); e.value = e.max; e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('s0-nxa-hfsa').value"), P1.healthFsaLimit.toLocaleString('en-US'));
+      const fsa = await samePlan('health FSA');
+      assert.strictEqual(fsa.input.spouses[0].healthFsa, P1.healthFsaLimit);
+      // Your spouse's 401(k) raised by typing.
+      await page.type('s1-nxa-k401', '15000'); await page.blur(); await page.settle();
+      const k = await samePlan('401(k)');
+      assert.strictEqual(k.input.spouses[1].k401, 15000);
+      assert.strictEqual(await page.evalJs("document.getElementById('nx-amounts-sum').textContent"), 'Other amounts that change in 2027 (2 changed)');
+      assert.notStrictEqual(await bigText(), startText, 'the result on screen follows the sliders');
+      const wantX = JSON.parse(JSON.stringify(start.input));
+      wantX.donations = 5000; wantX.spouses[0].healthFsa = P1.healthFsaLimit; wantX.spouses[1].k401 = 15000;
+      assert.deepStrictEqual(k.input, wantX, 'only the three amounts changed in the next-year input');
+      // 1280 and 360, light, the fold open: nothing past the edge; a screenshot of the questions and the fold.
+      try {
+        for (const W of [1280, 360]) {
+          await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
+          await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+          await page.settle();
+          const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
+            bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5),
+            cut: [...document.querySelectorAll('#nx-q1 label, #nx-amounts label, .nxa-title, .nxa-hint, .nx-chg, #nx-amounts-sum')].filter(e => e.offsetParent &&
+              (e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > innerWidth + 0.5)).map(e => e.id || e.htmlFor || e.className).slice(0, 5) })`));
+          assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
+          const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
+            clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('nx-q1').getBoundingClientRect(), b = document.getElementById('nx-amounts').getBoundingClientRect();
+              return JSON.stringify({ x: 0, y: a.top + scrollY - 8, width: innerWidth, height: Math.ceil(b.bottom - a.top) + 16, scale: 1 }); })()`)) });
+          fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `plan-amounts-${W}-light.png`), Buffer.from(data, 'base64'));
+        }
+      } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+      // Saved: the same next-year input after a reload.
+      await page.load({ keep: true });
+      assert.deepStrictEqual((await nxNow()).input, k.input, 'restored after reload');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+    });
+
     console.log(`Plan for next year (${NX_SCENARIOS.length} households)`);
     // docs/spec.md section 20, typed as a user would: the household, then the step "Plan for next year", its two questions,
     // the forms fold and the slider (keyboard), its buttons and the exact figure.

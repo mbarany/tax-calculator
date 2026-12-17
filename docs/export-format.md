@@ -180,6 +180,20 @@ Added with the new forms worked out by the page (`docs/spec.md` section 21.8; fo
 
 A file without it, and saved data from before it, load as `"current"`; a value other than the two is skipped and listed, and the year loads as `"current"`. It is never sent to the calculation: the plan's numbers depend only on what the boxes hold. The "suggested" marks the button puts under the boxes are not saved or exported.
 
+### Plan for next year, amounts besides pay: `nextYear`, `you.nextYear` and `spouse.nextYear`
+
+Added with the donations slider and the pre-tax amount sliders of the plan for next year (`docs/spec.md` 20.8.9; format 1, added fields only). Each is the amount expected in the next year, written only when it differs from its default: this year's entry, held to the next year's limit for the four pre-tax amounts.
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `nextYear.donations` | money | Donations to charity expected in the next year, for the household | empty (this year's `donations`) |
+| `you.nextYear.k401` / `spouse.nextYear.k401` | money | 401(k) contributions expected in the next year | empty (this year's `k401`, held to the next year's limit) |
+| `you.nextYear.healthFsa` / `spouse.nextYear.healthFsa` | money | Health FSA expected in the next year | empty (this year's `healthFsa`, held to the next year's limit) |
+| `nextYear.dcfsa.amount` | money | Dependent care FSA expected in the next year, on the same person as `dcfsa.from` | empty (this year's `dcfsa.amount`, held to the next year's limit) |
+| `you.nextYear.hsa` / `spouse.nextYear.hsa` | money | HSA from paycheck expected in the next year | empty (this year's `hsa`, held to the next year's limit) |
+
+A file without them, and saved data from before them, load as empty: the plan uses this year's amounts (held to the limits). An amount above the next year's limit is kept as written, and the plan uses the limit.
+
 ### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
 
 Added with the "Less common situations" section (format 1, added fields only). Each person's own in every filing status (unlike `withheld`, which is the household total). A file without them imports exactly as before. A page from before them skips them as unknown fields and lists them.
@@ -209,7 +223,8 @@ The names follow the input the page sends to the calculation (`spouses[0]` is `y
 - `dependents` holds counts per age group; the calculation gets one entry per dependent at a representative age of that group. At a New York home, `age4to5` of the `under6` children are sent at age 4 and the rest at age 3.
 - `home` becomes the calculation's `home` (left out for `"NJ"`). `workInYonkers` is sent as `true` only when it is used.
 - `withheld` is the household total; the calculation gets it on the first person. With `"separate"` it is your own, and `spouse.withheld` goes on the second person.
-- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names (except `formsMode`, which is never sent), with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
+- `nextYear.pay` becomes the next-year call's `salary` (`docs/spec.md` 20.3 rule I6); the other `nextYear` fields go to `spouses[i].nextYear` under the same names (except `formsMode`, which is never sent, and `k401`, `healthFsa` and `hsa`, which replace the person's own amounts in the next-year call, 20.3 rule I9), with `priorSalary` and `priorWithheld` added from this year's `salary` and `withheld` (20.3 rule I8).
+- `nextYear.donations` and `nextYear.dcfsa.amount` replace the next-year call's `donations` and `dcfsa.amount` (`docs/spec.md` 20.3 rule I9).
 - `dcfsa.from` is `"you"` or `"spouse"`; the calculation gets the person's position (0 or 1).
 - `filing` becomes the calculation's `filingStatus` (left out for `"joint"`). With `"single"` or `"hoh"` the calculation gets an empty second person.
 - `allocation.*Share*` are the calculation's own names; the page shows and saves them as percentages.

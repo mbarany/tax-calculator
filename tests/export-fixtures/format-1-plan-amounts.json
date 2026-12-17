@@ -1,0 +1,28 @@
+{
+  "app": "tax-calculator",
+  "format": 1,
+  "exported": "2026-12-16",
+  "years": {
+    "2025": {
+      "filing": "single",
+      "you": { "work": "NJ", "salary": 80000, "k401": 5000, "hsa": 3000,
+        "nextYear": { "paychecks": 26, "k401": 8000, "hsa": 4000 } },
+      "hsaCoverage": "self",
+      "donations": 1000,
+      "withheld": { "fed": 9000, "nj": 2000 },
+      "nextYear": { "donations": 1500 }
+    },
+    "2026": {
+      "you": { "work": "NY", "salary": 150000, "k401": 24000, "healthFsa": 3400,
+        "nextYear": { "paychecks": 26, "k401": 25500, "healthFsa": 3500 } },
+      "spouse": { "work": "NJ", "salary": 90000, "k401": 10000, "healthFsa": 2000,
+        "nextYear": { "paychecks": 24, "k401": 12000, "healthFsa": 2500 } },
+      "dependents": { "under6": 1 },
+      "childcare": 6000,
+      "dcfsa": { "amount": 5000, "from": "spouse" },
+      "donations": 4000,
+      "withheld": { "fed": 24000, "ny": 7500, "nj": 2500 },
+      "nextYear": { "donations": 6000, "dcfsa": { "amount": 7500 } }
+    }
+  }
+}

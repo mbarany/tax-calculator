@@ -405,6 +405,9 @@
   .nx-read .money input { margin: 0; }
   .nx-slide > .field-msg { grid-column: 2; }
   .nx-slide.nx-no-slider .nx-read { justify-content: flex-start; }
+  .nxa-block { margin-top: 12px; }
+  .nxa-title { margin: 0 0 6px; font-weight: 600; }
+  .nxa-hint { grid-column: 2; margin: 0; }
   .nx-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; max-width: 460px; }
   .nx-two.nx-one { grid-template-columns: minmax(0, 1fr); max-width: 222px; }
   .nx-two .field { margin-bottom: 4px; }
@@ -492,7 +495,7 @@
   .nx-both { margin: 8px 0 0; }
   @media (max-width: 480px) {
     .nx-slide { grid-template-columns: minmax(0, 1fr); }
-    .nx-read, .nx-slide > .field-msg { grid-column: 1; }
+    .nx-read, .nx-slide > .field-msg, .nxa-hint { grid-column: 1; }
     .nx-sum { font-size: 0.86rem; }
     .nx-sum td.num { padding-left: 6px; }
     .nx-big-amt { font-size: 1.6rem; }
@@ -733,7 +736,22 @@
   function isNxFormId(id) { return /^s[01]-nx-(w4|it|nj|other)/.test(id); }
   var W4_TEXT_IDS = W4_WHOLE_IDS.concat(['w4-share'], NX_TEXT_IDS);
   var W4_IDS = W4_FREQ_IDS.concat(W4_WHOLE_IDS, W4_MONEY_IDS, ['w4-share'], NX_IDS);
-  MONEY_IDS = MONEY_IDS.concat(W4_MONEY_IDS, NX_MONEY_IDS);
+  // Plan for next year, the amounts besides pay (spec 20.8.9): donations under Question 1, then the four pre-tax amounts in the fold
+  // "Other amounts that change in <Y + 1>". A box holds the <Y + 1> amount only when it differs from its default (this year's entry).
+  var NXA_KINDS = [
+    { key: 'don', person: false, title: 'Donations you expect to give in ' },
+    { key: 'k401', person: true, title: '401(k) contributions in ' },
+    { key: 'hfsa', person: true, title: 'Health FSA in ' },
+    { key: 'dcfsa', person: false, title: 'Dependent care FSA in ' },
+    { key: 'hsa', person: true, title: 'HSA from paycheck in ' }
+  ];
+  var NXA_BY_KEY = {}, NXA_IDS = [];
+  NXA_KINDS.forEach(function (k) { NXA_BY_KEY[k.key] = k; (k.person ? [0, 1] : [null]).forEach(function (i) { NXA_IDS.push(nxaId(k.key, i)); }); });
+  function nxaId(key, i) { return (NXA_BY_KEY[key].person ? 's' + i + '-' : '') + 'nxa-' + key; }
+  function nxaOf(id) { var m = /^(?:s([01])-)?nxa-(\w+)$/.exec(id || ''); return m && NXA_BY_KEY[m[2]] ? { key: m[2], i: m[1] === undefined ? null : Number(m[1]) } : null; }
+  // The boxes inside the fold (every amount but donations).
+  function isNxaFoldId(id) { var a = nxaOf(id); return !!a && a.key !== 'don'; }
+  MONEY_IDS = MONEY_IDS.concat(W4_MONEY_IDS, NX_MONEY_IDS, NXA_IDS);
   var WITHHOLDING_KEYS = ['fed', 'ny', 'nj'];
   // City withholding (engine withheld.nyc and withheld.yonkers): asked only where that tax can apply.
   var LOCAL_WH_KEYS = ['nyc', 'yonkers'];
@@ -1137,6 +1155,25 @@
       '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + p + 'pay" aria-describedby="nx-q1-hint ' + p + 'pay-msg"></span></label></div>' +
       fieldMsg(p + 'pay') + '</div>';
   }
+  // Spec 20.8.9: one amount for the plan year, in the look of Question 1: the slider with its buttons, the change and the exact
+  // figure, and a hint under it. i is null for an amount of the household.
+  function nxaRowHtml(key, i) {
+    var id = nxaId(key, i), who = i === null ? '' : nxWho(i), name = NXA_BY_KEY[key].title.trim();
+    var sr = '<span class="sr">' + name + (who ? ', ' + (i === 0 ? 'you' : 'your spouse') : '') + ', </span>';
+    return '<div class="nx-slide nxa-row" id="' + id + '-row"><span class="nx-who" id="' + id + '-who">' + who + '</span>' +
+      '<div class="nx-ctl" id="' + id + '-ctl"><button type="button" class="nx-step" data-nxa-step="-1" data-nxa="' + id + '" aria-label="' + name + (who ? ', ' + who : '') + ': lower">−</button>' +
+      '<input type="range" id="' + id + '-range" min="0" max="0" step="' + NXA_LIMIT_STEP + '" value="0" aria-label="' + name + (who ? ', ' + who : '') + '">' +
+      '<button type="button" class="nx-step" data-nxa-step="1" data-nxa="' + id + '" aria-label="' + name + (who ? ', ' + who : '') + ': higher">+</button></div>' +
+      '<div class="nx-read"><span class="nx-chg" id="' + id + '-chg">No change</span>' +
+      '<label for="' + id + '">' + sr + '<span class="nx-pay-label" id="' + id + '-label"></span>' +
+      '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + id + '" aria-describedby="' + id + '-hint ' + id + '-msg"></span></label></div>' +
+      '<p class="hint nxa-hint" id="' + id + '-hint"></p>' + fieldMsg(id) + '</div>';
+  }
+  function nxaBlockHtml(key) {
+    var k = NXA_BY_KEY[key];
+    return '<div class="nxa-block" id="nxa-' + key + '-block"><p class="nxa-title" id="nxa-' + key + '-title"></p>' +
+      (k.person ? nxaRowHtml(key, 0) + nxaRowHtml(key, 1) : nxaRowHtml(key, null)) + '</div>';
+  }
   // One box of a form grid: a one-line label (the form's line) and its box. The line's printed words, when the label does not
   // carry them, go in the box as placeholder text and in its title; opt.wide spans two columns.
   function nxField(i, key, kind, opt) {
@@ -1186,7 +1223,10 @@
     return '<div id="nx-head" class="nx-head"></div>' +
       '<div id="nx-ask">' +
       '<div class="nx-q" id="nx-q1"><p class="nx-q-num">Question 1</p><p class="nx-q-text" id="nx-q1-text">Do you expect your pay to change next year?</p>' +
-        nxPayRowHtml(0) + nxPayRowHtml(1) + '<p class="hint" id="nx-q1-hint">Slide, tap + and -, or type the exact figure.</p></div>' +
+        nxPayRowHtml(0) + nxPayRowHtml(1) + '<p class="hint" id="nx-q1-hint">Slide, tap + and -, or type the exact figure.</p>' +
+        nxaBlockHtml('don') + '</div>' +
+      '<details class="nx-fold" id="nx-amounts" data-open-key="nx-amounts"><summary id="nx-amounts-sum"></summary>' +
+        ['k401', 'hfsa', 'dcfsa', 'hsa'].map(nxaBlockHtml).join('') + '</details>' +
       '<div class="nx-q" id="nx-q2"><p class="nx-q-num">Question 2</p><p class="nx-q-text" id="nx-q2-text">How many paychecks will you get next year?</p>' +
         '<div class="nx-two" id="nx-two">' + [0, 1].map(function (i) {
           return '<div id="s' + i + '-nx-paychecks-cell">' + wholeField('s' + i + '-nx-paychecks', '<span id="s' + i + '-nx-paychecks-who">' + (i === 0 ? 'You' : 'Spouse') + '</span>') + '</div>';
@@ -1264,7 +1304,7 @@
     's0-ssw': 'sec-ss', 's1-ssw': 'sec-ss'
   };
   COUNT_GROUPS.forEach(function (g) { SECTION_OF_FIELD[g.id] = 'sec-deps'; SECTION_OF_FIELD['claim-' + g.id] = 'sec-deps'; });
-  W4_IDS.forEach(function (id) { SECTION_OF_FIELD[id] = 'sec-w4'; });
+  W4_IDS.concat(NXA_IDS).forEach(function (id) { SECTION_OF_FIELD[id] = 'sec-w4'; });
   var DEFAULT_OPEN_SECTIONS = SECTIONS.filter(function (x) { return x.open; }).map(function (x) { return x.id; });
   // Sections whose open state is not saved (About you, alone on its tab): open on every load.
   var ALWAYS_OPEN_SECTIONS = SECTIONS.filter(function (x) { return !x.plain && INPUT_DETAILS.indexOf(x.id) < 0; }).map(function (x) { return x.id; });
@@ -1629,7 +1669,38 @@
     w4People(X).forEach(function (i) { var pay = nxPay(i); if (pay !== null) x.spouses[i].salary = pay; });   // I6
     if (w4ShareApplies(X)) { var a = w4ShareValue(); if (a !== null) x.withholdingPlan = { extraShareA: a }; }   // I7
     (isOnePerson(X) ? [0] : [0, 1]).forEach(function (i) { x.spouses[i].nextYear = nxPersonInput(X, i); });       // I8
+    nxaList(X).forEach(function (s) { if (s.on) nxaSet(x, s); });                                                  // I9
     return x;
+  }
+  var NXA_SPOUSE_KEY = { k401: 'k401', hfsa: 'healthFsa', hsa: 'hsa' };
+  var NXA_LIMIT_STEP = 50;
+  // Spec 20.8.9: one amount for the plan year. on: shown and sent; cur: this year's as X sends it; max: the <Y + 1> limit from
+  // PARAMS[Y + 1] by the engine's rule (null for donations); def: cur held to max; typed: the box's amount (null: blank or not an
+  // amount); value: what X' gets (typed held to max, else def); over: typed above max. Dollars throughout.
+  function nxaState(X, key, i) {
+    var P1 = w4NextParams(X), people = w4People(X), s = i === null ? null : X.spouses[i], cur, max = null, on;
+    var dcOwner = isOnePerson(X) ? 0 : X.dcfsa && X.dcfsa.spouse === 1 ? 1 : 0;
+    if (key === 'don') { cur = num(X.donations); on = !!P1 && people.length > 0; }
+    else if (key === 'dcfsa') { cur = num(X.dcfsa && X.dcfsa.amount); on = !!P1 && people.indexOf(dcOwner) >= 0; if (P1) max = P1.fed.dcfsaLimit; }
+    else {
+      cur = num(s[NXA_SPOUSE_KEY[key]]); on = !!P1 && people.indexOf(i) >= 0;
+      if (P1) max = key === 'k401' ? P1.limits.k401 : key === 'hfsa' ? P1.healthFsaLimit
+        : (X.hsaCoverage === 'self' ? P1.hsa.selfOnly : P1.hsa.family) + (s.age55 === true ? P1.hsa.catchUp : 0);
+    }
+    if (typeof max !== 'number' || !isFinite(max)) max = null;
+    cur = Math.max(0, cur);
+    var def = max === null ? cur : Math.min(cur, max), id = nxaId(key, i), t = nxText(id);
+    var typed = t !== '' && isMoneyText(t) && parseMoney(t) >= 0 ? parseMoney(t) : null;
+    var value = typed === null ? def : max === null ? typed : Math.min(typed, max);
+    var scale = max === null ? donationScale(Math.max(cur, value), 0) : { max: max, step: NXA_LIMIT_STEP };
+    return { id: id, key: key, i: i, on: on, cur: cur, max: max, def: def, typed: typed, value: value, over: typed !== null && max !== null && typed > max,
+      step: scale.step, rangeMax: scale.max, changed: on && Math.round(value * 100) !== Math.round(def * 100) };
+  }
+  function nxaList(X) { return NXA_IDS.map(function (id) { var a = nxaOf(id); return nxaState(X, a.key, a.i); }); }
+  function nxaSet(x, s) {
+    if (s.key === 'don') x.donations = s.value;
+    else if (s.key === 'dcfsa') { x.dcfsa = x.dcfsa || { spouse: 0 }; x.dcfsa.amount = s.value; }
+    else x.spouses[s.i][NXA_SPOUSE_KEY[s.key]] = s.value;
   }
   // The second calculation (spec 18.3): only its nextYearPlan is read. available false: no plan year, or the calculation threw (P5).
   var w4NextNow = null;
@@ -1980,12 +2051,60 @@
       setText(p + 'other-q', state === 'nj' ? 'Does your New York employer take New Jersey tax out of your pay?'
         : state === 'ny' ? 'Does your New Jersey employer take New York tax out of your pay?' : '');
     });
+    syncNxaFields(input, Y1);
+  }
+  // Spec 20.8.9: the donations slider and the fold of the four pre-tax amounts, each from nxaState.
+  function syncNxaFields(input, Y1) {
+    var shown = {}, changed = 0, fold = $('nx-amounts');
+    nxaList(input).forEach(function (s) {
+      var row = $(s.id + '-row'), range = $(s.id + '-range'), box = $(s.id);
+      if (row) row.hidden = !s.on;
+      if (!s.on) return;
+      shown[s.key] = true;
+      if (s.changed && s.key !== 'don') changed++;
+      setText(s.id + '-label', String(Y1));
+      if (box && box.setAttribute) box.setAttribute('placeholder', formatMoneyInput(s.def));
+      if (range && range.setAttribute) {
+        range.setAttribute('max', String(s.rangeMax)); range.setAttribute('step', String(s.step));
+        var at = String(Math.min(s.rangeMax, s.value));
+        if (String(range.value) !== at) range.value = at;
+        range.setAttribute('aria-valuetext', fmtMoney(s.value));
+      }
+      var cents = Math.round(s.def * 100), now = Math.round(s.value * 100), chg = $(s.id + '-chg');
+      if (chg) { chg.textContent = nxChangeText(cents, now); chg.className = 'nx-chg' + (now > cents ? ' up' : now < cents ? ' down' : ''); }
+      setText(s.id + '-hint', s.max === null ? 'Slide, tap + and -, or type the exact figure.'
+        : 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + (s.over ? ', so ' + fmtMoney(s.max) + ' is used.' : '.'));
+    });
+    NXA_KINDS.forEach(function (k) {
+      var block = $('nxa-' + k.key + '-block');
+      if (block) block.hidden = !shown[k.key];
+      setText('nxa-' + k.key + '-title', k.title + Y1);
+    });
+    if (fold) fold.hidden = !(shown.k401 || shown.hfsa || shown.dcfsa || shown.hsa);
+    setText('nx-amounts-sum', 'Other amounts that change in ' + Y1 + (changed ? ' (' + changed + ' changed)' : ''));
+  }
+  // The slider or a button moved one amount: the box gets the new amount, or is cleared when that is the default (20.8.9).
+  function nxaSlideTo(id, v) {
+    var a = nxaOf(id), s = nxaState(gatherBaseInput(), a.key, a.i), box = $(id);
+    v = Math.max(0, Math.min(s.rangeMax, Math.round(Number(v) || 0)));
+    if (s.max !== null) v = Math.min(v, s.max);
+    if (box) { box.value = Math.round(v * 100) === Math.round(s.def * 100) ? '' : formatMoneyInput(v); if (box.setAttribute) box.setAttribute('aria-invalid', 'false'); }
+  }
+  function nxaStep(id, delta) {
+    var a = nxaOf(id), s = nxaState(gatherBaseInput(), a.key, a.i), n = s.value / s.step;
+    var k = Math.round(n) === n ? n + delta : delta > 0 ? Math.ceil(n) : Math.floor(n);
+    nxaSlideTo(id, k * s.step);
+  }
+  // A typed amount equal to the default is cleared when the box is left.
+  function nxaClearSame(id) {
+    var a = nxaOf(id), s = nxaState(gatherBaseInput(), a.key, a.i);
+    if (s.typed !== null && Math.round(s.typed * 100) === Math.round(s.def * 100)) setField(id, '');
   }
   // A check on a box in a closed fold opens it, once per new set of such checks, so a problem is never folded away.
   // The two large-extra warnings point at a pay box but are already shown under the plan.
   var w4FineIssuesNow = {};
   function openW4FineForChecks(checks) {
-    [['nx-forms', isNxFormId]].forEach(function (f) {
+    [['nx-forms', isNxFormId], ['nx-amounts', isNxaFoldId]].forEach(function (f) {
       var key = checks.filter(function (c) {
         return f[1](c.field) && !c.confirmed && c.level !== 'info' && c.kind !== 'w4-large' && c.kind !== 'w4-over-pay';
       }).map(function (c) { return c.field + ':' + c.kind; }).join('|');
@@ -1997,7 +2116,7 @@
   // Helper boxes are per tax year: a copy from another year leaves them out.
   function withoutW4(f) {
     var out = {};
-    Object.keys(f || {}).forEach(function (k) { if (W4_IDS.indexOf(k) < 0 && k !== 'nx-mode') out[k] = f[k]; });
+    Object.keys(f || {}).forEach(function (k) { if (W4_IDS.indexOf(k) < 0 && k !== 'nx-mode' && !nxaOf(k)) out[k] = f[k]; });
     return out;
   }
 
@@ -2427,7 +2546,7 @@
       // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
       Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
     }
-    ['nx-forms', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
+    ['nx-forms', 'nx-amounts', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
   }
   function restoreState() {
     var data = readSaved();
@@ -2598,7 +2717,16 @@
     nxFileFields('you', 0), nxFileFields('spouse', 1),
     // Added with the new forms worked out by the page (docs/spec.md 21.8, still format 1): one value for the household, written only when "new".
     [{ w4: true, showDefault: true, path: 'you.nextYear.formsMode', id: 'nx-mode', type: 'choice', label: 'Forms in the plan for next year',
-      choices: [['current', '', 'Your current forms'], ['new', 'new', 'New forms worked out by the page']] }]);
+      choices: [['current', '', 'Your current forms'], ['new', 'new', 'New forms worked out by the page']] }],
+    // Added with the amounts besides pay in the plan for next year (docs/spec.md 20.8.9, still format 1). Empty means this year's amount.
+    [{ w4: true, path: 'nextYear.donations', id: 'nxa-don', type: 'money', label: 'Donations next year' },
+      { w4: true, path: 'you.nextYear.k401', id: 's0-nxa-k401', type: 'money', label: 'Your 401(k) contributions next year' },
+      { w4: true, path: 'spouse.nextYear.k401', id: 's1-nxa-k401', type: 'money', label: 'Your spouse\'s 401(k) contributions next year' },
+      { w4: true, path: 'you.nextYear.healthFsa', id: 's0-nxa-hfsa', type: 'money', label: 'Your health FSA next year' },
+      { w4: true, path: 'spouse.nextYear.healthFsa', id: 's1-nxa-hfsa', type: 'money', label: 'Your spouse\'s health FSA next year' },
+      { w4: true, path: 'nextYear.dcfsa.amount', id: 'nxa-dcfsa', type: 'money', label: 'Dependent care FSA next year' },
+      { w4: true, path: 'you.nextYear.hsa', id: 's0-nxa-hsa', type: 'money', label: 'Your HSA from paycheck next year' },
+      { w4: true, path: 'spouse.nextYear.hsa', id: 's1-nxa-hsa', type: 'money', label: 'Your spouse\'s HSA from paycheck next year' }]);
   function nxFileFields(who, i) {
     var p = 's' + i + '-nx-', your = i === 0 ? 'Your ' : 'Your spouse\'s ', at = who + '.nextYear.';
     var choices = function (key, fileValues) { return NX_SELECTS[key].slice(1).map(function (o, n) { return [fileValues[n], o[0], o[2] || o[1]]; }); };
@@ -4481,6 +4609,7 @@
     // Fields hidden by the filing status or the home are never checked: they keep their entries but are not used.
     var hiddenNow = function (id) {
       if (W4_IDS.indexOf(id) >= 0) return !w4FieldShown(input, id);
+      if (nxaOf(id)) { var a = nxaOf(id); return !nxaState(input, a.key, a.i).on; }
       if (one && (/^s1-/.test(id) || id === 'dcfsa-spouse')) return true;
       var spw = /^sp-wh-(\w+)$/.exec(id), ownw = /^wh-(\w+)$/.exec(id);
       if (spw) return !separate || !withholdingApplies(input, spw[1], 1);
@@ -4768,7 +4897,7 @@
     var el = id === 'home' ? $('home-' + homeNow()) : id === 'filing-status' ? $('fs-' + filingStatusNow()) : id === 'w4-share' ? $('w4-share-mode') : $(id);
     if (cat && cat !== selectedTab) selectTab(cat, { quiet: true });
     if (sec && !sec.open) sec.open = true;
-    var forms = isNxFormId(id) && $('nx-forms');
+    var forms = isNxFormId(id) ? $('nx-forms') : isNxaFoldId(id) ? $('nx-amounts') : null;
     if (forms && !forms.open) forms.open = true;
     setChecksOpen(false);
     saveState();
@@ -5639,6 +5768,14 @@
     if (isConfirmBox(t)) { if (e.type === 'change') onConfirmChange(t); return; }
     if (t && t.id === 'year') { switchYear(Number(t.value)); return; }
     if (t && t.id === 'donations-range') { onDonationSlider(e, t); return; }
+    var nxaRange = t && /-range$/.test(t.id || '') && nxaOf(t.id.slice(0, -6)) ? t.id.slice(0, -6) : null;
+    if (nxaRange) { nxaSlideTo(nxaRange, t.value); recalc(); saveState(); return; }
+    if (t && nxaOf(t.id)) {
+      t.setAttribute('aria-invalid', isMoneyText(t.value) ? 'false' : 'true');
+      if (e.type === 'change') nxaClearSame(t.id);
+      recalc(); saveState();
+      return;
+    }
     var nxRange = t && /^s([01])-nx-range$/.exec(t.id || ''), nxBox = t && /^s([01])-nx-pay$/.exec(t.id || '');
     if (nxRange) { nxPayMoved(Number(nxRange[1]), function () { nxSlideTo(Number(nxRange[1]), t.value); }); return; }
     if (nxBox) {
@@ -5721,6 +5858,7 @@
     if (!t || !t.classList) return;
     var nxBox = /^s([01])-nx-pay$/.exec(t.id || '');
     if (nxBox && w4Filled(t.id)) { nxClearSamePay(Number(nxBox[1])); if (!w4Filled(t.id)) { recalc(); saveState(); return; } }
+    if (nxaOf(t.id) && nxText(t.id) !== '') { nxaClearSame(t.id); if (nxText(t.id) === '') { recalc(); saveState(); return; } }
     if (t.classList.contains('count-input')) {
       if (String(t.value).trim() !== '') { t.value = String(parseCount(t.value)); saveState(); }
       return;
@@ -5777,6 +5915,8 @@
       if (link && link.getAttribute('data-goto')) { if (e.preventDefault) e.preventDefault(); goTo(link.getAttribute('data-goto')); }
       var step = t && t.closest ? t.closest('[data-nx-step]') : null;
       if (step) nxStep(Number(step.getAttribute('data-nx-who')), Number(step.getAttribute('data-nx-step')));
+      var nxa = t && t.closest ? t.closest('[data-nxa-step]') : null;
+      if (nxa) { nxaStep(nxa.getAttribute('data-nxa'), Number(nxa.getAttribute('data-nxa-step'))); recalc(); saveState(); }
       if (t && t.closest && t.closest('[data-nx-go]')) nxPress();
       if (t && t.closest && t.closest('[data-nx-clear]')) nxClearForms();
     });
