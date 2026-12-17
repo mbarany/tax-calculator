@@ -5697,8 +5697,8 @@ for _nm, _x, _vals, _ws, _probes, _boxes in ST_CASES:
     checkeq("21.11 %s written boxes (21.3.3 steps 17, 18; 21.3.4 step 22)" % _nm, _got, _boxes)
 
 # =====================================================================================================================
-# Spec 22: New York State tax as a fixed percent of pay. Worked cases 19 to 24 (22.11) on whole households; every
-# expected number is copied from the spec text. Then the invariants NF1 to NF7 (22.7) and each flatBlockedBy code.
+# Spec 22: New York State tax as a fixed percent of pay. Worked cases 19 to 30 (22.11, 22.11.1) on whole households;
+# every expected number is copied from the spec text. Then the invariants NF1 to NF8 (22.7) and each flatBlockedBy code.
 # =====================================================================================================================
 def nf_hh(status, sps, home="NJ", **kw):
     inp = {"year": 2027, "filingStatus": status, "home": home, "spouses": copy.deepcopy(sps), "dependents": []}
@@ -5738,8 +5738,8 @@ def nf_strip(inp):
     return x
 
 
-NF_KEYS = ("percentNow", "decimals", "step", "priorWithheld", "priorBase", "base", "baseGap", "takenOutNow", "target",
-           "percentWrite", "takenOutAfter")
+NF_KEYS = ("percentNow", "decimals", "step", "priorWithheld", "priorBase", "base", "baseGap", "nowKnown", "takenOutNow",
+           "target", "percentWrite", "takenOutAfter")
 C19 = nf_hh("single", [{"workState": "NY", "salary": 200000, "nextYear": {
     "priorSalary": 200000, "priorWithheld": {"ny": 10890}, "nyFlat": {"on": True, "percent": 5.5}}}])
 NF_CASES = {}
@@ -5802,22 +5802,30 @@ nf_check("case 22 (5.00)", nf_ny(_r), 0, dict(status="INCREASE", balanceAfter=-1
          dict(decimals=2, step=100, percentWrite=61200, takenOutAfter=881280))
 check("22.11 case 22 (5.00) F(6.11%)", ref.nf_amount(61100, 14400000), 879840)
 
-# ---------------- case 23: this year's tax for that person is missing
+# ---------------- case 23: this year's tax for that person is missing (rewritten 2026-12-17, Flat percent 8: the pay
+# base replaces the retired FLAT_WITHHELD_MISSING)
 _x = copy.deepcopy(C22)
 del _x["spouses"][0]["nextYear"]["nyFlat"]["priorWithheld"]
 _x["spouses"][0]["nextYear"]["priorWithheld"] = {"ny": 12000}
 _r = nf_run(_x)
 NF_CASES["case 23"] = (_x, _r)
-nf_check("case 23", nf_ny(_r), 0, dict(status="NO_PLAN", route="NONE", flatBlockedBy="FLAT_WITHHELD_MISSING",
-                                      flatBlockedSpouse=0, exactBlockedBy=None, projected=None, balance=None,
-                                      balanceAfter=None), dict(priorWithheld=None, takenOutNow=None, percentWrite=None))
-checkeq("22.11 case 23 headline", _r["nextYearPlan"]["headline"]["kind"], "INCOMPLETE")
+nf_check("case 23", nf_ny(_r), 0, dict(status="INCREASE", route="EXACT", reason="NONE", tax=13569, projected=12270,
+                                      balance=1299, balanceAfter=-201, tolerance=1500, exactBlockedBy=None,
+                                      exactBlockedSpouse=None, simpleBlockedBy=None, flatBlockedBy=None,
+                                      flatBlockedSpouse=None),
+         dict(percentNow=50000, decimals=0, step=10000, priorWithheld=None, priorBase=None, base=15000000, baseGap=0,
+              nowKnown=True, takenOutNow=750000, target=879900, percentWrite=60000, takenOutAfter=900000),
+         share=1299, line="NY_FLAT_PERCENT")
+check("22.11 case 23 F(5%)", ref.nf_amount(50000, 15000000), 750000)
 _x = copy.deepcopy(C19)
 del _x["spouses"][0]["nextYear"]["priorWithheld"]
 _r = nf_run(_x)
 NF_CASES["case 23 (single)"] = (_x, _r)
-nf_check("case 23 (single)", nf_ny(_r), 0, dict(status="NO_PLAN", flatBlockedBy="FLAT_WITHHELD_MISSING",
-                                               flatBlockedSpouse=0), {})
+nf_check("case 23 (single)", nf_ny(_r), 0, dict(status="INCREASE", route="FLAT", tax=11136, projected=11000, balance=136,
+                                               balanceAfter=-64, tolerance=200, flatBlockedBy=None, flatBlockedSpouse=None),
+         dict(percentNow=55000, decimals=1, priorWithheld=None, priorBase=None, base=20000000, baseGap=0, nowKnown=True,
+              takenOutNow=1100000, target=1113600, percentWrite=56000, takenOutAfter=1120000))
+check("22.11 case 23 (single) F(5.5%) below G", ref.nf_amount(55000, 20000000) < 1113600, True)
 
 # ---------------- case 24: too high a percent, lowered
 _x = copy.deepcopy(C19)
@@ -5830,6 +5838,150 @@ nf_check("case 24", nf_ny(_r), 0, dict(status="DECREASE", route="FLAT", projecte
          dict(base=19800000, takenOutNow=1386000, target=1113600, percentWrite=60000, takenOutAfter=1188000),
          share=-2724, line="NY_FLAT_PERCENT")
 check("22.11 case 24 F(5%)", ref.nf_amount(50000, 19800000), 990000)
+
+# ---------------- 22.11.1: worked cases with a blank percent (added 2026-12-17, Flat percent 8). Every output key.
+NF_TAX_DEFAULTS = dict(reason="NONE", exactBlockedBy=None, exactBlockedSpouse=None, simpleBlockedBy=None, flatBlockedBy=None,
+                       flatBlockedSpouse=None, readingGap=0, directPayment=0, dueDate=None)
+NF_BLANK = dict(percentNow=None, decimals=1, step=1000, priorBase=None, baseGap=0)
+
+
+def nf_full(name, t, tax, people):
+    """Every key of the ny TaxNext (people included) equals the spec's worked numbers."""
+    want = dict(NF_TAX_DEFAULTS, **tax)
+    checkeq("22.11 %s ny keys" % name, sorted(k for k in t if k != "people"), sorted(want))
+    for k, v in want.items():
+        checkeq("22.11 %s ny %s" % (name, k), t[k], v)
+    checkeq("22.11 %s people" % name, [f["spouse"] for f in t["people"]], [f["spouse"] for f in people])
+    for got, f in zip(t["people"], people):
+        w = dict(dict(add=0, current=None, write=None), **f)
+        if "flat" in w:
+            checkeq("22.11 %s spouse %d flat keys" % (name, f["spouse"]), tuple(got["flat"].keys()), NF_KEYS)
+        checkeq("22.11 %s spouse %d keys" % (name, f["spouse"]), sorted(got), sorted(w))
+        for k, v in w.items():
+            checkeq("22.11 %s spouse %d %s" % (name, f["spouse"], k), got[k], v)
+
+
+# case 25: blank percent, this year's tax known, pay unchanged
+C25 = nf_hh("single", [{"workState": "NY", "salary": 200000, "nextYear": {
+    "priorSalary": 200000, "priorWithheld": {"ny": 10890}, "nyFlat": {"on": True, "priorPreTax": 0}}}])
+_r = nf_run(C25)
+NF_CASES["case 25"] = (C25, _r)
+nf_full("case 25", nf_ny(_r), dict(status="INCREASE", route="FLAT", tax=11136, projected=10890, balance=246,
+                                   balanceAfter=-64, tolerance=200),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=246, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=1089000, base=20000000, nowKnown=True, takenOutNow=1089000, target=1113600,
+            percentWrite=56000, takenOutAfter=1120000))])
+check("22.11 case 25 F(5.5%) below G", ref.nf_amount(55000, 20000000) < 1113600, True)
+
+# case 26: blank percent, a raise, and less taken out before tax
+C26 = nf_hh("single", [{"workState": "NY", "salary": 210000, "k401": 10000, "nextYear": {
+    "priorSalary": 200000, "priorWithheld": {"ny": 10890}, "nyFlat": {"on": True, "priorPreTax": 15000}}}])
+_r = nf_run(C26)
+NF_CASES["case 26"] = (C26, _r)
+nf_full("case 26", nf_ny(_r), dict(status="DECREASE", route="FLAT", tax=11136, projected=11773, balance=-637,
+                                   balanceAfter=-64, tolerance=200),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=-637, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=1089000, base=20000000, nowKnown=True, takenOutNow=1177297, target=1113597,
+            percentWrite=56000, takenOutAfter=1120000))])
+
+# case 27: blank percents, this year's tax unknown (joint, two New York jobs, both on a percent)
+C27 = nf_hh("joint", [
+    {"workState": "NY", "salary": 150000, "nextYear": {"priorSalary": 150000, "paychecks": 26, "priorWithheld": {"ny": 12000},
+                                                      "nyFlat": {"on": True, "priorPreTax": 0}}},
+    {"workState": "NY", "salary": 100000, "nextYear": {"priorSalary": 100000, "paychecks": 26,
+                                                      "nyFlat": {"on": True, "priorPreTax": 0}}}])
+_r = nf_run(C27)
+NF_CASES["case 27"] = (C27, _r)
+_fl27 = dict(NF_BLANK, priorWithheld=None, nowKnown=False, takenOutNow=None, percentWrite=55000)
+nf_full("case 27", nf_ny(_r), dict(status="INCREASE", route="FLAT", tax=13569, projected=0, balance=13569,
+                                   balanceAfter=-181, tolerance=250),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=8141, paychecks=26,
+              flat=dict(_fl27, base=15000000, target=814100, takenOutAfter=825000)),
+         dict(spouse=1, line="NY_FLAT_PERCENT", share=5428, paychecks=26,
+              flat=dict(_fl27, base=10000000, target=542800, takenOutAfter=550000))])
+
+# case 28: one typed, one blank (joint, both on a percent)
+C28 = copy.deepcopy(C27)
+C28["spouses"][0]["nextYear"]["nyFlat"].update(percent=5, priorWithheld=7200)
+_r = nf_run(C28)
+NF_CASES["case 28"] = (C28, _r)
+nf_full("case 28", nf_ny(_r), dict(status="INCREASE", route="FLAT", tax=13569, projected=7200, balance=6369,
+                                   balanceAfter=-551, tolerance=1540),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=3821, paychecks=26, flat=dict(
+            percentNow=50000, decimals=0, step=10000, priorWithheld=720000, priorBase=14400000, base=14400000, baseGap=0,
+            nowKnown=True, takenOutNow=720000, target=1102100, percentWrite=80000, takenOutAfter=1152000)),
+         dict(spouse=1, line="NY_FLAT_PERCENT", share=2548, paychecks=26, flat=dict(
+             NF_BLANK, priorWithheld=None, base=10000000, nowKnown=False, takenOutNow=None, target=254800,
+             percentWrite=26000, takenOutAfter=260000))])
+
+# case 29: a blank percent next to a table job on the exact route, and variants (a), (b), (b) with (a)
+C29 = copy.deepcopy(C22)
+C29["spouses"][0]["nextYear"]["nyFlat"] = {"on": True, "priorPreTax": 0}
+C29["spouses"][0]["nextYear"]["priorWithheld"] = {"ny": 12000}
+_r = nf_run(C29)
+NF_CASES["case 29"] = (C29, _r)
+_sp29 = dict(spouse=1, line="NONE", share=0, paychecks=26)
+nf_full("case 29", nf_ny(_r), dict(status="INCREASE", route="EXACT", tax=13569, projected=4770, balance=8799,
+                                   balanceAfter=-51, tolerance=150),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=8799, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=None, base=15000000, nowKnown=False, takenOutNow=None, target=879900,
+            percentWrite=59000, takenOutAfter=885000)), _sp29])
+_x = copy.deepcopy(C29)
+_x["spouses"][0]["nextYear"]["nyFlat"]["priorWithheld"] = 7200
+_r = nf_run(_x)
+NF_CASES["case 29 (a)"] = (_x, _r)
+nf_full("case 29 (a)", nf_ny(_r), dict(status="INCREASE", route="EXACT", tax=13569, projected=11970, balance=1599,
+                                       balanceAfter=-51, tolerance=150),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=1599, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=720000, base=15000000, nowKnown=True, takenOutNow=720000, target=879900,
+            percentWrite=59000, takenOutAfter=885000)), _sp29])
+_x = copy.deepcopy(C29)
+del _x["spouses"][1]["nextYear"]["it2104"]
+_r = nf_run(_x)
+NF_CASES["case 29 (b)"] = (_x, _r)
+nf_full("case 29 (b)", nf_ny(_r), dict(status="NO_PLAN", route="NONE", tax=13569, projected=None, balance=None,
+                                       balanceAfter=None, tolerance=0, exactBlockedBy="FORMS_MISSING", exactBlockedSpouse=1,
+                                       flatBlockedBy="FLAT_WITHHELD_NEEDED", flatBlockedSpouse=0),
+        [dict(spouse=0, line="NONE", share=0, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=None, base=15000000, nowKnown=False, takenOutNow=None, target=None,
+            percentWrite=None, takenOutAfter=None)), _sp29])
+_x["spouses"][0]["nextYear"]["nyFlat"]["priorWithheld"] = 7200
+_r = nf_run(_x)
+NF_CASES["case 29 (b) with (a)"] = (_x, _r)
+nf_full("case 29 (b) with (a)", nf_ny(_r), dict(status="INCREASE", route="SIMPLE", tax=13569, projected=12000, balance=1569,
+                                                balanceAfter=-81, tolerance=150, exactBlockedBy="FORMS_MISSING",
+                                                exactBlockedSpouse=1),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=1569, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=720000, base=15000000, nowKnown=True, takenOutNow=720000, target=876900,
+            percentWrite=59000, takenOutAfter=885000)), _sp29])
+
+# case 30: a refund under one step (step 6d), and balance 0 on a blank-percent return
+C30 = copy.deepcopy(C26)
+C30["spouses"][0]["nextYear"]["nyFlat"]["priorPreTax"] = 5000
+_r = nf_run(C30)
+NF_CASES["case 30"] = (C30, _r)
+nf_full("case 30", nf_ny(_r), dict(status="OVER_WITHHELD", reason="UNDER_A_STEP", route="FLAT", tax=11136, projected=11169,
+                                   balance=-33, balanceAfter=-64, tolerance=200),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=-33, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=1089000, base=20000000, nowKnown=True, takenOutNow=1116923, target=1113623,
+            percentWrite=56000, takenOutAfter=1120000))])
+_x = copy.deepcopy(C25)
+_x["spouses"][0]["nextYear"]["priorWithheld"]["ny"] = 11136
+_r = nf_run(_x)
+NF_CASES["case 30 (balance 0)"] = (_x, _r)
+nf_full("case 30 (balance 0)", nf_ny(_r), dict(status="OVER_WITHHELD", reason="UNDER_A_STEP", route="FLAT", tax=11136,
+                                               projected=11136, balance=0, balanceAfter=-64, tolerance=200),
+        [dict(spouse=0, line="NY_FLAT_PERCENT", share=0, paychecks=0, flat=dict(
+            NF_BLANK, priorWithheld=1113600, base=20000000, nowKnown=True, takenOutNow=1113600, target=1113600,
+            percentWrite=56000, takenOutAfter=1120000))])
+_x["spouses"][0]["nextYear"]["nyFlat"]["percent"] = 5.6
+_r = nf_run(_x)
+NF_CASES["case 30 (typed 5.6%)"] = (_x, _r)
+nf_full("case 30 (typed 5.6%)", nf_ny(_r), dict(status="BALANCED", route="FLAT", tax=11136, projected=11136, balance=0,
+                                                balanceAfter=0, tolerance=199),
+        [dict(spouse=0, line="NONE", share=0, paychecks=0, flat=dict(
+            percentNow=56000, decimals=1, step=1000, priorWithheld=1113600, priorBase=19885714, base=19885714, baseGap=0,
+            nowKnown=True, takenOutNow=1113600, target=None, percentWrite=None, takenOutAfter=1113600))])
 
 # ---------------- each flatBlockedBy code (22.5.1) and the cleaning warnings (22.3)
 def nf_variant(flat=None, ny=None, sp=None, base=C19):
@@ -5844,10 +5996,28 @@ def nf_variant(flat=None, ny=None, sp=None, base=C19):
 
 
 _T1 = "Spouse 1"
+# retired 2026-12-17 (Flat percent 8): a blank percent and a typed percent with W blank both plan on the pay base
+for _nm, _x, _want in (
+        ("percent blank", nf_variant({"percent": None}), (1113600, 56000, 1089000)),
+        ("own withheld not a number", nf_variant({"priorWithheld": "x"}, {"priorWithheld": {}}), (1113600, 56000, None))):
+    _r = nf_run(_x)
+    _t = nf_ny(_r)
+    _o = nf_obj(_t, 0)["flat"]
+    checkeq("22.5.1 %s plans (retired code)" % _nm, (_t["status"], _t["route"], _t["flatBlockedBy"], _o["base"],
+                                                     (_o["target"], _o["percentWrite"], _o["priorWithheld"])),
+            ("INCREASE", "FLAT", None, 20000000, _want))
+    NF_CASES["retired " + _nm] = (_x, _r)
+checkeq("22.3 own withheld not a number warning", nf_run(nf_variant({"priorWithheld": "x"}, {"priorWithheld": {}}))["nextYearPlan"]["warnings"],
+        [_T1 + " next-year nyFlat.priorWithheld is not a number; left blank."])
 for _nm, _x, _code, _warn in (
-        ("percent blank", nf_variant({"percent": None}), "FLAT_PERCENT_MISSING", []),
-        ("percent blank, decimals invalid", nf_variant({"percent": "", "percentDecimals": 7}), "FLAT_PERCENT_MISSING",
+        ("percent blank, decimals invalid", nf_variant({"percent": "", "percentDecimals": 7}), "FLAT_ENTRY_INVALID",
          [_T1 + " next-year nyFlat.percentDecimals is not valid; that form is not used."]),
+        ("percent blank, decimals 1.5", nf_variant({"percent": None, "percentDecimals": 1.5}), "FLAT_ENTRY_INVALID",
+         [_T1 + " next-year nyFlat.percentDecimals is not valid; that form is not used."]),
+        ("percent blank, decimals string", nf_variant({"percent": None, "percentDecimals": "2"}), "FLAT_ENTRY_INVALID",
+         [_T1 + " next-year nyFlat.percentDecimals is not valid; that form is not used."]),
+        ("percent blank, next pay 0", nf_variant({"percent": None}, sp={"salary": 0}), "FLAT_BASE_UNKNOWN", []),
+        ("percent blank, pre-tax takes all pay", nf_variant({"percent": None}, sp={"k401": 200000}), "FLAT_BASE_UNKNOWN", []),
         ("percent 101", nf_variant({"percent": 101}), "FLAT_ENTRY_INVALID",
          [_T1 + " next-year nyFlat.percent is not valid; that form is not used."]),
         ("percent -1", nf_variant({"percent": -1}), "FLAT_ENTRY_INVALID",
@@ -5860,8 +6030,6 @@ for _nm, _x, _code, _warn in (
          [_T1 + " next-year nyFlat.percentDecimals is not valid; that form is not used."]),
         ("decimals 5", nf_variant({"percentDecimals": 5}), "FLAT_ENTRY_INVALID",
          [_T1 + " next-year nyFlat.percentDecimals is not valid; that form is not used."]),
-        ("own withheld not a number", nf_variant({"priorWithheld": "x"}, {"priorWithheld": {}}), "FLAT_WITHHELD_MISSING",
-         [_T1 + " next-year nyFlat.priorWithheld is not a number; left blank."]),
         ("own withheld negative", nf_variant({"priorWithheld": -5}), "FLAT_BASE_UNKNOWN",
          [_T1 + " next-year nyFlat.priorWithheld was negative; set to 0."]),
         ("percent 0", nf_variant({"percent": 0}), "FLAT_BASE_UNKNOWN", []),
@@ -5901,7 +6069,9 @@ checkeq("22.5.1 table part blocked", (nf_ny(_r)["status"], nf_ny(_r)["flatBlocke
 _x = nf_hh("joint", [{"workState": "NY", "salary": 120000, "nextYear": {"priorSalary": 120000, "priorWithheld": {"ny": 6000},
                                                                          "nyFlat": {"on": True, "percent": 5}}},
                      {"workState": "NJ", "salary": 50000, "nextYear": {"priorSalary": 50000}}], home="NY")
-checkeq("22.4.1 rule 2 needs the only R/O person", nf_ny(nf_run(_x))["flatBlockedBy"], "FLAT_WITHHELD_MISSING")
+# (2026-12-17: W blank, table part SIMPLE (the spouse has no forms), so check 5a, not the retired FLAT_WITHHELD_MISSING)
+checkeq("22.4.1 rule 2 needs the only R/O person", (nf_ny(nf_run(_x))["flatBlockedBy"], nf_ny(nf_run(_x))["flatBlockedSpouse"],
+                                                    nf_ny(nf_run(_x))["route"]), ("FLAT_WITHHELD_NEEDED", 0, "NONE"))
 # UNDER_A_STEP: a refund smaller than one step (case 19 with W one step's worth above the tax)
 _x = nf_variant({"percent": 5.6}, {"priorWithheld": {"ny": 11140}})
 _r = nf_run(_x)
@@ -5956,14 +6126,31 @@ checkeq("22.7 NF1 New Jersey worker never read", json.dumps(nf_run(_x), default=
 
 # ---------------- NF2, NF3 on every case above
 def nf_bounds(name, t):
+    """22.7 NF2 and NF3 as restated 2026-12-17 (Flat percent 8)."""
     flats = [f for f in t["people"] if "flat" in f]
-    if t["status"] == "INCREASE":
-        check("22.7 NF2 %s increase" % name, -t["tolerance"] <= t["balanceAfter"] <= 0, True)
-    if t["status"] == "DECREASE":
-        allk = all((f["flat"]["percentWrite"] if f["flat"]["percentWrite"] is not None else f["flat"]["percentNow"]) >= f["flat"]["step"] for f in flats)
-        check("22.7 NF2 %s decrease" % name, t["balance"] < t["balanceAfter"] <= 0 and (not allk or -t["balanceAfter"] <= t["tolerance"]), True)
+    blank = [f["flat"]["percentNow"] is None for f in flats]
+    allk = all(f["flat"]["target"] is not None and f["flat"]["target"] > 0 for f in flats)
+    st, ba, bal, tol = t["status"], t["balanceAfter"], t["balance"], t["tolerance"]
+    if st != "NO_PLAN":
+        check("22.7 NF2 %s balanceAfter <= 0" % name, ba <= 0, True)
+    if st == "INCREASE":
+        check("22.7 NF2 %s increase" % name, -tol <= ba <= 0, True)
+    if st == "DECREASE":
+        check("22.7 NF2 %s decrease" % name, bal < ba <= 0 and (not allk or -ba <= tol), True)
+    if st == "BALANCED":
+        check("22.7 NF2 %s balanced" % name, ba, 0)
+    if st == "OVER_WITHHELD":
+        checkeq("22.7 NF2 %s over reason" % name, t["reason"], "UNDER_A_STEP")
+        if not any(blank):
+            check("22.7 NF2 %s under a step" % name, ba == bal < 0, True)
+        else:
+            check("22.7 NF2 %s under a step, blank percent" % name,
+                  ba <= bal <= 0 and (not (all(blank) and allk) or -ba <= tol), True)
     for f in flats:
         o = f["flat"]
+        if o["percentNow"] is None and o["decimals"] is not None:
+            check("22.7 NF3 %s spouse %d blank percent written iff planned" % (name, f["spouse"]),
+                  o["percentWrite"] is not None, st != "NO_PLAN")
         if o["percentWrite"] is None:
             continue
         ok = o["takenOutAfter"] >= o["target"] and o["takenOutAfter"] == ref.nf_amount(o["percentWrite"], o["base"])
@@ -5972,8 +6159,38 @@ def nf_bounds(name, t):
         check("22.7 NF3 %s spouse %d smallest percent" % (name, f["spouse"]), ok, True)
 
 
+def nf_typed_back(x, r):
+    """22.7 NF8: type each blank-percent person's percentWrite back with its decimals; returns the rerun or None."""
+    y = copy.deepcopy(x)
+    for k, ret in enumerate(r["nextYearPlan"]["returns"]):
+        for f in ret["ny"]["people"]:
+            if "flat" in f:
+                o = f["flat"]
+                q = D(o["percentWrite"]) / 10000
+                y["spouses"][f["spouse"]]["nextYear"]["nyFlat"].update(
+                    percent=float(q.quantize(D(1).scaleb(-o["decimals"]))), percentDecimals=o["decimals"])
+    return nf_run(y)
+
+
+def nf_eight(name, x, r):
+    for k, ret in enumerate(r["nextYearPlan"]["returns"]):
+        t = ret["ny"]
+        fl = [f["flat"] for f in t.get("people", []) if "flat" in f]
+        if not fl or t["status"] == "NO_PLAN" or not all(o["percentNow"] is None and o["decimals"] is not None and
+                                                          o["priorWithheld"] is None for o in fl):
+            continue
+        t2 = nf_typed_back(x, r)["nextYearPlan"]["returns"][k]["ny"]
+        ok = (t2["status"] != "NO_PLAN" and t2["tax"] == t["tax"] and t2["balance"] == t["balanceAfter"] and
+              t2["status"] != "INCREASE" and
+              [f["flat"]["base"] for f in t2["people"] if "flat" in f] == [o["base"] for o in fl])
+        check("22.7 NF8 %s return %d typed back" % (name, k), ok, True)
+
+
 for _nm, (_x, _r) in NF_CASES.items():
     nf_bounds(_nm, nf_ny(_r))
+    nf_eight(_nm, _x, _r)
+check("22.7 NF8 ran on case 27", nf_ny(nf_typed_back(C27, NF_CASES["case 27"][1]))["balance"], -181)
+check("22.7 NF8 ran on case 29", nf_ny(nf_typed_back(C29, NF_CASES["case 29"][1]))["balance"], -51)
 
 # ---------------- NF4: monotone. More deduction (lower T) never gives a higher percent; a higher percent with the same W
 # never gives a lower one; F nondecreasing in q.
@@ -5993,6 +6210,15 @@ for _pc in (3, 4.5, 5, 5.5, 6, 7.5, 9):
     if _prev is not None:
         check("22.7 NF4 percent %s: q" % _pc, _q >= _prev, True)
     _prev = _q
+for _base in (C25, C27, C29):
+    _prev = None
+    for _mi in (0, 5000, 10000, 20000, 40000, 80000):
+        _r = nf_run(dict(_base, mortgageInterest=_mi))
+        _q = [f["flat"]["percentWrite"] for f in nf_ny(_r)["people"] if "flat" in f]
+        if _prev is not None:
+            check("22.7 NF4 blank percent deduction %d: T and q" % _mi,
+                  nf_ny(_r)["tax"] <= _prev[0] and all(a <= b for a, b in zip(_q, _prev[1])), True)
+        _prev = (nf_ny(_r)["tax"], _q)
 check("22.7 NF4 F nondecreasing", all(ref.nf_amount(q, 19800003) <= ref.nf_amount(q + 1, 19800003) for q in range(0, 1000000, 997)), True)
 
 # ---------------- NF5: pay and amounts before tax unchanged: base = priorBase, F(p) is W or W - 1 cents
@@ -6005,6 +6231,12 @@ _x["spouses"][0]["salary"] = 200000
 _o = nf_obj(nf_ny(nf_run(_x)), 0)["flat"]
 check("22.7 NF5 with amounts before tax", (_o["base"], _o["priorBase"], _o["baseGap"], _o["takenOutNow"]), (19000000, 19000000, 0, 997500))
 
+for _w in (10890, 1, 12345.67, 0.01, 199999.99):
+    _x = copy.deepcopy(C25)
+    _x["spouses"][0]["nextYear"]["priorWithheld"]["ny"] = _w
+    _o = nf_obj(nf_ny(nf_run(_x)), 0)["flat"]
+    checkeq("22.7 NF5 blank percent W %s" % _w, (_o["base"], _o["takenOutNow"], _o["nowKnown"]),
+          (20000000, int(D(str(_w)) * 100), True))
 # ---------------- NF6: swap (joint) and separate
 _x = NF_CASES["two flat people"][0]
 _y = copy.deepcopy(_x)
