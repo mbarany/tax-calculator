@@ -3511,11 +3511,389 @@ function nnCredit(R) {
   }
   return out;
 }
+// ---- Form IT-2104 lines 1 and 2 (21.3.3) and the Form NJ-W4 line 3 letter (21.3.4), State allowances 1 to 6, the
+// harness's own reading of the spec text. X'_0 is the scenario with every IT-2104 allowance at 0 and no NJ-W4 letter
+// (Step 3 as the scenario holds it: no state balance reads it, 21.3.3 "Order"). One build's data SP (its own
+// PARAMS[year].paycheck.ny.it2104Worksheet, .nj.wageChart, .nys.tableC, .nyc.tableC) and that build's own calls give
+// the worksheet count W from the values V of the call on X'_0, the carrier, Z, the written allowances (the down scan of
+// step 17: min(W, Z), then one less, to the first count that leaves no tax to pay) and the letters (steps 19 to 23).
+// A state machine, as the Step 3 search, so run.js can batch the reference's calls of many households into one run per
+// round: round 1 is the call on X'_0; every later round has one call per household for the line 1 and line 2 scans of
+// every return together (each balance reads only its own line, 20.5.1), plus the letter candidates and, with checks on,
+// the probes at Z + 1 that 21.10 item 13 reads.
+const NN_TABLE_N = { 12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52 };     // 20.2.2 paychecks P -> table count N
+const nnSP = (P, year) => {
+  const pc = P && P[year] && P[year].paycheck;
+  if (!pc || !pc.ny || !pc.nj || !pc.nys || !pc.nyc) return undefined;
+  return { W: pc.ny.it2104Worksheet, H: pc.nj.wageChart, C1: pc.nys.tableC, C2: pc.nyc.tableC };
+};
+// X'_0: every shown IT-2104 allowance line at 0, no NJ-W4 letter (21.3.1 step 10 since State allowances 1).
+function nnStateReset(inp) {
+  const x = clone(inp);
+  nnW4People(x).forEach(i => {
+    const ny = x.spouses[i].nextYear;
+    if (!ny) return;
+    if (ny.it2104 && typeof ny.it2104 === 'object') { ny.it2104.line1 = 0; if (x.home === 'NYC') ny.it2104.line2 = 0; }
+    if (ny.njw4 && typeof ny.njw4 === 'object') delete ny.njw4.rate;
+  });
+  return x;
+}
+// The people on return r (joint, single, hoh: the household's; separate: Spouse r).
+const nnPeopleOn = (inp, r) => (inp.filingStatus === 'separate' ? [r] : npPeople(inp.filingStatus));
+// Step 13: q_r in cents. interest + ordDividends + stGains + ltGains after the checks (negative to 0, check 1); separate:
+// each amount x investmentShareA (missing or not a number 0.5, clamped to 0..1, check 13) half up on its own.
+const NN_NONWAGE = ['interest', 'ordDividends', 'stGains', 'ltGains'];
+function nnNonwage(inp, r) {
+  const amts = NN_NONWAGE.map(k => {
+    const v = inp[k];
+    if (v === undefined || v === null) return 0;
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`nnNonwage: ${k} is not a number (not worked out by the harness)`);
+    return Math.max(0, nnCents(v));
+  });
+  if (inp.filingStatus !== 'separate') return amts.reduce((a, c) => a + c, 0);
+  const a = inp.allocation && inp.allocation.investmentShareA;
+  const s = typeof a === 'number' && Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 0.5;
+  return amts.reduce((t, c) => t + Math.round(c * (r === 0 ? s : 1 - s)), 0);
+}
+// Step 12: worksheet lines 6 to 18, 19 and 31 from the values V of return r.
+function nnStateLines(V, nDeps, s, home, W) {
+  const num = k => { if (typeof V[k] !== 'number') throw new Error(`nnStateLines: ${k} missing in the values`); return V[k]; };
+  const L = { 6: nDeps, 7: 0, 8: num('ny_household_credit') > 0 ? W.perSmallCredit : 0, 9: 0,
+    10: num('ny_care_credit') > 0 ? W.perLargeCredit : 0, 11: num('ny_eitc') > 0 ? W.perLargeCredit : 0,
+    12: num('ny_escc') > 0 ? W.perLargeCredit : 0, 13: home === 'NYC' ? W.nycSchool : 0, 14: 0,
+    15: s === 'hoh' ? W.hohOneJob : 0, 16: 0, 17: 0, 18: 0 };
+  if (typeof V.ny_itemizes !== 'boolean') throw new Error('nnStateLines: ny_itemizes missing in the values');
+  if (V.ny_itemizes) L[18] = Math.floor(Math.max(0, Math.round(num('ny_deduction') * 100) - W.stdDeductionTable[s]) / W.unit);
+  let sum = 0;
+  for (let k = 6; k <= 18; k++) sum += L[k];
+  L[19] = sum;
+  L[31] = L[6] + L[15] + L[16] + L[17] + L[18];
+  return L;
+}
+// Step 15: the person on r with workState NY who carries the count (joint: higher next-year pay, equal: Spouse 1).
+function nnStateCarrier(inp, r) {
+  const ny = nnW4People(inp).filter(i => nnPeopleOn(inp, r).includes(i) && inp.spouses[i].workState === 'NY');
+  if (!ny.length) return null;
+  if (inp.filingStatus === 'joint' && ny.length === 2) return nnCents(inp.spouses[1].salary) > nnCents(inp.spouses[0].salary) ? 1 : 0;
+  return ny[0];
+}
+// Step 16: g, Z1, Z2 of the carrier (null when Question 2 gives no table count).
+function nnStateZ(inp, who, SP) {
+  const P = inp.spouses[who].nextYear.paychecks, N = NN_TABLE_N[P];
+  if (typeof P !== 'number' || N === undefined) return null;
+  const sc = Math.max(0, nnCents(inp.spouses[who].salary)), g = Math.floor((2 * sc + P) / (2 * P));
+  const C1 = SP.C1[N], C2 = SP.C2[N];
+  if (!(C1 > 0) || !(C2 > 0)) throw new Error(`nnStateZ: no table C value for N ${N}`);
+  return { N, g, Z1: Math.ceil(g / C1), Z2: Math.ceil(g / C2) };
+}
+// Step 20: the chart letter both readings give for person p on return r, or null ("B" is no letter).
+function nnStateCell(inp, p, r, H) {
+  const band = c => { const k = H.bands.findIndex(([lo, hi]) => c >= lo && (hi === null || c <= hi)); return k < 0 ? null : k; };
+  const amt = (i, net) => { const sp = inp.spouses[i], c = nnCents(Number(sp.salary) || 0); return net ? Math.max(0, c - nnCents(Number(sp.k401) || 0)) : c; };
+  const reading = net => {
+    const a = band(amt(p, net)), b = band(nnPeopleOn(inp, r).filter(i => i !== p).reduce((t, i) => t + amt(i, net), 0));
+    return a === null || b === null ? null : H.cells[a][b];
+  };
+  const l1 = reading(false), l2 = reading(true);
+  return l1 !== null && l1 === l2 && l1 !== 'B' ? l1 : null;
+}
+const nnTax = (res, r, j) => (res && res.nextYearPlan && Array.isArray(res.nextYearPlan.returns) && res.nextYearPlan.returns[r] ? res.nextYearPlan.returns[r][j] : undefined);
+const nnBrief = t => (t ? { balance: t.balance, route: t.route, status: t.status, reason: t.reason } : null);
+// nnStateInit(x0, SP, checks): x0 = X'_0 (nnStateReset). Returns the machine; st.boxes[i] = { line1, line2, rate } per
+// person with that form once st.done; st.info[r] holds the worksheet, count, carrier, Z, scans and letter candidates.
+function nnStateInit(x0, SP, checks) {
+  return { x0, SP, checks: !!checks, phase: 'base', base: null, info: [], scans: [], combos: [], zp: [], boxes: [undefined, undefined], calls: 0, error: null, done: false };
+}
+function nnStatePlan(st) {
+  const x0 = st.x0, s = x0.filingStatus, home = x0.home, SP = st.SP, base = st.base;
+  nnReturns(x0).forEach(r => {
+    const o = { r, L: null, q: 0, R: 0, W1: 0, W2: null, carrier: nnStateCarrier(x0, r), Z: null, n1: 0, n2: home === 'NYC' ? 0 : null,
+      routes: {}, nj: null, cells: {}, letters: {} };
+    st.info.push(o);
+    NP_TAXES.forEach(j => { const t = nnTax(base, r, j); o.routes[j] = t ? t.route : null; });
+    if (SP) {
+      const V = nnValuesOf(x0, base, r);
+      if (!V) throw new Error(`nnState: no values for return ${r}`);
+      o.L = nnStateLines(V, nnDependentsOn(x0, r).length, s, home, SP.W);
+      o.q = nnNonwage(x0, r);
+      o.R = o.q > SP.W.nonwageThreshold ? Math.floor(o.q / SP.W.nonwageUnit) : 0;
+      o.W1 = Math.max(0, o.L[19] - o.R);
+      if (home === 'NYC') o.W2 = Math.max(0, o.L[31] - o.R);
+      if (o.carrier !== null) o.Z = nnStateZ(x0, o.carrier, SP);
+    }
+    const who = o.carrier;
+    if (who !== null && o.Z) {
+      const ex1 = o.routes.ny === 'EXACT' && (home !== 'Yonkers' || o.routes.yonkers === 'EXACT');
+      if (ex1 && o.W1 > 0) st.scans.push({ r, who, line: 'line1', top: Math.min(o.W1, o.Z.Z1), a: Math.min(o.W1, o.Z.Z1), done: false, probes: {} });
+      if (home === 'NYC' && o.routes.nyc === 'EXACT' && o.W2 > 0) st.scans.push({ r, who, line: 'line2', top: Math.min(o.W2, o.Z.Z2), a: Math.min(o.W2, o.Z.Z2), done: false, probes: {} });
+      if (st.checks && ex1 && o.Z.Z1 < o.W1) st.zp.push({ r, who, line: 'line1', v: o.Z.Z1 + 1, res: null });
+      if (st.checks && home === 'NYC' && o.routes.nyc === 'EXACT' && o.Z.Z2 < o.W2) st.zp.push({ r, who, line: 'line2', v: o.Z.Z2 + 1, res: null });
+    }
+    // 21.3.4: NJ-W4 people on r; a letter only at a New Jersey home, box 2 or 4, New Jersey tax EXACT and below 0 blank
+    const njp = nnW4People(x0).filter(i => nnPeopleOn(x0, r).includes(i) && x0.spouses[i].workState === 'NJ');
+    if (!njp.length) return;
+    const t = nnTax(base, r, 'nj');
+    o.nj = { people: njp, blank: nnBrief(t), combos: [] };
+    if (!SP || home !== 'NJ' || ![2, 4].includes(NN_NJ_BOX[s]) || !t || t.route !== 'EXACT') return;
+    njp.forEach(i => { o.cells[i] = nnStateCell(x0, i, r, SP.H); });
+    if (!(typeof t.balance === 'number' && t.balance < 0)) return;
+    let combos = [{}];
+    njp.forEach(i => { if (o.cells[i]) combos = combos.map(c => Object.assign({}, c, { [i]: null })).concat(combos.map(c => Object.assign({}, c, { [i]: o.cells[i] }))); });
+    combos.forEach(c => {
+      const any = Object.values(c).some(v => v);
+      const cb = { r, letters: c, res: any ? null : nnBrief(t) };
+      o.nj.combos.push(cb);
+      if (any) st.combos.push(cb);
+    });
+  });
+}
+function nnStateAsk(st) {
+  if (st.error || st.done) return [];
+  if (st.phase === 'base') return [{ kind: 'base', x: st.x0 }];
+  const asks = [];
+  const open = st.scans.filter(sc => !sc.done);
+  if (open.length) {
+    const x = clone(st.x0);
+    open.forEach(sc => { x.spouses[sc.who].nextYear.it2104[sc.line] = sc.a; });
+    asks.push({ kind: 'scan', x, scans: open.map(sc => [sc, sc.a]) });
+  }
+  st.combos.filter(cb => cb.res === null && !cb.asked).forEach(cb => {
+    cb.asked = true;
+    const x = clone(st.x0);
+    Object.entries(cb.letters).forEach(([i, v]) => { if (v) x.spouses[i].nextYear.njw4.rate = v; });
+    asks.push({ kind: 'combo', x, cb });
+  });
+  st.zp.filter(z => z.res === null && !z.asked).forEach(z => {
+    z.asked = true;
+    const x = clone(st.x0);
+    x.spouses[z.who].nextYear.it2104[z.line] = z.v;
+    asks.push({ kind: 'z', x, z });
+  });
+  return asks;
+}
+function nnStateTell(st, ask, res) {
+  st.calls++;
+  if (!res || res.error) { st.error = `state ${ask.kind} call: ${res && res.error ? String(res.error).split('\n')[0] : 'no result'}`; return; }
+  if (ask.kind === 'base') {
+    st.base = res;
+    try { nnStatePlan(st); } catch (e) { st.error = String(e.message || e); return; }
+    st.phase = 'run';
+  } else if (ask.kind === 'scan') {
+    const home = st.x0.home;
+    ask.scans.forEach(([sc, a]) => {
+      const rd = j => nnBrief(nnTax(res, sc.r, j));
+      const p = sc.probes[a] = sc.line === 'line1' ? { ny: rd('ny'), yonkers: home === 'Yonkers' ? rd('yonkers') : null } : { nyc: rd('nyc') };
+      const bals = Object.values(p).filter(Boolean).map(t => t.balance);
+      if (!Object.values(p).filter(Boolean).length || bals.some(b => typeof b !== 'number')) { st.error = `state scan ${sc.line} at ${a}: no balance`; return; }
+      if (bals.every(b => b <= 0)) { sc.done = true; sc.n = a; }
+      else if (a === 0) { sc.done = true; sc.n = 0; sc.none = true; }
+      else sc.a = a - 1;
+    });
+  } else if (ask.kind === 'combo') {
+    ask.cb.res = nnBrief(nnTax(res, ask.cb.r, 'nj'));
+    if (!ask.cb.res || typeof ask.cb.res.balance !== 'number') st.error = 'state letter call: no New Jersey balance';
+  } else if (ask.kind === 'z') {
+    const z = ask.z, home = st.x0.home;
+    z.res = z.line === 'line1' ? { ny: nnBrief(nnTax(res, z.r, 'ny')), yonkers: home === 'Yonkers' ? nnBrief(nnTax(res, z.r, 'yonkers')) : null } : { nyc: nnBrief(nnTax(res, z.r, 'nyc')) };
+  }
+  if (!st.error && st.phase === 'run' && st.scans.every(sc => sc.done) && st.combos.every(cb => cb.res !== null) && st.zp.every(z => z.res !== null)) nnStateFinish(st);
+}
+// Steps 17, 18 and 22: the written boxes.
+function nnStateFinish(st) {
+  const x0 = st.x0, home = x0.home;
+  nnW4People(x0).forEach(i => {
+    const ny = x0.spouses[i].nextYear, b = {};
+    if (ny && ny.it2104 && typeof ny.it2104 === 'object') { b.line1 = 0; if (home === 'NYC') b.line2 = 0; }
+    if (ny && ny.njw4 && typeof ny.njw4 === 'object') b.rate = null;
+    st.boxes[i] = b;
+  });
+  st.scans.forEach(sc => {
+    const o = st.info[sc.r];
+    if (sc.line === 'line1') o.n1 = sc.n; else o.n2 = sc.n;
+    st.boxes[sc.who][sc.line] = sc.n;
+  });
+  st.info.forEach(o => {
+    if (!o.nj || !o.nj.combos.length) return;
+    const ok = o.nj.combos.filter(cb => cb.res.balance <= 0);
+    const nLetters = cb => Object.values(cb.letters).filter(v => v).length;
+    ok.sort((a, b) => (b.res.balance - a.res.balance) || (nLetters(a) - nLetters(b)) || ((a.letters[1] ? 1 : 0) - (b.letters[1] ? 1 : 0)));
+    o.nj.written = ok[0];
+    Object.entries(ok[0].letters).forEach(([i, v]) => { o.letters[i] = v; st.boxes[i].rate = v; });
+  });
+  st.done = true;
+}
+function nnStateRun(states, runBatch) {
+  for (;;) {
+    const asks = [];
+    states.forEach(st => nnStateAsk(st).forEach(a => asks.push([st, a])));
+    if (!asks.length) return;
+    const res = runBatch(asks.map(([, a]) => a.x));
+    asks.forEach(([st, a], k) => { if (!st.error) nnStateTell(st, a, res[k]); });
+  }
+}
+// Writes the boxes into each person's forms (allowances as whole numbers, a letter or no letter).
+function nnFillState(inp, boxes) {
+  boxes.forEach((b, i) => {
+    const ny = b && inp.spouses[i] && inp.spouses[i].nextYear;
+    if (!ny) return;
+    if (b.line1 !== undefined && ny.it2104) ny.it2104.line1 = b.line1;
+    if (b.line2 !== undefined && ny.it2104) ny.it2104.line2 = b.line2;
+    if (b.rate !== undefined && ny.njw4) { if (b.rate) ny.njw4.rate = b.rate; else delete ny.njw4.rate; }
+  });
+  return inp;
+}
+// The engine's call 1 input of a scenario whose Step 3 is filled: lines 1, 2 and the letters by 21.3.3 and 21.3.4.
+function nnEngineState(inp) {
+  const st = nnStateInit(nnStateReset(inp), nnSP(E.PARAMS, inp.year), false);
+  nnStateRun([st], nnEngineRun);
+  return st.error || !st.done ? inp : nnFillState(inp, st.boxes);
+}
+// nynew-state: the state boxes (21.10 "Harness set nynew-state"). New York jobs at every home and status (separate with
+// IT-2104 status not chosen, "single" and "married", nnPush); dependents 0 to 8 with ages on both sides of 13 and 17;
+// child care and pay that give and do not give each New York credit; itemizing households steered to ny_deduction at the
+// worksheet table amount and $1, $999, $1,000, $1,001 above it; investment income at the reduction edges and enough to
+// make W negative; counts above 14; low pay (Z below W) and Method 3 pay; paychecks 12, 24, 26, 27, 52, 53 and an
+// uncovered count; New Jersey jobs at a New Jersey home with own and other wages at each chart edge, with and without
+// 401(k), own wages above $232,500, $260,000 and $454,000; joint couples with two NJ-W4s. Own seed NN_SEED + 2.
+const NN_STATE_AGES = [0, 3, 8, 12, 13, 14, 16, 17, 18, 22];
+const NN_STATE_PK = ['12', '24', '26', '26', '27', '52', '53', 'other'];
+const NN_STATE_STD = { joint: 16050, single: 8000, hoh: 11200, separate: 8000 };
+const NN_STATE_EDGES = [10000, 10000.01, 10000.99, 10001, 90000, 90000.01];
+// Steers mortgageInterest so the engine's ny_deduction (return 0) lands on the target while it itemizes; false when it
+// does not land (the household is kept as drawn, its label says the target).
+function nnSteerDeduction(inp, target) {
+  const sh = inp.allocation && inp.allocation.mortgageShareA;
+  const f = inp.filingStatus === 'separate' ? (typeof sh === 'number' ? sh : 0.5) : 1;
+  if (!(f > 0)) return false;
+  inp.mortgageInterest = target / f;
+  for (let k = 0; k < 4; k++) {
+    let r;
+    try { r = E.computeTaxes(clone(inp)); } catch (e) { return false; }
+    const v = nnValuesOf(inp, r, 0);
+    if (!v || !v.ny_itemizes) return false;
+    const d = Math.round(target * 100) - Math.round(v.ny_deduction * 100);
+    if (d === 0) return true;
+    const m = Math.round(Number(inp.mortgageInterest) * 100 + d / f) / 100;
+    if (m < 0) return false;
+    inp.mortgageInterest = m;
+  }
+  return false;
+}
+function nnState(R) {
+  const out = [];
+  const deps = n => Array.from({ length: n }, () => kid(R.pick(NN_STATE_AGES), R.chance(0.15)));
+  const claim = (inp, how) => (inp.dependents || []).forEach((d, k) => { d.claimedBy = how === 'mixed' ? k % 2 : how; });
+  const push = (label, o, tweak) => nnPush(out, R, 'nynew-state', label,
+    Object.assign({ clean: false, route: ['both', 'both'], paychecks: [R.pick(NN_STATE_PK), R.pick(NN_STATE_PK)] }, o), null, tweak);
+  // 1. New York jobs at every home and status: dependents, child care and pay that give or do not give each credit
+  for (const st of NP_STATUSES) for (const home of NP_HOMES) for (let k = 0; k < 14; k++) {
+    const n = R.int(st === 'hoh' ? 1 : 0, 8), dl = deps(n), care = R.pick([0, 0, 1500, 6000, 12000]);
+    const low = k % 3 === 0, jobs = [R.pick(['NY', 'NY', 'NYY']), nxOne(st) ? 'none' : R.pick(['NY', 'NYY', 'NJ', 'none'])];
+    const sal = [low ? R.int(8000, 45000) : R.int(45000, 260000), jobs[1] === 'none' ? 0 : low ? R.int(5000, 40000) : R.int(20000, 200000)];
+    push(`credits ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} ${n} dependents ages ${dl.map(d => d.age).join(',')} care ${care} #${k}`,
+      { status: st, home, jobs, salaries: sal }, inp => { inp.dependents = clone(dl); inp.childcare = care; if (st === 'separate') claim(inp, R.pick([0, 1, 'mixed'])); });
+  }
+  // 2. itemizing: ny_deduction at the worksheet table amount + 0, $1, $999, $1,000, $1,001 (steered by mortgage interest)
+  for (const st of NP_STATUSES) for (const d of [0, 1, 999, 1000, 1001, 7000]) for (let k = 0; k < 4; k++) {
+    const home = R.pick(NP_HOMES), jobs = [R.pick(['NY', 'NYY']), nxOne(st) ? 'none' : R.pick(['NY', 'NJ', 'none'])];
+    const sal = [R.int(60000, 220000), jobs[1] === 'none' ? 0 : R.int(20000, 150000)], dl = deps(R.int(st === 'hoh' ? 1 : 0, 3));
+    push(`itemizing ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} ny_deduction table + ${d} #${k}`, { status: st, home, jobs, salaries: sal }, inp => {
+      inp.dependents = clone(dl);
+      if (st === 'separate') { claim(inp, 0); inp.allocation = { investmentShareA: 0.5, propertyTaxShareA: 1, mortgageShareA: 1, donationShareA: 1 }; }
+      inp.propertyTax = R.int(2000, 9000); inp.donations = R.int(0, 3000); inp.mortgageInterest = R.int(5000, 20000);
+      nnSteerDeduction(inp, NN_STATE_STD[st] + d);
+    });
+  }
+  // 3. investment income at the reduction edges ($0, $1,000, $1,000.01, $1,999.99, $2,000) and enough to make W negative
+  for (const st of NP_STATUSES) for (const q of [0, 1000, 1000.01, 1999.99, 2000, 25000]) for (let k = 0; k < 3; k++) {
+    const home = R.pick(NP_HOMES), jobs = [R.pick(['NY', 'NYY']), nxOne(st) ? 'none' : R.pick(['NY', 'NJ', 'none'])];
+    const sal = [R.int(30000, 180000), jobs[1] === 'none' ? 0 : R.int(20000, 120000)], dl = deps(R.int(st === 'hoh' ? 1 : 0, 4));
+    const kind = R.pick(['interest', 'ordDividends', 'stGains', 'ltGains', 'split']);
+    push(`nonwage ${st} ${home} ${jobs.join('/')} ${kind} ${q} #${k}`, { status: st, home, jobs, salaries: sal }, inp => {
+      inp.dependents = clone(dl); inp.interest = 0;
+      if (kind === 'split') { inp.interest = Math.round(q * 40) / 100; inp.ordDividends = Math.round((q - inp.interest) * 100) / 100; inp.qualDividends = inp.ordDividends; }
+      else inp[kind] = q;
+      if (st === 'separate') { claim(inp, 'mixed'); inp.allocation = { investmentShareA: k === 0 ? 1 : k === 1 ? 0 : 0.5 }; }
+    });
+  }
+  // 4. counts above 14 and Z below W: many dependents, large itemized deductions, low and high pay
+  for (const st of NP_STATUSES) for (let k = 0; k < 12; k++) {
+    const home = R.pick(NP_HOMES), jobs = [R.pick(['NY', 'NYY']), nxOne(st) ? 'none' : R.pick(['NY', 'NJ', 'none'])];
+    const low = k % 2 === 0, sal = [low ? R.int(6000, 25000) : R.int(120000, 400000), jobs[1] === 'none' ? 0 : R.int(5000, 60000)];
+    const dl = deps(R.int(4, 8));
+    push(`many ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} ${dl.length} dependents #${k}`, { status: st, home, jobs, salaries: sal }, inp => {
+      inp.dependents = clone(dl); inp.childcare = R.pick([0, 6000, 12000]);
+      inp.propertyTax = R.int(8000, 30000); inp.mortgageInterest = R.int(10000, 60000); inp.donations = R.int(0, 10000);
+      if (st === 'separate') { claim(inp, 0); inp.allocation = { propertyTaxShareA: 1, mortgageShareA: 1, donationShareA: 1 }; }
+    });
+  }
+  // 5. Method 3 pay (above the New York State Method 3 threshold) and every paycheck count with an uncovered one
+  for (const st of NP_STATUSES) for (const pk of ['12', '24', '26', '27', '52', '53', 'other', 'blank']) for (let k = 0; k < 2; k++) {
+    const home = R.pick(NP_HOMES), jobs = [R.pick(['NY', 'NYY']), nxOne(st) ? 'none' : R.pick(['NY', 'NJ'])];
+    const sal = [k === 0 ? R.int(1100000, 6000000) : R.int(40000, 150000), jobs[1] === 'none' ? 0 : R.int(30000, 200000)], dl = deps(R.int(st === 'hoh' ? 1 : 0, 6));
+    push(`paychecks ${pk} ${st} ${home} ${jobs.join('/')} pay ${sal.join('/')} #${k}`, { status: st, home, jobs, salaries: sal, paychecks: [pk, R.pick(NN_STATE_PK)] }, inp => {
+      inp.dependents = clone(dl); if (st === 'separate') claim(inp, R.pick([0, 1]));
+    });
+  }
+  // 6. New Jersey jobs at a New Jersey home (box 2 joint, box 4 head of household): chart edges, 401(k), high own wages
+  const njPair = (label, st, sal, k401, two) => push(`letter ${label} ${st} pay ${sal.join('/')}${k401.some(v => v) ? ` 401(k) ${k401.join('/')}` : ''}`,
+    { status: st, home: 'NJ', jobs: ['NJ', st === 'hoh' ? 'none' : two ? 'NJ' : R.pick(['NY', 'NYY', 'none'])], salaries: sal, paychecks: [R.pick(NN_STATE_PK.slice(0, 6)), R.pick(NN_STATE_PK.slice(0, 6))] },
+    inp => { inp.dependents = clone(deps(R.int(st === 'hoh' ? 1 : 0, 3))); k401.forEach((v, i) => { if (v) inp.spouses[i].k401 = v; }); });
+  for (const own of NN_STATE_EDGES) for (const oth of NN_STATE_EDGES) njPair('edges', 'joint', [own, oth], [0, 0], true);
+  for (const e of NN_STATE_EDGES) { njPair('edge own', 'joint', [e, R.int(20000, 300000)], [0, 0], R.chance(0.5)); njPair('edge other', 'joint', [R.int(20000, 300000), e], [0, 0], true); }
+  for (let k = 0; k < 40; k++) {
+    const own = R.pick([232500, 232501, 260000, 260001, 454000, 454001, R.int(232500, 700000)]), oth = R.pick([R.int(10001, 20000), R.int(20001, 30000), R.int(30001, 90000), R.int(90001, 300000), R.int(1, 10000)]);
+    njPair('high own', 'joint', k % 2 ? [own, oth] : [oth, own], [0, 0], k % 4 !== 3);
+  }
+  for (let k = 0; k < 40; k++) {
+    const a = R.int(15000, 120000), b = R.int(15000, 120000);
+    njPair('401(k) readings', 'joint', [a, b], [R.pick([0, 1000, 5000, 10000, R.odd(1, 20000)]), R.pick([0, 2000, R.odd(1, 15000)])], true);
+  }
+  for (let k = 0; k < 24; k++) njPair('two NJ-W4s', 'joint', [R.int(10001, 500000), R.int(10001, 500000)], [0, 0], true);
+  for (let k = 0; k < 12; k++) njPair('head of household', 'hoh', [R.pick([R.int(10001, 600000), 300000, 15000]), 0], [0, 0], false);
+  return out;
+}
+// nynew-state-cases: the worked cases N12 to N19 of 21.11 (2027, 26 paychecks, plain entries, otherStateTax "no").
+function nnStateCases() {
+  const out = [];
+  const W4 = st => ({ status: st, step2: false, step3: 0, step4a: 0, step4b: 0, step4c: 0 });
+  const one = (label, status, home, people, dl, extra, itSep) => {
+    const x = base(2027, Object.assign({ spouses: people.map(([ws, s]) => spouse(ws, s)), dependents: dl }, extra || {}));
+    x.filingStatus = status; x.home = home;
+    x.options.ny2026CharityUsesFederalFloor = false;     // what the page sends (section 2 Options); the cases use it
+    x.spouses.forEach(sp => { delete sp.withheld; });
+    npPeople(status).forEach(i => {
+      const sp = x.spouses[i];
+      if (!npWorking(sp)) return;
+      const ny = sp.nextYear = { priorSalary: sp.salary, paychecks: 26, w4: W4(NN_W4_STATUS[status]) };
+      if (sp.workState === 'NY') {
+        const t = {}, s = status === 'separate' ? itSep : NN_IT_STATUS[status];
+        if (s) t.status = s;
+        t.line1 = 0; if (home === 'NYC') t.line2 = 0; t.line3 = 0; if (home === 'NYC') t.line4 = 0; if (home === 'Yonkers') t.line5 = 0;
+        ny.it2104 = t;
+      } else ny.njw4 = { filingBox: NN_NJ_BOX[status], line4: 0, line5: 0 };
+      if (npHasOptional(home, sp)) ny.otherStateTax = 'no';
+    });
+    out.push({ set: 'nynew-state-cases', label, input: x });
+  };
+  const kids = (...ages) => ages.map(a => kid(a));
+  one('spec 21.11 case N12', 'single', 'NJ', [['NY', 120000], ['none', 0]], []);
+  one('spec 21.11 case N13', 'joint', 'NJ', [['NY', 150000], ['NJ', 60000]], kids(5, 10), { propertyTax: 14000, mortgageInterest: 22000, donations: 3000, childcare: 6000 });
+  one('spec 21.11 case N14', 'joint', 'NJ', [['NJ', 300000], ['NJ', 15000]], kids(8));
+  one('spec 21.11 case N15', 'joint', 'NYC', [['NY', 95000], ['none', 0]], kids(2, 8), { childcare: 10000 });
+  one('spec 21.11 case N16', 'hoh', 'Yonkers', [['NY', 60000], ['none', 0]], kids(6), { childcare: 5000 });
+  { const d = kids(7); d[0].claimedBy = 0; one('spec 21.11 case N17', 'separate', 'NY', [['NY', 100000], ['NY', 50000]], d, null, 'married'); }
+  one('spec 21.11 case N18', 'joint', 'NY', [['NY', 130000], ['NJ', 50000]], [], { interest: 3500 });
+  one('spec 21.11 case N19', 'joint', 'NJ', [['NY', 180000], ['NY', 90000]], kids(3, 9, 12), { childcare: 12000, propertyTax: 16000, mortgageInterest: 30000 });
+  return out;
+}
 function nyNewSets() {
   const R = rng(NN_SEED);
-  const all = [].concat(nnCases(), nnGrid(R), nnPair(R, 2400), nnEdge(R, 1200), nnFuzz(R, 3000), nnDep(R), nnCredit(rng(NN_SEED + 1)));
-  // Form W-4 Step 3 of the plain form from the engine's call 0 (21.3.1, 21.10); run.js rebuilds it for each build
-  all.forEach(s => { s.input = nnEngineStep3(s.input); });
+  const all = [].concat(nnCases(), nnGrid(R), nnPair(R, 2400), nnEdge(R, 1200), nnFuzz(R, 3000), nnDep(R), nnCredit(rng(NN_SEED + 1)),
+    nnStateCases(), nnState(rng(NN_SEED + 2)));
+  // Form W-4 Step 3 of the plain form from the engine's call 0 (21.3.1, 21.10), then IT-2104 lines 1 and 2 and the NJ-W4
+  // letter (21.3.3, 21.3.4, State allowances 1 to 6) from the engine's calls; run.js rebuilds both for each build
+  all.forEach(s => { s.input = nnEngineState(nnEngineStep3(s.input)); });
   return all;
 }
 
@@ -3574,7 +3952,8 @@ function generate(opts) {
   return all;
 }
 
-module.exports = { generate, base, spouse, kid, NJ_LOW_T, nnStep3, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnW4People, nnSearchInit, nnSearchRun };
+module.exports = { generate, base, spouse, kid, NJ_LOW_T, nnStep3, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnW4People, nnSearchInit, nnSearchRun,
+  nnSP, nnStateReset, nnStateInit, nnStateRun, nnFillState, nnStateCell, nnValuesOf };
 
 if (require.main === module) {
   // CLI: scenarios.json = JSON array of contract inputs (what ref.py reads on stdin);

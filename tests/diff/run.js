@@ -23,7 +23,8 @@ if (require.main === module && !process.execArgv.some(a => a.startsWith('--max-o
   process.exit(r.status === null ? 1 : r.status);
 }
 const E = require('../../src/engine.js');
-const { generate, NJ_LOW_T, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnSearchInit, nnSearchRun } = require('./gen.js');
+const { generate, NJ_LOW_T, nnStep3NeedsCall0, nnFillStep3, nnCall0, nnG, nnSearchInit, nnSearchRun,
+  nnSP, nnStateReset, nnStateInit, nnStateRun, nnFillState, nnStateCell } = require('./gen.js');
 const DIAG = require('./diagnoses.js');
 
 // Every file this harness writes goes next to run.js, whatever the working directory (realpath: no symlinked copy).
@@ -196,10 +197,11 @@ function shardMain() {
       return res;
     };
     const e0 = recE('new forms call 0')(C0.map(v => v.input)), r0 = recR('new forms call 0')(C0.map(v => v.input));
-    const refW4 = {};
-    runReference(NF_PARAMS.map(x => x.ref), 'reference parameters').forEach((x, k) => { const pth = NF_PARAMS[k].path; if (pth[1] === 'paycheck') refW4[pth[0]] = x.missing ? undefined : x.value; });
+    const { refW4, refSP } = nfRefData(NF_PARAMS.map(x => x.ref).length ? runReference(NF_PARAMS.map(x => x.ref), 'reference parameters') : []);
     nfStep3Side(ownScen, C0, e0, y => nnG(E.PARAMS, y), recE('new forms Step 3 probes'));
     nfStep3Side(ownScen, C0, r0, y => refW4[y], recR('new forms Step 3 probes'));
+    nfStateSide(ownScen, y => nnSP(E.PARAMS, y), recE('new forms state probes'));
+    nfStateSide(ownScen, y => refSP[y], recR('new forms state probes'));
   }
   // Reference: the scenarios and the reruns.
   const refGroups = [['reference', mine.map((s, j) => ({ key: `b:${idx[j]}:${inputKey(s.input)}`, input: s.input }))],
@@ -3001,7 +3003,36 @@ function nfStep3Side(scen, C0, c0res, Gof, runBatch) {
 }
 // 21.3.2 and 18.10.10: the data both builds gain (New forms 16), compared value for value: the engine's from E.PARAMS,
 // the reference's through ref_runner.py ({"__params__": path}); a key a build does not have reads { missing: true }.
-const NF_PARAMS = [2025, 2026, 2027].flatMap(y => [[y, 'paycheck', 'fed', 'w4Step3'], [y, 'provisionalItems']]).map(p => ({ path: p, ref: { __params__: p } }));
+const NF_PARAMS = [2025, 2026, 2027].flatMap(y => [[y, 'paycheck', 'fed', 'w4Step3'], [y, 'provisionalItems'],
+  [y, 'paycheck', 'ny', 'it2104Worksheet'], [y, 'paycheck', 'nj', 'wageChart'], [y, 'paycheck', 'nys', 'tableC'], [y, 'paycheck', 'nyc', 'tableC']])
+  .map(p => ({ path: p, ref: { __params__: p } }));
+// The reference's data by year from its NF_PARAMS results (in NF_PARAMS order): w4Step3 (21.3.2) and the state search's
+// worksheet, wage chart and table C values (21.3.5, 19.11.2), shaped as gen.js nnSP shapes the engine's.
+function nfRefData(rows) {
+  const refW4 = {}, raw = {}, refSP = {};
+  rows.forEach((x, k) => {
+    const pth = NF_PARAMS[k].path, v = x && !x.missing ? x.value : undefined;
+    if (pth[1] !== 'paycheck') return;
+    if (pth[2] === 'fed') refW4[pth[0]] = v;
+    else (raw[pth[0]] = raw[pth[0]] || {})[pth[2]] = v;
+  });
+  Object.entries(raw).forEach(([y, o]) => {
+    if (o.ny && o.nj && o.nys && o.nyc) refSP[y] = { W: o.ny, H: o.nj, C1: o.nys, C2: o.nyc };
+  });
+  return { refW4, refSP };
+}
+// 21.3.3 and 21.3.4 for one build (State allowances 1 to 6): its own data (Sof(year)) and its own calls on X'_0 (every
+// allowance 0, no letter; runBatch: inputs -> results, one call per round, every household together). Returns a Map from
+// scenario index to the machine of gen.js nnStateInit, run with the checks' extra probes at Z + 1.
+function nfStateSide(scen, Sof, runBatch) {
+  const states = new Map();
+  scen.forEach((s, i) => {
+    if (!isNyNewSet(s.set)) return;
+    try { states.set(i, nnStateInit(nnStateReset(s.input), Sof(s.input.year), true)); } catch (e) { states.set(i, { error: String(e.message || e), done: false }); }
+  });
+  nnStateRun([...states.values()].filter(st => st.phase), runBatch);
+  return states;
+}
 const nfSelected = () => !SET_FILTER || SET_FILTER.some(p => 'nynew-'.startsWith(p) || p.startsWith('nynew'));
 function nfEngineParam(p) {
   let x = E.PARAMS;
@@ -3107,6 +3138,68 @@ const NF_CASES = {
     c2: {}
   }
 };
+const nnBriefTxt = t => (t ? `${t.status}/${t.reason} ${t.balance}` : 'missing');
+// Worked cases N12 to N19 of 21.11 (State allowances 1 to 6): the written boxes per person, per return the worksheet
+// lines 6 to 18, q, W1, W2, carrier and Z1, Z2, call 1 amounts (paths under nextYearPlan), the call on X'_0 ("base") and
+// the probes the case prints ([line, count, tax, balance] on return 0).
+const NS_CASES = {
+  'spec 21.11 case N12': { boxes: [{ line1: 0 }, undefined],
+    ws: { 0: { L: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], q: 0, W1: 0, W2: null, carrier: 0, Z1: 120 } },
+    c1: { 'returns[0].ny.balance': -99, 'returns[0].ny.status': 'OVER_WITHHELD', 'returns[0].ny.reason': 'NO_EXTRA_ON_FORM' } },
+  'spec 21.11 case N13': { boxes: [{ line1: 15 }, { rate: null }],
+    ws: { 0: { L: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 21], q: 0, W1: 23, W2: null, carrier: 0, Z1: 150 } },
+    c1: { 'returns[0].ny.balance': -36, 'returns[0].ny.status': 'OVER_WITHHELD', 'returns[0].ny.reason': 'NO_EXTRA_ON_FORM', 'returns[0].nj.balance': 1141 },
+    base: { 'returns[0].nj.balance': 1141 }, probes: [['line1', 23, 'ny', 522], ['line1', 16, 'ny', 34], ['line1', 15, 'ny', -36]] },
+  'spec 21.11 case N14': { boxes: [{ rate: 'C' }, { rate: null }],
+    ws: { 0: { L: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], q: 0, W1: 1, W2: null, carrier: null } },
+    c1: { 'returns[0].nj.balance': -755, 'returns[0].nj.status': 'OVER_WITHHELD', 'returns[0].nj.reason': 'NO_EXTRA_ON_FORM' },
+    base: { 'returns[0].nj.balance': -1035 }, letters: [[{ 0: 'C' }, -755], [{ 1: 'C' }, -1035], [{ 0: 'C', 1: 'C' }, -755]] },
+  'spec 21.11 case N15': { boxes: [{ line1: 7, line2: 2 }, undefined],
+    ws: { 0: { L: [2, 0, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0], q: 0, W1: 7, W2: 2, carrier: 0, Z1: 95, Z2: 95 } },
+    c1: { 'returns[0].ny.balance': -1831, 'returns[0].nyc.balance': -927 },
+    base: { 'returns[0].ny.balance': -2234, 'returns[0].nyc.balance': -1012 } },
+  'spec 21.11 case N16': { boxes: [{ line1: 9 }, undefined],
+    ws: { 0: { L: [1, 0, 0, 0, 3, 0, 3, 0, 0, 2, 0, 0, 0], q: 0, W1: 9, W2: null, carrier: 0, Z1: 60 } },
+    c1: { 'returns[0].ny.balance': -1672, 'returns[0].yonkers.balance': -280 },
+    base: { 'returns[0].ny.balance': -2150, 'returns[0].yonkers.balance': -360 } },
+  'spec 21.11 case N17': { boxes: [{ line1: 1 }, { line1: 0 }],
+    ws: { 0: { L: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], q: 0, W1: 1, W2: null, carrier: 0, Z1: 100 },
+      1: { L: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], q: 0, W1: 0, W2: null, carrier: 1 } },
+    c1: { 'returns[0].ny.balance': -2, 'returns[1].ny.balance': 0, 'returns[1].ny.status': 'BALANCED' },
+    base: { 'returns[0].ny.balance': -60 } },
+  'spec 21.11 case N18': { boxes: [{ line1: 0 }, { rate: null }],
+    ws: { 0: { L: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], q: 350000, W1: 0, W2: null, carrier: 0 } },
+    c1: { 'returns[0].ny.balance': 458, 'returns[0].ny.status': 'INCREASE', 'returns[0].nj.balance': 1139 } },
+  'spec 21.11 case N19': { boxes: [{ line1: 13 }, { line1: 0 }],
+    ws: { 0: { L: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18], q: 0, W1: 21, W2: null, carrier: 0, Z1: 180 } },
+    c1: { 'returns[0].ny.balance': -47, 'returns[0].ny.status': 'OVER_WITHHELD', 'returns[0].ny.reason': 'NO_EXTRA_ON_FORM' },
+    probes: [['line1', 21, 'ny', 523], ['line1', 14, 'ny', 32], ['line1', 13, 'ny', -47]] }
+};
+function nsCaseCheck(want, st, b1) {
+  const bad = [];
+  let n = 0;
+  const eq = (what, got, w) => { n++; if (!util.isDeepStrictEqual(got, w)) bad.push(`${what} ${JSON.stringify(got)} (want ${JSON.stringify(w)})`); };
+  if (!st || !st.done) return { n: 1, bad: [`search ${st && st.error ? st.error : 'not done'}`] };
+  eq('boxes', st.boxes, want.boxes);
+  Object.entries(want.ws).forEach(([r, w]) => {
+    const o = st.info[+r];
+    eq(`return ${r} lines 6 to 18`, o && o.L ? [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(k => o.L[k]) : null, w.L);
+    eq(`return ${r} q, W1, W2, carrier`, o ? [o.q, o.W1, o.W2, o.carrier] : null, [w.q, w.W1, w.W2, w.carrier]);
+    if (w.Z1 !== undefined) eq(`return ${r} Z1`, o && o.Z ? o.Z.Z1 : null, w.Z1);
+    if (w.Z2 !== undefined) eq(`return ${r} Z2`, o && o.Z ? o.Z.Z2 : null, w.Z2);
+  });
+  Object.entries(want.c1 || {}).forEach(([p, w]) => eq(`call 1 ${p}`, npGet(b1, `${NP_KEY}.${p}`), w));
+  Object.entries(want.base || {}).forEach(([p, w]) => eq(`X'_0 ${p}`, npGet(st.base, `${NP_KEY}.${p}`), w));
+  (want.probes || []).forEach(([line, a, j, w]) => {
+    const sc = st.scans.find(q => q.r === 0 && q.line === line), pr = sc && sc.probes[a];
+    eq(`probe ${line} ${a} ${j}`, pr && pr[j] ? pr[j].balance : null, w);
+  });
+  (want.letters || []).forEach(([c, w]) => {
+    const o = st.info[0], cb = o && o.nj && o.nj.combos.find(q => [0, 1].every(p => (q.letters[p] || null) === (c[p] || null)));
+    eq(`letters ${JSON.stringify(c)}`, cb ? cb.res.balance : null, w);
+  });
+  return { n, bad };
+}
 function nfPick(x, ks) {
   const o = {};
   ks.forEach(k => {
@@ -3130,8 +3223,10 @@ function nfSection(scen, eng, ref, mism) {
   const built = new Set(V.map(v => v.i));
   const G = {}, R = {}, COV = {}, c2m = [];
   let n = 0, a1 = 0, a2 = 0, notBuilt = 0;
-  const KINDS = ['NY10-step3', 'NY10-box', 'NY10-1', 'NY10-2', 'NY10-3', 'NY10-4', 'NY10-5', 'NY10-6', 'NY10-7', 'NY10-8', 'NY10-9'];
-  const STEP3_KINDS = ['NY10-step3', 'NY10-6', 'NY10-7', 'NY10-8', 'NY10-9'];   // noted per household above, not per call 2
+  const KINDS = ['NY10-step3', 'NY10-box', 'NY10-1', 'NY10-2', 'NY10-3', 'NY10-4', 'NY10-5', 'NY10-6', 'NY10-7', 'NY10-8', 'NY10-9',
+    'NY10-state', 'NY10-10', 'NY10-11', 'NY10-12', 'NY10-13', 'NY10-14', 'NY10-15'];
+  const STEP3_KINDS = ['NY10-step3', 'NY10-6', 'NY10-7', 'NY10-8', 'NY10-9',      // noted per household above, not per call 2
+    'NY10-state', 'NY10-10', 'NY10-11', 'NY10-12', 'NY10-13', 'NY10-14', 'NY10-15'];
   const note = (side, kind, ok, s, info) => {
     const o = R[`${side}|${kind}`] = R[`${side}|${kind}`] || { n: 0, fail: 0, skipped: 0, first: null, smallest: null, causes: {} };
     if (ok === null) { o.skipped++; return; }
@@ -3147,8 +3242,7 @@ function nfSection(scen, eng, ref, mism) {
   // Form W-4 Step 3 (21.3.1 steps 1 to 11): each build's own call 0, its own w4Step3 and its own probe calls give its own
   // call 1, which must be the scenario's input (NY10-step3); items 6 to 9 of 21.10 check what the search returned.
   const PRM = nfSelected() ? nfParamRows() : [];
-  const refW4 = {};
-  PRM.forEach(x => { if (x.path[1] === 'paycheck') refW4[x.path[0]] = x.r.missing ? undefined : x.r.value; });
+  const { refW4, refSP } = nfRefData(PRM.map(x => x.r));
   const C0 = nfCall0Cases(scen);
   const e0 = C0.map(v => rerunEngine(v.input, 'new forms call 0'));
   const r0 = C0.length ? referenceResults(C0.map(v => v.input), 'new forms call 0') : [];
@@ -3156,7 +3250,13 @@ function nfSection(scen, eng, ref, mism) {
     engine: nfStep3Side(scen, C0, e0, y => nnG(E.PARAMS, y), xs => xs.map(x => rerunEngine(x, 'new forms Step 3 probe'))),
     reference: nfStep3Side(scen, C0, r0, y => refW4[y], xs => (xs.length ? referenceResults(xs, 'new forms Step 3 probe') : []))
   };
+  // IT-2104 lines 1 and 2 and the NJ-W4 letter (21.3.3, 21.3.4): each build's own data and its own calls on X'_0
+  const SST = {
+    engine: nfStateSide(scen, y => nnSP(E.PARAMS, y), xs => xs.map(x => rerunEngine(x, 'new forms state probe'))),
+    reference: nfStateSide(scen, y => refSP[y], xs => (xs.length ? referenceResults(xs, 'new forms state probe') : []))
+  };
   const step3Bad = { engine: new Set(), reference: new Set() }, S3INFO = new Map(), PROBES = { engine: 0, reference: 0 };
+  const SPROBES = { engine: 0, reference: 0 };
   const isKept = t => t.status === 'BALANCED' || (t.status === 'OVER_WITHHELD' && t.reason === 'NO_EXTRA_ON_FORM');
   const fedBrief = t => (t ? { route: t.route, status: t.status, reason: t.reason, balance: t.balance } : null);
   scen.forEach((s, i) => {
@@ -3248,6 +3348,111 @@ function nfSection(scen, eng, ref, mism) {
       const t = e1[NP_KEY].returns[o.r] && e1[NP_KEY].returns[o.r].fed, one = st !== 'joint' || [0, 1].filter(j => npWorkingIn(s.input, j)).length === 1;
       if (o.A > 0 && one && t && t.route === 'EXACT' && t.projected === 0) cov('Step 3 takes the federal amount before Step 4(c) to 0');
     });
+  });
+  // 21.10 items 10 to 15 (State allowances 1 to 6), each build on its own search; NY10-state: its boxes give exactly the
+  // scenario's call 1 input (as NY10-step3 for Step 3)
+  const stateOk = { engine: new Set(), reference: new Set() };
+  const nLetters = c => Object.values(c.letters).filter(v => v).length;
+  const better = (a, b) => (a.res.balance - b.res.balance) || (nLetters(b) - nLetters(a)) || ((b.letters[1] ? 1 : 0) - (a.letters[1] ? 1 : 0));   // > 0: a wins (21.3.4 step 22)
+  scen.forEach((s, i) => {
+    if (!isNyNewSet(s.set)) return;
+    const home = homeOf(s.input), stt = statusOf(s.input);
+    for (const side of ['engine', 'reference']) {
+      const st = SST[side].get(i);
+      SPROBES[side] += st.calls || 0;
+      if (st.error || !st.done) { note(side, 'NY10-state', false, s, { cause: `rule threw: ${String(st.error).replace(/\d+/g, 'n')}` }); continue; }
+      const ok = util.isDeepStrictEqual(nnFillState(nnStateReset(s.input), st.boxes), s.input);
+      if (ok) stateOk[side].add(i);
+      note(side, 'NY10-state', ok, s, ok ? null : { cause: 'state boxes differ from the scenario', boxes: st.boxes });
+    }
+    // items 10 and 15: both builds give the same worksheet count, carrier and Z, and the same boxes
+    const se = SST.engine.get(i), sr = SST.reference.get(i);
+    if (!se.done || !sr.done) ['engine', 'reference'].forEach(side => { note(side, 'NY10-10', null, s); note(side, 'NY10-15', null, s); });
+    else {
+      const sum = st => st.info.map(o => ({ r: o.r, W1: o.W1, W2: o.W2, carrier: o.carrier, Z1: o.Z ? o.Z.Z1 : null, Z2: o.Z ? o.Z.Z2 : null }));
+      const ok10 = util.isDeepStrictEqual(sum(se), sum(sr)), ok15 = util.isDeepStrictEqual(se.boxes, sr.boxes);
+      ['engine', 'reference'].forEach(side => {
+        note(side, 'NY10-10', ok10, s, ok10 ? null : { cause: 'worksheet count, carrier or Z differs between the builds', boxes: { engine: sum(se), reference: sum(sr) } });
+        note(side, 'NY10-15', ok15, s, ok15 ? null : { cause: 'boxes differ between the builds', boxes: { engine: se.boxes, reference: sr.boxes } });
+      });
+    }
+    // items 11 to 14 on each build's own search and its own call 1
+    for (const side of ['engine', 'reference']) {
+      const st = SST[side].get(i), b1 = side === 'engine' ? eng[i] : ref[i];
+      if (!st.done || !stateOk[side].has(i) || !b1 || b1.error || !hasNp(b1)) { ['NY10-11', 'NY10-12', 'NY10-13', 'NY10-14'].forEach(kd => note(side, kd, null, s)); continue; }
+      let f11 = null, f12 = null, f13 = null, f14 = null, any12 = false, any13 = false, any14 = false;
+      const tax1 = (r, j) => b1[NP_KEY].returns[r] && b1[NP_KEY].returns[r][j];
+      const carriers = new Set(st.info.map(o => o.carrier).filter(c => c !== null));
+      st.boxes.forEach((b, p) => { if (b && !carriers.has(p) && ((b.line1 !== undefined && b.line1 !== 0) || (b.line2 !== undefined && b.line2 !== 0))) f11 = f11 || { cause: 'allowances on a form that does not carry the count', boxes: st.boxes }; });
+      st.info.forEach(o => {
+        const at = { tax: `returns[${o.r}]`, boxes: { W1: o.W1, W2: o.W2, Z: o.Z, n1: o.n1, n2: o.n2, routes: o.routes, L: o.L, q: o.q } };
+        // 11. within the limit; 0 when the tax is not on route EXACT in the call on X'_0
+        const m1 = o.Z ? Math.min(o.W1, o.Z.Z1) : 0, m2 = o.Z && o.W2 !== null ? Math.min(o.W2, o.Z.Z2) : 0;
+        const ex1 = o.routes.ny === 'EXACT' && (home !== 'Yonkers' || o.routes.yonkers === 'EXACT');
+        if (!f11 && !(o.n1 >= 0 && o.n1 <= m1)) f11 = Object.assign({ cause: 'n1 outside 0..min(W1, Z1)' }, at);
+        if (!f11 && o.n2 !== null && !(o.n2 >= 0 && o.n2 <= m2)) f11 = Object.assign({ cause: 'n2 outside 0..min(W2, Z2)' }, at);
+        if (!f11 && o.n1 > 0 && !ex1) f11 = Object.assign({ cause: 'n1 above 0 off route EXACT' }, at);
+        if (!f11 && o.n2 > 0 && o.routes.nyc !== 'EXACT') f11 = Object.assign({ cause: 'n2 above 0 off route EXACT' }, at);
+        // 12. no tax to pay in call 1 with the boxes written
+        const kept = t => t && typeof t.balance === 'number' && t.balance <= 0 && (t.status === 'BALANCED' || (t.status === 'OVER_WITHHELD' && t.reason === 'NO_EXTRA_ON_FORM'));
+        if (o.n1 > 0) {
+          any12 = true;
+          if (!f12 && !kept(tax1(o.r, 'ny'))) f12 = Object.assign({ cause: `n1 > 0 with call 1 New York State ${nnBriefTxt(tax1(o.r, 'ny'))}` }, at);
+          if (!f12 && home === 'Yonkers' && !kept(tax1(o.r, 'yonkers'))) f12 = Object.assign({ cause: `n1 > 0 with call 1 Yonkers ${nnBriefTxt(tax1(o.r, 'yonkers'))}` }, at);
+        }
+        if (o.n2 > 0) { any12 = true; if (!f12 && !kept(tax1(o.r, 'nyc'))) f12 = Object.assign({ cause: `n2 > 0 with call 1 New York City ${nnBriefTxt(tax1(o.r, 'nyc'))}` }, at); }
+        // 13. the largest: n = min(W, Z) or the probe at n + 1 leaves tax to pay; Z + 1 gives Z's balances
+        st.scans.filter(sc => sc.r === o.r).forEach(sc => {
+          any13 = true;
+          const bal = p => Object.values(p || {}).filter(Boolean).map(t => t.balance);
+          if (!sc.none && !(bal(sc.probes[sc.n]).length && bal(sc.probes[sc.n]).every(b => b <= 0))) f13 = f13 || Object.assign({ cause: `${sc.line} written count leaves tax to pay` }, at);
+          if (sc.n < sc.top) {
+            const p = sc.probes[sc.n + 1];
+            if (!p) f13 = f13 || Object.assign({ cause: `${sc.line} count + 1 not probed` }, at);
+            else if (bal(p).every(b => b <= 0)) f13 = f13 || Object.assign({ cause: `${sc.line} count + 1 also leaves no tax to pay` }, at);
+          }
+          const z = st.zp.find(q => q.r === sc.r && q.line === sc.line);
+          if (z && !util.isDeepStrictEqual(bal(z.res), bal(sc.probes[z.v - 1]))) f13 = f13 || Object.assign({ cause: `${sc.line} at Z + 1 differs from Z` }, at, { probes: { atZ: sc.probes[z.v - 1], atZplus1: z.res } });
+        });
+        // 14. the letter
+        if (o.nj) {
+          const x0 = st.x0, letters = o.nj.people.map(p => st.boxes[p] && st.boxes[p].rate);
+          const H = ((side === 'engine' ? nnSP(E.PARAMS, s.input.year) : refSP[s.input.year]) || {}).H;
+          any14 = true;
+          o.nj.people.forEach((p, k) => {
+            const L = letters[k];
+            if (!L) return;
+            if (!f14 && (!H || L !== nnStateCell(x0, p, o.r, H) || L === 'B')) f14 = Object.assign({ cause: 'letter is not the chart cell of both readings' }, at);
+            if (!f14 && (home !== 'NJ' || ![2, 4].includes(x0.spouses[p].nextYear.njw4.filingBox) || o.routes.nj !== 'EXACT')) f14 = Object.assign({ cause: 'letter outside a New Jersey home, box 2 or 4 and route EXACT' }, at);
+            if (!f14 && !(o.nj.blank && o.nj.blank.balance < 0)) f14 = Object.assign({ cause: 'letter while the all-blank balance is 0 or more' }, at);
+          });
+          if (!f14 && o.nj.combos.length) {
+            const chosen = o.nj.combos.find(cb => o.nj.people.every((p, k) => (cb.letters[p] || null) === (letters[k] || null)));
+            if (!chosen) f14 = Object.assign({ cause: 'written letters are not a candidate' }, at);
+            else if (!(chosen.res.balance <= 0)) f14 = Object.assign({ cause: 'written letters leave New Jersey tax to pay' }, at);
+            else if (o.nj.combos.some(cb => cb !== chosen && cb.res.balance <= 0 && better(cb, chosen) > 0)) f14 = Object.assign({ cause: 'another candidate is better (step 22)' }, at, { probes: o.nj.combos.map(cb => [cb.letters, cb.res.balance]) });
+            else if (tax1(o.r, 'nj') && tax1(o.r, 'nj').balance !== chosen.res.balance) f14 = Object.assign({ cause: 'call 1 New Jersey balance differs from the probe of the written letters' }, at);
+          } else if (!f14 && letters.some(v => v)) f14 = Object.assign({ cause: 'letter without candidates' }, at);
+        }
+        if (side === 'engine') {
+          if (o.L) {
+            [8, 10, 11, 12, 13, 15, 18].forEach(k => { if (o.L[k] > 0) cov(`state worksheet line ${k} above 0`); });
+            if (o.R > 0) cov(o.L[19] > 0 && o.W1 === 0 ? 'state nonwage reduction takes W1 to 0' : 'state nonwage reduction');
+          }
+          st.scans.filter(sc => sc.r === o.r).forEach(sc => {
+            const W = sc.line === 'line1' ? o.W1 : o.W2, Z = sc.line === 'line1' ? o.Z.Z1 : o.Z.Z2;
+            cov(`state ${sc.line} ${stt} ${home}: ${sc.none ? 'no count leaves no tax to pay (0)' : sc.n === W && W <= Z ? 'the full worksheet count' : sc.n === Z ? 'stopped at Z (Z below W)' : 'stopped below the smaller of W and Z'}`);
+            if (sc.n > 14) cov(`state ${sc.line} above 14`);
+          });
+          if (o.nj && o.nj.combos.length && Object.values(o.letters).some(v => v)) cov(`state letter ${o.nj.people.map(p => st.boxes[p].rate || '-').join('/')} written from ${o.nj.combos.length} candidates`);
+          else if (o.nj && o.nj.combos.length) cov('state letter candidates, all blank kept');
+        }
+      });
+      note(side, 'NY10-11', !f11, s, f11);
+      if (any12) note(side, 'NY10-12', !f12, s, f12);
+      if (any13) note(side, 'NY10-13', !f13, s, f13);
+      if (any14) note(side, 'NY10-14', !f14, s, f14);
+    }
   });
   scen.forEach((s, i) => {
     if (!isNyNewSet(s.set)) return;
@@ -3346,7 +3551,8 @@ function nfSection(scen, eng, ref, mism) {
   const L = ['## New forms worked out by the page (sets nynew-*, docs/spec.md section 21)', ''];
   L.push(`Seed 20401215, appended after every earlier set. Each household is call 1 of NY10 (21.10): next-year input X' as 20.3 builds it, with every working person's forms at the plain entries of 21.3 for the household's filing status (the harness's own table, gen.js nnPlain): Form W-4 status by the 21.3 column, Step 2(c) not checked, Step 3 by 21.3.1 (each build's own call 0 fed_agi and PARAMS[year].paycheck.fed.w4Step3: per child under 17 and per other dependent on the return when its income is at most the status's limit, on the higher-paid person's form for joint, Spouse 1 on equal pay, each person's own return for separate), Steps 4(a) to 4(c) 0; Form IT-2104 "married" (joint) or "single", lines 1 and 3 at 0, lines 2 and 4 at 0 only at a New York City home, line 5 at 0 only at a Yonkers home; Form NJ-W4 box 2, 1, 4 or 3, no letter, lines 4 and 5 at 0. Married filing separately with a New York job runs three times: IT-2104 status not chosen, "single" and "married". Question 2, the IT-2104.1 percentages, the other-state answer, pay and extraShareA as the nyplan-* sets draw them. Call 2: every non-null write of the engine's call 1 put on the box its line names (21.4 table), dollars with two decimals, nothing else changed; both builds run it. nynew-cases: N1 to N11 of 21.11. nynew-grid: every status x home x job pair x paychecks (12, 24, 26, 27, 52, 53, another count, blank) x pay (same, raise, cut), other-state answer no, yes, blank in turn. nynew-pair: joint couples with both people writing on the same tax, paycheck pairs such as 52 and 12. nynew-edge: pay near 0 and very high, Yonkers job at low pay, paychecks not covered, plan years 2026 and 2025, Question 2 blank. nynew-fuzz: everything random, some past the section 3 limits. nynew-dep: dependents 0 to 8 of ages around 17 (students too) at every status and home; pay at each income limit -$1,000, -$1, at, +$1, +$1,000 for every status; joint equal pay and either spouse paid more; separate with claimedBy on Spouse 1, on Spouse 2, split and missing (default claimant); head of household with children, others or both; low pay with 6 to 8 children (Step 3 above the federal amount before Step 4(c)). nynew-credit (own seed 20401216): income at each status's limit -$1,000, -$1, at, +$1, +$1,000, +$24,000 and far enough above that the credit is gone, one and two earners, plan years 2027 and 2026; joint couples with Additional Medicare taken out above what is owed (Spouse 1 above $200,000, household pay below and above $250,000) and other statuses above $200,000; credits partly refundable at low pay with 3 to 8 dependents; income above the limit from interest with low pay; 0 to 8 dependents of both kinds, New York and New Jersey jobs, every home. Call 0 (each build, households with a dependent on a return whose person has a Form W-4): the scenario with every Step 3 at 0; it gives I_r, K_r = 100 x (fed_ctc_nonrefundable + fed_actc) and M_r = max(0, fed_addl_medicare_withheld - fed_addl_medicare). Steps 10 and 11 (Near zero 1): where U_r = max(A_r, K_r) / 100 is above A_r / 100, each build probes X'_0 (every Step 3 at A_r on its carrier) with the carrier's Step 3 at v, first at A_r / 100 and then by halving [A_r / 100, U_r] for the largest v with nextYearPlan.returns[r].fed.balance <= -M_r; the reference's probes of every household run together, one reference run per round.`, '');
   L.push(`Call 1, every output key (the whole nextYearPlan included): ${a1} of ${n} agree. Call 2, every output key: ${a2} of ${V.length} agree${notBuilt ? `; ${notBuilt} households without a call 2 (engine call 1 threw or has no plan)` : ''}.`, '');
-  L.push(`Form W-4 Step 3 probe calls (21.3.1 step 10): engine ${PROBES.engine}, reference ${PROBES.reference}.`, '');
+  L.push(`Form W-4 Step 3 probe calls (21.3.1 step 10): engine ${PROBES.engine}, reference ${PROBES.reference}. State allowance and letter calls (21.3.3, 21.3.4, with the checks' probes at Z + 1): engine ${SPROBES.engine}, reference ${SPROBES.reference}.`, '');
+  L.push('State boxes (State allowances 1 to 6, 21.3.3 to 21.3.5; every nynew-* household): X\'_0 is call 1 with every IT-2104 allowance at 0 and no NJ-W4 letter. Each build makes the call on X\'_0, reads its values V of each return and works the worksheet (lines 6 to 18 from V, the dependents on the return, the home and status; line 18 from ny_itemizes and ny_deduction against its own stdDeductionTable), the nonwage reduction from the generated investment income, W1 and W2, the carrier (the New York job on the return; joint: the higher next-year pay, equal Spouse 1) and Z1, Z2 = ceil(g / table C), then scans line 1 (and line 2 at a NYC home) down from min(W, Z) to the first count whose New York State (and Yonkers) or New York City balance is 0 or below, one call per household per round for every scan; the NJ-W4 letter from its own wage chart by both readings (gross pay, pay less 401(k)), each candidate combination probed when the all-blank balance is below 0, written by step 22. nynew-state (own seed 20401217): New York jobs at every home and status (separate with IT-2104 status not chosen, single, married), 0 to 8 dependents of ages 0 to 22, child care 0 to 12,000 and low pay for every New York credit, itemized deductions steered to the worksheet table + $0, $1, $999, $1,000, $1,001, $7,000, investment income $0, $1,000, $1,000.01, $1,999.99, $2,000, $25,000 (each kind, and split for separate), many dependents with large deductions at low pay (Z below W) and high pay (counts above 14), Method 3 pay, every paycheck count with an uncovered one and blank; New Jersey jobs at a New Jersey home with own and other wages at every pair of chart edges ($10,000, $10,000.01, $10,000.99, $10,001, $90,000, $90,000.01), own wages at and above $232,500, $260,000 and $454,000, 401(k) amounts that move one reading, two NJ-W4s, and head of household. nynew-state-cases: N12 to N19 of 21.11.', '');
   L.push(`Reached (engine): ${Object.entries(COV).sort().map(([k2, c]) => `${k2} ${c}`).join(', ')}.`, '');
   L.push('| Set, status, year | Households | Call 1 agrees | Call 2 agrees |', '|---|---|---|---|');
   Object.keys(G).sort().forEach(k2 => { const o = G[k2]; L.push(`| ${k2} | ${o.n} | ${o.a1} | ${o.a2} |`); });
@@ -3362,7 +3568,14 @@ function nfSection(scen, eng, ref, mism) {
     'NY10-6': 'NY10 item 6 (households with a Form W-4 carrying Step 3): A_r / 100 <= S_r <= max(A_r / 100, U_r), and S_r = A_r / 100 when call 1\'s federal route for r is not EXACT',
     'NY10-7': 'NY10 item 7 (households with S_r > A_r / 100): the call on X\'_0 had federal balance <= -M_r on route EXACT; call 1 federal balance <= -M_r, status BALANCED or OVER_WITHHELD NO_EXTRA_ON_FORM, and equal to the probe b_r(S_r)',
     'NY10-8': 'NY10 item 8 (households with a Form W-4 carrying Step 3): S_r = U_r, or b_r(S_r + 1) > -M_r when S_r > A_r / 100, or (S_r = A_r / 100) the call on X\'_0 had balance > -M_r or a route other than EXACT',
-    'NY10-9': 'NY10 item 9: both builds give the same Step 3 for every person (each from its own call 0, w4Step3 and probe calls); counted once per household on each side'
+    'NY10-9': 'NY10 item 9: both builds give the same Step 3 for every person (each from its own call 0, w4Step3 and probe calls); counted once per household on each side',
+    'NY10-state': 'NY10 call 1 / 21.3.3, 21.3.4: the build\'s own IT-2104 lines 1 and 2 and NJ-W4 letters (its own it2104Worksheet, wageChart, table C and its own calls on X\'_0) give exactly the scenario\'s call 1 input',
+    'NY10-10': 'NY10 item 10: both builds give the same worksheet count W1 (and W2 at a NYC home), carrier and Z1, Z2 for every return',
+    'NY10-11': 'NY10 item 11: 0 <= n1 <= min(W1, Z1), 0 <= n2 <= min(W2, Z2), every other form claims 0, and 0 when the tax is not on route EXACT in the call on X\'_0',
+    'NY10-12': 'NY10 item 12 (returns with n1 or n2 above 0): call 1 New York State (and Yonkers at a Yonkers home; New York City for n2) balance <= 0, BALANCED or OVER_WITHHELD NO_EXTRA_ON_FORM',
+    'NY10-13': 'NY10 item 13 (returns with a down scan): the written count leaves no tax to pay unless none does; n = min(W, Z) or the probe at n + 1 leaves tax to pay; line at Z + 1 gives the balances of Z when Z < W',
+    'NY10-14': 'NY10 item 14 (returns with a Form NJ-W4): every letter is the chart cell of both readings (never B), only at a NJ home, box 2 or 4, route EXACT and an all-blank balance below 0; the written combination has balance <= 0, no candidate beats it (step 22), and call 1 has its balance',
+    'NY10-15': 'NY10 item 15: both builds write the same IT-2104 lines 1 and 2 and NJ-W4 letters (items 1 to 5 above run on call 1 and call 2 with these boxes); counted once per household on each side'
   };
   L.push('### Invariant NY10 (21.10; engine and reference, each against its own call 1)', '');
   const summary = [], json = { call1: { agree: a1, n }, call2: { agree: a2, n: V.length, mismatches: c2m.slice(0, 50) }, invariants: {}, cases: caseLines };
@@ -3382,6 +3595,7 @@ function nfSection(scen, eng, ref, mism) {
         if (sm.call1 || sm.call2) L.push(`    - call 1: \`${JSON.stringify(sm.call1)}\`; call 2: \`${JSON.stringify(sm.call2)}\``);
         if (sm.headline) L.push(`    - call 2 headline: \`${JSON.stringify(sm.headline)}\``);
         if (sm.step3) L.push(`    - Step 3 per person (dollars): ${Object.entries(sm.step3).map(([sd, v]) => `${sd} ${JSON.stringify(v)}`).join('; ')}; scenario ${JSON.stringify(sm.scenario)}`);
+        if (sm.boxes) L.push(`    - state boxes: \`${JSON.stringify(sm.boxes)}\`${sm.probes ? `; probes \`${JSON.stringify(sm.probes)}\`` : ''}`);
       }
     }
     const e = R[`engine|${kind}`], r = R[`reference|${kind}`];
@@ -3390,7 +3604,23 @@ function nfSection(scen, eng, ref, mism) {
   L.push('', '### Worked cases N1 to N11 (21.11), to the cent', '');
   L.push(...(caseLines.length ? caseLines : ['Not run (--sets without nynew-cases).']), '');
   gateNote('new forms worked cases N1 to N11', caseFail.engine, caseFail.reference);
-  L.push('### Form W-4 Step 3 data (21.3.2) and the provisional list (18.10.10), engine vs reference', '');
+  const stLines = [];
+  const stFail = { engine: 0, reference: 0 };
+  Object.entries(NS_CASES).forEach(([label, want]) => {
+    const i = scen.findIndex(s => s.label === label && s.set === 'nynew-state-cases');
+    if (i < 0) { if (!SET_FILTER || SET_FILTER.some(p => 'nynew-state-cases'.startsWith(p))) { stLines.push(`- ${label}: not generated.`); stFail.engine++; stFail.reference++; } return; }
+    const parts = ['engine', 'reference'].map(side => {
+      const b1 = side === 'engine' ? eng[i] : ref[i], c = nsCaseCheck(want, SST[side].get(i), b1);
+      if (c.bad.length) stFail[side]++;
+      return `${side} ${c.n - c.bad.length} of ${c.n} values match${c.bad.length ? `: ${c.bad.join('; ')}` : ''}`;
+    });
+    stLines.push(`- ${label}: ${parts.join('; ')}.`);
+  });
+  L.push('### Worked cases N12 to N19 (21.11): IT-2104 lines 1 and 2 and the NJ-W4 letter', '');
+  L.push(...(stLines.length ? stLines : ['Not run (--sets without nynew-state-cases).']), '');
+  gateNote('new forms worked cases N12 to N19', stFail.engine, stFail.reference);
+  json.stateCases = stLines;
+  L.push('### Form W-4 Step 3 data (21.3.2), state allowance data (21.3.5, table C of 19.11.2) and the provisional list (18.10.10), engine vs reference', '');
   if (!PRM.length) L.push('Not run (--sets without nynew-).', '');
   PRM.forEach(x => {
     const show = v => (v.missing ? 'missing' : Array.isArray(v.value) ? `${v.value.length} items` : JSON.stringify(v.value));
@@ -3398,7 +3628,7 @@ function nfSection(scen, eng, ref, mism) {
   });
   if (PRM.length) L.push('');
   const prmBad = PRM.filter(x => !x.ok).length;
-  if (prmBad) GATE.push(`new forms data keys (w4Step3, provisionalItems): ${prmBad} of ${PRM.length} differ between the builds`);
+  if (prmBad) GATE.push(`new forms data keys (w4Step3, it2104Worksheet, wageChart, tableC, provisionalItems): ${prmBad} of ${PRM.length} differ between the builds`);
   L.push('### Call 2 mismatches (engine vs reference)', '');
   if (!c2m.length) L.push('None.', '');
   else {
@@ -3409,7 +3639,7 @@ function nfSection(scen, eng, ref, mism) {
   }
   if (notBuilt) GATE.push(`new forms call 2: ${notBuilt} households without a call 2`);
   console.log(`new forms sets: call 1 agree ${a1}/${n}, call 2 agree ${a2}/${V.length}`);
-  return { md: L, summary, json, line: `New forms worked out by the page (sets nynew-*, docs/spec.md section 21): call 1 ${a1} of ${n} and call 2 ${a2} of ${V.length} agree on every key; NY10 (items 1 to 9), Form W-4 Step 3 and worked cases N1 to N11 below.` };
+  return { md: L, summary, json, line: `New forms worked out by the page (sets nynew-*, docs/spec.md section 21): call 1 ${a1} of ${n} and call 2 ${a2} of ${V.length} agree on every key; NY10 (items 1 to 15), Form W-4 Step 3, the state boxes and worked cases N1 to N19 below.` };
 }
 
 const SET_FILTER = (() => {
