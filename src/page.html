@@ -507,6 +507,7 @@
   .nx-direct { display: block; color: var(--muted); font-size: 0.82rem; }
   .nx-back { color: var(--good); } .nx-owe { color: var(--bad); }
   .nx-nothing { margin: 4px 0 8px; }
+  .nx-sum-note { margin: 0 0 6px; }
   .nx-left { margin: 6px 0 0; }
   .nx-short-pct { margin: 8px 0 0; font-size: 0.92rem; }
   .nx-every { margin-top: 10px; }
@@ -1768,7 +1769,9 @@
     try { res = E.computeTaxes(JSON.parse(JSON.stringify(x))); plan = res.nextYearPlan || null; }
     catch (e) { return { year: year, available: false, input: x, plan: null }; }
     var params = w4NextParams(X);
-    return { year: year, available: true, input: x, plan: plan, params: params, step3: nxStep3Plan(x, res, params) };
+    // 20.8.8 S28b: the values of each next-year return, for the shown tax.
+    var values = Array.isArray(res.returns) ? res.returns.map(function (rr) { return rr.values || {}; }) : [res.values || {}];
+    return { year: year, available: true, input: x, plan: plan, params: params, values: values, step3: nxStep3Plan(x, res, params) };
   }
   // 21.3.1 (New forms 16): Form W-4 Step 3 per working person of X' (the next-year input), from the dependents on each return,
   // next year's fed_agi of that return (res, the next-year result) and PARAMS[Y + 1].paycheck.fed.w4Step3. null: no such group.
@@ -5446,7 +5449,8 @@
     if (nxNewMode() && nxNewBlocked(plan)) return basis;
     var anyField = nxNewMode() ? true : w4People(nx.input).some(function (i) { return nxFieldsOf(plan, i).length > 0; });
     var large = plan.warnings.map(function (w) { return nxWarningInfo(w, nx); }).filter(function (c) { return c.kind === 'w4-large' || c.kind === 'w4-over-pay'; }).map(function (c) { return c.text; });
-    return nxUnique(nxTaxLines(nx).concat(large, nxLimitLines(nx, input.year, anyField), nxMoreLines(nx, input.year, anyField), basis));
+    var fedExtra = nxHasResult(plan) ? nxFedExtraLine(nx) : '';
+    return nxUnique(nxTaxLines(nx).concat(fedExtra ? [fedExtra] : [], large, nxLimitLines(nx, input.year, anyField), nxMoreLines(nx, input.year, anyField), basis));
   }
   // S2: heading, provisional mark with its closed list, the one-line intro; P5 when no plan can be worked out.
   function nxHeadHtml(input, nx) {
@@ -5469,20 +5473,37 @@
   function nxAfterText(v) { return v === 0 ? '$0' : v < 0 ? fmtMoney(-v) + ' back' : fmtMoney(v) + ' owed'; }
   function nxAboutText(v) { return 'About ' + nxAfterText(v); }
   // The returns as the result shows them: one for joint, single and head of household; two for separate.
-  function nxReturnSums(plan) {
+  function nxReturnSums(nx) {
+    var plan = nx.plan;
     return plan.returns.map(function (rp, r) {
       var taxes = nxTaxes(plan).filter(function (e) { return e.r === r; });
-      var sum = function (f) { return taxes.reduce(function (a, e) { return a + f(e.t); }, 0); };
-      return { r: r, rp: rp, taxes: taxes, tax: sum(function (t) { return t.tax; }), direct: sum(function (t) { return t.status === 'PAY_DIRECTLY' ? t.directPayment : 0; }),
-        after: sum(function (t) { return t.balanceAfter; }), taken: sum(nxTakenOut) };
+      var sum = function (f) { return taxes.reduce(function (a, e) { return a + f(e); }, 0); };
+      return { r: r, rp: rp, taxes: taxes, tax: sum(function (e) { return nxShownTax(nx, e); }), direct: sum(function (e) { return e.t.status === 'PAY_DIRECTLY' ? e.t.directPayment : 0; }),
+        after: sum(function (e) { return e.t.balanceAfter; }), taken: sum(function (e) { return nxTakenOut(nx, e); }) };
     }).filter(function (x) { return x.taxes.length > 0; });
   }
-  // S28: what the forms take out after the changes; the new projected in every status.
-  function nxTakenOut(t) { return t.tax - t.balanceAfter - (t.status === 'PAY_DIRECTLY' ? t.directPayment : 0); }
+  // S28b: the tax as the full breakdown shows it, from the next-year return's values, in whole dollars; the plan's tax without them.
+  var NX_TAX_VALUE_KEY = { fed: 'fed_total_tax', ny: 'ny_tax', nyc: 'nyc_tax', yonkers: 'yonkers_tax', nj: 'nj_total_tax' };
+  function nxShownTax(nx, e) {
+    var v = nx.values && nx.values[e.r], n = v ? v[NX_TAX_VALUE_KEY[e.k]] : undefined;
+    return typeof n === 'number' && isFinite(n) ? Math.round(n) : e.t.tax;
+  }
+  // S28: the shown tax less the outcome and any direct payment: the new projected plus, for federal, the extra Medicare taken out of pay.
+  function nxTakenOut(nx, e) { return nxShownTax(nx, e) - e.t.balanceAfter - (e.t.status === 'PAY_DIRECTLY' ? e.t.directPayment : 0); }
+  // S28b: the part of the shown tax the plan's tax leaves out (extra Medicare taken out of pay, the extra Social Security credit), summed.
+  function nxFedExtraLine(nx) {
+    var d = nxTaxes(nx.plan).filter(function (e) { return e.k === 'fed'; }).reduce(function (a, e) { return a + Math.max(0, nxShownTax(nx, e) - e.t.tax); }, 0);
+    if (!(d > 0)) return '';
+    var credit = (nx.values || []).some(function (v) { return v && Number(v.fed_excess_ss_credit) > 0; });
+    var P = nx.params || {}, medi = P.fed && P.fed.addlMedicareWithholdThreshold;
+    return 'Federal: the tax here is the full federal income tax, as in the full breakdown; taken out of pay includes about ' + fmtMoney(d) +
+      ' of extra Medicare tax' + (credit ? ' and the credit for extra Social Security' : '') + ', which an employer must take out of pay above ' +
+      (medi ? fmtMoney(medi) : 'its threshold') + '.';
+  }
   function nxRetName(x, r) { return r === 0 ? 'Your return' : 'Your spouse\'s return'; }
   // S27: label, amount (one, or one per return for separate) and one sentence.
   function nxBigHtml(nx, ending) {
-    var plan = nx.plan, x = nx.input, Y1 = nx.year, sep = isSeparate(x), rets = nxReturnSums(plan);
+    var plan = nx.plan, x = nx.input, Y1 = nx.year, sep = isSeparate(x), rets = nxReturnSums(nx);
     var P = rets.reduce(function (a, R) { return a + R.direct; }, 0);
     var anyOwed = rets.some(function (R) { return R.after > 0; }), allZero = rets.every(function (R) { return R.after === 0; });
     var kind = anyOwed ? 'OWED' : allZero ? 'EVEN' : 'BACK';
@@ -5502,7 +5523,7 @@
   }
   // S28: one row per tax, a total per return.
   function nxTableHtml(nx) {
-    var x = nx.input, Y1 = nx.year, sep = isSeparate(x), rets = nxReturnSums(nx.plan);
+    var x = nx.input, Y1 = nx.year, sep = isSeparate(x), rets = nxReturnSums(nx);
     var cell = function (key, text, cls) { return '<td class="num' + (cls ? ' ' + cls : '') + '" data-nx-cell="' + key + '">' + text + '</td>'; };
     var cls = function (v) { return v < 0 ? 'nx-back' : v > 0 ? 'nx-owe' : ''; };
     var body = rets.map(function (R) {
@@ -5510,14 +5531,15 @@
         var t = e.t, key = R.r + '.' + e.k;
         return '<tr data-nx-row="' + key + '"><th scope="row">' + nxTax(e.k) +
           (t.status === 'PAY_DIRECTLY' ? '<span class="nx-direct" data-nx-cell="' + key + '.direct">Pay ' + fmtMoney(t.directPayment) + ' directly</span>' : '') + '</th>' +
-          cell(key + '.tax', fmtMoney(t.tax)) + cell(key + '.taken', fmtMoney(nxTakenOut(t))) + cell(key + '.after', nxAfterText(t.balanceAfter), cls(t.balanceAfter)) + '</tr>';
+          cell(key + '.tax', fmtMoney(nxShownTax(nx, e))) + cell(key + '.taken', fmtMoney(nxTakenOut(nx, e))) + cell(key + '.after', nxAfterText(t.balanceAfter), cls(t.balanceAfter)) + '</tr>';
       }).join('');
       return (sep ? '<tr class="nx-sum-ret"><th colspan="4" scope="rowgroup">' + nxRetName(x, R.r) + '</th></tr>' : '') + rows +
         '<tr class="total" data-nx-row="' + R.r + '.total"><th scope="row">Total</th>' + cell(R.r + '.total.tax', fmtMoney(R.tax)) + cell(R.r + '.total.taken', fmtMoney(R.taken)) +
         cell(R.r + '.total.after', nxAfterText(R.after), cls(R.after)) + '</tr>';
     }).join('');
     return '<table class="nx-sum" id="nx-sum"><thead><tr><th scope="col">Tax</th><th class="num" scope="col">Tax for ' + Y1 + '</th>' +
-      '<th class="num" scope="col">Taken out of pay</th><th class="num" scope="col">In ' + (Y1 + 1) + '</th></tr></thead><tbody>' + body + '</tbody></table>';
+      '<th class="num" scope="col">Taken out of pay</th><th class="num" scope="col">In ' + (Y1 + 1) + '</th></tr></thead><tbody>' + body + '</tbody></table>' +
+      '<p class="hint nx-sum-note" id="nx-sum-note">The tax here is figured with ' + Y1 + ' rules on the pay you expect in ' + Y1 + ', so it can differ from the ' + (Y1 - 1) + ' amounts in the full breakdown.</p>';
   }
   // S29: S9's sentence, unchanged, as one small line ("current" mode only).
   function nxNothingHtml(plan, Y1) {

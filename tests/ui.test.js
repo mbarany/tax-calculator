@@ -3940,11 +3940,16 @@ function nxEngine(r) { return r.p.engine.computeTaxes(JSON.parse(JSON.stringify(
 const NX_TAX_ORDER = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
 const nxMoney = v => '$' + Math.abs(v).toLocaleString('en-US');
 const nxAfterWant = v => (v === 0 ? '$0' : v < 0 ? nxMoney(v) + ' back' : nxMoney(v) + ' owed');
-function nxWant(plan) {
+// docs/spec.md 20.8.8 S28b: the tax column is the full breakdown's key of the next-year return (res, the engine's own next-year result).
+const NX_VALUE_KEY = { fed: 'fed_total_tax', ny: 'ny_tax', nyc: 'nyc_tax', yonkers: 'yonkers_tax', nj: 'nj_total_tax' };
+const nxValuesOf = res => (res.returns ? res.returns.map(x => x.values) : [res.values]);
+function nxEngineRes(r) { return r.p.engine.computeTaxes(JSON.parse(JSON.stringify(r.nx.input))); }
+function nxWant(plan, res) {
+  const values = res ? nxValuesOf(res) : null;
   return plan.returns.map((rp, r) => {
     const taxes = NX_TAX_ORDER.filter(k => rp[k].status !== 'NOT_APPLICABLE').map(k => {
-      const t = rp[k], direct = t.status === 'PAY_DIRECTLY' ? t.directPayment : 0;
-      return { k, tax: t.tax, taken: t.tax - t.balanceAfter - direct, direct, after: t.balanceAfter };
+      const t = rp[k], direct = t.status === 'PAY_DIRECTLY' ? t.directPayment : 0, tax = values ? Math.round(values[r][NX_VALUE_KEY[k]]) : t.tax;
+      return { k, tax, planTax: t.tax, taken: tax - t.balanceAfter - direct, direct, after: t.balanceAfter };
     });
     const sum = f => taxes.reduce((a, x) => a + x[f], 0);
     return { r, taxes, tax: sum('tax'), taken: sum('taken'), direct: sum('direct'), after: sum('after') };
@@ -3954,13 +3959,18 @@ function nxWant(plan) {
 function nxCheckTable(r) {
   const cells = {};
   for (const m of r.html.matchAll(/data-nx-cell="([^"]+)">([^<]*)</g)) cells[m[1]] = m[2];
-  const want = {};
-  for (const R of nxWant(r.plan)) {
+  const want = {}, res = nxEngineRes(r);
+  for (const R of nxWant(r.plan, res)) {
     for (const x of R.taxes) {
       Object.assign(want, { [R.r + '.' + x.k + '.tax']: nxMoney(x.tax), [R.r + '.' + x.k + '.taken']: nxMoney(x.taken), [R.r + '.' + x.k + '.after']: nxAfterWant(x.after) });
       if (x.direct) want[R.r + '.' + x.k + '.direct'] = 'Pay ' + nxMoney(x.direct) + ' directly';
       assert.strictEqual(x.tax, x.taken + x.direct + x.after, 'each row: tax = taken out + paid directly + outcome');
       assert.ok(x.taken >= 0);
+      // S28b: the same figure as the full breakdown; the state rows equal the plan's own tax, federal adds the extra Medicare taken out.
+      const v = nxValuesOf(res)[R.r];
+      assert.strictEqual(x.tax, Math.round(v[NX_VALUE_KEY[x.k]]), 'tax cell is ' + NX_VALUE_KEY[x.k]);
+      if (x.k === 'fed') assert.strictEqual(x.tax - x.planTax, Math.round(v.fed_addl_medicare_withheld + (v.fed_excess_ss_credit || 0)), 'federal: plan tax + extra Medicare taken out');
+      else assert.strictEqual(x.tax, x.planTax, 'state rows unchanged');
     }
     Object.assign(want, { [R.r + '.total.tax']: nxMoney(R.tax), [R.r + '.total.taken']: nxMoney(R.taken), [R.r + '.total.after']: nxAfterWant(R.after) });
     const num = t => Number(t.replace(/[^\d]/g, '')) * (/owed/.test(t) ? 1 : /back/.test(t) ? -1 : 1);
@@ -3989,6 +3999,8 @@ function nxBigWant(plan, x, ending, Y1 = 2027) {
 // S27's ending in "current" mode: some field to change or some tax paid directly, else the forms as they are.
 const nxEndingWant = plan => (plan.returns.some(rp => NX_TAX_ORDER.some(k => rp[k].status === 'PAY_DIRECTLY' || rp[k].people.some(f => f.line !== 'NONE')))
   ? 'after these changes' : 'with your forms as they are');
+// docs/spec.md 20.8.8 S28b: the line under the table.
+const NX_SUM_NOTE_2027 = 'The tax here is figured with 2027 rules on the pay you expect in 2027, so it can differ from the 2026 amounts in the full breakdown.';
 const NX_MID = { fed: 'federal', ny: 'New York State', nyc: 'New York City', yonkers: 'Yonkers', nj: 'New Jersey' };
 const joinNames = l => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
 test('plan for next year: a couple in the simple view gets one box per form field, with the headline and the limits of S15, S17 and S21', () => {
@@ -3999,10 +4011,10 @@ test('plan for next year: a couple in the simple view gets one box per form fiel
   const adds = {};
   for (const k of ['fed', 'ny', 'nj']) for (const f of plan.returns[0][k].people) if (f.line !== 'NONE') adds[k + '.' + f.spouse] = '$' + f.add;
   // 20.8.8: the big answer after the changes, the table, the S9 sentence as one line, then the form list; every note is under "More".
-  const big = nxBigWant(plan, r.nx.input, 'after these changes'), rows = nxWant(plan)[0];
+  const big = nxBigWant(plan, r.nx.input, 'after these changes'), rows = nxWant(plan, nxEngineRes(r))[0];
   assert.deepStrictEqual(r.shown, Object.assign({ result: 'About ' + nxAfterWant(rows.after), owe: '$' + plan.headline.owe.toLocaleString('en-US') }, adds));
   const table = 'Tax Tax for 2027 Taken out of pay In 2028 ' + rows.taxes.map(x => NX_MID[x.k].replace('federal', 'Federal') + ' ' + nxMoney(x.tax) + ' ' + nxMoney(x.taken) + ' ' + nxAfterWant(x.after)).join(' ') +
-    ' Total ' + nxMoney(rows.tax) + ' ' + nxMoney(rows.taken) + ' ' + nxAfterWant(rows.after);
+    ' Total ' + nxMoney(rows.tax) + ' ' + nxMoney(rows.taken) + ' ' + nxAfterWant(rows.after) + ' ' + NX_SUM_NOTE_2027;
   assert.strictEqual(r.text, big + ' ' + table + ' If you change nothing, you would owe about $' + plan.headline.owe.toLocaleString('en-US') + ' for 2027. ' +
     'What to write on each form, per paycheck: ' +
     'You Form W-4 (federal) Step 4(c), extra withholding what is there now + ' + adds['fed.0'] + ' Form IT-2104 (New York) Line 3, extra state amount what is there now + ' + adds['ny.0'] +
@@ -4371,6 +4383,44 @@ test('every existing export fixture gives what the page gave before the plan for
   }
 });
 
+// docs/spec.md 20.8.8 S28b (Plan tax 1): the tax column is the full breakdown's figure of the next-year return.
+const PT_HOUSEHOLDS = {
+  'joint, one paid above the extra Medicare line': [{ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '260,000', 's1-salary': '60,000', 'wh-fed': '48,000', 'wh-ny': '14,000', 'wh-nj': '900',
+    's0-nx-paychecks': '26', 's1-nx-paychecks': '24' }, {}],
+  'married filing separately, New York City': [{ 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '230,000', 's1-salary': '70,000', 'wh-fed': '45,000', 'wh-ny': '12,000', 'wh-nyc': '8,000',
+    'sp-wh-fed': '7,000', 'sp-wh-ny': '3,500', 'sp-wh-nyc': '2,200', 's0-nx-paychecks': '26', 's1-nx-paychecks': '24' }, { status: 'separate', home: 'NYC' }],
+  'single, Yonkers': [{ 's0-work': 'NY', 's0-salary': '90,000', 'wh-fed': '10,000', 'wh-ny': '4,500', 'wh-yonkers': '700', 's0-nx-paychecks': '26' }, { status: 'single', home: 'Yonkers' }]
+};
+test('plan tax 1: "Tax for 2027" is the next-year fed_total_tax and state keys, every row and total adds up, the note says why federal differs', () => {
+  const cellsNum = t => Number(String(t).replace(/[^\d]/g, '')) * (/owed/.test(t) ? 1 : /back/.test(t) ? -1 : 1);
+  let sawMedicare = false;
+  for (const [name, [fields, opts]] of Object.entries(PT_HOUSEHOLDS)) {
+    const r = nextPage(fields, opts), res = nxEngineRes(r), values = nxValuesOf(res);
+    assert.ok(r.html.includes('id="nx-sum"'), name + ': a table');
+    const cells = nxCheckTable(r);
+    for (const R of nxWant(r.plan, res)) {
+      for (const x of R.taxes) {
+        assert.strictEqual(cellsNum(cells[R.r + '.' + x.k + '.tax']), Math.round(values[R.r][NX_VALUE_KEY[x.k]]), name + ' ' + R.r + ' ' + x.k + ': the breakdown key');
+        const direct = cells[R.r + '.' + x.k + '.direct'] ? cellsNum(cells[R.r + '.' + x.k + '.direct']) : 0;
+        assert.strictEqual(cellsNum(cells[R.r + '.' + x.k + '.tax']) - cellsNum(cells[R.r + '.' + x.k + '.taken']) - direct, cellsNum(cells[R.r + '.' + x.k + '.after']), name + ': row adds up');
+      }
+      assert.strictEqual(cellsNum(cells[R.r + '.total.tax']) - cellsNum(cells[R.r + '.total.taken']) - R.direct, cellsNum(cells[R.r + '.total.after']), name + ': total adds up');
+      // The big answer and the outcome column are unchanged: still the plan's balanceAfter.
+      assert.strictEqual(R.after, R.taxes.reduce((a, x) => a + r.plan.returns[R.r][x.k].balanceAfter, 0));
+    }
+    const medicare = values.reduce((a, v) => a + v.fed_addl_medicare_withheld, 0);
+    const line = /Federal: the tax here is the full federal income tax, as in the full breakdown; taken out of pay includes about \$[\d,]+ of extra Medicare tax, which an employer must take out of pay above \$200,000\./;
+    assert.strictEqual(line.test(r.moreText), medicare > 0, name + ': the note only with extra Medicare taken out: ' + r.moreText);
+    if (medicare > 0) { sawMedicare = true; assert.ok(r.moreText.includes('about $' + medicare.toLocaleString('en-US') + ' of extra Medicare'), name); }
+    assert.ok(r.text.includes('Total') && r.text.includes(NX_SUM_NOTE_2027), name + ': the line under the table');
+    assert.strictEqual(r.html.split('id="nx-sum-note"').length, 2, name + ': once');
+  }
+  assert.ok(sawMedicare, 'some household has extra Medicare taken out');
+  // Federal differs from the plan's own tax only by the extra Medicare taken out (20.6); the first household shows it.
+  const r = nextPage(...PT_HOUSEHOLDS['joint, one paid above the extra Medicare line']), v = nxValuesOf(nxEngineRes(r))[0];
+  assert.ok(v.fed_addl_medicare_withheld > 0 && v.fed_total_tax - r.plan.returns[0].fed.tax === v.fed_addl_medicare_withheld);
+});
+
 console.log('New forms worked out by the page (fake DOM)');
 // docs/spec.md section 21: the "Work it out for me" button, the forms mode, and the result in "new" mode.
 const NF_PRESS = p => p.el('inputs').dispatch('click', { closest: sel => (sel === '[data-nx-go]' ? {} : null) });
@@ -4440,7 +4490,7 @@ test('new forms NP3 and case N1: the button writes the plain entries and the cal
   // The worked case's page text, 20.8.8: the big answer after the forms and the $102 paid directly, the table, the short list, then every box.
   assert.ok(n.text.startsWith('When you file your 2027 taxes in 2028, with the forms below About $18 back After you pay $102 of New Jersey tax directly during 2027, ' +
     'this is as close to even as whole dollars per paycheck allow. Tax Tax for 2027 Taken out of pay In 2028 Federal $3,995 $4,004 $9 back New York State $2,002 $2,011 $9 back ' +
-    'New Jersey Pay $102 directly $102 $0 $0 Total $6,099 $6,015 $18 back ' +
+    'New Jersey Pay $102 directly $102 $0 $0 Total $6,099 $6,015 $18 back ' + NX_SUM_NOTE_2027 + ' ' +
     'Hand in new forms with these entries: You Form W-4 (federal) Step 1(c), filing status Single or Married filing separately Step 4(c), extra withholding $41 per paycheck ' +
     'Step 3 is empty because no dependents are entered on this page. Form IT-2104 (New York) Status Single or Head of household Line 3, extra state amount $2 per paycheck ' +
     'Boxes not listed stay empty or 0. "Show every box" lists them all. ' +
@@ -4469,7 +4519,7 @@ test('new forms case N2: New Jersey already over; R9 in "new" mode, the refund h
   const n = nextRead(p), b = nfBoxes(p, 0);
   assert.deepStrictEqual([b['w4-status'], b['w4-step4c'], b['nj-box'], b['nj-rate'], b['nj-line4'], b['nj-line5']], ['single', '1', '1', '', '0', '0']);
   assert.ok(n.text.startsWith('When you file your 2027 taxes in 2028, with the forms below About $470 back More New Jersey tax is taken out of pay than needed; "More" below says why. ' +
-    'Tax Tax for 2027 Taken out of pay In 2028 Federal $10,915 $10,936 $21 back New Jersey $3,608 $4,057 $449 back Total $14,523 $14,993 $470 back ' +
+    'Tax Tax for 2027 Taken out of pay In 2028 Federal $10,915 $10,936 $21 back New Jersey $3,608 $4,057 $449 back Total $14,523 $14,993 $470 back ' + NX_SUM_NOTE_2027 + ' ' +
     'Hand in new forms with these entries: You Form W-4 (federal) Step 1(c), filing status Single or Married filing separately Step 4(c), extra withholding $1 per paycheck ' +
     'Step 3 is empty because no dependents are entered on this page. Form NJ-W4 (New Jersey) Line 2, filing status box 1, Single Boxes not listed stay empty or 0. "Show every box" lists them all. Show every box You ' +
     'Form W-4 (federal) Step 1(c), filing status: Single or Married filing separately · Step 2(c), only two jobs: not checked · Step 3, dependents and other credits: empty · Step 4(a), other income: empty · Step 4(b), deductions: empty · Step 4(c), extra withholding: $1 per paycheck ' +

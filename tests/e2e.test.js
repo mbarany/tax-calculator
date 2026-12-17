@@ -1506,7 +1506,10 @@ function checkHsa(dom, input, eng, label) {
         }
         assert.ok(Object.keys(writes).length >= sc.writes, 'write values: ' + JSON.stringify(writes));
         // Call 2: what is shown is the engine's plan for the boxes as they now are.
-        const plan = JSON.parse(JSON.stringify(Engine.computeTaxes(nx.input).nextYearPlan));
+        const call2 = Engine.computeTaxes(nx.input), plan = JSON.parse(JSON.stringify(call2.nextYearPlan));
+        // 20.8.8 S28b: the tax column is the full breakdown's key of each next-year return.
+        const nxValues = call2.returns ? call2.returns.map(x => x.values) : [call2.values];
+        const VALUE_KEY = { fed: 'fed_total_tax', ny: 'ny_tax', nyc: 'nyc_tax', yonkers: 'yonkers_tax', nj: 'nj_total_tax' };
         assert.deepStrictEqual(nx.plan, plan, 'the page reads the engine\'s nextYearPlan');
         const taxes = []; for (const rp of plan.returns) for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) if (rp[k].status !== 'NOT_APPLICABLE' && rp[k].people.length) taxes.push(rp[k]);
         assert.ok(taxes.every(t => t.route === 'EXACT'), 'every tax on the exact route');
@@ -1535,10 +1538,12 @@ function checkHsa(dom, input, eng, label) {
         for (const R of rets) {
           let tax = 0, taken = 0, aft = 0;
           for (const [k, t] of R.ts) {
-            const d = t.status === 'PAY_DIRECTLY' ? t.directPayment : 0, tk = t.tax - t.balanceAfter - d;
-            Object.assign(wantCells, { [R.r + '.' + k + '.tax']: money(t.tax), [R.r + '.' + k + '.taken']: money(tk), [R.r + '.' + k + '.after']: after(t.balanceAfter) });
+            const shownTax = Math.round(nxValues[R.r][VALUE_KEY[k]]), d = t.status === 'PAY_DIRECTLY' ? t.directPayment : 0, tk = shownTax - t.balanceAfter - d;
+            if (k !== 'fed') assert.strictEqual(shownTax, t.tax, k + ': the state key is the plan\'s tax');
+            assert.strictEqual(shownTax - tk - d, t.balanceAfter, k + ': the row adds up');
+            Object.assign(wantCells, { [R.r + '.' + k + '.tax']: money(shownTax), [R.r + '.' + k + '.taken']: money(tk), [R.r + '.' + k + '.after']: after(t.balanceAfter) });
             if (d) wantCells[R.r + '.' + k + '.direct'] = 'Pay ' + money(d) + ' directly';
-            tax += t.tax; taken += tk; aft += t.balanceAfter;
+            tax += shownTax; taken += tk; aft += t.balanceAfter;
           }
           Object.assign(wantCells, { [R.r + '.total.tax']: money(tax), [R.r + '.total.taken']: money(taken), [R.r + '.total.after']: after(aft) });
           wantShown[sep ? 'result.' + R.r : 'result'] = 'About ' + after(aft);
