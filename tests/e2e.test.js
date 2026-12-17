@@ -1420,17 +1420,17 @@ function checkHsa(dom, input, eng, label) {
             const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
               bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5) })`));
             assert.ok(m.sw <= W && !m.bad.length, `${W}px: ${JSON.stringify(m)}`);
-            // The forms to copy: every label's number on one line, its words under it (S7, New forms 14: they may wrap, never cut or overlap),
-            // the boxes of a grid row at one height, no option text cut in its select.
+            // The forms to copy: every label's number on one line, its words after it on the same line, wrapping only when needed (S7 as changed
+            // by 20.8.10 K3: never cut or overlapping the box), the boxes of a grid row lined up at the bottom, no option text cut in its select.
             const g = JSON.parse(await page.evalJs(`(() => { const d = document.getElementById('nx-forms'), was = d.open; d.open = true;
               const cut = [...d.querySelectorAll('.nx-grid label')].filter(l => { if (!l.offsetParent) return false;
                 const num = l.querySelector('.nx-num'), words = l.querySelector('.nx-words'), box = document.getElementById(l.htmlFor);
                 return l.scrollWidth > l.clientWidth + 0.5 || !num || num.getBoundingClientRect().height > 26 || num.scrollWidth > num.clientWidth + 0.5 ||
-                  (words && (words.scrollWidth > words.clientWidth + 0.5 || words.getBoundingClientRect().top < num.getBoundingClientRect().bottom - 0.5)) ||
+                  (words && words.scrollWidth > words.clientWidth + 0.5) ||
                   l.getBoundingClientRect().bottom > box.getBoundingClientRect().top + 0.5; }).map(l => l.htmlFor);
               const rows = [...d.querySelectorAll('.nx-grid')].filter(x => x.offsetParent).flatMap(grid => {
                 const tops = {}; [...grid.querySelectorAll('label')].filter(l => l.offsetParent).forEach(l => { const box = document.getElementById(l.htmlFor);
-                  const k = Math.round(l.getBoundingClientRect().top); (tops[k] = tops[k] || []).push(Math.round(box.getBoundingClientRect().top)); });
+                  const k = Math.round(l.getBoundingClientRect().top); (tops[k] = tops[k] || []).push(Math.round(box.getBoundingClientRect().bottom)); });
                 return Object.values(tops).filter(t => Math.max(...t) - Math.min(...t) > 1); });
               const ctx = document.createElement('canvas').getContext('2d');
               const wide = [...d.querySelectorAll('select')].filter(s => s.offsetParent).filter(s => { ctx.font = getComputedStyle(s).font;
@@ -1485,7 +1485,7 @@ function checkHsa(dom, input, eng, label) {
         assert.strictEqual(await page.evalJs("document.getElementById('nx-forms').open"), true, 'the forms open');
         if (sc.pick) {
           // R10: the page asks for the status; the person picks it and presses again, which keeps the pick (21.4 B1).
-          assert.ok((await page.evalJs("document.getElementById('nx-result').textContent")).includes('pick the status on your Form IT-2104 under "Your forms" above.'), 'R10');
+          assert.ok((await page.evalJs("document.getElementById('nx-result').textContent")).includes('pick the status on your Form IT-2104 under "Your forms" below.'), 'R10');
           for (const [id, v] of Object.entries(sc.pick)) await page.choose(id, v);
           await page.click('#nx-go');
           for (const [id, v] of Object.entries(sc.pick)) assert.strictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), v, id + ' kept');
@@ -1595,7 +1595,13 @@ function checkHsa(dom, input, eng, label) {
         if (pay > 0) assert.ok((await page.evalJs("document.getElementById('nx-big-sub').textContent")).startsWith('After you pay ' + money(pay) + ' of '), 'names the direct payment');
         assert.strictEqual(plan.headline.kind === 'OWE' ? pay > 0 : true, true, 'what is owed is paid directly');
         // The short list: only real entries, every one equal to the full list's words (20.8.8 S30).
-        const short = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-result [data-nx-short]')].map(e => [e.getAttribute('data-nx-short'), e.cells ? e.cells[0].textContent + ': ' + e.cells[1].textContent : e.textContent])))`));
+        // 20.8.10 K5: a couple's list is one table, each cell carrying its box id and its row the name (", per paycheck" on the extras);
+        // a note for one person starts "You:" or "Spouse:".
+        const short = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-result [data-nx-short]')].map(e => {
+          if (e.cells) return [e.getAttribute('data-nx-short'), e.cells[0].textContent + ': ' + e.cells[1].textContent];
+          if (e.tagName === 'TD') { const name = e.parentElement.cells[0].textContent, extra = / per paycheck$/.test(name);
+            return [e.getAttribute('data-nx-short'), name.replace(/, per paycheck$/, '') + ': ' + e.textContent + (extra ? ' per paycheck' : '')]; }
+          return [e.getAttribute('data-nx-short'), e.closest('.nx-pair') ? e.textContent.replace(/^(You|Spouse): /, '') : e.textContent]; })))`));
         for (const [id, t] of Object.entries(short)) assert.strictEqual(listed[id].text.replace(/\s·$/, '').replace(/ \(it goes on only[^)]*\)/, ''), t, 'short ' + id);
         for (const [id, x] of Object.entries(listed)) if (!(id in short)) assert.ok(/: (empty|0|not checked|no letter)( \(it goes on only one form in a household, the higher-paid job\))?$|^Form IT-2104\.1: not needed/.test(x.text.replace(/\s·$/, '')), 'left out ' + id + ': ' + x.text);
         await page.click('#nx-every > summary'); await page.settle();
@@ -1611,8 +1617,10 @@ function checkHsa(dom, input, eng, label) {
                 (e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > innerWidth + 0.5)).map(e => e.id || e.getAttribute('data-nx-entry') || e.htmlFor || e.className).slice(0, 5) })`));
             assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px ${scheme}: ${JSON.stringify(m)}`);
             const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
+              // The result and "Your forms", whichever comes first (since 20.8.10 K1 the forms are below the result).
               clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('nx-forms').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
-                return JSON.stringify({ x: 0, y: a.top + scrollY - 8, width: innerWidth, height: Math.ceil(b.bottom - a.top) + 16, scale: 1 }); })()`)) });
+                const top = Math.min(a.top, b.top), bottom = Math.max(a.bottom, b.bottom);
+                return JSON.stringify({ x: 0, y: top + scrollY - 8, width: innerWidth, height: Math.ceil(bottom - top) + 16, scale: 1 }); })()`)) });
             fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `${sc.shot || 'new-forms-' + sc.key}-${W}-${scheme}.png`), Buffer.from(data, 'base64'));
             // The result alone (20.8.8): big answer, table, short list, "Show every box" closed.
             const res = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
@@ -1644,7 +1652,11 @@ function checkHsa(dom, input, eng, label) {
       { key: 'case22', name: 'fixed percent case 22: joint, two New York jobs, "5.00" typed and own tax entered; the other job stays on the tables', status: null,
         f: { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '150,000', 's1-salary': '100,000', 'wh-fed': '40,000', 'wh-ny': '12,000', 'wh-nj': '0' },
         next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, forms: { 's1-nx-it-status': 'married', 's1-nx-it-line1': '0', 's1-nx-w4-status': 'joint' },
-        pct: '5.00', wh: '7,200', want: { on: true, percent: 5, percentDecimals: 2, priorWithheld: 7200, priorPreTax: 0 }, q: '6.12%', now: '5.00%' }];
+        pct: '5.00', wh: '7,200', want: { on: true, percent: 5, percentDecimals: 2, priorWithheld: 7200, priorPreTax: 0 }, q: '6.12%', now: '5.00%' },
+      // Flat percent 8: the second answer picked and nothing typed; the percent row reads "5.6%" with no "now" (case 25).
+      { key: 'case25', name: 'fixed percent case 25: single, "A fixed percent of pay" picked and nothing typed; the percent row and the pay base notes', status: 'single',
+        f: { 's0-work': 'NY', 's0-salary': '200,000', 'wh-fed': '36,375', 'wh-ny': '10,890', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '26' }, forms: {},
+        pct: '', wh: null, want: { on: true, priorPreTax: 0 }, q: '5.6%', now: null }];
     for (const sc of FLAT_SCENARIOS) {
       await test(sc.name, async () => {
         const before = page.problems.length;
@@ -1653,15 +1665,18 @@ function checkHsa(dom, input, eng, label) {
         if (sc.status) await page.click('#fs-' + sc.status);
         await page.click('#tab-next'); await page.settle();
         // page.fill opened every fold, these too; a fresh page has them closed (checked in tests/ui.test.js).
-        await page.evalJs("['nx-forms', 'nx-more', 's0-nx-flat-fold', 's1-nx-flat-fold'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
+        await page.evalJs("['nx-forms', 'nx-more'].forEach(id => { const d = document.getElementById(id); if (d.open) d.querySelector('summary').click(); }), true");
         await page.settle();
         for (const [id, v] of Object.entries(sc.next)) await page.type(id, v);
         for (const [id, v] of Object.entries(sc.forms)) if (/-(status|step2|box|rate|other)$/.test(id)) await page.choose(id, v); else await page.type(id, v);
         await page.blur(); await page.settle();
-        assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-flat-fold').open"), false, 'the fold starts closed');
-        await page.tick('s0-nx-flat'); await page.settle();
-        assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-flat-fold').open"), true, 'open with the box checked');
-        await page.type('s0-nx-flat-pct', sc.pct);
+        // 22.8 P1: the switch is in plain view once "Your forms" is open, on the tables by default, no fold of its own.
+        await page.evalJs("(() => { const d = document.getElementById('nx-forms'); if (!d.open) d.querySelector('summary').click(); return true; })()"); await page.settle();
+        assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('s0-nx-flat-tab').checked, document.getElementById('s0-nx-flat').checked, !!document.getElementById('s0-nx-flat-tab').offsetParent, !!document.getElementById('s0-nx-flat-block').closest('details:not(#nx-forms)')])")),
+          [true, false, true, false], 'tables picked, in plain view');
+        await page.click('#s0-nx-flat'); await page.settle();
+        assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([document.getElementById('s0-nx-flat-tab').checked, document.getElementById('s0-nx-flat').checked])")), [false, true]);
+        if (sc.pct) await page.type('s0-nx-flat-pct', sc.pct);
         assert.strictEqual(await page.evalJs("!!document.getElementById('s0-nx-flat-wh').offsetParent"), sc.wh !== null, 'the own-tax box shows only when 22.4.1 rule 2 cannot apply');
         if (sc.wh) await page.type('s0-nx-flat-wh', sc.wh);
         await page.blur(); await page.settle();
@@ -1671,6 +1686,7 @@ function checkHsa(dom, input, eng, label) {
         assert.deepStrictEqual(nx.plan, plan, 'the page reads the engine\'s nextYearPlan');
         const t = plan.returns[0].ny, F = t.people.find(f => f.spouse === 0).flat;
         assert.strictEqual(t.status, 'INCREASE');
+        assert.strictEqual(F.percentNow === null, !sc.now, 'percentNow');
         const shown = await shownIn('#nx-result-panel', 'data-nx'), cells = await shownIn('#nx-result-panel', 'data-nx-cell');
         assert.deepStrictEqual(shown['ny.0'], { text: sc.q, visible: true }, 'the percent to set');
         const pct = (q, d) => (q / 10000).toFixed(d) + '%';
@@ -1683,7 +1699,13 @@ function checkHsa(dom, input, eng, label) {
         assert.strictEqual(cells['0.total.after'].text, after(sumAfter), 'total');
         assert.strictEqual(shown.result.text, 'About ' + after(sumAfter), 'big answer');
         const text = await page.evalJs("document.getElementById('nx-result').textContent.replace(/\\s+/g, ' ')");
-        assert.ok(text.includes('Percent of pay for 2027' + sc.q + ' (now ' + sc.now + ')') || text.includes('Percent of pay for 2027 ' + sc.q + ' (now ' + sc.now + ')'), text);
+        const row = sc.q + (sc.now ? ' (now ' + sc.now + ')' : '');
+        assert.ok(text.includes('Percent of pay for 2027' + row) || text.includes('Percent of pay for 2027 ' + row), text);
+        if (!sc.now) {
+          assert.ok(!text.includes('(now'), 'no "now" for a blank percent');
+          const more = await page.evalJs("document.getElementById('nx-more-body').textContent.replace(/\\s+/g, ' ')");
+          assert.ok(more.includes('without this year\'s percent, the page assumes your payroll applies the percent to your pay after 401(k)'), more);
+        }
         // P12: one more engine call with two decimals; the hint shows only when fewer were typed.
         const y = JSON.parse(JSON.stringify(nx.input)); y.spouses[0].nextYear.nyFlat.percentDecimals = 2;
         const t2 = Engine.computeTaxes(y).nextYearPlan.returns[0].ny, F2 = t2.people.find(f => f.spouse === 0).flat;
@@ -1697,21 +1719,22 @@ function checkHsa(dom, input, eng, label) {
               await page.settle();
               const m = JSON.parse(await page.evalJs(`JSON.stringify({ W: innerWidth, sw: document.documentElement.scrollWidth,
                 bad: [...document.querySelectorAll('#sec-w4 *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.id || e.className || e.tagName).slice(0, 5),
-                cut: [...document.querySelectorAll('.nx-flat-fold summary, .nx-flat-fold label, .nx-flat-fold .hint, #nx-flat-hint, .nx-entry, .ff-form')].filter(e => e.offsetParent &&
+                cut: [...document.querySelectorAll('.nx-flat legend, .nx-flat label, .nx-flat .hint, #nx-flat-hint, .nx-entry, .ff-form')].filter(e => e.offsetParent &&
                   (e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > innerWidth + 0.5)).map(e => e.id || e.htmlFor || e.className).slice(0, 5) })`));
               assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
               const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
-                clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('s0-nx-flat-fold').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
+                clip: JSON.parse(await page.evalJs(`(() => { const a = document.getElementById('s0-nx-flat-block').getBoundingClientRect(), b = document.getElementById('nx-result-panel').getBoundingClientRect();
                   const top = Math.min(a.top, b.top), bottom = Math.max(a.bottom, b.bottom);
                   return JSON.stringify({ x: 0, y: top + scrollY - 8, width: innerWidth, height: Math.ceil(bottom - top) + 16, scale: 1 }); })()`)) });
               fs.writeFileSync(path.join(ROOT, 'tests', 'screenshots', `ny-flat-case19-${W}-light.png`), Buffer.from(data, 'base64'));
             }
           } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         }
-        // Saved: the same next-year input after a reload, the fold open again.
+        // Saved: the same next-year input after a reload, the switch on the percent and "Your forms" open again (P1).
         await page.load({ keep: true }); await page.settle();
         assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')), nx.input, 'restored after reload');
-        assert.deepStrictEqual([await page.evalJs("document.getElementById('s0-nx-flat-pct').value"), await page.evalJs("document.getElementById('s0-nx-flat-fold').open")], [sc.pct, true]);
+        assert.deepStrictEqual([await page.evalJs("document.getElementById('s0-nx-flat-pct').value"), await page.evalJs("document.getElementById('s0-nx-flat').checked"),
+          await page.evalJs("document.getElementById('nx-forms').open")], [sc.pct, true, true]);
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
         assert.deepStrictEqual(page.requests.filter(u => !/^(file:|data:|about:)/.test(u)), [], 'no network requests');
       });
@@ -2208,7 +2231,8 @@ function checkHsa(dom, input, eng, label) {
       // Less common situations names W-2 box 4 and Form 843 on purpose (docs/spec.md section 17.10): its texts are checked word for word,
       // and only those two phrases are let through there.
       const text = (await page.evalJs(`[...document.querySelectorAll('#inputs label, #inputs .hint, #inputs legend, #inputs h2, #inputs h3, #inputs summary')]
-        .filter(e => !e.closest('#sec-ss') && !e.closest('#nx-forms')).map(e => e.textContent).join(' | ')`))
+        .filter(e => !e.closest('#sec-ss') && !e.closest('#nx-forms') && !e.closest('#nx-do')).map(e => e.textContent).join(' | ')`))
+        // The button's hint (21.5 L2) speaks of the forms' boxes; it sat inside "Your forms" until 20.8.10 K1 moved it above the result.
         // docs/spec.md 20.8 S18 names the W-2 under Tax already taken out; the plan's forms fold names the forms (S7) on purpose.
         .split('For all of 2026: the year-to-date amounts on your last 2026 pay stub, or your W-2. The plan for 2027 uses these.').join(' ');
       for (const t of ['Federal income tax', 'New Jersey income tax', 'Qualified dividends']) {
@@ -2293,30 +2317,33 @@ function checkHsa(dom, input, eng, label) {
     });
 
     await test('every collapsible keeps its open or closed state across a reload; Clear leaves them as they were', async () => {
+      // docs/spec.md 23.1 and NP7: the two folds of "Compare with <Y>" keep their state only while the page is open and are never saved.
+      const savedOpenState = async () => { const o = await openState(); delete o.cy; delete o['cy-details']; return o; };
       const sc = SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name));
       await page.load();
       await page.fill(Object.assign({}, sc, { f: Object.assign({}, sc.f, { 'donations': '3,000' }) }));
-      const all = await openState();
+      const all = await savedOpenState();
       for (const k of ['sec-jobs', 'sec-deps', 'sec-donations', 'sec-paycheck', 'sec-childcare', 'sec-home', 'sec-invest', 'sec-withheld',
         'row-fed', 'row-payroll', 'row-ny', 'row-nj', 'donations', 'notes']) assert.ok(k in all, 'collapsible missing: ' + k);
-      assert.ok(!('all' in all) && !('income' in all), 'All the numbers and the income table are not collapsible');
+      // The "All the numbers" card itself and the income table are not collapsible; the card's table folds as "all-table" (20.8.10 K2).
+      assert.ok(!('all' in all) && !('income' in all) && 'all-table' in all, 'All the numbers and the income table are not collapsible');
       // Flip a mixed set: every other one ends up open, the rest closed.
       const keys = Object.keys(all), want = {};
       keys.forEach((k, i) => { want[k] = i % 2 === 0; });
       for (const k of keys) {
         const sel = k.startsWith('sec-') ? `#${k} > summary` : `[data-open-key="${k}"] > summary`;
-        if ((await openState())[k] !== want[k]) await page.click(sel);
+        if ((await savedOpenState())[k] !== want[k]) await page.click(sel);
       }
       await page.settle();
-      assert.deepStrictEqual(await openState(), want, 'states set');
+      assert.deepStrictEqual(await savedOpenState(), want, 'states set');
       await page.load({ keep: true });
-      assert.deepStrictEqual(await openState(), want, 'states after reload');
+      assert.deepStrictEqual(await savedOpenState(), want, 'states after reload');
       await page.clearViaMenu();
       await page.settle();
-      const after = await openState();
+      const after = await savedOpenState();
       for (const [k, v] of Object.entries(after)) assert.strictEqual(v, want[k], 'kept after Clear: ' + k);
       await page.load({ keep: true });
-      assert.deepStrictEqual(await openState(), after, 'same after reload');
+      assert.deepStrictEqual(await savedOpenState(), after, 'same after reload');
     });
 
     const tabState = () => page.evalJs(`JSON.stringify({
@@ -3167,6 +3194,38 @@ function checkHsa(dom, input, eng, label) {
       assert.deepStrictEqual(input, want);
       await page.openAll();
       checkShown(await page.read(), input, Engine.computeTaxes(input).values, runReference([input])[0].values, 'migrated version 1 data');
+    });
+
+    console.log('Compare with this year (docs/spec.md section 23)');
+    await test('compare with this year case 34: typed into the page, the section opens under the result and shows the New Jersey row the section 19 functions give', async () => {
+      const before = page.problems.length;
+      await page.load();
+      await page.fill({ year: 2026, deps: [], f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '60,000', 'wh-nj': '5,929' } });
+      await page.click('#tab-next'); await page.settle();
+      for (const [id, v] of Object.entries({ 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' })) await page.type(id, v);
+      for (const [id, v] of Object.entries({ 's0-nx-w4-status': 'joint', 's1-nx-w4-status': 'joint', 's0-nx-nj-box': '2', 's1-nx-nj-box': '2', 's0-nx-nj-rate': 'C' })) await page.choose(id, v);
+      for (const id of ['s0-nx-nj-line4', 's0-nx-nj-line5', 's1-nx-nj-line4', 's1-nx-nj-line5']) await page.type(id, '0');
+      await page.blur(); await page.settle();
+      const saved = await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), sent = await page.pageInput();
+      const nx = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow())'));
+      assert.strictEqual(await page.evalJs("document.getElementById('cy').open"), false, 'closed by default');
+      await page.click('#cy > summary'); await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('cy').open"), true, 'opened');
+      const row = JSON.parse(await page.evalJs(`JSON.stringify([...document.querySelectorAll('#cy tr[data-cy-row="0.nj.0"] [data-cy]')].map(e => [e.getAttribute('data-cy'), e.textContent, !!e.getClientRects().length]))`));
+      // The amount recomputed here from the engine's section 19 functions: Spouse 1 at rate C, Spouse 2 with no letter (rate B), 26 paychecks.
+      const I = Engine._internal, sh = a => I.paycheckShare(a, 26);
+      const C = 26 * (I.njPaycheck(sh(12000000), 26, 'C', 0, 0, 2026).total + I.njPaycheck(sh(6000000), 26, 'B', 0, 0, 2026).total);
+      assert.deepStrictEqual(row, [['label', 'Rate C on your form', true], ['amount', money(Math.floor((C + 50) / 100)), true], ['gap', 'about $1 more, matches', true],
+        ['next', 'rate C (you), no letter (your spouse); line 5 $36 (you), $18 (your spouse)', true],
+        ['change', 'Line 5 goes from $0 to $36 on your form, and from $0 to $18 on your spouse\'s', true]]);
+      assert.strictEqual(money(Math.floor((C + 50) / 100)), '$5,930');
+      assert.strictEqual(await page.evalJs("document.querySelector('#cy [data-cy-line=\"0.nj\"]').textContent"), 'This matches what you entered, within $52.');
+      assert.strictEqual(await page.evalJs("document.querySelector('#cy [data-cy-tax=\"0.fed\"]').textContent"), 'Federal: no 2026 amount entered under "Tax already taken out", so there is nothing to compare.');
+      // NP7: opening it changes nothing sent or saved.
+      assert.deepStrictEqual(await page.pageInput(), sent);
+      assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')), nx.input);
+      assert.strictEqual(await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), saved);
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
     await test('no console errors or exceptions during the whole run', () => assert.deepStrictEqual(page.problems, []));

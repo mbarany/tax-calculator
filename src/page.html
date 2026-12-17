@@ -405,6 +405,16 @@
   .nx-read .money input { margin: 0; }
   .nx-slide > .field-msg { grid-column: 2; }
   .nx-slide.nx-no-slider .nx-read { justify-content: flex-start; }
+  /* Shorter plan step: on a wide screen the change and the box sit on the slider line. */
+  @media (min-width: 600px) {
+    .nx-slide { grid-template-columns: 64px minmax(0, 1fr) 120px auto; }
+    .nx-slide .nx-read { display: contents; }
+    .nx-slide .nx-who { grid-column: 1; grid-row: 1; } .nx-slide .nx-ctl { grid-column: 2; grid-row: 1; }
+    .nx-slide .nx-chg { grid-column: 3; grid-row: 1; } .nx-slide .nx-read label { grid-column: 4; grid-row: 1; }
+    .nx-slide.nx-no-slider .nx-read label { grid-column: 2 / 5; }
+    .nx-slide > .field-msg { grid-column: 2 / 5; }
+    .nxa-hint { grid-column: 2 / 5; }
+  }
   .nxa-block { margin-top: 12px; }
   .nxa-title { margin: 0 0 6px; font-weight: 600; }
   .nxa-hint { grid-column: 2; margin: 0; }
@@ -414,18 +424,26 @@
   .nx-fold { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   .nx-fold > summary { font-weight: 600; }
   .nx-fold > .hint { margin: 6px 0 0; }
-  .nx-flat-fold { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
-  .nx-flat-fold > summary { font-weight: 600; font-size: 0.92rem; cursor: pointer; }
-  .nx-flat-body { margin-top: 8px; }
-  .nx-flat-body .field label.check-inline { white-space: normal; align-items: flex-start; }
-  .nx-flat-body .field label.check-inline input { flex: 0 0 auto; margin-top: 2px; }
+  .nx-flat { margin-top: 12px; }
+  .nx-flat-switch { margin: 0 0 6px; padding: 0; border: 0; min-width: 0; }
+  .nx-flat-switch > legend { padding: 0; margin: 0 0 4px; font-size: 0.9rem; font-weight: 600; }
+  .nx-flat-switch > .hint { display: block; margin: 0 0 6px; }
+  .nx-flat-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  @media (min-width: 600px) { .nx-flat-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .nx-flat-choices .fs-choice { font-size: 0.92rem; }
   .nx-flat-boxes { display: grid; gap: 10px; margin-top: 8px; }
+  @media (min-width: 600px) { .nx-flat-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nx-flat-boxes > .nx-flat-says { grid-column: 1 / -1; } }
   .nx-flat-says { margin: 0; }
   .nx-flat-hint { margin: 6px 0 0; }
   .nx-flat-it { margin: 6px 0; color: var(--muted); font-size: 0.9rem; }
   /* The forms to copy: per person a heading bar, per form a short heading and one even grid (4 columns wide, 2 on a phone),
      every label on one line so the boxes of a row line up. */
   .nx-person { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+  @media (min-width: 900px) {
+    .nx-people.nx-pair-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+    .nx-people.nx-pair-cols .nx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .nx-people.nx-pair-cols .nx-other select { max-width: none; }
+  }
   .nx-person > legend { float: left; width: 100%; margin: 0 0 2px; padding: 5px 10px; border-radius: 6px; background: var(--band-bg); font-weight: 700; }
   .nx-person > legend.sr { float: none; width: 1px; padding: 0; }
   .nx-person > legend + * { clear: both; }
@@ -435,9 +453,15 @@
   .nx-grid > .nx-wide { grid-column: span 2; }
   .nx-grid .field { margin-bottom: 10px; }
   .nx-grid .field label { font-size: 0.9rem; overflow-wrap: anywhere; }
-  .nx-grid .field label .nx-num { display: block; font-weight: 600; white-space: nowrap; }
-  /* Room for two lines of words under every number, so the boxes of a row line up when one name wraps (S7). */
-  .nx-grid .field label .nx-words { display: block; min-height: 2.5em; font-size: 0.82rem; font-weight: 400; color: var(--muted); line-height: 1.25; }
+  /* S7 (Shorter plan step): number and words on one label, wrapping only when needed; the boxes of a row still line up at the bottom
+     (each cell is as tall as its row and the label takes the room above the box). The "suggested" tag sits beside the name (21.4 B4). */
+  .nx-grid > .nx-cell { position: relative; display: flex; flex-direction: column; }
+  .nx-grid .field { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .nx-grid .field label { display: block; margin-bottom: auto; padding-bottom: 4px; }
+  .nx-grid .nx-cell.is-sugg .field label { padding-right: 76px; }
+  .nx-grid .field label .nx-num { font-weight: 600; white-space: nowrap; }
+  .nx-grid .field label .nx-words { margin-left: 6px; font-size: 0.82rem; font-weight: 400; color: var(--muted); line-height: 1.25; }
+  .nx-grid .nx-sugg { position: absolute; top: 1px; right: 0; margin: 0; }
   .nx-grid select, .nx-other select { width: 100%; min-width: 0; text-overflow: ellipsis; }
   .nx-other { margin-top: 2px; }
   .nx-other .field { margin-bottom: 4px; }
@@ -461,6 +485,13 @@
   .nx-rows td { text-align: right; padding-left: 12px; }
   .nx-rows tr.hl th { color: var(--text); font-weight: 600; }
   .nx-rows tr.hl td, .nx-rows td b { font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* S30 (Shorter plan step): one table, a column per person; a form's name heads its rows; a note for one person spans the table. */
+  .nx-pair { width: 100%; }
+  .nx-pair thead th { text-align: right; padding-left: 12px; font-weight: 600; color: var(--text); }
+  .nx-pair td { width: 30%; }
+  .nx-pair tr.nx-grp th { color: var(--text); font-weight: 600; padding-top: 10px; }
+  .nx-pair tr.nx-note td { text-align: left; padding-left: 0; width: auto; }
+  .nx-pair tr.nx-note p { margin: 0; }
   .nx-big { margin: 4px 0 10px; padding: 14px 16px; border-radius: 10px; background: var(--band-bg); border: 1px solid var(--line); text-align: center; }
   .nx-big-lbl { margin: 0; color: var(--muted); font-size: 0.92rem; }
   .nx-big-amt { margin: 2px 0; font-size: 1.9rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -501,7 +532,25 @@
   .nx-entries { margin: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
   .nx-entry { display: inline-block; max-width: 100%; }   /* one entry stays on one line unless it is wider than the screen */
   .nx-status-changed { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--band-bg); font-weight: 600; }
-  .nx-both { margin: 8px 0 0; }
+  /* Section 23: "Compare with <Y>", closed under the short list; labels and words wrap, amounts do not. */
+  .cy { margin-top: 12px; }
+  .cy > summary { color: var(--accent); font-weight: 600; cursor: pointer; }
+  .cy-body { overflow-wrap: anywhere; }
+  .cy-intro, .cy-assume-head { margin: 8px 0 0; }
+  .cy-assume { margin: 4px 0 8px; padding-left: 20px; font-size: 0.92rem; }
+  .cy-tax { margin: 12px 0 0; }
+  .cy-tax h4 { margin: 0 0 2px; font-size: 0.98rem; }
+  .cy-entered, .cy-line, .cy-note, .cy-none { margin: 4px 0; }
+  .cy-rows { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.86rem; }
+  .cy-rows th, .cy-rows td { padding: 5px 4px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+  .cy-rows thead th { font-size: 0.76rem; line-height: 1.25; color: var(--muted); vertical-align: bottom; }
+  .cy-rows th[scope=row] { font-weight: 600; }
+  .cy-rows td.num { white-space: nowrap; text-align: right; padding-right: 8px; overflow-wrap: normal; }
+  .cy-mark { display: block; font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+  .cy-details { margin-top: 10px; }
+  .cy-details > summary { cursor: pointer; }
+  .cy-det-head { margin: 8px 0 0; font-weight: 600; }
+  .cy-det { margin: 2px 0 0; padding-left: 20px; font-size: 0.88rem; }
   @media (max-width: 480px) {
     .nx-slide { grid-template-columns: minmax(0, 1fr); }
     .nx-read, .nx-slide > .field-msg, .nxa-hint { grid-column: 1; }
@@ -1214,7 +1263,7 @@
       '<div class="nx-form" id="' + p + 'w4"><h4 class="nx-form-name">Form W-4</h4><div class="nx-grid">' +
         nxField(i, 'w4-status', 'select', { wide: true }) + nxField(i, 'w4-step2', 'select') +
         nxField(i, 'w4-step3', 'money') + nxField(i, 'w4-step4a', 'money') + nxField(i, 'w4-step4b', 'money') +
-        nxField(i, 'w4-step4c', 'money') + '</div></div>' +
+        nxField(i, 'w4-step4c', 'money') + '</div></div>' + nxFlatHtml(i) +
       '<div class="nx-form" id="' + p + 'it"><h4 class="nx-form-name">Form IT-2104</h4><div class="nx-grid">' +
         nxField(i, 'it-status', 'select', { wide: true }) +
         nxField(i, 'it-line1', 'whole', { ph: 'Allowances', words: 'Allowances' }) + nxField(i, 'it-line2', 'whole', { ph: 'Allowances', words: 'Allowances' }) +
@@ -1231,15 +1280,19 @@
         '<span class="hint" id="' + p + 'other-hint">Look for it on your pay stub.</span>' +
         '<select id="' + p + 'other" aria-describedby="' + p + 'other-hint ' + p + 'other-msg">' +
         NX_SELECTS.other.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select>' +
-        '<span class="nx-sugg" id="' + p + 'other-sugg" hidden>suggested</span>' + fieldMsg(p + 'other') + '</div></div></div>' + nxFlatHtml(i) + '</fieldset>';
+        '<span class="nx-sugg" id="' + p + 'other-sugg" hidden>suggested</span>' + fieldMsg(p + 'other') + '</div></div></div></fieldset>';
   }
-  // Spec 22.8 P1 to P3: the fixed-percent option, in a fold that is closed until the box is checked.
+  // Spec 22.8 P1 to P3: the payroll switch in plain view above the person's Form IT-2104. The radio "A fixed percent of pay" keeps
+  // the id of the saved check box (s<i>-nx-flat), so saved data and files read as before; the tables answer is never saved.
   function nxFlatHtml(i) {
     var p = 's' + i + '-nx-flat', sr = '<span class="sr">' + (i === 0 ? 'You' : 'Your spouse') + ', </span>';
-    return '<details class="nx-flat-fold" id="' + p + '-fold" data-open-key="' + p + '-fold"><summary id="' + p + '-sum">Less common: my payroll takes a fixed percent for New York State tax</summary>' +
-      '<div class="nx-flat-body"><div class="field"><label class="check-inline" for="' + p + '"><input type="checkbox" id="' + p + '" aria-describedby="' + p + '-hint">' +
-      'My payroll takes a fixed percent of my pay for New York State tax</label>' +
-      '<span class="hint" id="' + p + '-hint">Only if your payroll does not use New York\'s tables for you and lets you set a percent of pay instead.</span></div>' +
+    var choice = function (id, value, words, on) {
+      return '<label class="fs-choice" for="' + id + '"><input type="radio" name="' + p + '-how" id="' + id + '" value="' + value + '"' + (on ? ' checked' : '') +
+        ' aria-describedby="' + p + '-hint"><span class="fs-name">' + words + '</span></label>';
+    };
+    return '<div class="nx-form nx-flat" id="' + p + '-block"><fieldset class="nx-flat-switch" id="' + p + '-field"><legend id="' + p + '-q">' + sr + '<span id="' + p + '-q-text"></span></legend>' +
+      '<span class="hint" id="' + p + '-hint">Most payrolls use New York\'s tables. Pick a fixed percent only if your payroll takes a percent of pay that you set.</span>' +
+      '<div class="nx-flat-choices">' + choice(p + '-tab', 'tables', 'New York\'s tables and Form IT-2104', true) + choice(p, 'flat', 'A fixed percent of pay', false) + '</div></fieldset>' +
       '<div class="nx-flat-boxes" id="' + p + '-boxes">' +
       '<div class="field" id="' + p + '-pct-field"><label for="' + p + '-pct">' + sr + '<span id="' + p + '-pct-label">Percent taken out</span></label>' +
       '<span class="hint" id="' + p + '-pct-hint"></span>' +
@@ -1249,7 +1302,7 @@
       '<span class="hint" id="' + p + '-wh-hint"></span>' +
       '<span class="money"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="money-input" id="' + p + '-wh" aria-describedby="' + p + '-wh-hint ' + p + '-wh-msg"></span>' +
       fieldMsg(p + '-wh') + '</div>' +
-      '<p class="hint nx-flat-says" id="' + p + '-says"></p></div></div></details>';
+      '<p class="hint nx-flat-says" id="' + p + '-says"></p></div></div>';
   }
   function w4Html() {
     return '<div id="nx-head" class="nx-head"></div>' +
@@ -1263,15 +1316,13 @@
         '<div class="nx-two" id="nx-two">' + [0, 1].map(function (i) {
           return '<div id="s' + i + '-nx-paychecks-cell">' + wholeField('s' + i + '-nx-paychecks', '<span id="s' + i + '-nx-paychecks-who">' + (i === 0 ? 'You' : 'Spouse') + '</span>') + '</div>';
         }).join('') + '</div><p class="hint" id="nx-q2-hint"></p></div>' +
-      '<details class="nx-fold" id="nx-forms" data-open-key="nx-forms"><summary id="nx-forms-sum"><span class="nx-sum-title">Your forms</span>' +
-        '<span class="hint nx-sum-sub">Copy from your current forms, or let the page work out new ones.</span></summary>' +
+        // Shorter plan step (20.8.1 S3): the button sits under the questions, the result right under it, and "Your forms" last.
         '<div class="nx-do" id="nx-do"><div class="nx-do-row"><button type="button" class="nx-go" id="nx-go" data-nx-go="1">Work it out for me</button>' +
         '<button type="button" class="link-btn nx-clear" id="nx-clear" data-nx-clear="1" hidden>Clear</button></div><p class="hint" id="nx-go-hint"></p></div>' +
-        '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">current</option><option value="new">new</option></select>' +
-        '<p class="hint" id="nx-forms-intro"></p>' + nxFormsPersonHtml(0) + nxFormsPersonHtml(1) + '</details></div>' +
+        '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">current</option><option value="new">new</option></select></div>' +
       w4KeptHtml() +
       '<section class="nx-result-panel" id="nx-result-panel" aria-labelledby="nx-result-title"><h2 id="nx-result-title">Your plan for next year</h2>' +
-        '<div id="nx-result" aria-live="polite"></div>' +
+        '<div id="nx-result" aria-live="polite"></div><div id="cy-box"></div>' +
         '<div class="field w4-share-field" id="w4-share-field" hidden><label for="w4-share-mode">Who takes the extra</label>' +
         '<select id="w4-share-mode" aria-describedby="w4-share-msg"><option value="">Split by pay</option><option value="you">All on you</option>' +
         '<option value="spouse">All on your spouse</option><option value="custom">A share you choose</option></select>' +
@@ -1279,7 +1330,10 @@
         '<input type="text" inputmode="decimal" class="pct-input" id="w4-share-pct" placeholder="50" aria-describedby="w4-share-msg"><span aria-hidden="true">%</span></span></div>' +
         '<input type="hidden" id="w4-share" value="">' + fieldMsg('w4-share') + '</div>' +
         '</section>' +
-      '<details class="nx-fold" id="nx-more" data-open-key="nx-more"><summary>More</summary><div id="nx-more-body"></div></details>';
+      '<details class="nx-fold" id="nx-more" data-open-key="nx-more"><summary>More</summary><div id="nx-more-body"></div></details>' +
+      '<details class="nx-fold" id="nx-forms" data-open-key="nx-forms"><summary id="nx-forms-sum"><span class="nx-sum-title">Your forms</span>' +
+        '<span class="hint nx-sum-sub" id="nx-forms-sub"></span></summary>' +
+        '<div class="nx-people" id="nx-people">' + nxFormsPersonHtml(0) + nxFormsPersonHtml(1) + '</div></details>';
   }
   // Inline icons (stroke follows the text color). Paths are simple 24x24 outlines.
   var ICON_PATHS = {
@@ -1767,7 +1821,7 @@
   }
   // Spec 20.8.9 A5: the hint under one amount.
   function nxaHint(s, Y1) {
-    if (s.max === null) return 'Slide, tap + and -, or type the exact figure.';
+    if (s.max === null) return '';   // donations: Question 1's hint above says it once (Shorter plan step)
     var usual = ' is above the usual ' + Y1 + ' limit of ' + fmtMoney(s.max) + ' and is used as entered.';
     if (s.over && s.top > s.max) return fmtMoney(s.top) + ', this year\'s amount, is the most here and is used. It' + usual;
     if (s.over) return 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + ', so ' + fmtMoney(s.max) + ' is used.';
@@ -2238,8 +2292,11 @@
     setText('nx-q1-text', 'Do you expect your pay to change in ' + Y1 + '?');
     setText('nx-q2-text', 'How many paychecks will you get in ' + Y1 + '?');
     setText('nx-q2-hint', '12 monthly, 24 twice a month, 26 every two weeks, 52 weekly. 27 or 53 if ' + Y1 + ' has one extra payday.');
-    setText('nx-forms-intro', 'Copying instead? Copy each form as it is now, before any change for the rest of ' + input.year +
-      ', and leave a box empty if its line is empty.');
+    // L1, L3 (Shorter plan step): one line under the title says both ways to fill the boxes.
+    setText('nx-forms-sub', 'Copy each form as it is now, before any change for the rest of ' + input.year + ', leaving a box empty if its line is empty, or let the page work out new ones.');
+    var forms = $('nx-forms'), peopleBox = $('nx-people');
+    if (forms) forms.hidden = !P || !people.length;
+    if (peopleBox) peopleBox.className = 'nx-people' + (people.length === 2 ? ' nx-pair-cols' : '');
     setText('nx-go-hint', 'Fills every box with entries for new forms that make ' + Y1 + ' come out even. Change any box afterwards.');
     var clear = $('nx-clear');
     if (clear) clear.hidden = !nxNewMode();
@@ -2286,29 +2343,32 @@
       setText(p + 'other-q', state === 'nj' ? 'Does your New York employer take New Jersey tax out of your pay?'
         : state === 'ny' ? 'Does your New Jersey employer take New York tax out of your pay?' : '');
     });
+    nxFlatLoaded = false;
     syncNxaFields(input, Y1);
   }
-  // Spec 22.8 P1 to P3: the option's fold, boxes and words for person i. The fold (and "Your forms") opens when the box becomes
-  // checked, including on loading; the page never closes it.
-  var nxFlatWasOn = [false, false];
+  // Spec 22.8 P1 to P3: the switch, its two optional boxes and its words for person i. "Your forms" opens when saved data or a file
+  // loads with "A fixed percent of pay" (nxFlatLoaded); the page never moves the switch.
+  var nxFlatLoaded = false;
   function nxSyncFlat(input, i, Y1) {
-    var p = 's' + i + '-nx-flat', fold = $(p + '-fold'), shown = nxFieldShown(input, i, 'flat'), on = nxFlatOn(input, i);
-    if (fold) fold.hidden = !shown;
+    var p = 's' + i + '-nx-flat', block = $(p + '-block'), shown = nxFieldShown(input, i, 'flat'), on = nxFlatOn(input, i);
+    if (block) block.hidden = !shown;
+    var tab = $(p + '-tab');
+    if (tab) tab.checked = !isChecked(p);
     var boxes = $(p + '-boxes');
     if (boxes) boxes.hidden = !on;
-    setText(p + '-pct-label', 'Percent taken out in ' + input.year);
-    setText(p + '-pct-hint', 'The percent your payroll used for New York State tax for all of ' + input.year + '. Type it as your payroll shows it, with the same decimals.');
-    setText(p + '-wh-label', 'New York State tax taken out of ' + (i === 1 && !isOnePerson(input) ? 'your spouse\'s' : 'your') + ' pay in ' + input.year);
-    setText(p + '-wh-hint', 'Your own pay only, from your last ' + input.year + ' pay stub or your W-2.');
+    var whose = i === 1 ? 'your spouse\'s' : 'your';
+    setText(p + '-q-text', 'New York State tax is taken out of ' + whose + ' pay by:');
+    setText(p + '-pct-label', 'Percent taken out in ' + input.year + ' (optional)');
+    setText(p + '-pct-hint', 'Not needed. Type the percent your payroll used for New York State tax in ' + input.year + ', with the same decimals, for a closer result.');
+    setText(p + '-wh-label', 'New York State tax taken out of ' + whose + ' pay in ' + input.year + ' (optional)');
+    setText(p + '-wh-hint', 'Not needed in most cases. Your own pay only, from your last ' + input.year + ' pay stub or your W-2; it makes the result closer.');
     var home = inputHome(input);
     setText(p + '-says', 'The page works out the percent to set for ' + Y1 + ' so your New York State tax comes out about even.' +
       (home === 'NYC' || home === 'Yonkers' ? ' New York City and Yonkers tax still follow Form IT-2104.' : ''));
-    if (on && !nxFlatWasOn[i]) {
-      if (fold && !fold.open) fold.open = true;
+    if (on && nxFlatLoaded) {
       var forms = $('nx-forms');
       if (forms && !forms.open) forms.open = true;
     }
-    nxFlatWasOn[i] = on;
   }
   // Spec 20.8.9: the donations slider and the fold of the four pre-tax amounts, each from nxaState.
   function syncNxaFields(input, Y1) {
@@ -2329,7 +2389,9 @@
       }
       var cents = Math.round(s.def * 100), now = Math.round(s.value * 100), chg = $(s.id + '-chg');
       if (chg) { chg.textContent = nxChangeText(cents, now); chg.className = 'nx-chg' + (now > cents ? ' up' : now < cents ? ' down' : ''); }
-      setText(s.id + '-hint', nxaHint(s, Y1));
+      var hintText = nxaHint(s, Y1), hintEl = $(s.id + '-hint');
+      setText(s.id + '-hint', hintText);
+      if (hintEl) hintEl.hidden = !hintText;
     });
     NXA_KINDS.forEach(function (k) {
       var block = $('nxa-' + k.key + '-block');
@@ -2764,6 +2826,7 @@
     CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
     W4_TEXT_IDS.forEach(function (id) { setField(id, typeof f[id] === 'string' ? f[id].slice(0, 12) : ''); });
     nxSuggested = {}; nxOtherBasis = {};   // 21.8: the tags are not saved
+    nxFlatLoaded = true;   // 22.8 P1: "Your forms" opens for a loaded "A fixed percent of pay"
     syncW4ShareChoice();
     openSsIfEntered();
   }
@@ -2802,8 +2865,7 @@
       // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
       Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
     }
-    ['nx-forms', 'nx-amounts', 'nx-more', 's0-nx-flat-fold', 's1-nx-flat-fold'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
-    nxFlatWasOn = [false, false];   // 22.8 P1: a checked box opens its fold again on loading
+    ['nx-forms', 'nx-amounts', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
   }
   function restoreState() {
     var data = readSaved();
@@ -4603,9 +4665,11 @@
         return k === null ? '<td class="num muted">-</td>' : '<td class="num">' + keyOrCopy(w, v, k) + '</td>';
       }).join('') + '</tr>';
     }).join('');
-    var h = '<div class="table-scroll"><table class="compare"><thead><tr><th></th>' +
+    // F (Shorter plan step): the table starts folded under its heading, like "More numbers".
+    var h = '<details class="more-numbers" id="all-table" data-open-key="all-table"' + (openDetails['all-table'] ? ' open' : '') +
+      '><summary>Show the table: every amount, tax by tax</summary><div class="table-scroll"><table class="compare"><thead><tr><th></th>' +
       cols.map(function (i) { var j = JURISDICTIONS[i]; return '<th class="num j-' + ['fed', 'ny', 'nj'][i] + '" scope="col">' + (nyHome && i === 1 ? 'New York State' : j) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + body + '</tbody></table></div>';
+      '</tr></thead><tbody>' + body + '</tbody></table></div></details>';
     // HSA counted after the limits, per person; all $0 joins the "$0 for you" line.
     var hsaLine = '';
     if ('hsa_total' in v) {
@@ -5276,19 +5340,19 @@
     var x = nx.input, t = e.t, k = e.k, Tax = nxTax(k), i = t.exactBlockedSpouse === null ? 0 : t.exactBlockedSpouse;
     if (t.flatBlockedBy) return nxFlatBlockedText(nx, e, Y);
     if (t.simpleBlockedBy === 'PRIOR_WITHHELD_BLANK') {
-      return Tax + ': enter the ' + nxTax(k, true) + ' income tax taken out in ' + Y + ' under "Tax already taken out", or copy your forms into "Your forms" above.';
+      return Tax + ': enter the ' + nxTax(k, true) + ' income tax taken out in ' + Y + ' under "Tax already taken out", or copy your forms into "Your forms" below.';
     }
     if (t.exactBlockedBy === 'FORMS_MISSING') {
       var form = nxFormName(x, k, i);
       var joint = (x.filingStatus || 'joint') === 'joint' && e.rp.people.length === 2 && nx.plan.persons[i] && !nx.plan.persons[i].payChanged;
-      return (form ? Tax + ': copy ' + nxPersons(x, i) + ' ' + form + ' into "Your forms" above.' : nxOtherStateText(nx, e)) +
+      return (form ? Tax + ': copy ' + nxPersons(x, i) + ' ' + form + ' into "Your forms" below.' : nxOtherStateText(nx, e)) +
         (joint ? ' The tax already taken out is one total for both of you, so each of you needs the form.' : '');
     }
     return nxExactBlockedText(nx, e);
   }
   function nxOtherStateText(nx, e) {
     var x = nx.input, Tax = nxTax(e.k), i = e.t.exactBlockedSpouse === null ? 0 : e.t.exactBlockedSpouse;
-    return Tax + ': under "Your forms" above, say whether ' + nxPersons(x, i) + ' ' + NX_STATE_NAME[x.spouses[i].workState] + ' employer takes ' + Tax +
+    return Tax + ': under "Your forms" below, say whether ' + nxPersons(x, i) + ' ' + NX_STATE_NAME[x.spouses[i].workState] + ' employer takes ' + Tax +
       ' tax out of ' + (nxPersons(x, i) === 'your' ? 'your pay.' : 'that pay.');
   }
   // S12's texts for the exact route's blocked-by codes other than FORMS_MISSING.
@@ -5315,9 +5379,9 @@
         var form = nxFormName(x, k, i);
         if (!form) return nxOtherStateText(nx, e);
         if (form === 'Form IT-2104' && x.filingStatus === 'separate' && nxText('s' + i + '-nx-it-status') === '') {
-          return Tax + ': pick the status on ' + nxPersons(x, i) + ' Form IT-2104 under "Your forms" above. The page cannot tell which box fits married filing separately.';
+          return Tax + ': pick the status on ' + nxPersons(x, i) + ' Form IT-2104 under "Your forms" below. The page cannot tell which box fits married filing separately.';
         }
-        return Tax + ': fill in ' + nxPersons(x, i) + ' ' + form + ' under "Your forms" above.';
+        return Tax + ': fill in ' + nxPersons(x, i) + ' ' + form + ' under "Your forms" below.';
       }
       case 'PAYCHECKS_MISSING': case 'FORM_ENTRY_INVALID': return nxExactBlockedText(nx, e);
       case 'PAYCHECKS_NOT_COVERED': case 'OTHER_STATE_TAX_TAKEN_OUT': case 'YONKERS_LOW_PAY': case 'NO_TABLES': return nxExactBlockedText(nx, e) + NX_NEW_CANNOT;
@@ -5343,15 +5407,17 @@
   // P8: the fill-in line for a flat check that failed.
   function nxFlatBlockedText(nx, e, Y) {
     var x = nx.input, t = e.t, i = t.flatBlockedSpouse === null ? 0 : t.flatBlockedSpouse, who = nxPerson(x, i), whose = nxPersons(x, i);
+    var F = (t.people || []).filter(function (f) { return f.spouse === i && f.flat; }).map(function (f) { return f.flat; })[0] || null;
+    // The retired codes FLAT_PERCENT_MISSING and FLAT_WITHHELD_MISSING have no line (2026-12-17): no build gives them.
     switch (t.flatBlockedBy) {
-      case 'FLAT_PERCENT_MISSING': return 'New York State: enter the percent ' + whose + ' payroll took out in ' + Y + '.';
-      case 'FLAT_ENTRY_INVALID': return 'New York State: check the percent for ' + who + '; enter a number from 0 to 100 with at most 4 decimals.';
-      case 'FLAT_WITHHELD_MISSING':
-        return !nxFlatOnlyNyPerson(x, i) ? 'New York State: enter the New York State tax taken out of ' + whose + ' pay in ' + Y +
-          '. The tax already taken out is one total for both of you, so the page cannot tell how much was ' + (whose === 'your' ? 'yours' : whose) + '.'
-          : 'New York State: enter the New York State income tax taken out in ' + Y + ' under "Tax already taken out".';
-      case 'FLAT_BASE_UNKNOWN': return 'New York State: to find the pay the percent applies to, the page needs a percent above 0, some New York State tax taken out in ' +
-        Y + ' and ' + whose + ' pay.';
+      case 'FLAT_ENTRY_INVALID': return 'New York State: check the percent for ' + who + '; enter a number from 0 to 100 with at most 4 decimals, or leave it empty.';
+      case 'FLAT_WITHHELD_NEEDED':
+        return 'New York State: enter the New York State tax taken out of ' + whose + ' pay in ' + Y + ' under "Your forms", or copy ' + nxPersons(x, 1 - i) +
+          ' Form IT-2104 there. The tax already taken out is one total for both of you, so the page cannot tell how much was ' + (whose === 'your' ? 'yours' : whose) + '.';
+      case 'FLAT_BASE_UNKNOWN':
+        return F && F.percentNow !== null && F.priorWithheld !== null
+          ? 'New York State: the percent and the tax you entered for ' + who + ' in ' + Y + ' do not show what pay the percent applies to. Check both, or empty the percent box.'
+          : 'New York State: ' + whose + ' ' + nx.year + ' pay after amounts taken out before tax is $0, so there is no pay for a percent to apply to.';
       case 'FLAT_WITHHELD_ABOVE_TOTAL': return 'New York State: the tax you entered for your payroll\'s percent is more than the total under "Tax already taken out". Check both.';
       case 'FLAT_ABOVE_ALL_PAY': return 'New York State: the percent needed for ' + who + ' would be above 100. Check this year\'s percent and the tax taken out.';
       default: return null;
@@ -5361,32 +5427,49 @@
   var NX_FLAT_P4 = 'New York\'s own way to take out New York State tax is its tables with Form IT-2104; an employer needs the Tax Department\'s permission to use ' +
     'another method. The percent is what your payroll offers. The page only works out the percent that covers your tax; it does not say whether your employer may use it.';
   function nxFlatNotes(nx, Y) {
-    var rows = nxFlatRows(nx.plan), x = nx.input, out = [], taxes = [];
+    var rows = nxFlatRows(nx.plan), x = nx.input, out = [], taxes = [], ownBase = false;
     if (!rows.length) return out;
     rows.forEach(function (w) {
-      var F = w.f.flat;
+      var F = w.f.flat, who = nxPerson(x, w.f.spouse), line;
       if (taxes.indexOf(w.t) < 0) taxes.push(w.t);
       if (w.t.status === 'NO_PLAN') return;
-      var line = 'New York State for ' + nxPerson(x, w.f.spouse) + ': ' + nxFlatPct(F.percentNow, F.decimals) + ' took out ' + nxCentsDollars(F.priorWithheld) + ' in ' + Y +
-        ', so your payroll applies it to about ' + nxCentsDollars(F.priorBase) + ' of pay. For ' + nx.year + ' that is about ' + nxCentsDollars(F.base) + '.';
-      if (F.percentWrite !== null) line += ' ' + nxFlatPct(F.percentWrite, F.decimals) + ' of it takes out about ' + nxCentsDollars(F.takenOutAfter) + '.';
-      out.push(line);
+      var typed = F.percentNow !== null, after = F.percentWrite !== null ? ' ' + nxFlatPct(F.percentWrite, F.decimals) + ' of it takes out about ' + nxCentsDollars(F.takenOutAfter) + '.' : '';
+      if (F.priorBase !== null) {
+        ownBase = true;
+        line = 'New York State for ' + who + ': ' + nxFlatPct(F.percentNow, F.decimals) + ' took out ' + nxCentsDollars(F.priorWithheld) + ' in ' + Y +
+          ', so your payroll applies it to about ' + nxCentsDollars(F.priorBase) + ' of pay. For ' + nx.year + ' that is about ' + nxCentsDollars(F.base) + '.';
+      } else {
+        line = 'New York State for ' + who + ': your ' + nx.year + ' pay after 401(k) and other amounts taken out before tax is about ' + nxCentsDollars(F.base) + '.';
+        if (typed) line += ' ' + nxFlatPct(F.percentNow, F.decimals) + ' of it takes out about ' + nxCentsDollars(F.takenOutNow) + '.';
+        else if (F.nowKnown) line += ' In ' + Y + ' your payroll took out ' + nxCentsDollars(F.priorWithheld) + '; the same percent takes out about ' + nxCentsDollars(F.takenOutNow) + ' of it.';
+      }
+      out.push(line + after);
       if (F.baseGap > 0) {
         var q = F.percentWrite !== null ? F.percentWrite : F.percentNow;
         out.push('The page does not know if your payroll applies the percent to all of your pay or to pay after 401(k) and other amounts taken out before tax. ' +
           'It uses the smaller, so you may get up to about ' + fmtMoney(Math.ceil(q * F.baseGap / 100000000)) + ' more back.');
       }
+      if (F.priorBase !== null) return;
+      // P14: what the page assumes without this year's figures (the pay base).
+      if (!typed) {
+        out.push('New York State for ' + who + ': without this year\'s percent, the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. ' +
+          'It rounds the percent up to ' + (F.decimals === 1 ? 'one decimal' : F.decimals + ' decimals') + ' so no tax is left to pay. Typing this year\'s percent under "Your forms" makes the result closer.');
+      } else {
+        out.push('New York State for ' + who + ': without the New York State tax taken out of your pay in ' + Y + ', the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. ' +
+          (nxFlatOnlyNyPerson(x, w.f.spouse) ? 'Entering your New York State tax under "Tax already taken out" makes the result closer.' : 'Typing that amount under "Your forms" makes the result closer.'));
+      }
     });
-    out.push('This assumes your payroll used the same percent for all of ' + Y + '; if it changed during the year, the pay it applies to is off by the same share.');
+    if (ownBase) out.push('This assumes your payroll used the same percent for all of ' + Y + '; if it changed during the year, the pay it applies to is off by the same share.');
     taxes.forEach(function (t) {
       if (t.status === 'NO_PLAN') return;
-      var ds = t.people.filter(function (f) { return f.flat && f.flat.decimals !== null && f.flat.decimals < 4; }).map(function (f) { return f.flat.decimals; });
+      // The rounding note is for a typed percent; for a blank percent P14 says it.
+      var ds = t.people.filter(function (f) { return f.flat && f.flat.percentNow !== null && f.flat.decimals !== null && f.flat.decimals < 4; }).map(function (f) { return f.flat.decimals; });
       if (ds.length && t.balanceAfter < 0) {
         var d = Math.min.apply(null, ds);
         out.push('The percent is rounded up to ' + (d === 0 ? 'a whole percent' : d + ' ' + (d === 1 ? 'decimal' : 'decimals')) +
           ' so no tax is left to pay. If your payroll takes more decimals, type this year\'s percent with them for a closer result.');
       }
-      if (t.status === 'OVER_WITHHELD' && t.reason === 'UNDER_A_STEP') out.push('New York State: the ' + fmtMoney(-t.balance) + ' is less than one step of your percent, so it comes back when you file.');
+      if (t.status === 'OVER_WITHHELD' && t.reason === 'UNDER_A_STEP') out.push('New York State: the ' + fmtMoney(-t.balanceAfter) + ' is less than one step of your percent, so it comes back when you file.');
       if (t.status === 'DECREASE' && t.balanceAfter < -t.tolerance) out.push('New York State: this lowers your percent to 0; about ' + fmtMoney(-t.balanceAfter) + ' more than needed is still taken out.');
     });
     out.push(NX_FLAT_P4);
@@ -5403,7 +5486,7 @@
     var out = [];
     plan.returns.forEach(function (rp, r) {
       var mine = who.filter(function (w) { return w.r === r; }), t = rp.ny, t2 = p2.returns[r] && p2.returns[r].ny;
-      if (!mine.length || !t2 || (t2.status !== 'INCREASE' && t2.status !== 'DECREASE')) return;
+      if (!mine.length || !t2 || !(t2.people || []).some(function (f) { return f.flat && f.flat.percentWrite !== null; })) return;
       var b = Math.max(0, -t.balanceAfter), b2 = Math.max(0, -t2.balanceAfter);
       if (!(b2 < b)) return;
       var qs = mine.map(function (w) {
@@ -5427,7 +5510,8 @@
     return w ? w.f : null;
   }
   function nxFlatValueHtml(f, k) {
-    return '<b' + (k ? ' data-nx="' + k + '"' : '') + '>' + nxFlatPct(f.flat.percentWrite, f.flat.decimals) + '</b> (now ' + nxFlatPct(f.flat.percentNow, f.flat.decimals) + ')';
+    return '<b' + (k ? ' data-nx="' + k + '"' : '') + '>' + nxFlatPct(f.flat.percentWrite, f.flat.decimals) + '</b>' +
+      (f.flat.percentNow !== null ? ' (now ' + nxFlatPct(f.flat.percentNow, f.flat.decimals) + ')' : '');   // P5: no "now" for a blank percent
   }
   function nxFlatEntryHtml(nx, i) {
     var f = nxFlatField(nx, i);
@@ -5443,6 +5527,412 @@
     var home = inputHome(input);
     if (home !== 'NYC' && home !== 'Yonkers') return [];
     return keys.filter(function (k) { return k !== 'it-line3' && (home === 'Yonkers' || k !== 'it-line1'); });
+  }
+  // ---------- Compare with <Y>: what your forms probably looked like (docs/spec.md section 23) ----------
+  // Page behavior only (This year's forms 1): every figure is a section 19 function of the engine's _internal with PARAMS[Y].paycheck
+  // and this year's entries. The rows are cached by what they read (23.10); the <Y + 1> column is read from the shown plan each time.
+  var CY_LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  var CY_OPEN_KEYS = ['cy', 'cy-details'];
+  var cyCache = { key: null, data: null };
+  PART_IDS.push('cy-box');   // its own box after the result, so the result's text is unchanged
+  // roundHalfUp(n, d) of 19.2 on integers, exact in BigInt.
+  function cyRound(n, d) { var two = BigInt(2), N = BigInt(n), D = BigInt(d); return Number((two * N + D) / (two * D)); }
+  function cyDollars(c) { return Math.floor((Math.abs(c) + 50) / 100); }
+  function cyCents(c) { return fmtMoneyCents(c / 100); }
+  function cyGapWords(gap) { var d = cyDollars(gap); return d === 0 ? 'about the same' : 'about ' + fmtMoney(d) + (gap > 0 ? ' more' : ' less'); }
+  // CY11: the shown gap in whole dollars is within the tolerance, so the words never contradict each other.
+  function cyMatches(gap, tau) { return cyDollars(gap) <= tau / 100; }
+  function cyPct(h) { return Math.floor(h / 100) + '.' + ('0' + (h % 100)).slice(-2) + '%'; }
+  // CY1: the section shows when PARAMS[Y].paycheck exists and the result shows the big answer (20.8.8 S27).
+  function cyShown(X, res, nx) {
+    var E = root.TaxEngine, P = E && E.PARAMS && X && E.PARAMS[X.year];
+    if (!res || !P || !P.paycheck || !E._internal || !nx || !nx.available || !nx.plan) return false;
+    return nxNewMode() ? !nxNewBlocked(nx.plan) : nxHasResult(nx.plan);
+  }
+  // Everything the rows read besides X: the paychecks answers, the switch and its two boxes (23.10).
+  function cyKey(X) {
+    return JSON.stringify([X, [0, 1].map(function (i) {
+      var p = 's' + i + '-nx-';
+      return [nxText(p + 'paychecks'), isChecked(p + 'flat'), nxText(p + 'flat-pct'), nxText(p + 'flat-wh')];
+    })]);
+  }
+  // CY7 and CY8: per working person this year's pay and pre-tax amounts (cents), the paychecks P, the table count N and the wages per paycheck.
+  function cyPeople(X) {
+    var I = root.TaxEngine._internal, out = {}, dcOwner = isOnePerson(X) ? 0 : X.dcfsa && X.dcfsa.spouse === 1 ? 1 : 0;
+    var c = function (v) { return Math.max(0, Math.round(num(v) * 100)); };
+    w4People(X).forEach(function (i) {
+      var s = X.spouses[i], P = w4Whole(nxText('s' + i + '-nx-paychecks'));
+      var o = { i: i, S: c(s.salary), k: c(s.k401), h: c(s.healthPremiums), f: c(s.healthFsa), s: c(s.hsa), d: dcOwner === i ? c(X.dcfsa && X.dcfsa.amount) : 0,
+        P: P, N: P !== null && own(NX_TABLE_COUNT, P) ? NX_TABLE_COUNT[P] : null };
+      o.after = Math.max(0, o.S - o.k - o.h - o.f - o.s - o.d);
+      if (o.N) {
+        var sh = function (a) { return I.paycheckShare(a, P); }, w = I.paycheckWithholdingWages(sh(o.S), sh(o.k), sh(o.h), sh(o.f), sh(o.s), sh(o.d));
+        o.g = sh(o.S); o.wFed = w.fed; o.wNj = w.nj;
+      }
+      out[i] = o;
+    });
+    return out;
+  }
+  // "on your form" after a label, only when two people are in the tax (CY17).
+  function cyOn(ctx, b) { return b.Q.length > 1 ? ' on ' + nxPersons(ctx.X, b.c) + ' form' : ''; }
+  function cyFinish(row, b, tau) { row.gap = row.C - (row.W === undefined ? b.E : row.W); row.match = row.bad ? false : cyMatches(row.gap, tau === undefined ? b.tau : tau); return row; }
+  function cyPer(b, f) { var out = {}; b.Q.forEach(function (i) { out[i] = f(i); }); return out; }
+  function cySum(ctx, b, per) { return b.Q.reduce(function (a, i) { return a + per[i] * ctx.pp[i].P; }, 0); }
+  // 23.4: Form W-4, per Step 2(c) setting a Step 3 found by halving or a Step 4(c), on the carrier.
+  function cyFed(ctx, b) {
+    var I = ctx.I, pp = ctx.pp, c = b.c, E = b.E, st = NX_PLAIN_STATUS['w4-status'][ctx.status];
+    var amt = function (i, box, s3, s4) { return I.fedPaycheck(ctx.Y, pp[i].wFed, pp[i].N, st, box, s3, 0, 0, s4, false); };
+    return (b.Q.length === 2 ? [false, true] : [false]).map(function (box) {
+      var at = function (s3, s4) { return cyPer(b, function (i) { return i === c ? amt(i, box, s3, s4) : amt(i, box, 0, 0); }); };
+      var plainPer = at(0, 0), B = cySum(ctx, b, plainPer), row = { box: box, v: 0, e: 0, U: null, nothing: false };
+      if (E <= B) {
+        var U = Math.ceil(pp[c].N * (plainPer[c] + 1) / 100), C = function (v) { return cySum(ctx, b, at(100 * v, 0)); };
+        row.U = U;
+        if (C(U) >= E) { row.v = U; row.nothing = true; }
+        else {
+          var lo = 0, hi = U;   // C(lo) >= E, C(hi) < E; C never rises with v (CY14)
+          while (hi - lo > 1) { var mid = Math.floor((lo + hi) / 2); if (C(mid) >= E) lo = mid; else hi = mid; }
+          row.v = lo;
+        }
+        row.per = at(100 * row.v, 0);
+      } else {
+        row.e = Math.ceil((E - B) / (100 * pp[c].P));
+        row.per = at(0, 100 * row.e);
+      }
+      row.C = cySum(ctx, b, row.per);
+      var whose = nxPersons(ctx.X, c);
+      var tail = row.nothing ? ', ' + whose + ' job takes out nothing (Step 3 ' + fmtMoney(U) + ' or more)'
+        : row.v > 0 ? ', Step 3 ' + fmtMoney(row.v) + cyOn(ctx, b) : row.e > 0 ? ', Step 4(c) ' + fmtMoney(row.e) + ' a paycheck' + cyOn(ctx, b) : '';
+      row.label = (b.Q.length === 2 ? (box ? 'Two jobs box checked on both forms' : 'Two jobs box not checked') : 'Form W-4 as plain') + tail;
+      if (row.v > 0 && b.UY !== null && row.v > b.UY) {
+        row.mark = 'more than Step 3 holds for your dependents (' + cyCents(100 * b.UY) + '); the rest would have to be other credits, or deductions on Step 4(b)';
+      }
+      row.vals = { step2: cyPer(b, function () { return box; }), step3: cyPer(b, function (i) { return i === c ? 100 * row.v : 0; }),
+        step4c: cyPer(b, function (i) { return i === c ? 100 * row.e : 0; }) };
+      row.solved = row.v > 0 ? 100 * row.v : row.e > 0 ? 100 * row.e * pp[c].P : 0;
+      if (row.U !== null) b.details.push('Step 3 search' + (b.Q.length === 2 ? ', two jobs box ' + (box ? 'checked on both forms' : 'not checked') : '') + ': from $0 to ' + fmtMoney(row.U) +
+        ', where ' + whose + ' job takes out nothing.');
+      return cyFinish(row, b);
+    }).sort(function (p, q) { return p.solved - q.solved || (p.box ? 1 : 0) - (q.box ? 1 : 0); });   // CY16
+  }
+  // CY17, CY20, CY21: the tables of New York State, New York City or the Yonkers resident surcharge, per IT-2104 status.
+  var CY_TABLE_TAX = {
+    ny: { line: 'Line 3', count: 'line1', extra: 'line3', table: 'nys', fn: function (I, Y, w, N, st, a, x) { return I.nysPaycheck(Y, w, N, st, a, x, 10000).total; } },
+    nyc: { line: 'Line 4', count: 'line2', extra: 'line4', table: 'nyc', fn: function (I, Y, w, N, st, a, x) { return I.nycPaycheck(Y, w, N, st, a, x).total; } },
+    yonkers: { line: 'Line 5', count: 'line1', extra: 'line5', table: 'nys', fn: function (I, Y, w, N, st, a, x) { return I.yonkersResidentPaycheck(Y, w, N, st, a, x).total; } }
+  };
+  function cyTables(ctx, b) {
+    var T = CY_TABLE_TAX[b.k], pp = ctx.pp, c = b.c, E = b.E, I = ctx.I;
+    var statuses = ctx.status === 'joint' || ctx.status === 'separate' ? ['married', 'higherSingle'] : ['single'];
+    return statuses.map(function (st) {
+      var es = st === 'higherSingle' ? 'single' : st;   // Paycheck 4: the single tables and single Table B
+      var amt = function (i, a, x) { return T.fn(I, ctx.Y, pp[i].wFed, pp[i].N, es, a, x); };
+      var at = function (a, x) { return cyPer(b, function (i) { return i === c ? amt(i, a, x) : amt(i, 0, 0); }); };
+      var row = { st: st, a: 0, e: 0 }, a0 = cySum(ctx, b, at(0, 0));
+      if (E <= a0) {
+        var Cc = ctx.PC[T.table].tableC[pp[c].N], Z = Math.ceil(pp[c].g / Cc), best = null;
+        for (var a = 0; a <= Z; a++) {   // every count: not always monotone at the cent (21.3.3 step 17)
+          var per = at(a, 0), C = cySum(ctx, b, per);
+          if (best === null || Math.abs(C - E) < Math.abs(best.C - E)) best = { a: a, per: per, C: C };
+        }
+        row.a = best.a; row.per = best.per; row.Z = Z;
+      } else {
+        row.e = Math.ceil((E - a0) / (100 * pp[c].P));
+        row.per = at(0, 100 * row.e);
+      }
+      row.C = cySum(ctx, b, row.per);
+      row.label = nxChoiceWords('it-status', st) + ', ' + (row.e > 0 ? T.line + ' ' + fmtMoney(row.e) + ' a paycheck' : nxAllowances(row.a)) + cyOn(ctx, b);
+      var marks = [];
+      if (b.WY !== null && row.a > b.WY) marks.push('more allowances than the form\'s worksheet gives you (' + b.WY + ')');
+      if (b.k === 'ny') ctx.nyCount[b.r + '.' + st] = row.a;
+      if (b.k === 'yonkers' && own(ctx.nyCount, b.r + '.' + st) && ctx.nyCount[b.r + '.' + st] !== row.a) {
+        marks.push('line 1 is one entry for New York State and Yonkers; the two taxes point to different counts');
+      }
+      if (marks.length) row.mark = marks.join('; ');
+      row.vals = { st: cyPer(b, function () { return st; }), count: cyPer(b, function (i) { return i === c ? row.a : 0; }),
+        extra: cyPer(b, function (i) { return i === c ? 100 * row.e : 0; }) };
+      return cyFinish(row, b);
+    });
+  }
+  // CY18: a fixed percent of pay, per person whose own New York State amount is known, on two bases.
+  function cyFlatRows(ctx, b) {
+    var X = ctx.X, rows = [], unknown = false;
+    b.Q.forEach(function (i) {
+      var o = ctx.pp[i], W = null, on = nxFlatOn(X, i);
+      if (on && nxFieldShown(X, i, 'flat-wh')) { var m = w4Money(val('s' + i + '-nx-flat-wh')); if (m !== null) W = Math.round(m * 100); }
+      if (W === null && nxFlatOnlyNyPerson(X, i)) W = b.E;
+      if (W === null) { unknown = true; return; }
+      var t = on ? cleanPctText(nxText('s' + i + '-nx-flat-pct')) : '', typed = t !== '' && PCT_TEXT.test(t) ? Math.round(Number(t) * 100) : null;
+      [['after', o.after, ' of pay after amounts taken out before tax'], ['total', o.S, ' of total pay']].forEach(function (B) {
+        if (!(B[1] > 0)) return;
+        var h = cyRound(BigInt(W) * BigInt(10000), B[1]), F = cyRound(BigInt(100 * h) * BigInt(B[1]), 1000000);
+        var row = { flat: true, i: i, base: B[0], h: h, C: F, W: W, bad: h > 10000, per: null };
+        row.label = cyPct(h) + B[2] + ' (' + cyCents(B[1]) + ')' + (b.Q.length > 1 ? ' for ' + nxPerson(X, i) : '') + (typed === h ? ', the percent you typed' : '');
+        if (row.bad) row.mark = 'above 100%, not possible';
+        rows.push(cyFinish(row, b, 100 * o.P));
+      });
+    });
+    if (unknown) b.lines.push('Fixed percent: the ' + ctx.Y + ' New York State amount is one total for both of you, so the page cannot check a percent for each of you.');
+    return rows;
+  }
+  // 23.7: Form NJ-W4, no letter or a letter on the carrier; line 5 when every candidate takes out less.
+  function cyNj(ctx, b) {
+    var I = ctx.I, pp = ctx.pp, c = b.c, E = b.E, box = NX_PLAIN_STATUS['nj-box'][ctx.status], R0 = box === '1' || box === '3' ? 'A' : 'B';
+    var amt = function (i, rate, x5) { return I.njPaycheck(pp[i].wNj, pp[i].N, rate, 0, x5, ctx.Y).total; };
+    var make = function (L, e) {
+      var per = cyPer(b, function (i) { return i === c ? amt(i, L || R0, 100 * e) : amt(i, R0, 0); });
+      var row = { letter: L, e: e, per: per, C: cySum(ctx, b, per), R0: R0 };
+      row.label = (L ? 'Rate ' + L : 'No letter (rate ' + R0 + ')') + (e > 0 ? ', Line 5 ' + fmtMoney(e) + ' a paycheck' : '') + cyOn(ctx, b);
+      row.vals = { letter: cyPer(b, function (i) { return i === c ? L : null; }), extra: cyPer(b, function (i) { return i === c ? 100 * e : 0; }) };
+      return cyFinish(row, b);
+    };
+    var cands = [null].concat(CY_LETTERS.filter(function (L) { return L !== R0; })).map(function (L) { return make(L, 0); });
+    var best = cands.reduce(function (p, q) { return Math.abs(q.gap) < Math.abs(p.gap) ? q : p; });
+    var rows = [best];
+    if (cands.every(function (r) { return E > r.C; })) rows.push(make(null, Math.ceil((E - cands[0].C) / (100 * pp[c].P))));
+    b.details.push('Every rate on ' + nxPersons(ctx.X, c) + ' form: ' + cands.map(function (r) {
+      return (r.letter ? 'rate ' + r.letter : 'no letter (rate ' + R0 + ')') + ' ' + nxCentsDollars(r.C);
+    }).join(', ') + '.');
+    return rows;
+  }
+  // CY22: the Yonkers earnings tax of a Yonkers worker, with no form entry.
+  function cyYonkersWorker(ctx, b) {
+    var pp = ctx.pp, per = cyPer(b, function (i) { return ctx.I.yonkersNonresidentPaycheck(pp[i].wFed, pp[i].N, 10000, ctx.Y); });
+    var row = cyFinish({ worker: true, per: per, C: cySum(ctx, b, per), label: 'Yonkers tax as the employer\'s method gives it (no form entry)' }, b);
+    if (b.Q.some(function (i) { var L = ctx.PC.yonkers.nonresidentLines[pp[i].N]; return pp[i].wFed < L[L.length - 1][0]; })) {
+      b.details.push('Employers may use another method at this pay, which can differ by a few dollars a year.');
+    }
+    return [row];
+  }
+  // M6's words for what the worksheet of this year counted (21.3.3 steps 12 to 14).
+  function cyWorksheetWords(st, R, line) {
+    var l = R.ny.lines, w = [];
+    if (l[6] > 0) w.push(l[6] + ' ' + (l[6] === 1 ? 'dependent' : 'dependents'));
+    if (line === 1) {
+      if (l[8] > 0) w.push(l[8] + ' for the household credit');
+      if (l[10] > 0) w.push(l[10] + ' for the child and dependent care credit');
+      if (l[11] > 0) w.push(l[11] + ' for the earned income credit');
+      if (l[12] > 0) w.push(l[12] + ' for the Empire State child credit');
+      if (l[13] > 0) w.push(l[13] + ' for the New York City school tax credit');
+    }
+    if (l[15] > 0) w.push(l[15] + ' for head of household with one job');
+    if (l[18] > 0) w.push(l[18] + ' for itemized deductions above ' + fmtMoney(st.G.stdDeductionTable[st.status] / 100));
+    if (R.ny.R > 0) w.push('minus ' + R.ny.R + ' for ' + fmtMoneyCents(R.ny.q / 100) + ' of interest, dividends and gains');
+    return w.length ? w.join(', ') : 'nothing to count';
+  }
+  // CY5, CY6, CY29: per return and applicable tax, the block or one plain line.
+  function cyCompute(X, res) {
+    var Eng = root.TaxEngine, Y = X.year, P = Eng.PARAMS[Y], status = FILING_STATUSES.indexOf(X.filingStatus) >= 0 ? X.filingStatus : 'joint';
+    var sep = status === 'separate', people = w4People(X), home = inputHome(X);
+    var ctx = { X: X, Y: Y, I: Eng._internal, PC: P.paycheck, status: status, pp: cyPeople(X), nyCount: {} };
+    var s3 = null, st = null;
+    try { s3 = nxStep3Plan(X, res, P); st = nxStatePlan(X, res, P); } catch (e) { s3 = null; st = null; }
+    var blocks = [];
+    (sep ? [0, 1] : [0]).forEach(function (r) {
+      var on = people.filter(function (i) { return !sep || i === r; });
+      W4_TAXES.forEach(function (k) {
+        var roles = on.map(function (i) { return w4Roles(X, i)[k]; });
+        if (!roles.some(Boolean)) return;
+        var Q = on.filter(function (i, n) { return roles[n] === 'R'; }), wh = X.spouses[sep ? r : 0].withheld || {}, Ev = wh[k];
+        var name = nxTax(k) + (sep ? ', ' + (r === 0 ? 'your return' : 'your spouse\'s return') : '');
+        var b = { r: r, k: k, name: name, Q: Q, E: Ev === null || Ev === undefined || !isFinite(Number(Ev)) ? null : Math.round(Number(Ev) * 100),
+          rows: [], lines: [], details: [], optional: on.filter(function (i, n) { return roles[n] === 'O'; }) };
+        blocks.push(b);
+        var badP = Q.filter(function (i) { return !ctx.pp[i].N; })[0];
+        if (b.E === null) b.none = name + ': no ' + Y + ' amount entered under "Tax already taken out", so there is nothing to compare.';
+        else if (badP !== undefined) b.none = name + ': the page needs ' + nxPersons(X, badP) + ' paychecks as 12, 24, 26 or 52 (27 or 53 with an extra payday) to work out the ' + Y + ' forms.';
+        else if (Q.length && Q.every(function (i) { return ctx.pp[i].S === 0; })) b.none = name + ': no ' + Y + ' pay entered for this job.';
+        else if (!Q.length && b.E > 0) b.none = name + ': the ' + cyCents(b.E) + ' was taken out by an employer that does not have to take ' + nxTax(k) + ' tax out, and no form line sets how much.';
+        else if (!Q.length) b.none = name + ': no employer here has to take ' + nxTax(k) + ' tax out, and you entered $0, so there is nothing to compare.';
+        if (b.none) return;
+        b.tau = 100 * Q.reduce(function (a, i) { return a + ctx.pp[i].P; }, 0);   // CY11
+        b.c = Q.length === 2 && ctx.pp[Q[1]].S > ctx.pp[Q[0]].S ? Q[1] : Q[0];     // CY10
+        var R = st && st.byReturn[sep ? r : 0], line = k === 'nyc' ? 2 : 1;
+        b.WY = R && R.ny ? (k === 'nyc' ? R.ny.W2 : R.ny.W1) : null;
+        if (b.WY !== null && (k === 'ny' || k === 'nyc' || (k === 'yonkers' && home === 'Yonkers'))) {
+          b.details.push('Form IT-2104 worksheet for ' + Y + ', line ' + line + ': ' + nxAllowances(b.WY) + ' (' + cyWorksheetWords(st, R, line) + ').');
+        }
+        if (k === 'fed') {
+          var S = s3 && s3.byReturn && s3.byReturn[sep ? r : 0];
+          var A = s3 ? on.reduce(function (a, i) { return Math.max(a, s3.byPerson[i] ? s3.byPerson[i].amount : 0); }, 0) : 0;
+          b.UY = S ? Math.max(A, S.K) / 100 : null;
+          b.rows = cyFed(ctx, b);
+        } else if (k === 'ny') {
+          var tables = cyTables(ctx, b), flat = cyFlatRows(ctx, b);
+          b.flatFirst = Q.some(function (i) { return nxFlatOn(X, i); });   // CY19
+          b.rows = b.flatFirst ? flat.concat(tables) : tables.concat(flat);
+        } else if (k === 'nj') b.rows = cyNj(ctx, b);
+        else if (k === 'yonkers' && home !== 'Yonkers') b.rows = cyYonkersWorker(ctx, b);
+        else b.rows = cyTables(ctx, b);
+        b.rows = b.rows.slice(0, 4);
+        b.rows.forEach(function (row) {
+          if (!row.per) return;
+          b.details.push(row.label + ': ' + b.Q.map(function (i) { return cyCents(row.per[i]) + ' a paycheck' + (b.Q.length > 1 ? ' for ' + nxPerson(X, i) : ''); }).join(', ') + '.');
+        });
+      });
+    });
+    return { blocks: blocks, assume: cyAssumptions(X, ctx, blocks) };
+  }
+  // CY4: what the rows assume, in plain view.
+  function cyAssumptions(X, ctx, blocks) {
+    var Y = X.year, people = w4People(X), home = inputHome(X), pp = ctx.pp;
+    var pcs = function (i) { return pp[i].P === null ? 'none' : String(pp[i].P); };
+    var out = [Y + ' had the same number of paychecks as you entered for ' + (Y + 1) + ': ' + (people.length === 2 ? 'you ' + pcs(people[0]) + ', your spouse ' + pcs(people[1]) : people.map(pcs).join('')) + '.',
+      'Your pay was the same on every paycheck: your ' + Y + ' pay divided by your paychecks. The same for 401(k), health and other amounts taken from pay before tax.',
+      'Your forms did not change during ' + Y + '.',
+      'Each form\'s filing status matches your return, and every form line not named in a row was empty or 0.',
+      'Your employer figured each paycheck to the cent by the published method, without rounding to the dollar.'];
+    people.forEach(function (i) {
+      if (home === 'NJ' && X.spouses[i].workState === 'NY') out.push('All the work at ' + nxPersons(X, i) + ' New York job was done in New York State (no Form IT-2104.1).');
+    });
+    people.forEach(function (i) {
+      if (home !== 'Yonkers' && w4Roles(X, i).yonkers === 'R') out.push('All the work at ' + nxPersons(X, i) + ' Yonkers job was done in Yonkers.');
+    });
+    blocks.forEach(function (b) {
+      if (b.none) return;
+      b.optional.forEach(function (i) { out.push(nxTax(b.k) + ' tax: ' + nxPersons(X, i) + ' ' + NX_STATE_NAME[X.spouses[i].workState] + ' employer took none out.'); });
+    });
+    if (people.some(function (i) { var o = pp[i]; return X.spouses[i].workState === 'NJ' && o.h + o.f + o.s + o.d > 0; })) {
+      out.push('New Jersey tax was figured on pay after 401(k) only, as the New Jersey return counts it.');
+    }
+    return nxUnique(out);
+  }
+  // CY26: the <Y + 1> boxes of person i as the shown next-year call used them, the plan's write in place of its box (R6). Money in cents.
+  function cyPlanOf(nx, i) {
+    var x = nx.input, ny = (x && x.spouses[i] && x.spouses[i].nextYear) || {}, wr = nxWrites(nx), p = 's' + i + '-nx-';
+    var money = function (form, key, id) { if (own(wr, p + id)) return wr[p + id]; var f = ny[form], v = f && f[key]; return typeof v === 'number' && isFinite(v) ? Math.round(v * 100) : 0; };
+    var whole = function (form, key) { var f = ny[form], v = f && f[key]; return typeof v === 'number' && isFinite(v) ? v : 0; };
+    return { step2: !!(ny.w4 && ny.w4.step2 === true), step3: money('w4', 'step3', 'w4-step3'), step4c: money('w4', 'step4c', 'w4-step4c'),
+      st: ny.it2104 && typeof ny.it2104.status === 'string' ? ny.it2104.status : '', line1: whole('it2104', 'line1'), line2: whole('it2104', 'line2'),
+      line3: money('it2104', 'line3', 'it-line3'), line4: money('it2104', 'line4', 'it-line4'), line5: money('it2104', 'line5', 'it-line5'),
+      letter: ny.njw4 && ny.njw4.rate ? String(ny.njw4.rate) : null, nj5: money('njw4', 'line5', 'nj-line5') };
+  }
+  // One value for the people of a tax: once when all agree, else "<value> (you), <value> (your spouse)".
+  function cyEach(X, Q, vals, fmt) {
+    var v = Q.map(function (i) { return vals[i]; });
+    if (Q.length === 1 || v.every(function (a) { return a === v[0]; })) return fmt(v[0], false);
+    return Q.map(function (i, n) { return fmt(v[n], true) + ' (' + nxPerson(X, i) + ')'; }).join(', ');
+  }
+  // "What changes" for one box: "<name> goes from $a to $b on your form, and from $c to $d on your spouse's".
+  function cyGoes(X, Q, name, from, to, fmt) {
+    var d = Q.filter(function (i) { return from[i] !== to[i]; }), ft = function (i) { return 'from ' + fmt(from[i]) + ' to ' + fmt(to[i]); };
+    if (!d.length) return null;
+    if (Q.length === 1) return name + ' goes ' + ft(d[0]);
+    if (d.length === 1) return name + ' goes ' + ft(d[0]) + ' on ' + nxPersons(X, d[0]) + ' form';
+    return name + ' goes ' + ft(d[0]) + ' on ' + nxPersons(X, d[0]) + ' form, and ' + ft(d[1]) + ' on ' + nxPersons(X, d[1]);
+  }
+  function cyNonZero(Q, a, b) { return Q.some(function (i) { return a[i] !== 0 || b[i] !== 0; }); }
+  // CY26: the <Y + 1> entries of the boxes a row names, and what changes, read from the shown plan.
+  function cyNextCells(X, b, row, nx) {
+    var Q = row.flat ? [row.i] : b.Q, Y1 = X.year + 1, plan = nx.plan, t = plan.returns[b.r] && plan.returns[b.r][b.k];
+    var pl = {}; Q.forEach(function (i) { pl[i] = cyPlanOf(nx, i); });
+    var pick = function (key) { var o = {}; Q.forEach(function (i) { o[i] = pl[i][key]; }); return o; };
+    var money = function (c) { return cyCents(c); }, out = [], parts = [];
+    var flatOf = function (i) { var w = nxFlatRows(plan).filter(function (f) { return f.r === b.r && f.f.spouse === i; })[0]; return w ? w.f.flat : null; };
+    if (row.worker) return ['no form entry', 'Same entries'];
+    if (row.flat) {
+      var F = flatOf(row.i);
+      if (!F) return t && t.route === 'SIMPLE' && !nxNewMode() ? ['as now', 'Same entries'] : ['the tables (no percent)', 'The ' + Y1 + ' plan uses New York\'s tables and Form IT-2104'];
+      var q = F.percentWrite !== null ? F.percentWrite : F.percentNow;
+      if (q === null) return ['the percent you have now', 'Same entries'];
+      var qs = nxFlatPct(q, F.decimals === null ? 4 : F.decimals), sameBase = F.priorBase !== null || row.base === 'after';
+      if (!sameBase) return [qs, 'The ' + Y1 + ' plan sets ' + qs + ' of pay after amounts taken out before tax'];
+      return [qs, q === 100 * row.h ? 'Same entries' : 'The percent goes from ' + cyPct(row.h) + ' to ' + qs];
+    }
+    if (!nxNewMode() && t && t.route === 'SIMPLE') {
+      var adds = t.people.filter(function (f) { return Q.indexOf(f.spouse) >= 0 && f.add > 0; });
+      return ['as now', adds.length ? 'as now, plus ' + adds.map(function (f) { return fmtMoney(f.add) + ' a paycheck' + (Q.length > 1 ? ' on ' + nxPersons(X, f.spouse) + ' form' : ''); }).join(' and ') : 'Same entries'];
+    }
+    if (b.k === 'fed') {
+      var s2 = pick('step2'), s3 = pick('step3'), s4 = pick('step4c'), all = function (v) { return Q.every(function (i) { return s2[i] === v; }); };
+      if (Q.length === 2) parts.push(all(false) ? 'not checked on both' : all(true) ? 'checked on both' : cyEach(X, Q, s2, function (v) { return v ? 'checked' : 'not checked'; }));
+      if (cyNonZero(Q, row.vals.step3, s3)) parts.push('Step 3 ' + cyEach(X, Q, s3, money));
+      if (cyNonZero(Q, row.vals.step4c, s4)) parts.push('Step 4(c) ' + cyEach(X, Q, s4, money));
+      if (Q.some(function (i) { return s2[i] !== row.vals.step2[i]; })) {
+        out.push('The two jobs box is ' + (all(false) ? 'not checked' : all(true) ? 'checked on both forms' : 'checked only on ' + nxPersons(X, Q.filter(function (i) { return s2[i]; })[0]) + ' form') + ' in the ' + Y1 + ' plan');
+      }
+      out.push(cyGoes(X, Q, 'Step 3', row.vals.step3, s3, money), cyGoes(X, Q, 'Step 4(c)', row.vals.step4c, s4, money));
+      return [parts.join('; ') || 'as plain', nxUnique(out).join('. ') || 'Same entries'];
+    }
+    if (b.k === 'nj') {
+      var L = pick('letter'), x5 = pick('nj5'), R0 = row.R0;
+      parts.push(cyEach(X, Q, L, function (v, two) { return v ? 'rate ' + v : 'no letter' + (two ? '' : ' (rate ' + R0 + ')'); }));
+      if (cyNonZero(Q, row.vals.extra, x5)) parts.push('line 5 ' + cyEach(X, Q, x5, money));
+      var dl = Q.filter(function (i) { return L[i] !== row.vals.letter[i]; });
+      if (dl.length) {
+        var lw = function (i) { return (L[i] ? 'rate ' + L[i] : 'no rate letter (rate ' + R0 + ')') + (Q.length > 1 ? ' on ' + nxPersons(X, i) + ' form' : ''); };
+        out.push((nxNewMode() ? 'The ' + Y1 + ' plan uses ' : 'The forms you copied for ' + Y1 + ' have ') + dl.map(lw).join(' and '));
+      }
+      out.push(cyGoes(X, Q, 'Line 5', row.vals.extra, x5, money));
+      return [parts.join('; '), nxUnique(out).join('. ') || 'Same entries'];
+    }
+    // New York State, New York City, Yonkers on the tables.
+    var T = CY_TABLE_TAX[b.k], flats = b.k === 'ny' ? Q.filter(function (i) { return !!flatOf(i); }) : [];
+    if (flats.length === Q.length) {
+      return ['a fixed percent, ' + cyEach(X, Q, cyPer({ Q: Q }, function (i) { var F2 = flatOf(i), q2 = F2.percentWrite !== null ? F2.percentWrite : F2.percentNow;
+        return q2 === null ? 'the percent you have now' : nxFlatPct(q2, F2.decimals === null ? 4 : F2.decimals); }), String), 'The ' + Y1 + ' plan uses a fixed percent of pay'];
+    }
+    var tq = Q.filter(function (i) { return flats.indexOf(i) < 0; }), st = pick('st'), cnt = pick(T.count), ex = pick(T.extra);
+    parts.push(cyEach(X, tq, st, function (v) { return nxChoiceWords('it-status', v); }), T.count.replace('line', 'line ') + ' ' + cyEach(X, tq, cnt, String),
+      T.extra.replace('line', 'line ') + ' ' + cyEach(X, tq, ex, money));
+    if (tq.some(function (i) { return st[i] !== row.vals.st[i] || cnt[i] !== row.vals.count[i]; })) {
+      out.push('The ' + Y1 + ' plan uses ' + cyEach(X, tq, st, function (v) { return nxChoiceWords('it-status', v); }) + ' with ' + cyEach(X, tq, cnt, nxAllowances));
+    }
+    if (flats.length) out.push('The ' + Y1 + ' plan uses a fixed percent of pay on ' + nxPersons(X, flats[0]) + ' form');
+    out.push(cyGoes(X, tq, T.line, row.vals.extra, ex, money));
+    return [parts.join(', ') + (flats.length ? '; a fixed percent on ' + nxPersons(X, flats[0]) + ' pay' : ''), nxUnique(out).join('. ') || 'Same entries'];
+  }
+  // CY27: one block per tax, a table of at most 4 rows and one line under it.
+  function cyBlockHtml(X, b, nx) {
+    var key = b.r + '.' + b.k, Y = X.year;
+    if (b.none) return '<p class="cy-none" data-cy-tax="' + key + '">' + escapeHtml(b.none) + '</p>';
+    var rows = b.rows.map(function (row, n) {
+      var next = cyNextCells(X, b, row, nx);
+      return '<tr data-cy-row="' + key + '.' + n + '"><th scope="row" data-cy="label">' + escapeHtml(row.label) +
+        (row.mark ? '<span class="cy-mark" data-cy="mark">' + escapeHtml(row.mark) + '</span>' : '') + '</th>' +
+        '<td class="num" data-cy="amount">' + nxCentsDollars(row.C) + '</td>' +
+        '<td data-cy="gap">' + cyGapWords(row.gap) + (row.match ? ', matches' : '') + '</td>' +
+        '<td data-cy="next">' + escapeHtml(next[0]) + '</td><td data-cy="change">' + escapeHtml(next[1]) + '</td></tr>';
+    }).join('');
+    var m = b.rows.filter(function (row) { return row.match; }).length, tau = fmtMoney(b.tau / 100), line;
+    if (m && b.rows.length === 1) line = 'This matches what you entered, within ' + tau + '.';
+    else if (m) line = m + ' of these ' + (m === 1 ? 'matches' : 'match') + ' what you entered, within ' + tau + '.';
+    else {
+      var close = b.rows.reduce(function (p, q) { return Math.abs(q.gap) < Math.abs(p.gap) ? q : p; });
+      line = 'None of these comes within ' + tau + ' of what you entered. The closest, ' + close.label + ', takes out ' + cyGapWords(close.gap) +
+        '. Your forms probably had other entries, or changed during ' + Y + '.';
+    }
+    return '<div class="cy-tax" data-cy-tax="' + key + '"><h4>' + escapeHtml(b.name) + '</h4><p class="cy-entered">You entered ' + cyCents(b.E) + ' for ' + Y + '.</p>' +
+      '<table class="cy-rows"><thead><tr><th scope="col">Way the forms could have been filled in</th><th scope="col" class="num">Would have taken out in ' + Y + '</th>' +
+      '<th scope="col">Compared with what you entered</th><th scope="col">' + (Y + 1) + ' plan</th><th scope="col">What changes</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      b.lines.map(function (s) { return '<p class="cy-note">' + escapeHtml(s) + '</p>'; }).join('') +
+      '<p class="cy-line" data-cy-line="' + key + '">' + escapeHtml(line) + '</p></div>';
+  }
+  // The section (CY2, CY3): closed by default; its open state is kept while the page is open and never saved (23.1, NP7).
+  function cyHtml(X, res, nx) {
+    if (!cyShown(X, res, nx)) return '';
+    var key = cyKey(X), data;
+    if (cyCache.key === key) data = cyCache.data;
+    else {
+      try { data = cyCompute(X, res); } catch (e) { data = null; }
+      cyCache = { key: key, data: data };
+    }
+    if (!data) return '';
+    CY_OPEN_KEYS.forEach(function (k) {
+      if (Object.prototype.propertyIsEnumerable.call(openDetails, k) || !(k in openDetails)) {
+        var v = openDetails[k] === true;
+        delete openDetails[k];
+        Object.defineProperty(openDetails, k, { value: v, writable: true, enumerable: false, configurable: true });
+      }
+    });
+    var Y = X.year, details = data.blocks.filter(function (b) { return !b.none && b.details.length; });
+    return '<details class="cy" id="cy" data-open-key="cy"' + (openDetails.cy ? ' open' : '') + '><summary id="cy-sum">Compare with ' + Y + ': what your forms probably looked like</summary>' +
+      '<div class="cy-body"><p class="cy-intro">A guess, not your real forms. Each row is a way your forms could have been filled in that takes out about what you entered for ' + Y +
+      ' under "Tax already taken out". The page cannot know which one you had.</p><p class="cy-assume-head">What this assumes:</p>' +
+      nxList('cy-assume', 'cy-assume', data.assume.map(escapeHtml)) + data.blocks.map(function (b) { return cyBlockHtml(X, b, nx); }).join('') +
+      '<details class="cy-details" id="cy-details" data-open-key="cy-details"' + (openDetails['cy-details'] ? ' open' : '') + '><summary>Details</summary>' +
+      (details.length ? details.map(function (b) { return '<p class="cy-det-head">' + escapeHtml(b.name) + '</p>' + nxList('cy-det', '', b.details.map(escapeHtml)); }).join('')
+        : '<p>Nothing more to show.</p>') + '</details></div></details>';
   }
   function nxList(cls, id, items) {
     return items.length ? '<ul class="' + cls + '"' + (id ? ' id="' + id + '"' : '') + '>' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '';
@@ -5496,7 +5986,7 @@
         var stateText = t.reason === 'NO_EXTRA_ON_FORM' && nxNewMode() ? (k === 'nj' ? nxNjOverText(nx, e) : k !== 'fed' ? nxNyOverText(nx, e) : '') : '';
         if (k === 'fed' && t.reason === 'NO_EXTRA_ON_FORM' && nxNewMode()) lines.push(nxFedOverText(nx, e));
         else if (stateText) lines.push(stateText);
-        else lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms above.'
+        else lines.push(Tax + ': ' + (t.reason === 'SIMPLE_VIEW' ? 'to take out about ' + extra + ' less, copy your current forms below.'
           : t.reason === 'NO_EXTRA_ON_FORM' ? (nxNewMode() ? 'the new form already takes out about ' + extra + ' more than needed, which comes back when you file. ' +
             'Copying your current forms instead, or claiming other credits or allowances on the new form, is your own choice, which the page cannot work out for you.'
             : 'your form has no extra amount to lower, so the ' + extra + ' comes back when you file.')
@@ -5527,8 +6017,8 @@
   function nxLimitLines(nx, Y, anyField) {
     var Y1 = nx.year, simple = nxTaxes(nx.plan).some(function (e) { return e.t.route === 'SIMPLE'; }), out = [];
     var less = nx.params && nx.params.paycheck ? nx.params.paycheck.samePayTakesOutLess : null;
-    if (simple && less === true) out.push('Based on the tax taken out in ' + Y + '. New ' + Y1 + ' tables can take out slightly less at the same pay, so you could owe a little; copy your current forms above for an exact number.');
-    if (simple && less === null) out.push('Based on the tax taken out in ' + Y + '. ' + Y1 + ' paychecks can take out more or less at the same pay; copy your current forms above for an exact number.');
+    if (simple && less === true) out.push('Based on the tax taken out in ' + Y + '. New ' + Y1 + ' tables can take out slightly less at the same pay, so you could owe a little; copy your current forms below for an exact number.');
+    if (simple && less === null) out.push('Based on the tax taken out in ' + Y + '. ' + Y1 + ' paychecks can take out more or less at the same pay; copy your current forms below for an exact number.');
     if (anyField) out.push('Give the new forms to your employer before your first ' + Y1 + ' paycheck.');
     return out;
   }
@@ -5646,9 +6136,15 @@
       '<p class="hint nx-sum-note" id="nx-sum-note">The tax here is figured with ' + Y1 + ' rules on the pay you expect in ' + Y1 + ', so it can differ from the ' + (Y1 - 1) + ' amounts in the full breakdown.</p>';
   }
   // S29: S9's sentence, unchanged, as one small line ("current" mode only).
-  function nxNothingHtml(plan, Y1) {
+  function nxNothingHtml(plan, Y1, x) {
     var h = plan.headline;
     if (h.kind === 'INCOMPLETE') return '';
+    // 22.8 P7: a percent the page does not know would count as taking out nothing, so the line is replaced.
+    var unknown = nxFlatRows(plan).filter(function (w) { return w.f.flat.nowKnown === false; }).map(function (w) { return w.f.spouse; }).filter(function (i, n, all) { return all.indexOf(i) === n; });
+    if (unknown.length) {
+      return '<p class="hint nx-nothing" id="nx-nothing" data-kind="UNKNOWN">What changing nothing would give is not shown. The page does not know the percent ' +
+        (unknown.length > 1 ? 'your payrolls take' : nxPersons(x, unknown[0]) + ' payroll takes') + ' out now for New York State tax; type it under "Your forms" to see this.</p>';
+    }
     // The taxes are named only when one is owed and another comes back, so the sentence says which is which.
     var mixed = h.owe > 0 && h.back > 0, oweIn = mixed ? ' in ' + nxTaxNames(plan, function (t) { return t.balance > 0; }) + ' tax' : '';
     var backOf = function () { return 'get about <b data-nx="back">' + fmtMoney(h.back) + '</b>' + (mixed ? ' of ' + nxTaxNames(plan, function (t) { return t.balance < 0; }) + ' tax' : '') + ' back'; };
@@ -5673,7 +6169,7 @@
     var anyDirect = nxTaxes(plan).some(function (e) { return e.t.status === 'PAY_DIRECTLY'; });
     var ready = nxHasResult(plan);
     out += ready ? nxBigHtml(nx, anyField || anyDirect ? 'after these changes' : 'with your forms as they are') + nxFlatHintHtml(nx) + nxTableHtml(nx) : nxFillHtml(nx, input.year);
-    out += nxNothingHtml(plan, Y1);
+    out += nxNothingHtml(plan, Y1, x);
     if ((h.kind !== 'INCOMPLETE' || anyField) && people.length) {
       out += '<p class="hint nx-intro" id="nx-intro">What to write on each form, per paycheck:</p>';
       out += people.map(function (i) {
@@ -5775,6 +6271,53 @@
       return '<div class="nx-todo newforms nx-short" data-nx-person="' + i + '"><h3>' + (i === 0 ? 'You' : 'Spouse') + '</h3>' + forms + '</div>';
     }).join('');
     return html + (left ? '<p class="hint nx-left" id="nx-left">Boxes not listed stay empty or 0. "Show every box" lists them all.</p>' : '');
+  }
+  // S30, R8 (Shorter plan step): with two people, one table with a column per person; notes for one person are full-width rows that
+  // start with "You:" or "Spouse:", and one line under it says to hand in every form and that unlisted boxes stay empty.
+  function nxShortPairHtml(input, nx) {
+    var writes = nxWrites(nx), left = false, people = w4People(input), who = ['You', 'Spouse'];
+    var note = function (i, html) { return html ? '<tr class="nx-note"><td colspan="3">' + html.replace(/^(<p[^>]*>)/, '$1' + who[i] + ': ') + '</td></tr>' : ''; };
+    var cell = function (i, k, html) { return '<td' + (k ? ' data-nx-short="s' + i + '-nx-' + k + '"' : '') + '>' + html + '</td>'; };
+    var body = '';
+    // 22.9 B13: the percent to set comes first, as its own group, for each person on it.
+    var flats = people.map(function (i) { return nxFlatOn(input, i) ? nxFlatField(nx, i) : null; });
+    if (flats.some(Boolean)) {
+      body += '<tr class="nx-grp"><th scope="rowgroup" colspan="3">' + NX_FORM_NAME.NY_FLAT_PERCENT + '</th></tr><tr class="hl"><th scope="row">Percent of pay for ' + nx.year + '</th>' +
+        people.map(function (i, n) { return flats[n] ? '<td data-nx-short="s' + i + '-nx-flat-pct">' + nxFlatValueHtml(flats[n]) + '</td>' : '<td class="muted">-</td>'; }).join('') + '</tr>';
+    }
+    NX_ENTRY_FORMS.forEach(function (F) {
+      var per = people.map(function (i) {
+        var p = 's' + i + '-nx-', shown = F[2].filter(function (k) { return nxFieldShown(input, i, k); }), flatIt = nxFlatOn(input, i) && F[0] === 'it' && shown.length;
+        if (flatIt) shown = nxFlatItKeys(input, shown);
+        var real = shown.filter(function (k) { return nxRealEntry(k, val(p + k), writes[p + k]); });
+        if (real.length < shown.length) left = true;
+        return { i: i, p: p, shown: shown, real: real, flatIt: flatIt };
+      });
+      var keys = F[2].filter(function (k) { return per.some(function (e) { return e.real.indexOf(k) >= 0; }); });
+      var notes = per.map(function (e) {
+        return (e.flatIt ? note(e.i, '<p class="nx-flat-it" data-nx-short="' + e.p + 'flat-it">' + escapeHtml(nxFlatFormSentence(input)) + '</p>') : '') +
+          (F[0] === 'w4' && e.shown.length ? note(e.i, nxStep3Why(input, e.i, nx)) : F[0] === 'it' && e.shown.length ? note(e.i, nxOver14Html(input, e.i, nx)) : '');
+      }).join('');
+      if (!keys.length && !notes) return;
+      body += '<tr class="nx-grp"><th scope="rowgroup" colspan="3">' + F[1] + '</th></tr>' + keys.map(function (k) {
+        var extra = NX_EXTRA_KEYS[k];
+        return '<tr' + (extra ? ' class="hl"' : '') + '><th scope="row">' + escapeHtml(nxName(k)) + (extra ? ', per paycheck' : '') + '</th>' + per.map(function (e) {
+          if (e.shown.indexOf(k) < 0) return '<td class="muted">-</td>';
+          var v = nxEntryValue(k, val(e.p + k), writes[e.p + k]);
+          if (extra) v = v === 'empty' ? '$0' : v.replace(/ per paycheck$/, '');
+          return cell(e.i, k, extra ? '<b>' + escapeHtml(v) + '</b>' : escapeHtml(v));
+        }).join('') + '</tr>';
+      }).join('') + notes;
+    });
+    people.forEach(function (i) {
+      var pct = nxPctLines(input, i);
+      if (pct.length && !pct.some(function (e) { return /your own entry/.test(e[1]); })) { left = true; pct = []; }
+      else pct = pct.filter(function (e) { if (/your own entry/.test(e[1])) return true; left = true; return false; });
+      body += pct.map(function (e) { return note(i, '<p class="nx-short-pct" data-nx-short="' + e[0] + '">' + escapeHtml(e[1]) + '</p>'); }).join('');
+    });
+    return '<div class="table-scroll"><table class="nx-rows nx-pair" id="nx-pair"><thead><tr><td></td><th scope="col">You</th><th scope="col">Spouse</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+      '<p class="hint nx-left" id="nx-left">Hand in every form listed, for both of you: the entries are worked out together.' +
+      (left ? ' Boxes not listed stay empty or 0. "Show every box" lists them all.' : '') + '</p>';
   }
   function nxNewFormsHtml(input, nx) {
     var writes = nxWrites(nx);
@@ -6047,10 +6590,10 @@
         nxList('nx-list', 'nx-fill', nxUnique(off.map(function (e) { return nxNewBlockedText(nx, e); })));
     }
     out += nxBigHtml(nx, 'with the forms below') + nxFlatHintHtml(nx) + nxTableHtml(nx);
-    out += '<p class="hint nx-intro" id="nx-intro">Hand in new forms with these entries:</p>' + nxShortFormsHtml(input, nx);
+    var pair = w4People(input).length === 2;
+    out += '<p class="hint nx-intro" id="nx-intro">Hand in new forms with these entries:</p>' + (pair ? nxShortPairHtml(input, nx) : nxShortFormsHtml(input, nx));
     out += '<details class="nx-every" id="nx-every" data-open-key="nx-every"' + (openDetails['nx-every'] ? ' open' : '') + '><summary>Show every box</summary>' +
       nxNewFormsHtml(input, nx) + '</details>';
-    if (w4People(input).length === 2) out += '<p class="nx-both" id="nx-both">Hand in every form listed, for both of you: the entries are worked out together.</p>';
     return out;
   }
   // 21.7 M1 to M5, under "How this was figured", only in "new" mode and only where they apply.
@@ -6244,6 +6787,7 @@
       part('res-notes', notesHtml()),
       part('nx-head', nxHeadHtml(input, w4NextNow)),
       part('nx-result', nxResultHtml(input, w4NextNow)),
+      part('cy-box', cyHtml(input, res, w4NextNow)),
       part('nx-more-body', nxMoreHtml(input, w4NextNow))
     ];
     return h.join('');
@@ -6339,6 +6883,7 @@
       nxPayMoved(who, function () { nxHeld[who] = null; if (e.type === 'change') nxClearSamePay(who); });
       return;
     }
+    if (t && /^s[01]-nx-flat-tab$/.test(t.id || '') && t.checked) { var flatPick = $(t.id.slice(0, -4)); if (flatPick) flatPick.checked = false; }   // 22.8 P1
     if (t && t.id && own(nxSuggested, t.id)) delete nxSuggested[t.id];   // 21.2 F3: an edit keeps the mode and drops that box's tag
     if (t && t.classList && t.classList.contains('money-input')) {
       t.setAttribute('aria-invalid', isMoneyText(t.value) ? 'false' : 'true');

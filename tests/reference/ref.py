@@ -3934,7 +3934,7 @@ def _nf_clean(tag, nf, warn):
         warn("%s next-year nyFlat.percent is not valid; that form is not used." % tag)
     v = nf.get("percentDecimals")
     if _wh_blank(v):
-        out["d"] = count
+        out["d"] = 1 if out["p_blank"] else count        # Flat percent 8: a blank percent steps by 0.1%
     elif _np_whole(v) and count <= D(str(v)) <= 4:
         out["d"] = int(D(str(v)))
     else:
@@ -3981,7 +3981,7 @@ def _np_flat_tax(year, home, ppl, T, prior, a, xs):
     t = {"status": None, "reason": "NONE", "route": "NONE", "exactBlockedBy": None, "exactBlockedSpouse": None,
          "simpleBlockedBy": None, "flatBlockedBy": None, "flatBlockedSpouse": None, "tax": T, "projected": None,
          "balance": None, "balanceAfter": None, "tolerance": 0, "readingGap": 0, "directPayment": 0, "dueDate": None}
-    # 22.4: per flat person, W, the readings and the base
+    # 22.4: per flat person, W, the base (own base 22.4.2 or pay base 22.4.3) and N (22.4.4)
     ro_all = [p for p in ppl if p["working"] and any(_wh_roles(p, home, "ny")[:2])]
     st = {}
     for p in flat:
@@ -3990,33 +3990,50 @@ def _np_flat_tax(year, home, ppl, T, prior, a, xs):
         if W is None and prior is not None and [q["i"] for q in ro_all] == [p["i"]]:
             W = prior                                     # 22.4.1 rule 2
         pp = c["p"]
+        blank = c["p_blank"]
         step = 10 ** (4 - c["d"]) if c["d"] is not None else None
         S, S2 = p["prior_salary"], p["S"]
+        w = max(0, S - c["A0"]) if S is not None else None
+        w2 = max(0, S2 - p["k"] - p["h"] - p["f"] - p["s"] - p["d"])
+        own = not blank and W is not None              # 22.4.2 own base; every other flat person has the pay base
         prior_base = base = None
         gap = 0
-        if W is not None and pp is not None and pp > 0:
-            prior_base = W * NF_MILLION // pp
-            if S is not None:
-                w = max(0, S - c["A0"])
-                w2 = max(0, S2 - p["k"] - p["h"] - p["f"] - p["s"] - p["d"])
-                rd = []
-                if S > 0:
-                    rd.append(W * NF_MILLION * S2 // (pp * S))
-                if w > 0:
-                    rd.append(W * NF_MILLION * w2 // (pp * w))
-                if rd:
-                    base, gap = min(rd), max(rd) - min(rd)
-        if pp is None:
-            code = "FLAT_PERCENT_MISSING" if c["p_blank"] else "FLAT_ENTRY_INVALID"
-        elif c["d_invalid"]:
-            code = "FLAT_ENTRY_INVALID"
-        elif W is None:
-            code = "FLAT_WITHHELD_MISSING"
-        elif pp == 0 or W == 0 or S is None or base is None or base == 0:
-            code = "FLAT_BASE_UNKNOWN"
+        if own:
+            if pp is not None and pp > 0:
+                prior_base = W * NF_MILLION // pp
+                if S is not None:
+                    rd = []
+                    if S > 0:
+                        rd.append(W * NF_MILLION * S2 // (pp * S))
+                    if w > 0:
+                        rd.append(W * NF_MILLION * w2 // (pp * w))
+                    if rd:
+                        base, gap = min(rd), max(rd) - min(rd)
+        else:
+            base = w2                                     # 22.4.3
+        # 22.4.4: nowKnown (independent of route and blocking)
+        if not blank:
+            known = True
+        else:
+            known = W is not None and S is not None and w > 0
+        if c["p_invalid"] or c["d_invalid"]:
+            code = "FLAT_ENTRY_INVALID"                   # check 2
+        elif own and (pp == 0 or W == 0 or S is None or base is None or base == 0):
+            code = "FLAT_BASE_UNKNOWN"                    # check 4, own base
+        elif not own and base == 0:
+            code = "FLAT_BASE_UNKNOWN"                    # check 4, pay base
         else:
             code = None
-        st[p["i"]] = {"W": W, "p": pp, "step": step, "priorBase": prior_base, "base": base, "gap": gap, "code": code}
+        N = None
+        if code is None:
+            if not blank:
+                N = nf_amount(pp, base)
+            elif known:
+                N = W * w2 // w
+            else:
+                N = 0
+        st[p["i"]] = {"W": W, "p": pp, "blank": blank, "step": step, "priorBase": prior_base, "base": base,
+                      "gap": gap, "code": code, "known": known, "N": N}
     # 22.5.1: the table part by 20.4.3 over the table R/O people only
     ro = [p for p in table if p["working"] and any(_wh_roles(p, home, "ny")[:2])]
     if ro:
@@ -4026,6 +4043,7 @@ def _np_flat_tax(year, home, ppl, T, prior, a, xs):
         table_route = "EXACT" if code is None else "SIMPLE" if simple is None else "NONE"
     else:
         table_route = "FLAT"
+    blank_return = any(st[p["i"]]["blank"] for p in flat)
 
     def no_plan():
         t["status"] = "NO_PLAN"
@@ -4034,31 +4052,38 @@ def _np_flat_tax(year, home, ppl, T, prior, a, xs):
             fl["share"] = 0
         return finish(blocked=True)
 
-    def finish(blocked=False, after=None):
+    def finish(blocked=False):
         for p in flat:
             s = st[p["i"]]
             obj = {"percentNow": s["p"], "decimals": p["flat"]["d"], "step": s["step"], "priorWithheld": s["W"],
                    "priorBase": s["priorBase"], "base": s["base"], "baseGap": 0 if blocked else s["gap"],
-                   "takenOutNow": None, "target": None, "percentWrite": None, "takenOutAfter": None}
+                   "nowKnown": s["known"], "takenOutNow": None, "target": None, "percentWrite": None,
+                   "takenOutAfter": None}
             if not blocked:
-                obj["takenOutNow"] = s["F"]
+                now = s["N"] if s["known"] else None
+                obj["takenOutNow"] = now
                 obj["target"] = s.get("G")
                 obj["percentWrite"] = s.get("write")
-                obj["takenOutAfter"] = nf_amount(s["write"], s["base"]) if s.get("write") is not None else s["F"]
+                obj["takenOutAfter"] = nf_amount(s["write"], s["base"]) if s.get("write") is not None else now
             field[p["i"]]["flat"] = obj
             if obj["percentWrite"] is not None:
                 field[p["i"]]["line"] = "NY_FLAT_PERCENT"
         t["people"] = [field[p["i"]] for p in ppl]
         return t
 
-    for p in flat:                                       # checks 1 to 4, person first
+    for p in flat:                                       # checks 2 and 4, person first
         if st[p["i"]]["code"] is not None:
             t.update(flatBlockedBy=st[p["i"]]["code"], flatBlockedSpouse=p["i"])
             return no_plan()
-    W_sum = sum(st[p["i"]]["W"] for p in flat)
-    if table_route == "SIMPLE" and W_sum > prior:        # check 5
-        t["flatBlockedBy"] = "FLAT_WITHHELD_ABOVE_TOTAL"
-        return no_plan()
+    if table_route == "SIMPLE":
+        for p in flat:                                   # check 5a
+            if st[p["i"]]["W"] is None:
+                t.update(flatBlockedBy="FLAT_WITHHELD_NEEDED", flatBlockedSpouse=p["i"])
+                return no_plan()
+        W_sum = sum(st[p["i"]]["W"] for p in flat)
+        if W_sum > prior:                                # check 5
+            t["flatBlockedBy"] = "FLAT_WITHHELD_ABOVE_TOTAL"
+            return no_plan()
     if table_route == "NONE":
         return no_plan()
     t["route"] = table_route
@@ -4072,49 +4097,60 @@ def _np_flat_tax(year, home, ppl, T, prior, a, xs):
             gaps += (max(r) - min(r)) * p["P"]
         t["readingGap"] = -(-gaps // 100)
     elif table_route == "SIMPLE":
-        C_table = prior - W_sum
+        C_table = prior - sum(st[p["i"]]["W"] for p in flat)
     else:
         C_table = 0
-    for p in flat:
-        s = st[p["i"]]
-        s["F"] = nf_amount(s["p"], s["base"])
-    C = C_table + sum(st[p["i"]]["F"] for p in flat)
+    C = C_table + sum(st[p["i"]]["N"] for p in flat)
     projected = (C + 50) // 100
     bal = T - projected
     t.update(projected=projected, balance=bal)
     one_steps = sum(-(-st[p["i"]]["step"] * st[p["i"]]["base"] // NF_MILLION) for p in flat)
     t["tolerance"] = -(-one_steps // 100)
     # 22.5.3
-    if bal == 0:
+    if bal == 0 and not blank_return:                    # step 1
         t.update(status="BALANCED", balanceAfter=0)
         return finish()
-    if len(flat) == 1:
+    if bal == 0:                                         # step 2
+        shares = {p["i"]: 0 for p in flat}
+    elif len(flat) == 1:
         shares = {flat[0]["i"]: bal}
     else:
         mag = _np_split(abs(bal), flat, a)
         shares = {i: (v if bal > 0 else -v) for i, v in mag.items()}
     q = {}
-    for p in flat:
+    for p in flat:                                       # steps 3 and 4
         s = st[p["i"]]
         field[p["i"]]["share"] = shares[p["i"]]
-        s["G"] = s["F"] + 100 * shares[p["i"]]
+        s["G"] = s["N"] + 100 * shares[p["i"]]
         q[p["i"]] = nf_percent_for(s["G"], s["step"], s["base"])
     for p in flat:                                       # check 6
         if q[p["i"]] > NF_MILLION:
             t.update(flatBlockedBy="FLAT_ABOVE_ALL_PAY", flatBlockedSpouse=p["i"], projected=None, balance=None,
                      tolerance=0, readingGap=0)
             return no_plan()
-    C2 = C_table + sum(nf_amount(q[p["i"]], st[p["i"]]["base"]) for p in flat)
-    after = T - (C2 + 50) // 100
-    if bal > 0:
-        t.update(status="INCREASE", balanceAfter=after)
-    elif after > bal:
-        t.update(status="DECREASE", balanceAfter=after)
-    else:
+    C_q = C_table + sum(nf_amount(q[p["i"]], st[p["i"]]["base"]) for p in flat)   # step 5
+    a_q = T - (C_q + 50) // 100
+    if bal > 0:                                          # step 6a
+        t.update(status="INCREASE", balanceAfter=a_q)
+    elif bal < 0 and a_q > bal:                          # step 6b
+        t.update(status="DECREASE", balanceAfter=a_q)
+    elif not blank_return:                               # step 6c
         t.update(status="OVER_WITHHELD", reason="UNDER_A_STEP", balanceAfter=bal)
         return finish()
-    for p in flat:
-        if q[p["i"]] != st[p["i"]]["p"]:
+    else:                                                # step 6d
+        C_k = C_table + sum(st[p["i"]]["N"] if not st[p["i"]]["blank"] else nf_amount(q[p["i"]], st[p["i"]]["base"])
+                            for p in flat)
+        after = T - (C_k + 50) // 100
+        if after == 0:
+            t.update(status="BALANCED", balanceAfter=0)
+        else:
+            t.update(status="OVER_WITHHELD", reason="UNDER_A_STEP", balanceAfter=after)
+        for p in flat:
+            if st[p["i"]]["blank"]:
+                st[p["i"]]["write"] = q[p["i"]]
+        return finish()
+    for p in flat:                                       # step 7
+        if st[p["i"]]["blank"] or q[p["i"]] != st[p["i"]]["p"]:
             st[p["i"]]["write"] = q[p["i"]]
     return finish()
 

@@ -167,10 +167,10 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 | `you.nextYear.njw4.line4` / `spouse.nextYear.njw4.line4` | whole number | Form NJ-W4 line 4 (allowances) | empty |
 | `you.nextYear.njw4.line5` / `spouse.nextYear.njw4.line5` | money | Form NJ-W4 line 5 | empty |
 | `you.nextYear.otherStateTax` / `spouse.nextYear.otherStateTax` | `"no"` or `"yes"` | Whether the employer takes the other state's tax out of this person's pay (New Jersey tax at a New York job, or New York tax at a New Jersey job for a New York home) | empty |
-| `you.nextYear.nyFlat.on` / `spouse.nextYear.nyFlat.on` | `true` or `false` | "My payroll takes a fixed percent of my pay for New York State tax" checked (`docs/spec.md` section 22). Written only when `true`. Missing or any other value: not checked | empty (not checked) |
-| `you.nextYear.nyFlat.percent` / `spouse.nextYear.nyFlat.percent` | number, 0 to 100 | The percent the payroll took out for New York State tax this year | empty |
+| `you.nextYear.nyFlat.on` / `spouse.nextYear.nyFlat.on` | `true` or `false` | `true`: the switch "New York State tax is taken out of ... pay by:" is on "A fixed percent of pay" (`docs/spec.md` 22.8 P1; before 2026-12-17 a check box with the same meaning, so older files load the same way). Written only when `true`. Missing or any other value: "New York's tables and Form IT-2104" | empty (the tables) |
+| `you.nextYear.nyFlat.percent` / `spouse.nextYear.nyFlat.percent` | number, 0 to 100 | The percent the payroll took out for New York State tax this year (optional since 2026-12-17) | empty |
 | `you.nextYear.nyFlat.percentDecimals` / `spouse.nextYear.nyFlat.percentDecimals` | whole number, 0 to 4 | How many decimals the percent was typed with ("5.50" is 2), so it reads back as typed | empty (from the number) |
-| `you.nextYear.nyFlat.priorWithheld` / `spouse.nextYear.nyFlat.priorWithheld` | money | New York State tax taken out of this person's pay this year, when the page asks for it (a couple who both work) | empty |
+| `you.nextYear.nyFlat.priorWithheld` / `spouse.nextYear.nyFlat.priorWithheld` | money | New York State tax taken out of this person's pay this year, when the page shows the box (a couple who both work; optional since 2026-12-17) | empty |
 
 The page sends these only for people on the household's returns, and the form fields only for the forms that apply to the person's job and home; entries for other forms stay in the file and are restored when they apply again.
 

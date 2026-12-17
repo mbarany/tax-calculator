@@ -4063,7 +4063,128 @@ function fpSets() {
     if (R.chance(0.1)) { const sp = inp.spouses[0]; if (R.chance(0.5)) sp.k401 = R.logu(10, 60000); else sp.healthPremiums = R.logu(10, 80000); }
     add(inp, `fuzz #${k}`);
   }
+  // Blank percent (spec 22, Flat percent 8, 2026-12-17): appended after the households above, own seed, so those stay
+  // byte-identical with the same ids.
+  out.push(...fpBlankSets());
   return out;
+}
+// ---------------- plan-nyflat, blank percent (22.3 to 22.5 as restated 2026-12-17; 22.7 harness set)
+const FP_BLANK_SEED = 20431217;
+// Turn flat person i into a blank-percent person. w: 'own' (own box holds a number), 'none' (own box empty, so W comes
+// only from the household total through 22.4.1 rule 2, or stays blank).
+function fpBlankify(R, inp, i, w) {
+  const sp = inp.spouses[i], f = sp.nextYear.nyFlat;
+  const k = R.int(0, 2);
+  if (k === 0) delete f.percent; else f.percent = k === 1 ? null : '';
+  const dk = R.int(0, 19);       // percentDecimals with a blank percent: blank, 0 to 4, invalid (5, 1.5, "2")
+  if (dk <= 11) delete f.percentDecimals;
+  else if (dk <= 17) f.percentDecimals = R.int(0, 4);
+  else f.percentDecimals = R.pick([5, 1.5, '2', -1]);
+  if (w === 'none') delete f.priorWithheld;
+  else {
+    const prior = typeof sp.nextYear.priorSalary === 'number' ? sp.nextYear.priorSalary : Number(sp.salary) || 0;
+    const pre = typeof f.priorPreTax === 'number' && f.priorPreTax > 0 ? f.priorPreTax : 0;
+    const pct = R.pick([3, 4.5, 5, 5.5, 5.55, 6.25, 7, R.int(1, 1200) / 100]);
+    f.priorWithheld = R.chance(0.85) ? Math.round(Math.max(0, prior - pre) * pct) / 100 : R.pick([0, 0.01, 1, R.int(2, 500), R.logu(1000, 90000)]);
+  }
+}
+// Make sure flat person i has a typed, valid percent (the mixed returns).
+function fpTypedPct(R, inp, i) {
+  const f = inp.spouses[i].nextYear.nyFlat, v = f.percent;
+  if (typeof v === 'number' && v >= 0 && v <= 100) return;
+  f.percent = fpPercent(R, R.pick(['whole', 'd1', 'd2', 'd3', 'd4']));
+  delete f.percentDecimals;
+}
+function fpBlankSets() {
+  const R = rng(FP_BLANK_SEED);
+  const res = [];
+  // the worked cases of 22.11.1 (fixed)
+  const H = (status, sps) => { const inp = base(2027, { spouses: sps }); inp.filingStatus = status; inp.home = 'NJ'; sps.forEach(sp => { delete sp.withheld; }); return inp; };
+  const fixed = (label, inp) => res.push({ set: FP_SET, label: `spec 22.11 ${label}`, input: inp });
+  const one = (salary, prior, flat, priorNy, extra) => { const x = H('single', [spouse('NY', salary), spouse('none', 0)]); Object.assign(x.spouses[0], extra || {});
+    x.spouses[0].nextYear = { priorSalary: prior, nyFlat: Object.assign({ on: true }, flat) };
+    if (priorNy !== null) x.spouses[0].nextYear.priorWithheld = { ny: priorNy }; return x; };
+  fixed('case 25', one(200000, 200000, { priorPreTax: 0 }, 10890));
+  fixed('case 26', one(210000, 200000, { priorPreTax: 15000 }, 10890, { k401: 10000 }));
+  const c27 = (f0, f1) => { const x = H('joint', [spouse('NY', 150000), spouse('NY', 100000)]);
+    x.spouses[0].nextYear = { priorSalary: 150000, paychecks: 26, priorWithheld: { ny: 12000 }, nyFlat: Object.assign({ on: true, priorPreTax: 0 }, f0) };
+    x.spouses[1].nextYear = { priorSalary: 100000, paychecks: 26, nyFlat: Object.assign({ on: true, priorPreTax: 0 }, f1) }; return x; };
+  fixed('case 27', c27({}, {}));
+  fixed('case 28', c27({ percent: 5, priorWithheld: 7200 }, {}));
+  const c29 = (f0, forms) => { const x = H('joint', [spouse('NY', 150000), spouse('NY', 100000)]);
+    x.spouses[0].nextYear = { priorSalary: 150000, priorWithheld: { ny: 12000 }, nyFlat: Object.assign({ on: true, priorPreTax: 0 }, f0) };
+    x.spouses[1].nextYear = Object.assign({ priorSalary: 100000, paychecks: 26, w4: { status: 'joint' } }, forms ? { it2104: { status: 'married', line1: 0 } } : {}); return x; };
+  fixed('case 29', c29({}, true));
+  fixed('case 29 (a)', c29({ priorWithheld: 7200 }, true));
+  fixed('case 29 (b)', c29({}, false));
+  fixed('case 29 (b) with (a)', c29({ priorWithheld: 7200 }, false));
+  fixed('case 30', one(210000, 200000, { priorPreTax: 5000 }, 10890, { k401: 10000 }));
+  fixed('case 30 (balance 0)', one(200000, 200000, { priorPreTax: 0 }, 11136));
+  fixed('case 30 (typed 5.6%)', one(200000, 200000, { priorPreTax: 0, percent: 5.6 }, 11136));
+  const push = (inp, what) => res.push({ set: FP_SET, label: `${inp.year} ${inp.filingStatus} ${inp.home} ${inp.spouses.map(s => s.workState + (s.workInYonkers ? 'Y' : '')).join('/')} ${what}`, input: inp });
+  // mix per person: B blank percent, T typed, off
+  const conv = (inp, mix, w) => npPeople(inp.filingStatus).forEach(i => {
+    const sp = inp.spouses[i];
+    if (!sp.nextYear || !sp.nextYear.nyFlat || sp.nextYear.nyFlat.on !== true) return;
+    if (mix[i] === 'B') fpBlankify(R, inp, i, w[i]); else if (mix[i] === 'T') fpTypedPct(R, inp, i);
+  });
+  // grid: status x home x New York job pair x (blank / typed / off per person) x own box filled or empty
+  const MIXES = [['B', 'B'], ['B', 'T'], ['T', 'B'], ['B', 'off'], ['off', 'B']];
+  for (const st of NP_STATUSES) for (const home of NP_HOMES) {
+    const pairs = nxOne(st) ? [['NY', 'none'], ['NYY', 'none']] : [['NY', 'NY'], ['NY', 'NYY'], ['NYY', 'NY'], ['NY', 'NJ'], ['NJ', 'NY'], ['NY', 'none'], ['none', 'NY']];
+    for (const jobs of pairs) for (const mix of (nxOne(st) ? [['B', 'off']] : MIXES)) for (const w of [['own', 'own'], ['none', 'none'], ['own', 'none'], ['none', 'own']]) for (let k = 0; k < 2; k++) {
+      if (nxOne(st) && w[0] !== w[1]) continue;
+      const inp = fpHousehold(R, { status: st, home, jobs, flat: mix.map(m => (m === 'off' ? 'off' : 'on')), pay: [R.pick(['same', 'same', 'raise', 'cut']), R.pick(['same', 'raise', 'cut'])] });
+      conv(inp, mix, w);
+      push(inp, `blank grid ${mix.join('/')} W ${w.join('/')} #${k}`);
+    }
+  }
+  // flat next to a table person on each route (exact, simple: checks 5a and 5, pay changed: none); joint New York
+  // jobs, and a New York home with the spouse working in New Jersey (ny optional for the spouse)
+  for (let k = 0; k < 1600; k++) {
+    const home = R.pick(NP_HOMES), nj = home !== 'NJ' && R.chance(0.3);
+    const f = R.int(0, 1), tb = 1 - f;
+    const jobs = [null, null]; jobs[f] = R.pick(['NY', 'NY', 'NYY']); jobs[tb] = nj ? 'NJ' : R.pick(['NY', 'NY', 'NYY']);
+    const tr = R.pick(['exact', 'simple', 'both', 'none']);
+    const tpay = R.pick(['same', 'same', 'same', 'raise', 'cut']);
+    const routes = [null, null]; routes[f] = R.pick(['exact', 'simple', 'none']); routes[tb] = tr;
+    const pay = [null, null]; pay[f] = R.pick(['same', 'same', 'raise', 'cut']); pay[tb] = tpay;
+    const prior = R.pick(['auto', 'blank', 'below', 'above', 'near', 'near']);
+    const fl = [null, null]; fl[f] = 'on'; fl[tb] = 'off';
+    const inp = fpHousehold(R, { status: 'joint', home, jobs, flat: fl, pay, routes, prior });
+    const w = [null, null]; w[f] = R.pick(['own', 'none', 'none']); w[tb] = 'none';
+    const mix = [null, null]; mix[f] = R.chance(0.8) ? 'B' : 'T'; mix[tb] = 'off';
+    conv(inp, mix, w);
+    if (mix[f] === 'T' && w[f] === 'none' && inp.spouses[f].nextYear.nyFlat) delete inp.spouses[f].nextYear.nyFlat.priorWithheld;
+    push(inp, `blank next to table ${tr} pay ${tpay} prior ${prior} W ${w[f]} #${k}`);
+  }
+  // pay and amounts before tax: priorSalary blank or 0, next year's pay 0, pre-tax amounts changed, W from rule 2
+  for (let k = 0; k < 900; k++) {
+    const st = R.pick(NP_STATUSES);
+    const inp = fpHousehold(R, { status: st, flat: ['on', 'on'] });
+    const on = npPeople(st).filter(i => inp.spouses[i].nextYear && inp.spouses[i].nextYear.nyFlat && inp.spouses[i].nextYear.nyFlat.on === true);
+    if (!on.length) { push(inp, `blank pay #${k} (no flat person)`); continue; }
+    const i = R.pick(on), sp = inp.spouses[i];
+    fpBlankify(R, inp, i, R.pick(['own', 'none']));
+    const kind = R.pick(['priorBlank', 'prior0', 'next0', 'preUp', 'preDown', 'preAll', 'same']);
+    if (kind === 'priorBlank') delete sp.nextYear.priorSalary;
+    else if (kind === 'prior0') sp.nextYear.priorSalary = 0;
+    else if (kind === 'next0') sp.salary = 0;
+    else if (kind === 'preUp') sp.k401 = (Number(sp.k401) || 0) + R.pick([1000, 5000, 12000]);
+    else if (kind === 'preDown') { sp.nextYear.nyFlat.priorPreTax = (Number(sp.k401) || 0) + R.pick([1000, 5000, 15000]); }
+    else if (kind === 'preAll') sp.nextYear.nyFlat.priorPreTax = typeof sp.nextYear.priorSalary === 'number' ? sp.nextYear.priorSalary + R.pick([0, 1, 5000]) : 50000;
+    push(inp, `blank pay ${kind} #${k}`);
+  }
+  // fuzz: every flat person blank with probability one half
+  for (let k = 0; k < 1500; k++) {
+    const inp = fpHousehold(R, {});
+    npPeople(inp.filingStatus).forEach(i => {
+      const ny = inp.spouses[i].nextYear;
+      if (ny && ny.nyFlat && ny.nyFlat.on === true && R.chance(0.5)) fpBlankify(R, inp, i, R.pick(['own', 'none', 'none']));
+    });
+    push(inp, `blank fuzz #${k}`);
+  }
+  return res;
 }
 
 // Random draws the removed 2024 scenarios consumed in each seeded stream (measured with the 2024 generator on

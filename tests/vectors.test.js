@@ -4975,7 +4975,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       tolerance: 198, readingGap: 0, flatBlockedBy: null, flatBlockedSpouse: null, exactBlockedBy: null, simpleBlockedBy: null });
     same('22 case 19 field', [t.people[0].line, t.people[0].share, t.people[0].add, t.people[0].current, t.people[0].write], ['NY_FLAT_PERCENT', 246, 0, null, null]);
     same('22 case 19 flat', t.people[0].flat, { percentNow: 55000, decimals: 1, step: 1000, priorWithheld: 1089000, priorBase: 19800000,
-      base: 19800000, baseGap: 0, takenOutNow: 1089000, target: 1113600, percentWrite: 57000, takenOutAfter: 1128600 });
+      base: 19800000, baseGap: 0, nowKnown: true, takenOutNow: 1089000, target: 1113600, percentWrite: 57000, takenOutAfter: 1128600 });
     check('22 case 19 F(5.6%) below the target', F(56000, 19800000) < 1113600, true);
   }
   {
@@ -4990,7 +4990,7 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     const t = plan(h).returns[0].ny;
     tax('22 case 21', t, { status: 'INCREASE', route: 'FLAT', tax: 11136, projected: 10474, balance: 662, balanceAfter: -16, tolerance: 20 });
     same('22 case 21 flat', t.people[0].flat, { percentNow: 52500, decimals: 2, step: 100, priorWithheld: 997500, priorBase: 19000000,
-      base: 19950000, baseGap: 50000, takenOutNow: 1047375, target: 1113575, percentWrite: 55900, takenOutAfter: 1115205 });
+      base: 19950000, baseGap: 50000, nowKnown: true, takenOutNow: 1047375, target: 1113575, percentWrite: 55900, takenOutAfter: 1115205 });
     check('22 case 21 F(5.58%)', F(55800, 19950000), 1113210);
   }
   const c22 = (o = {}) => ({ year: 2027, filingStatus: 'joint', home: 'NJ', spouses: [
@@ -5011,13 +5011,20 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     check('22 case 22 typed 5.00 F(6.11%)', F(61100, 14400000), 879840);
   }
   {
+    // Rewritten 2026-12-17 (Flat percent 8): a blank W uses the pay base instead of FLAT_WITHHELD_MISSING.
     const p = plan(c22({ own: null }));
     const t = p.returns[0].ny;
-    tax('22 case 23', t, { status: 'NO_PLAN', route: 'NONE', flatBlockedBy: 'FLAT_WITHHELD_MISSING', flatBlockedSpouse: 0,
-      exactBlockedBy: null, projected: null, balance: null, balanceAfter: null });
-    same('22 case 23 headline', p.headline.kind, 'INCOMPLETE');
+    tax('22 case 23', t, { status: 'INCREASE', reason: 'NONE', route: 'EXACT', tax: 13569, projected: 12270, balance: 1299, balanceAfter: -201,
+      tolerance: 1500, flatBlockedBy: null, flatBlockedSpouse: null, exactBlockedBy: null, exactBlockedSpouse: null, simpleBlockedBy: null });
+    same('22 case 23 flat', flatOf(t, 0), { percentNow: 50000, decimals: 0, step: 10000, priorWithheld: null, priorBase: null, base: 15000000,
+      baseGap: 0, nowKnown: true, takenOutNow: 750000, target: 879900, percentWrite: 60000, takenOutAfter: 900000 });
+    same('22 case 23 field', [t.people[0].line, t.people[0].share], ['NY_FLAT_PERCENT', 1299]);
+    check('22 case 23 F(5%) below the target', F(50000, 15000000) < 879900, true);
     const s = plan(c19({ ny: null })).returns[0].ny;
-    tax('22 case 23 single', s, { status: 'NO_PLAN', flatBlockedBy: 'FLAT_WITHHELD_MISSING', flatBlockedSpouse: 0 });
+    tax('22 case 23 single', s, { status: 'INCREASE', route: 'FLAT', projected: 11000, balance: 136, balanceAfter: -64, tolerance: 200,
+      flatBlockedBy: null, flatBlockedSpouse: null });
+    tax('22 case 23 single flat', s.people[0].flat, { priorWithheld: null, priorBase: null, base: 20000000, nowKnown: true, takenOutNow: 1100000,
+      target: 1113600, percentWrite: 56000, takenOutAfter: 1120000 });
   }
   {
     const t = plan(c19({ percent: 7, ny: 13860 })).returns[0].ny;
@@ -5025,10 +5032,127 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     tax('22 case 24 flat', t.people[0].flat, { decimals: 0, step: 10000, target: 1113600, percentWrite: 60000, takenOutAfter: 1188000, base: 19800000 });
     check('22 case 24 F(5%)', F(50000, 19800000), 990000);
   }
+  // 22.11.1: blank percent (Flat percent 8). Full TaxNext and flat objects, every key the spec lists.
+  const TN = { reason: 'NONE', exactBlockedBy: null, exactBlockedSpouse: null, simpleBlockedBy: null, flatBlockedBy: null, flatBlockedSpouse: null,
+    readingGap: 0, directPayment: 0, dueDate: null };
+  const full = (name, t, exp) => tax(name, t, Object.assign({}, TN, exp));
+  const fieldOf = (t, i) => t.people.find(f => f.spouse === i);
+  const fld = (name, t, i, exp) => { const f = fieldOf(t, i);
+    same(`${name} field ${i}`, [f.line, f.share, f.paychecks, f.add, f.current, f.write], [exp.line, exp.share, exp.paychecks, 0, null, null]); };
+  const blankFlat = (o) => Object.assign({ percentNow: null, decimals: 1, step: 1000, priorWithheld: null, priorBase: null, base: null, baseGap: 0,
+    nowKnown: false, takenOutNow: null, target: null, percentWrite: null, takenOutAfter: null }, o);
+  // Single, NJ home, New York job; no percent typed.
+  const cb = (o = {}) => ({ year: 2027, filingStatus: 'single', home: 'NJ', spouses: [{ workState: 'NY', salary: o.salary || 200000, k401: o.k401 || 0,
+    nextYear: { priorSalary: 200000, priorWithheld: { ny: o.ny === undefined ? 10890 : o.ny },
+      nyFlat: Object.assign({ on: true, priorPreTax: o.priorPreTax || 0 }, o.flat || {}) } }] });
+  {
+    const t = plan(cb()).returns[0].ny;
+    full('22 case 25', t, { status: 'INCREASE', route: 'FLAT', tax: 11136, projected: 10890, balance: 246, balanceAfter: -64, tolerance: 200 });
+    fld('22 case 25', t, 0, { line: 'NY_FLAT_PERCENT', share: 246, paychecks: 0 });
+    same('22 case 25 flat', flatOf(t, 0), blankFlat({ priorWithheld: 1089000, base: 20000000, nowKnown: true, takenOutNow: 1089000,
+      target: 1113600, percentWrite: 56000, takenOutAfter: 1120000 }));
+    check('22 case 25 F(5.5%) below the target', F(55000, 20000000) < 1113600, true);
+  }
+  {
+    const t = plan(cb({ salary: 210000, k401: 10000, priorPreTax: 15000 })).returns[0].ny;
+    full('22 case 26', t, { status: 'DECREASE', route: 'FLAT', tax: 11136, projected: 11773, balance: -637, balanceAfter: -64, tolerance: 200 });
+    fld('22 case 26', t, 0, { line: 'NY_FLAT_PERCENT', share: -637, paychecks: 0 });
+    same('22 case 26 flat', flatOf(t, 0), blankFlat({ priorWithheld: 1089000, base: 20000000, nowKnown: true, takenOutNow: 1177297,
+      target: 1113597, percentWrite: 56000, takenOutAfter: 1120000 }));
+  }
+  // Joint, NJ home, New York jobs 150,000 and 100,000, 26 paychecks each, household New York 12,000; both on a percent.
+  const c27 = (f1 = {}, f2 = {}) => ({ year: 2027, filingStatus: 'joint', home: 'NJ', spouses: [
+    { workState: 'NY', salary: 150000, nextYear: { priorSalary: 150000, paychecks: 26, priorWithheld: { ny: 12000 }, nyFlat: Object.assign({ on: true }, f1) } },
+    { workState: 'NY', salary: 100000, nextYear: { priorSalary: 100000, paychecks: 26, nyFlat: Object.assign({ on: true }, f2) } }] });
+  {
+    const p = plan(c27()), t = p.returns[0].ny;
+    full('22 case 27', t, { status: 'INCREASE', route: 'FLAT', tax: 13569, projected: 0, balance: 13569, balanceAfter: -181, tolerance: 250 });
+    fld('22 case 27', t, 0, { line: 'NY_FLAT_PERCENT', share: 8141, paychecks: 26 });
+    fld('22 case 27', t, 1, { line: 'NY_FLAT_PERCENT', share: 5428, paychecks: 26 });
+    same('22 case 27 flat 0', flatOf(t, 0), blankFlat({ base: 15000000, target: 814100, percentWrite: 55000, takenOutAfter: 825000 }));
+    same('22 case 27 flat 1', flatOf(t, 1), blankFlat({ base: 10000000, target: 542800, percentWrite: 55000, takenOutAfter: 550000 }));
+    check('22 case 27 F(5.4%) spouse 1', F(54000, 15000000) < 814100, true);
+    check('22 case 27 F(5.4%) spouse 2', F(54000, 10000000) < 542800, true);
+  }
+  {
+    const t = plan(c27({ percent: 5, priorWithheld: 7200 })).returns[0].ny;
+    full('22 case 28', t, { status: 'INCREASE', route: 'FLAT', tax: 13569, projected: 7200, balance: 6369, balanceAfter: -551, tolerance: 1540 });
+    fld('22 case 28', t, 0, { line: 'NY_FLAT_PERCENT', share: 3821, paychecks: 26 });
+    fld('22 case 28', t, 1, { line: 'NY_FLAT_PERCENT', share: 2548, paychecks: 26 });
+    same('22 case 28 flat 0', flatOf(t, 0), { percentNow: 50000, decimals: 0, step: 10000, priorWithheld: 720000, priorBase: 14400000, base: 14400000,
+      baseGap: 0, nowKnown: true, takenOutNow: 720000, target: 1102100, percentWrite: 80000, takenOutAfter: 1152000 });
+    same('22 case 28 flat 1', flatOf(t, 1), blankFlat({ base: 10000000, target: 254800, percentWrite: 26000, takenOutAfter: 260000 }));
+    check('22 case 28 F(7%) spouse 1', F(70000, 14400000) < 1102100, true);
+    check('22 case 28 F(2.5%) spouse 2', F(25000, 10000000) < 254800, true);
+  }
+  // Case 29: case 22 with spouse 1's percent and own tax empty and no paychecks.
+  const c29 = (f1 = {}, forms = true) => { const h = { year: 2027, filingStatus: 'joint', home: 'NJ', spouses: [
+    { workState: 'NY', salary: 150000, nextYear: { priorSalary: 150000, priorWithheld: { ny: 12000 }, nyFlat: Object.assign({ on: true }, f1) } },
+    { workState: 'NY', salary: 100000, nextYear: { priorSalary: 100000, paychecks: 26, w4: { status: 'joint' }, it2104: { status: 'married', line1: 0 } } }] };
+    if (!forms) delete h.spouses[1].nextYear.it2104; return h; };
+  {
+    const t = plan(c29()).returns[0].ny;
+    full('22 case 29', t, { status: 'INCREASE', route: 'EXACT', tax: 13569, projected: 4770, balance: 8799, balanceAfter: -51, tolerance: 150 });
+    fld('22 case 29', t, 0, { line: 'NY_FLAT_PERCENT', share: 8799, paychecks: 0 });
+    fld('22 case 29', t, 1, { line: 'NONE', share: 0, paychecks: 26 });
+    check('22 case 29 spouse 2 has no flat', 'flat' in fieldOf(t, 1), false);
+    same('22 case 29 flat', flatOf(t, 0), blankFlat({ base: 15000000, target: 879900, percentWrite: 59000, takenOutAfter: 885000 }));
+    check('22 case 29 F(5.8%)', F(58000, 15000000) < 879900, true);
+    const ta = plan(c29({ priorWithheld: 7200 })).returns[0].ny;
+    full('22 case 29a', ta, { status: 'INCREASE', route: 'EXACT', tax: 13569, projected: 11970, balance: 1599, balanceAfter: -51, tolerance: 150 });
+    fld('22 case 29a', ta, 0, { line: 'NY_FLAT_PERCENT', share: 1599, paychecks: 0 });
+    same('22 case 29a flat', flatOf(ta, 0), blankFlat({ priorWithheld: 720000, base: 15000000, nowKnown: true, takenOutNow: 720000,
+      target: 879900, percentWrite: 59000, takenOutAfter: 885000 }));
+    const tb = plan(c29({}, false)).returns[0].ny;
+    full('22 case 29b', tb, { status: 'NO_PLAN', route: 'NONE', tax: 13569, projected: null, balance: null, balanceAfter: null, tolerance: 0,
+      exactBlockedBy: 'FORMS_MISSING', exactBlockedSpouse: 1, flatBlockedBy: 'FLAT_WITHHELD_NEEDED', flatBlockedSpouse: 0 });
+    same('22 case 29b shares', tb.people.map(f => f.share), [0, 0]);
+    same('22 case 29b flat', flatOf(tb, 0), blankFlat({ base: 15000000 }));
+    const tc = plan(c29({ priorWithheld: 7200 }, false)).returns[0].ny;
+    full('22 case 29b with 7,200', tc, { status: 'INCREASE', route: 'SIMPLE', tax: 13569, projected: 12000, balance: 1569, balanceAfter: -81,
+      tolerance: 150, exactBlockedBy: 'FORMS_MISSING', exactBlockedSpouse: 1 });
+    tax('22 case 29b with 7,200 flat', flatOf(tc, 0), { nowKnown: true, takenOutNow: 720000, target: 876900, percentWrite: 59000, takenOutAfter: 885000 });
+  }
+  {
+    const t = plan(cb({ salary: 210000, k401: 10000, priorPreTax: 5000 })).returns[0].ny;
+    full('22 case 30', t, { status: 'OVER_WITHHELD', reason: 'UNDER_A_STEP', route: 'FLAT', tax: 11136, projected: 11169, balance: -33,
+      balanceAfter: -64, tolerance: 200 });
+    fld('22 case 30', t, 0, { line: 'NY_FLAT_PERCENT', share: -33, paychecks: 0 });
+    same('22 case 30 flat', flatOf(t, 0), blankFlat({ priorWithheld: 1089000, base: 20000000, nowKnown: true, takenOutNow: 1116923,
+      target: 1113623, percentWrite: 56000, takenOutAfter: 1120000 }));
+    const t0 = plan(cb({ ny: 11136 })).returns[0].ny;
+    full('22 case 30 balance 0', t0, { status: 'OVER_WITHHELD', reason: 'UNDER_A_STEP', route: 'FLAT', tax: 11136, projected: 11136, balance: 0,
+      balanceAfter: -64, tolerance: 200 });
+    fld('22 case 30 balance 0', t0, 0, { line: 'NY_FLAT_PERCENT', share: 0, paychecks: 0 });
+    same('22 case 30 balance 0 flat', flatOf(t0, 0), blankFlat({ priorWithheld: 1113600, base: 20000000, nowKnown: true, takenOutNow: 1113600,
+      target: 1113600, percentWrite: 56000, takenOutAfter: 1120000 }));
+    const t1 = plan(cb({ ny: 11136, flat: { percent: 5.6 } })).returns[0].ny;
+    full('22 case 30 typed 5.6', t1, { status: 'BALANCED', route: 'FLAT', tax: 11136, projected: 11136, balance: 0, balanceAfter: 0 });
+    fld('22 case 30 typed 5.6', t1, 0, { line: 'NONE', share: 0, paychecks: 0 });
+    tax('22 case 30 typed 5.6 flat', flatOf(t1, 0), { base: 19885714, nowKnown: true, takenOutNow: 1113600, target: null, percentWrite: null,
+      takenOutAfter: 1113600 });
+  }
+  // 22.3: d for a blank percent (1 unless percentDecimals is sent; NW4 otherwise).
+  {
+    const d = h => flatOf(plan(h).returns[0].ny, 0);
+    same('22 blank percent decimals 2', [d(cb({ flat: { percentDecimals: 2 } })).decimals, d(cb({ flat: { percentDecimals: 2 } })).step], [2, 100]);
+    same('22 blank percent decimals 0', [d(cb({ flat: { percentDecimals: 0 } })).decimals, d(cb({ flat: { percentDecimals: 0 } })).step], [0, 10000]);
+    for (const bad of [5, 1.5, '2', -1]) {
+      const r = plan(cb({ flat: { percentDecimals: bad } }));
+      same(`22 blank percent percentDecimals ${JSON.stringify(bad)}`, [r.returns[0].ny.status, r.returns[0].ny.flatBlockedBy, d(cb({ flat: { percentDecimals: bad } })).decimals],
+        ['NO_PLAN', 'FLAT_ENTRY_INVALID', null]);
+      check(`22 blank percent percentDecimals ${JSON.stringify(bad)} warning`, r.warnings.includes('Spouse 1 next-year nyFlat.percentDecimals is not valid; that form is not used.'), true);
+    }
+    same('22 blank percent pay base 0', [plan(cb({ salary: 0.001 })).returns[0].ny.flatBlockedBy], ['FLAT_BASE_UNKNOWN']);
+    same('22 blank percent priorSalary blank: nowKnown false', (() => { const h = cb(); delete h.spouses[0].nextYear.priorSalary;
+      const x = d(h); return [x.nowKnown, x.takenOutNow, x.percentWrite]; })(), [false, null, 56000]);
+  }
   // Flat checks 1, 2, 4, 5, 6 and cleaning warnings (22.3, 22.5.1).
   {
     const code = h => { const t = plan(h).returns[0].ny; return [t.status, t.flatBlockedBy, t.flatBlockedSpouse]; };
-    same('22 check 1 percent blank', code(c19({ percent: '' })), ['NO_PLAN', 'FLAT_PERCENT_MISSING', 0]);
+    // Check 1 retired 2026-12-17 (Flat percent 8): a blank percent is planned on the pay base, never FLAT_PERCENT_MISSING.
+    same('22 check 1 percent blank', code(c19({ percent: '' })), ['INCREASE', null, null]);
+    same('22 check 1 percent null', code(c19({ percent: null })), ['INCREASE', null, null]);
     for (const bad of [101, -1, 5.12345, '5.5'])
       same(`22 check 2 percent ${JSON.stringify(bad)}`, code(c19({ percent: bad })), ['NO_PLAN', 'FLAT_ENTRY_INVALID', 0]);
     for (const bad of [0, 5, 1.5, '2'])
@@ -5061,7 +5185,10 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
     const nyHome = { year: 2027, filingStatus: 'joint', home: 'NY', spouses: [
       { workState: 'NY', salary: 150000, nextYear: { priorSalary: 150000, priorWithheld: { ny: 9000 }, nyFlat: { on: true, percent: 6 } } },
       { workState: 'NJ', salary: 50000, nextYear: { priorSalary: 50000 } }] };
-    same('22 rule 2 not when the spouse has New York tax optional', plan(nyHome).returns[0].ny.flatBlockedBy, 'FLAT_WITHHELD_MISSING');
+    // W blank (rule 2 cannot apply) and the spouse's table part on the simple route: check 5a since 2026-12-17 (Flat percent 8).
+    const tNy = plan(nyHome).returns[0].ny;
+    same('22 rule 2 not when the spouse has New York tax optional', [tNy.status, tNy.flatBlockedBy, tNy.flatBlockedSpouse, flatOf(tNy, 0).priorWithheld],
+      ['NO_PLAN', 'FLAT_WITHHELD_NEEDED', 0, null]);
   }
   // Households for the invariants: statuses, homes, one or two flat people, table jobs with and without forms.
   const hh = [];
@@ -5081,9 +5208,19 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
       { workState: 'NY', salary: 100000, nextYear: { priorSalary: 100000, priorWithheld: { ny: 5000 }, paychecks: 26, w4: { status: 'single' }, it2104: { status: 'single' }, nyFlat: { on: true, percent: p2 } } }] });
     hh.push(Object.assign(c22({ flat: { percent: p1 } }), {}));
   }
+  // Blank percents (Flat percent 8): W known and unknown, pay and pre-tax amounts unchanged and changed, mixed with typed and table jobs.
+  for (const salary of [90000, 200000, 210000, 260000]) for (const k401 of [0, 12000]) for (const priorPreTax of [0, 5000, 12000]) for (const ny of [null, 9000, 10890, 11136, 14000]) {
+    hh.push(cb({ salary, k401, priorPreTax, ny }));
+    hh.push(Object.assign(cb({ salary, k401, priorPreTax, ny }), { home: 'NYC' }));
+  }
+  for (const s1 of [120000, 150000]) {
+    for (const h of [c27(), c27({ percent: 5, priorWithheld: 7200 }), c27({ priorWithheld: 7200 }, { priorWithheld: 5000 }), c29(),
+      c29({ priorWithheld: 7200 }), c29({ priorWithheld: 7200 }, false), c29({}, false)]) { h.spouses[0].salary = s1; hh.push(h); }
+    const sep = c27(); sep.filingStatus = 'separate'; sep.spouses[0].salary = s1; sep.spouses[1].nextYear.priorWithheld = { ny: 5000 }; hh.push(sep);
+  }
   const flats = (p) => { const out = []; p.returns.forEach(r => r.ny.people.forEach(f => { if (f.flat) out.push({ t: r.ny, f }); })); return out; };
   const off = (h, how) => { const c = clone(h); c.spouses.forEach(s => { if (s.nextYear) { if (how === 'remove') delete s.nextYear.nyFlat; else if (s.nextYear.nyFlat) s.nextYear.nyFlat.on = how; } }); return c; };
-  let nf2 = 0, nf3 = 0, nf5 = 0;
+  let nf2 = 0, nf3 = 0, nf5 = 0, nf8 = 0;
   for (const h of hh) {
     const res = E.computeTaxes(clone(h)), p = res.nextYearPlan, base = E.computeTaxes(off(h, 'remove'));
     // NF1: the option off is byte-identical to no option at all.
@@ -5108,14 +5245,45 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
         check('22 NF3 takenOutAfter is F(q)', x.takenOutAfter, F(x.percentWrite, x.base));
         if (x.percentWrite >= x.step) check('22 NF3 one step less does not', F(x.percentWrite - x.step, x.base) < x.target, true);
       }
+      const blankR = t.people.some(g => g.flat && h.spouses[g.spouse].nextYear.nyFlat.percent === undefined);
+      if (t.status === 'BALANCED') { nf2++; check('22 NF2 balanced', t.balanceAfter, 0); }
+      if (t.status === 'OVER_WITHHELD') {
+        nf2++;
+        if (!blankR) check('22 NF2 under a step', t.balanceAfter === t.balance && t.balance < 0, true);
+        else check('22 NF2 under a step, blank percent', t.balanceAfter <= t.balance && t.balance <= 0, true);
+      }
+      if (t.status !== 'NO_PLAN') check('22 NF2 covered', t.balanceAfter <= 0, true);
       const sp = h.spouses[f.spouse];
-      if (t.status !== 'NO_PLAN' && sp.salary === sp.nextYear.priorSalary && (sp.k401 || 0) === (sp.nextYear.nyFlat.priorPreTax || 0)) {
+      if (sp.nextYear.nyFlat.percent === undefined) check('22 NF3 blank percent always written', x.percentWrite !== null, t.status !== 'NO_PLAN');
+      const w0 = sp.nextYear.priorSalary - (sp.nextYear.nyFlat.priorPreTax || 0), w1 = sp.salary - (sp.k401 || 0);
+      if (t.status !== 'NO_PLAN' && x.priorBase !== null && sp.salary === sp.nextYear.priorSalary && (sp.k401 || 0) === (sp.nextYear.nyFlat.priorPreTax || 0)) {
         nf5++;
         check('22 NF5 base', x.base, x.priorBase);
         check('22 NF5 taken out now', x.takenOutNow === x.priorWithheld || x.takenOutNow === x.priorWithheld - 1, true);
       }
+      if (t.status !== 'NO_PLAN' && x.percentNow === null && x.priorWithheld !== null && w0 === w1 && w1 > 0) {
+        nf5++;
+        check('22 NF5 blank percent base', x.base, w1 * 100);
+        check('22 NF5 blank percent taken out now', x.takenOutNow, x.priorWithheld);
+      }
     }
+    // NF8: typing the given percents back (every flat person blank percent and blank W) keeps tax and base, and balance = balanceAfter.
+    p.returns.forEach((r, ri) => {
+      const fl = r.ny.people.filter(g => g.flat);
+      if (!fl.length || r.ny.status === 'NO_PLAN' || !fl.every(g => g.flat.percentNow === null && g.flat.priorWithheld === null
+        && h.spouses[g.spouse].nextYear.nyFlat.percent === undefined)) return;
+      const h2 = clone(h);
+      fl.forEach(g => Object.assign(h2.spouses[g.spouse].nextYear.nyFlat,
+        { percent: Number((g.flat.percentWrite / 10000).toFixed(g.flat.decimals)), percentDecimals: g.flat.decimals }));
+      const r2 = plan(h2).returns[ri].ny;
+      nf8++;
+      check('22 NF8 not NO_PLAN', r2.status !== 'NO_PLAN' && r2.status !== 'INCREASE', true);
+      check('22 NF8 tax', r2.tax, r.ny.tax);
+      check('22 NF8 balance is balanceAfter', r2.balance, r.ny.balanceAfter);
+      fl.forEach(g => check('22 NF8 base', flatOf(r2, g.spouse).base, g.flat.base));
+    });
   }
+  check('22 NF8 ran', nf8 > 5, true);
   check('22 NF2 ran', nf2 > 20, true);
   check('22 NF3 ran', nf3 > 20, true);
   check('22 NF5 ran', nf5 > 5, true);

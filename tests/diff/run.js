@@ -177,6 +177,7 @@ function shardMain() {
   // nyplan-* reruns (NY6 writes come from the engine's own result, so they are built after it)
   const engOf = new Map(idx.map((k, j) => [k, eng[j]]));
   rerunCases.push(['next-year plan invariants', npInvariantCases(scen.map((s, k) => (own(k) ? s : { set: '' })), k => engOf.get(k) || null).filter(v => own(v.i))]);
+  rerunCases.push(['flat percent NF8', fpTypeBackCases(scen.map((s, k) => (own(k) ? s : { set: '' })), k => engOf.get(k) || null).filter(v => own(v.i))]);
   rerunCases.push(['new forms call 2', nfCall2Cases(scen.map((s, k) => (own(k) ? s : { set: '' })), k => engOf.get(k) || null).filter(v => own(v.i))]);
   engGroups.push(['engine', mine.map((s, j) => [`eb:${idx[j]}:${inputKey(s.input)}`, eng[j]])]);
   RECORD = [];
@@ -2967,7 +2968,7 @@ function npSection(scen, eng, ref, mism) {
 
 // ---------------------------------------------------------------- New York State tax as a fixed percent of pay (docs/spec.md section 22)
 // Set plan-nyflat. Compared whole above (nextYearPlan key by key, flat and flatBlockedBy included); NY1 to NY9 run on it
-// with the npInvariants above (22.7 item 8). Here: the worked cases of 22.11 on both builds and invariants NF1 to NF7.
+// with the npInvariants above (22.7 item 8). Here: the worked cases of 22.11 on both builds and invariants NF1 to NF8.
 // The flat people (22.3): people on the returns with workState "NY" whose nextYear.nyFlat.on is exactly true.
 function fpOn(inp) {
   return npPeopleOf(inp).filter(i => { const sp = spousesOf(inp)[i]; return npObj(sp) && sp.workState === 'NY' && npObj(sp.nextYear) && npObj(sp.nextYear.nyFlat) && sp.nextYear.nyFlat.on === true; });
@@ -3009,8 +3010,32 @@ function fpInvariantCases(scen) {
   });
   return V;
 }
+// NF8 (22.7, added 2026-12-17): on a return whose flat people all have a blank percent and a blank W and whose ny is
+// planned, type each percentWrite back (decimals digits) with percentDecimals = decimals. Built from the engine's result
+// (as NY6's writes); the reference side is checked only where its own result gives the same percents.
+const fpBackReturns = (inp, x) => (!x || x.error || !hasNp(x) ? [] : npGroupsOf(inp).map((g, r) => r).filter(r => {
+  const t = x[NP_KEY].returns[r] && x[NP_KEY].returns[r].ny, fl = t && Array.isArray(t.people) ? t.people.filter(q => npObj(q.flat)) : [];
+  return fl.length && fpPlanned(t) && fl.every(q => q.flat.percentNow === null && q.flat.priorWithheld === null && q.flat.decimals !== null && q.flat.percentWrite !== null);
+}));
+const fpBackSig = (x, rs) => JSON.stringify(rs.map(r => x[NP_KEY].returns[r].ny.people.filter(q => npObj(q.flat)).map(q => [q.spouse, q.flat.percentWrite, q.flat.decimals])));
+function fpTypeBackCases(scen, engAt) {
+  const V = [];
+  scen.forEach((s, i) => {
+    if (!isFpSet(s.set)) return;
+    const x = engAt(i), rs = fpBackReturns(s.input, x);
+    if (!rs.length) return;
+    const y = clone(s.input);
+    rs.forEach(r => x[NP_KEY].returns[r].ny.people.filter(q => npObj(q.flat)).forEach(q => {
+      const o = q.flat, nf = y.spouses[q.spouse].nextYear.nyFlat;
+      nf.percent = Number((o.percentWrite / 1e4).toFixed(o.decimals));
+      nf.percentDecimals = o.decimals;
+    }));
+    V.push({ kind: 'typeBack', i, input: y, returns: rs, sig: fpBackSig(x, rs) });
+  });
+  return V;
+}
 function fpInvariants(scen, eng, ref, nf6) {
-  const V = fpInvariantCases(scen);
+  const V = fpInvariantCases(scen).concat(fpTypeBackCases(scen, i => eng[i]));
   const engV = V.map(v => rerunEngine(v.input, 'flat percent invariants'));
   const refV = V.length ? referenceResults(V.map(v => v.input), 'flat percent invariants') : [];
   const R = {};
@@ -3033,18 +3058,23 @@ function fpInvariants(scen, eng, ref, nf6) {
         if (!g.some(k => on.includes(k))) return;
         const fl = flatsOf(t);
         note(side, 'NF0', fl.length === g.filter(k => on.includes(k)).length && hasOwn(t, 'flatBlockedBy') && hasOwn(t, 'flatBlockedSpouse'), s.id);
+        // NF2 as restated 2026-12-17: k_i >= 1 exactly when target > 0; a blank percent has percentNow null
+        const allK = fl.every(q => q.flat.target !== null && q.flat.target > 0);
+        const blanks = fl.filter(q => q.flat.percentNow === null && q.flat.decimals !== null).length;
+        if (fpPlanned(t)) note(side, 'NF2', t.balanceAfter <= 0, s.id);
         if (t.status === 'INCREASE') note(side, 'NF2', -t.tolerance <= t.balanceAfter && t.balanceAfter <= 0, s.id);
-        if (t.status === 'DECREASE') {
-          const allK = fl.every(q => fpQ(q.flat) >= q.flat.step);
-          note(side, 'NF2', t.balance < t.balanceAfter && t.balanceAfter <= 0 && (!allK || -t.balanceAfter <= t.tolerance), s.id);
-        }
+        if (t.status === 'DECREASE') note(side, 'NF2', t.balance < t.balanceAfter && t.balanceAfter <= 0 && (!allK || -t.balanceAfter <= t.tolerance), s.id);
+        if (t.status === 'BALANCED') note(side, 'NF2', t.balanceAfter === 0, s.id);
+        if (t.status === 'OVER_WITHHELD') note(side, 'NF2', t.reason === 'UNDER_A_STEP' && (blanks === 0 ? t.balanceAfter === t.balance && t.balance < 0
+          : t.balanceAfter <= t.balance && t.balance <= 0 && (!(blanks === fl.length && allK) || -t.balanceAfter <= t.tolerance)), s.id);
         fl.forEach(q => {
           const o = q.flat;
+          if (o.percentNow === null && o.decimals !== null) note(side, 'NF3-blank', (o.percentWrite !== null) === (t.status !== 'NO_PLAN'), s.id);
           if (o.percentWrite === null) return;
           let ok = o.takenOutAfter >= o.target && BigInt(o.takenOutAfter) === fpF(o.percentWrite, o.base);
           if (o.percentWrite >= o.step) ok = ok && fpF(o.percentWrite - o.step, o.base) < BigInt(o.target);
           note(side, 'NF3', ok, s.id);
-          note(side, 'NF4-F', (o.percentWrite > o.percentNow) === (o.takenOutAfter > o.takenOutNow) || o.takenOutAfter === o.takenOutNow, s.id);
+          if (o.percentNow !== null && o.takenOutNow !== null) note(side, 'NF4-F', (o.percentWrite > o.percentNow) === (o.takenOutAfter > o.takenOutNow) || o.takenOutAfter === o.takenOutNow, s.id);
         });
         // NF5: section 3 changes nothing, salary = priorSalary and w' = w
         if (!npSection3Clean(inp)) { if (fl.length) note(side, 'NF5', null, s.id); return; }
@@ -3054,8 +3084,9 @@ function fpInvariants(scen, eng, ref, nf6) {
           if (!p.ny || p.ny.priorSalary === null || p.ny.priorSalary !== BigInt(p.S)) return;
           const a0 = npBlankV(nf.priorPreTax) ? 0n : npIsNum(nf.priorPreTax) ? (nf.priorPreTax < 0 ? 0n : decimalToCents(String(nf.priorPreTax))) : 0n;
           const S = BigInt(p.S), w = S - a0 > 0n ? S - a0 : 0n, w2x = S - BigInt(p.k + p.h + p.f + p.s + p.d), w2 = w2x > 0n ? w2x : 0n;
-          if (w !== w2 || o.base === null || o.takenOutNow === null) return;
-          note(side, 'NF5', o.base === o.priorBase && (o.priorWithheld - o.takenOutNow === 0 || o.priorWithheld - o.takenOutNow === 1), s.id);
+          if (w !== w2 || o.base === null || o.takenOutNow === null || o.priorWithheld === null) return;
+          if (o.percentNow !== null) note(side, 'NF5', o.base === o.priorBase && (o.priorWithheld - o.takenOutNow === 0 || o.priorWithheld - o.takenOutNow === 1), s.id);
+          else if (w > 0n) note(side, 'NF5-blank', BigInt(o.base) === w && o.takenOutNow === o.priorWithheld && o.nowKnown === true, s.id);
         });
       });
     });
@@ -3063,7 +3094,7 @@ function fpInvariants(scen, eng, ref, nf6) {
     V.forEach((v, k) => { if (v.kind === 'strip') stripOf[v.i] = rer[k]; });
     V.forEach((v, k) => {
       const b = base[v.i], x = rer[k], s = scen[v.i], id = s.id, inp = s.input, on = fpOn(inp);
-      const kindOf = { strip: on.length ? 'NF7' : 'NF1', off: 'NF1-off', pairT: 'NF4-T', pairP: 'NF4-P' }[v.kind];
+      const kindOf = { strip: on.length ? 'NF7' : 'NF1', off: 'NF1-off', pairT: 'NF4-T', pairP: 'NF4-P', typeBack: 'NF8' }[v.kind];
       if (b.error || x.error) { note(side, kindOf, null, id); return; }
       if (v.kind === 'strip') {
         if (!on.length) { note(side, 'NF1', JSON.stringify(b) === JSON.stringify(x), id); return; }
@@ -3077,6 +3108,16 @@ function fpInvariants(scen, eng, ref, nf6) {
       }
       if (v.kind === 'off') { const st = stripOf[v.i]; note(side, 'NF1-off', !!st && !st.error && JSON.stringify(x) === JSON.stringify(st), id); return; }
       if (!hasNp(b) || !hasNp(x)) { note(side, kindOf, null, id); return; }
+      if (v.kind === 'typeBack') {
+        const rs = fpBackReturns(inp, b);
+        if (JSON.stringify(rs) !== JSON.stringify(v.returns) || fpBackSig(b, rs) !== v.sig) { note(side, 'NF8', null, id); return; }
+        rs.forEach(r => {
+          const t = b[NP_KEY].returns[r].ny, u = x[NP_KEY].returns[r].ny;
+          const bases = tt => JSON.stringify(flatsOf(tt).map(q => [q.spouse, q.flat.base]));
+          note(side, 'NF8', fpPlanned(u) && u.tax === t.tax && u.balance === t.balanceAfter && u.status !== 'INCREASE' && bases(u) === bases(t), id);
+        });
+        return;
+      }
       npGroupsOf(inp).forEach((g, r) => {
         const t = b[NP_KEY].returns[r].ny, u = x[NP_KEY].returns[r].ny;
         if (!g.some(q => on.includes(q))) return;
@@ -3087,7 +3128,12 @@ function fpInvariants(scen, eng, ref, nf6) {
             const q1 = qs(t, q.spouse), q2 = qs(u, q.spouse);
             note(side, 'NF4-T', u.tax >= t.tax ? q2 >= q1 : q2 <= q1, id);
           });
-        } else if (g.includes(v.who)) note(side, 'NF4-P', qs(u, v.who) >= qs(t, v.who), id);
+        } else if (g.includes(v.who)) {
+          // a higher typed percent "with the same W" proves a smaller base (22.7 NF4); with W blank the pay base is fixed
+          const wOf = tt => flatsOf(tt).find(q => q.spouse === v.who).flat.priorWithheld;
+          if (wOf(t) === null) { note(side, 'NF4-P', null, id); return; }
+          note(side, 'NF4-P', qs(u, v.who) >= qs(t, v.who), id);
+        }
       });
     });
   }
@@ -3096,15 +3142,18 @@ function fpInvariants(scen, eng, ref, nf6) {
     NF0: 'Shape (22.6): on a return with a flat person, its ny TaxNext has flatBlockedBy and flatBlockedSpouse and one flat object per flat person',
     NF1: 'NF1. no person on the returns with nyFlat.on exactly true: the whole result byte-identical to the same input with every nyFlat removed',
     'NF1-off': 'NF1. every nyFlat.on set to false: the whole result byte-identical to the same input with every nyFlat removed',
-    NF2: 'NF2. flat ny INCREASE: -tolerance <= balanceAfter <= 0; DECREASE: balance < balanceAfter <= 0 and -balanceAfter <= tolerance when every flat person has k >= 1',
+    NF2: 'NF2 (restated 2026-12-17). flat ny not NO_PLAN: balanceAfter <= 0; INCREASE: -tolerance <= balanceAfter; DECREASE: balance < balanceAfter, and -balanceAfter <= tolerance when every flat person has target > 0 (k >= 1); BALANCED: balanceAfter = 0; OVER_WITHHELD: reason UNDER_A_STEP, balanceAfter = balance < 0 with no blank percent, else balanceAfter <= balance <= 0 and -balanceAfter <= tolerance when every flat person is blank with target > 0',
     NF3: 'NF3. percentWrite not null: takenOutAfter = F(percentWrite) >= target, and F(percentWrite - step) < target when percentWrite >= step (F from base, exact integers)',
+    'NF3-blank': 'NF3. a blank percent (percentNow null, decimals not null): percentWrite not null exactly when ny is not NO_PLAN',
     'NF4-T': 'NF4. more mortgage interest on the same household (base unchanged): a higher or equal T never gives a lower percent (percentWrite, else percentNow), per flat person; both runs planned',
-    'NF4-P': 'NF4. one flat person\'s percent raised by whole steps (same W, same decimals): that person\'s percent never lower; both runs planned',
-    'NF4-F': 'NF4. F nondecreasing: takenOutAfter above takenOutNow exactly when percentWrite is above percentNow (or equal amounts)',
-    NF5: 'NF5. salary = priorSalary and w\' = w (section 3 changes nothing): base = priorBase and takenOutNow is W or W - 1 cents',
+    'NF4-P': 'NF4. one flat person\'s percent raised by whole steps (same W, same decimals): that person\'s percent never lower; both runs planned; W known (with W blank the base does not depend on the percent, not checked)',
+    'NF4-F': 'NF4. F nondecreasing: takenOutAfter above takenOutNow exactly when percentWrite is above percentNow (or equal amounts); typed percent',
+    NF5: 'NF5. own base, salary = priorSalary and w\' = w (section 3 changes nothing): base = priorBase and takenOutNow is W or W - 1 cents',
+    'NF5-blank': 'NF5. blank percent with W known, salary = priorSalary and w\' = w > 0: base = w, takenOutNow = W exactly, nowKnown true',
     'NF6-swap': 'NF6. NY8 swap on plan-nyflat households with a flat person (nyFlat moves with the rest of nextYear; flatBlockedSpouse swaps like exactBlockedSpouse)',
     'NF6-alone': 'NF6. separate: the other spouse\'s nextYear removed: this spouse\'s ReturnNext, PersonNext and warnings identical',
-    NF7: 'NF7. option removed (every nyFlat dropped): every TaxNext other than ny of a return with a flat person, and every output outside nextYearPlan, identical'
+    NF7: 'NF7. option removed (every nyFlat dropped): every TaxNext other than ny of a return with a flat person, and every output outside nextYearPlan, identical',
+    NF8: 'NF8. a planned ny whose flat people all have a blank percent and a blank W: with each percentWrite typed back (decimals digits, percentDecimals = decimals) the rerun is planned, tax unchanged, every base unchanged, balance = this run\'s balanceAfter, status not INCREASE'
   };
   const md = [], summary = [], json = {};
   Object.keys(NAMES).forEach(kind => {
@@ -3119,6 +3168,11 @@ function fpInvariants(scen, eng, ref, nf6) {
   return { md, summary, json };
 }
 // Worked cases of 22.11, expected values copied from the spec text (both builds).
+// The "unless stated" keys of 22.11.1, the existing FieldNext keys of a flat person (22.6), and a blank percent's flat keys.
+const FP_T0 = { reason: 'NONE', exactBlockedBy: null, exactBlockedSpouse: null, simpleBlockedBy: null, flatBlockedBy: null, flatBlockedSpouse: null, readingGap: 0, directPayment: 0, dueDate: null };
+const FP_P0 = { add: 0, current: null, write: null };
+const FP_BLANK = { percentNow: null, decimals: 1, step: 1000, priorBase: null, baseGap: 0 };
+const FP_FLAT_KEYS = ['percentNow', 'decimals', 'step', 'priorWithheld', 'priorBase', 'base', 'baseGap', 'nowKnown', 'takenOutNow', 'target', 'percentWrite', 'takenOutAfter'];
 const FP_CASES = {
   'case 19': { t: { status: 'INCREASE', route: 'FLAT', reason: 'NONE', tax: 11136, projected: 10890, balance: 246, balanceAfter: -150, tolerance: 198, flatBlockedBy: null },
     f: { percentNow: 55000, decimals: 1, step: 1000, priorWithheld: 1089000, priorBase: 19800000, base: 19800000, baseGap: 0, takenOutNow: 1089000, target: 1113600, percentWrite: 57000, takenOutAfter: 1128600 },
@@ -3131,10 +3185,52 @@ const FP_CASES = {
     f: { percentNow: 50000, decimals: 0, step: 10000, priorWithheld: 720000, base: 14400000, takenOutNow: 720000, target: 879900, percentWrite: 70000, takenOutAfter: 1008000 },
     p1: { line: 'NONE', write: null } },
   'case 22 (5.00)': { t: { status: 'INCREASE', balanceAfter: -14, tolerance: 15 }, f: { decimals: 2, step: 100, percentWrite: 61200, takenOutAfter: 881280 } },
-  'case 23': { t: { status: 'NO_PLAN', route: 'NONE', flatBlockedBy: 'FLAT_WITHHELD_MISSING', flatBlockedSpouse: 0, exactBlockedBy: null }, h: { kind: 'INCOMPLETE' } },
-  'case 23 (single)': { t: { status: 'NO_PLAN', route: 'NONE', flatBlockedBy: 'FLAT_WITHHELD_MISSING', flatBlockedSpouse: 0 } },
+  // case 23 rewritten 2026-12-17 (Flat percent 8): the pay base replaces the retired FLAT_WITHHELD_MISSING
+  'case 23': { t: { status: 'INCREASE', route: 'EXACT', reason: 'NONE', tax: 13569, projected: 12270, balance: 1299, balanceAfter: -201, tolerance: 1500, exactBlockedBy: null, simpleBlockedBy: null, flatBlockedBy: null, flatBlockedSpouse: null },
+    f: { percentNow: 50000, decimals: 0, step: 10000, priorWithheld: null, priorBase: null, base: 15000000, baseGap: 0, nowKnown: true, takenOutNow: 750000, target: 879900, percentWrite: 60000, takenOutAfter: 900000 },
+    p: { line: 'NY_FLAT_PERCENT', share: 1299 } },
+  'case 23 (single)': { t: { status: 'INCREASE', route: 'FLAT', tax: 11136, projected: 11000, balance: 136, balanceAfter: -64, tolerance: 200, flatBlockedBy: null, flatBlockedSpouse: null },
+    f: { priorWithheld: null, priorBase: null, base: 20000000, nowKnown: true, takenOutNow: 1100000, target: 1113600, percentWrite: 56000, takenOutAfter: 1120000 } },
   'case 24': { t: { status: 'DECREASE', route: 'FLAT', projected: 13860, balance: -2724, balanceAfter: -744, tolerance: 1980 },
-    f: { base: 19800000, takenOutNow: 1386000, target: 1113600, percentWrite: 60000, takenOutAfter: 1188000 }, p: { line: 'NY_FLAT_PERCENT', share: -2724 } }
+    f: { base: 19800000, takenOutNow: 1386000, target: 1113600, percentWrite: 60000, takenOutAfter: 1188000 }, p: { line: 'NY_FLAT_PERCENT', share: -2724 } },
+  // 22.11.1 (added 2026-12-17, Flat percent 8): every output key of the ny TaxNext and its people
+  'case 25': { t: Object.assign({}, FP_T0, { status: 'INCREASE', route: 'FLAT', tax: 11136, projected: 10890, balance: 246, balanceAfter: -64, tolerance: 200 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: 1089000, base: 20000000, nowKnown: true, takenOutNow: 1089000, target: 1113600, percentWrite: 56000, takenOutAfter: 1120000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 246, paychecks: 0 }) },
+  'case 26': { t: Object.assign({}, FP_T0, { status: 'DECREASE', route: 'FLAT', tax: 11136, projected: 11773, balance: -637, balanceAfter: -64, tolerance: 200 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: 1089000, base: 20000000, nowKnown: true, takenOutNow: 1177297, target: 1113597, percentWrite: 56000, takenOutAfter: 1120000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: -637, paychecks: 0 }) },
+  'case 27': { t: Object.assign({}, FP_T0, { status: 'INCREASE', route: 'FLAT', tax: 13569, projected: 0, balance: 13569, balanceAfter: -181, tolerance: 250 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: null, base: 15000000, nowKnown: false, takenOutNow: null, target: 814100, percentWrite: 55000, takenOutAfter: 825000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 8141, paychecks: 26 }),
+    f1: Object.assign({}, FP_BLANK, { priorWithheld: null, base: 10000000, nowKnown: false, takenOutNow: null, target: 542800, percentWrite: 55000, takenOutAfter: 550000 }),
+    p1: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 5428, paychecks: 26 }) },
+  'case 28': { t: Object.assign({}, FP_T0, { status: 'INCREASE', route: 'FLAT', tax: 13569, projected: 7200, balance: 6369, balanceAfter: -551, tolerance: 1540 }),
+    f: { percentNow: 50000, decimals: 0, step: 10000, priorWithheld: 720000, priorBase: 14400000, base: 14400000, baseGap: 0, nowKnown: true, takenOutNow: 720000, target: 1102100, percentWrite: 80000, takenOutAfter: 1152000 },
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 3821, paychecks: 26 }),
+    f1: Object.assign({}, FP_BLANK, { priorWithheld: null, base: 10000000, nowKnown: false, takenOutNow: null, target: 254800, percentWrite: 26000, takenOutAfter: 260000 }),
+    p1: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 2548, paychecks: 26 }) },
+  'case 29': { t: Object.assign({}, FP_T0, { status: 'INCREASE', route: 'EXACT', tax: 13569, projected: 4770, balance: 8799, balanceAfter: -51, tolerance: 150 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: null, base: 15000000, nowKnown: false, takenOutNow: null, target: 879900, percentWrite: 59000, takenOutAfter: 885000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 8799, paychecks: 0 }), p1: Object.assign({}, FP_P0, { line: 'NONE', share: 0, paychecks: 26 }) },
+  'case 29 (a)': { t: Object.assign({}, FP_T0, { status: 'INCREASE', route: 'EXACT', tax: 13569, projected: 11970, balance: 1599, balanceAfter: -51, tolerance: 150 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: 720000, base: 15000000, nowKnown: true, takenOutNow: 720000, target: 879900, percentWrite: 59000, takenOutAfter: 885000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 1599, paychecks: 0 }), p1: Object.assign({}, FP_P0, { line: 'NONE', share: 0, paychecks: 26 }) },
+  'case 29 (b)': { t: Object.assign({}, FP_T0, { status: 'NO_PLAN', route: 'NONE', tax: 13569, projected: null, balance: null, balanceAfter: null, tolerance: 0, exactBlockedBy: 'FORMS_MISSING', exactBlockedSpouse: 1, flatBlockedBy: 'FLAT_WITHHELD_NEEDED', flatBlockedSpouse: 0 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: null, base: 15000000, nowKnown: false, takenOutNow: null, target: null, percentWrite: null, takenOutAfter: null }),
+    p: Object.assign({}, FP_P0, { line: 'NONE', share: 0, paychecks: 0 }), p1: Object.assign({}, FP_P0, { line: 'NONE', share: 0, paychecks: 26 }) },
+  'case 29 (b) with (a)': { t: Object.assign({}, FP_T0, { status: 'INCREASE', route: 'SIMPLE', tax: 13569, projected: 12000, balance: 1569, balanceAfter: -81, tolerance: 150, exactBlockedBy: 'FORMS_MISSING', exactBlockedSpouse: 1 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: 720000, base: 15000000, nowKnown: true, takenOutNow: 720000, target: 876900, percentWrite: 59000, takenOutAfter: 885000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 1569, paychecks: 0 }), p1: Object.assign({}, FP_P0, { line: 'NONE', share: 0, paychecks: 26 }) },
+  'case 30': { t: Object.assign({}, FP_T0, { status: 'OVER_WITHHELD', reason: 'UNDER_A_STEP', route: 'FLAT', tax: 11136, projected: 11169, balance: -33, balanceAfter: -64, tolerance: 200 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: 1089000, base: 20000000, nowKnown: true, takenOutNow: 1116923, target: 1113623, percentWrite: 56000, takenOutAfter: 1120000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: -33, paychecks: 0 }) },
+  'case 30 (balance 0)': { t: Object.assign({}, FP_T0, { status: 'OVER_WITHHELD', reason: 'UNDER_A_STEP', route: 'FLAT', tax: 11136, projected: 11136, balance: 0, balanceAfter: -64, tolerance: 200 }),
+    f: Object.assign({}, FP_BLANK, { priorWithheld: 1113600, base: 20000000, nowKnown: true, takenOutNow: 1113600, target: 1113600, percentWrite: 56000, takenOutAfter: 1120000 }),
+    p: Object.assign({}, FP_P0, { line: 'NY_FLAT_PERCENT', share: 0, paychecks: 0 }) },
+  'case 30 (typed 5.6%)': { t: Object.assign({}, FP_T0, { status: 'BALANCED', route: 'FLAT', tax: 11136, projected: 11136, balance: 0, balanceAfter: 0, tolerance: 199 }),
+    f: { percentNow: 56000, decimals: 1, step: 1000, priorWithheld: 1113600, priorBase: 19885714, base: 19885714, baseGap: 0, nowKnown: true, takenOutNow: 1113600, target: null, percentWrite: null, takenOutAfter: 1113600 },
+    p: Object.assign({}, FP_P0, { line: 'NONE', share: 0, paychecks: 0 }) }
 };
 function fpCaseCheck(want, x) {
   if (!x || x.error || !hasNp(x)) return ['no nextYearPlan'];
@@ -3144,7 +3240,10 @@ function fpCaseCheck(want, x) {
   cmp('ny', t, want.t);
   if (want.f) cmp('flat', fld(0) && fld(0).flat, want.f);
   if (want.p) cmp('spouse 1', fld(0), want.p);
-  if (want.p1) { cmp('spouse 2', fld(1), want.p1); if (fld(1) && hasOwn(fld(1), 'flat')) bad.push('spouse 2 has a flat object'); }
+  if (want.f1) cmp('flat (spouse 2)', fld(1) && fld(1).flat, want.f1);
+  if (want.p1) { cmp('spouse 2', fld(1), want.p1); if (!want.f1 && fld(1) && hasOwn(fld(1), 'flat')) bad.push('spouse 2 has a flat object'); }
+  // 22.6: every key is present on every flat object, nowKnown included
+  (t.people || []).filter(q => npObj(q.flat)).forEach(q => { if (JSON.stringify(Object.keys(q.flat).sort()) !== JSON.stringify(FP_FLAT_KEYS.slice().sort())) bad.push(`spouse ${q.spouse + 1} flat keys ${Object.keys(q.flat).join(',')}`); });
   if (want.h) cmp('headline', x[NP_KEY].headline, want.h);
   return bad;
 }
@@ -3179,16 +3278,16 @@ function fpSection(scen, eng, ref, mism, FPI) {
     }
   });
   gateNote('flat percent worked cases 22.11', caseFail, 0);
-  L.push(`Seed 20421217, appended after every earlier set: next-year inputs X' as 20.3 builds them (plan year 2027, some 2026), every status and home, one or two New York jobs (some at a Yonkers job), per New York worker the option on or off (missing, on false, "yes", 1, nyFlat not an object); percent blank, 0, whole, 1 to 4 decimals, 100 and invalid (101, -1, 5 decimals, a string); percentDecimals blank, matching, larger and smaller than typed; the person's own tax blank, 0, small, near the percent of pay and odd entries; the household New York amount blank, below and above the flat people's own amounts, or near the tax; pay unchanged, raised and cut; amounts before tax unchanged and changed; table people with complete forms, without forms, pay unchanged and changed; married filing separately. The 22.11 cases are fixed. Scenarios: ${n}; full agreement on every key: ${ag}; nextYearPlan agrees: ${np}; engine threw ${eThrew}, reference threw ${rThrew}.`, '');
+  L.push(`Seed 20421217 (households 0 to 8807 of the set, unchanged since 2026-12-17), appended after every earlier set: next-year inputs X' as 20.3 builds them (plan year 2027, some 2026), every status and home, one or two New York jobs (some at a Yonkers job), per New York worker the option on or off (missing, on false, "yes", 1, nyFlat not an object); percent blank, 0, whole, 1 to 4 decimals, 100 and invalid (101, -1, 5 decimals, a string); percentDecimals blank, matching, larger and smaller than typed; the person's own tax blank, 0, small, near the percent of pay and odd entries; the household New York amount blank, below and above the flat people's own amounts, or near the tax; pay unchanged, raised and cut; amounts before tax unchanged and changed; table people with complete forms, without forms, pay unchanged and changed; married filing separately. Then seed 20431217 (added 2026-12-17, Flat percent 8; appended after those so they stay byte-identical): the worked cases of 22.11.1 (fixed), then a blank percent (missing, null or empty; percentDecimals blank, 0 to 4, or invalid 5, 1.5, "2", -1) with this year's tax known (the own box, or the household total through 22.4.1 rule 2) and unknown (two New York jobs on a joint return, a New York home with a spouse working in New Jersey), one typed and one blank percent on one joint return, a flat person next to a table person whose part is on the exact route, the simple route (checks 5a and 5) or no route, priorSalary blank and 0, next year's pay 0, amounts before tax raised, cut and taking all pay, and fuzz with each flat person blank half the time. The 22.11 cases are fixed. Scenarios: ${n}; full agreement on every key: ${ag}; nextYearPlan agrees: ${np}; engine threw ${eThrew}, reference threw ${rThrew}.`, '');
   L.push(`New York State on returns with a flat person, statuses / reasons / routes reached: ${Object.entries(ST).sort().map(([k, v]) => `${k} ${v}`).join(', ')}.`, '');
   L.push(`flatBlockedBy codes reached: ${Object.entries(CODES).sort().map(([k, v]) => `${k} ${v}`).join(', ')}.`, '');
   L.push('### Worked cases of 22.11 (expected values from the spec text)', '');
   L.push('| Case | Engine | Reference |', '|---|---|---|', ...rows, '');
-  L.push('### Invariants NF1 to NF7 (22.7; engine and reference)', '');
-  L.push('NY1 to NY9 also run on plan-nyflat (listed with the next-year plan invariants). Reruns: every household with every nyFlat removed (NF1, NF7) and with every nyFlat.on false (NF1); even ids with more mortgage interest, odd ids with one flat person\'s percent raised by whole steps (NF4).', '');
+  L.push('### Invariants NF1 to NF8 (22.7; engine and reference)', '');
+  L.push('NY1 to NY9 also run on plan-nyflat (listed with the next-year plan invariants). Reruns: every household with every nyFlat removed (NF1, NF7) and with every nyFlat.on false (NF1); even ids with more mortgage interest, odd ids with one flat person\'s percent raised by whole steps (NF4); every household with a planned all-blank return with each percentWrite typed back (NF8).', '');
   L.push(...FPI.md, '');
   console.log(`flat percent set agrees ${ag}/${n}; worked cases ${caseFail ? 'FAILED ' + caseFail : 'as spec'}`);
-  return { md: L, line: `New York State tax as a fixed percent of pay (set plan-nyflat, docs/spec.md section 22): ${ag} of ${n} agree on every key; worked cases 19 to 24 ${caseFail ? `${caseFail} differ from the spec` : 'as the spec on both builds'}.` };
+  return { md: L, line: `New York State tax as a fixed percent of pay (set plan-nyflat, docs/spec.md section 22): ${ag} of ${n} agree on every key; worked cases 19 to 30 ${caseFail ? `${caseFail} differ from the spec` : 'as the spec on both builds'}.` };
 }
 
 // ---------------------------------------------------------------- new forms worked out by the page (docs/spec.md section 21)
