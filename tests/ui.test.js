@@ -3951,7 +3951,7 @@ const NXA_COUPLE = Object.assign({}, NX_COUPLE, { 'donations': '4,000', 's0-k401
 const nxaEngine = r => plain(r.p.engine.computeTaxes(JSON.parse(JSON.stringify(r.nx.input))).nextYearPlan);
 const nxaSlide = (p, id, v) => { p.el(id + '-range').value = String(v); p.el('inputs').dispatch('input', p.el(id + '-range')); };
 const nxaStep = (p, id, step) => p.el('inputs').dispatch('click', { closest: sel => sel === '[data-nxa-step]' ? { getAttribute: a => (a === 'data-nxa' ? id : String(step)) } : null });
-test('amounts 20.8.9: donations under Question 1, the four pre-tax amounts in one closed fold after it, each starting at this year\'s entry held to the 2027 limit', () => {
+test('amounts 20.8.9: donations under Question 1, the four pre-tax amounts in one closed fold after it, each starting at this year\'s entry (held to the 2027 limit only where the engine clamps it)', () => {
   const r = nextPage(NXA_COUPLE), p = r.p, next = panelHtml(p, 'next'), P1 = p.engine.PARAMS[2027];
   const at = id => { const i = next.indexOf(id); assert.ok(i >= 0, id); return i; };
   const order = ['id="nx-q1"', 'id="s1-nx-row"', 'id="nx-q1-hint"', 'id="nxa-don-block"', 'id="nx-amounts"', 'id="nxa-k401-block"', 'id="nxa-hfsa-block"', 'id="nxa-dcfsa-block"', 'id="nxa-hsa-block"', 'id="nx-q2"'];
@@ -3961,26 +3961,28 @@ test('amounts 20.8.9: donations under Question 1, the four pre-tax amounts in on
   assert.deepStrictEqual(['don', 'k401', 'hfsa', 'dcfsa', 'hsa'].map(k => p.el('nxa-' + k + '-title').textContent),
     ['Donations you expect to give in 2027', '401(k) contributions in 2027', 'Health FSA in 2027', 'Dependent care FSA in 2027', 'HSA from paycheck in 2027']);
   // Each limit is PARAMS[2027]'s, by the engine's rule; the spouse is 55 or older and the coverage is family.
-  const want = { 's0-nxa-k401': [25500, P1.limits.k401], 's1-nxa-k401': [8000, P1.limits.k401], 's0-nxa-hfsa': [2000, P1.healthFsaLimit],
+  // The 401(k) above the limit is used as entered, so it starts at 30,000 and its slider runs to 30,000.
+  const want = { 's0-nxa-k401': [30000, 30000], 's1-nxa-k401': [8000, P1.limits.k401], 's0-nxa-hfsa': [2000, P1.healthFsaLimit],
     's1-nxa-hfsa': [1500, P1.healthFsaLimit], 'nxa-dcfsa': [5000, P1.fed.dcfsaLimit], 's0-nxa-hsa': [0, P1.hsa.family], 's1-nxa-hsa': [3000, P1.hsa.family + P1.hsa.catchUp] };
   assert.deepStrictEqual([P1.limits.k401, P1.healthFsaLimit, P1.fed.dcfsaLimit, P1.hsa.family + P1.hsa.catchUp], [25500, 3500, 7500, 10000]);
   for (const [id, [start, max]] of Object.entries(want)) {
     assert.strictEqual(p.el(id + '-row').hidden, false, id + ' shown');
     assert.strictEqual(p.el(id).value, '', id + ': box blank');
-    assert.strictEqual(p.el(id).getAttribute('placeholder'), start.toLocaleString('en-US'), id + ': starts at this year\'s entry, held to the limit');
+    assert.strictEqual(p.el(id).getAttribute('placeholder'), start.toLocaleString('en-US'), id + ': starts at this year\'s entry');
     assert.strictEqual(p.el(id + '-range').getAttribute('max'), String(max), id + ': slider to the limit');
     assert.strictEqual(String(p.el(id + '-range').value), String(start), id + ': slider at the start');
-    assert.strictEqual(p.el(id + '-hint').textContent, 'Up to $' + max.toLocaleString('en-US') + ' in 2027.', id);
+    assert.strictEqual(p.el(id + '-hint').textContent, id === 's0-nxa-k401' ? '$30,000 is above the usual 2027 limit of $25,500 and is used as entered.'
+      : 'Up to $' + max.toLocaleString('en-US') + ' in 2027.', id);
     assert.strictEqual(p.el(id + '-chg').textContent, 'No change');
     assert.strictEqual(p.el(id + '-label').textContent, '2027');
   }
   assert.strictEqual(p.el('nxa-don').getAttribute('placeholder'), '4,000');
   assert.strictEqual(p.el('nxa-don-range').getAttribute('max'), '10000', 'donations: at least $10,000');
   assert.strictEqual(p.el('nxa-don-hint').textContent, 'Slide, tap + and -, or type the exact figure.');
-  // Untouched, the next-year input carries this year's amounts, the 401(k) held to the limit.
+  // Untouched, the next-year input carries this year's amounts, the 401(k) above the limit included.
   const X = plain(r.run.input), x = plain(r.nx.input);
   assert.deepStrictEqual([x.donations, x.dcfsa, x.spouses.map(s => [s.k401, s.healthFsa, s.hsa])],
-    [4000, { amount: 5000, spouse: 1 }, [[25500, 2000, 0], [8000, 1500, 3000]]]);
+    [4000, { amount: 5000, spouse: 1 }, [[30000, 2000, 0], [8000, 1500, 3000]]]);
   assert.strictEqual(X.spouses[0].k401, 30000, 'this year as entered');
   // Shown only where the entry applies: a spouse who does not work has none; the dependent care FSA follows its person.
   p.type('s1-work', 'none');
@@ -3998,6 +4000,44 @@ test('amounts 20.8.9: donations under Question 1, the four pre-tax amounts in on
   p.type('s0-work', 'none'); p.type('s1-work', 'none');
   assert.strictEqual(p.el('nx-amounts').hidden, true);
   assert.strictEqual(p.el('nxa-don-row').hidden, true);
+});
+test('amounts 20.8.9: untouched, the next-year input is the copy of every entry, a 401(k) and a health FSA above the 2027 limit included', () => {
+  // 401(k) with the age-50 catch-up and a health FSA above the limit: the engine uses both as entered, so the plan must too.
+  const r = nextPage(Object.assign({}, NXA_COUPLE, { 's0-k401': '31,000', 's1-healthfsa': '4,200' })), p = r.p, P1 = p.engine.PARAMS[2027];
+  const X = plain(r.run.input), x = plain(r.nx.input);
+  assert.ok(X.spouses[0].k401 > P1.limits.k401 && X.spouses[1].healthFsa > P1.healthFsaLimit, 'both entries above the 2027 limits');
+  assert.deepStrictEqual([x.donations, x.dcfsa, x.spouses.map(s => [s.k401, s.healthFsa, s.hsa])],
+    [X.donations, X.dcfsa, X.spouses.map(s => [s.k401, s.healthFsa, s.hsa])], 'every amount equals this year\'s entry');
+  // The input without rule I9 (the page before the fold) is the same object: rule I9 changes nothing until a slider moves.
+  const before = JSON.parse(JSON.stringify(x));
+  before.donations = X.donations; before.dcfsa = X.dcfsa;
+  X.spouses.forEach((s, i) => { before.spouses[i].k401 = s.k401; before.spouses[i].healthFsa = s.healthFsa; before.spouses[i].hsa = s.hsa; });
+  assert.deepStrictEqual(x, before);
+  assert.deepStrictEqual(plain(r.nx.plan), nxaEngine(r), 'the plan is the engine\'s for that input');
+  assert.strictEqual(p.el('nx-amounts-sum').textContent, 'Other amounts that change in 2027', 'nothing counted as changed');
+  assert.strictEqual(p.el('s1-nxa-hfsa-hint').textContent, '$4,200 is above the usual 2027 limit of $3,500 and is used as entered.');
+});
+test('amounts 20.8.9: a slider runs to the larger of the 2027 limit and this year\'s entry; the clamped amounts stay at the limit', () => {
+  const r = nextPage(Object.assign({}, NXA_COUPLE, { 's0-k401': '31,033', 's1-healthfsa': '4,200', 'dcfsa-amount': '9,000' })), p = r.p, P1 = p.engine.PARAMS[2027];
+  assert.deepStrictEqual(['s0-nxa-k401', 's1-nxa-k401', 's0-nxa-hfsa', 's1-nxa-hfsa', 'nxa-dcfsa'].map(id => p.el(id + '-range').getAttribute('max')),
+    ['31033', String(P1.limits.k401), String(P1.healthFsaLimit), '4200', String(P1.fed.dcfsaLimit)]);
+  // The dependent care FSA is clamped by the engine: it starts at the limit, as before.
+  assert.strictEqual(r.nx.input.dcfsa.amount, P1.fed.dcfsaLimit);
+  assert.strictEqual(r.nx.input.spouses[0].k401, 31033);
+  // Slid down and back to the end: the end is this year's entry, so the box clears; past the end it is held there.
+  nxaSlide(p, 's0-nxa-k401', 20000);
+  assert.strictEqual(p.el('s0-nxa-k401').value, '20,000');
+  assert.strictEqual(p.el('s0-nxa-k401-hint').textContent, 'Up to $25,500 in 2027.');
+  nxaSlide(p, 's0-nxa-k401', 99999);
+  assert.strictEqual(p.el('s0-nxa-k401').value, '', 'the end is the default');
+  // Typed above the end: held to this year's amount, and the hint says so.
+  p.type('s0-nxa-k401', '40,000');
+  assert.strictEqual(p.ui.w4NextNow().input.spouses[0].k401, 31033);
+  assert.strictEqual(p.el('s0-nxa-k401-hint').textContent, '$31,033, this year\'s amount, is the most here and is used. It is above the usual 2027 limit of $25,500 and is used as entered.');
+  // Typed between the limit and the end: used as typed.
+  p.type('s0-nxa-k401', '28,000');
+  assert.strictEqual(p.ui.w4NextNow().input.spouses[0].k401, 28000);
+  assert.strictEqual(p.el('s0-nxa-k401-hint').textContent, '$28,000 is above the usual 2027 limit of $25,500 and is used as entered.');
 });
 test('amounts 20.8.9: the donations slider changes only the next-year input, and the plan follows it live', () => {
   const r = nextPage(NXA_COUPLE), p = r.p, base = plain(r.nx.plan), baseRun = plain(r.run);
@@ -4119,12 +4159,12 @@ test('amounts 20.8.9: saved per year, kept after a reload, exported, imported ba
   t.ui.applyImport(plan, {}); t.ui.switchYear(2026); t.recalc();
   assert.deepStrictEqual(plain(t.ui.w4NextNow().input), x, 'imported back to the same next-year input');
   assert.strictEqual(t.ui.exportText(2026, '2026-12-16'), text, 'same bytes again');
-  // Old saved data and an old file (none of these boxes): every amount starts at this year's, the 401(k) held to the limit.
+  // Old saved data and an old file (none of these boxes): every amount starts at this year's, the 401(k) above the limit included.
   const old = loadPage(null, { storage: memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify({ version: 3, year: 2026, tab: 'next', open: {}, results: {},
     years: { 2026: Object.fromEntries(Object.entries(NXA_COUPLE).map(([k, v]) => [k, v === true ? 'true' : v])) } }) }) });
   old.recalc();
   const ox = plain(old.ui.w4NextNow().input);
-  assert.deepStrictEqual([ox.donations, ox.dcfsa.amount, ox.spouses[0].k401, ox.spouses[1].hsa], [4000, 5000, 25500, 3000]);
+  assert.deepStrictEqual([ox.donations, ox.dcfsa.amount, ox.spouses[0].k401, ox.spouses[1].hsa], [4000, 5000, 30000, 3000]);
   assert.ok(!('nextYear' in JSON.parse(old.ui.exportText(2026, '2026-12-16')).years['2026']), 'nothing written');
 });
 test('fixtures: format-1-plan-amounts.json uses every amount of 20.8.9 and gives the recorded plan', () => {

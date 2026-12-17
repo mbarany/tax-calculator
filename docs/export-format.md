@@ -182,7 +182,7 @@ A file without it, and saved data from before it, load as `"current"`; a value o
 
 ### Plan for next year, amounts besides pay: `nextYear`, `you.nextYear` and `spouse.nextYear`
 
-Added with the donations slider and the pre-tax amount sliders of the plan for next year (`docs/spec.md` 20.8.9; format 1, added fields only). Each is the amount expected in the next year, written only when it differs from its default: this year's entry, held to the next year's limit for the four pre-tax amounts.
+Added with the donations slider and the pre-tax amount sliders of the plan for next year (`docs/spec.md` 20.8.9; format 1, added fields only). Each is the amount expected in the next year, written only when it differs from its default: this year's entry, held to the next year's limit for the dependent care FSA and the HSA (the 401(k) and health FSA default to the entry unchanged).
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|

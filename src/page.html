@@ -1675,8 +1675,10 @@
   var NXA_SPOUSE_KEY = { k401: 'k401', hfsa: 'healthFsa', hsa: 'hsa' };
   var NXA_LIMIT_STEP = 50;
   // Spec 20.8.9: one amount for the plan year. on: shown and sent; cur: this year's as X sends it; max: the <Y + 1> limit from
-  // PARAMS[Y + 1] by the engine's rule (null for donations); def: cur held to max; typed: the box's amount (null: blank or not an
-  // amount); value: what X' gets (typed held to max, else def); over: typed above max. Dollars throughout.
+  // PARAMS[Y + 1] by the engine's rule (null for donations); top: max, or max(max, cur) for an amount the engine uses as entered
+  // (A2); def: cur, held to max when the engine clamps it; typed: the box's amount (null: blank or not an amount); value: what X'
+  // gets (typed held to top, else def); over: typed above top. Dollars throughout.
+  var NXA_USED_AS_ENTERED = { k401: true, hfsa: true };
   function nxaState(X, key, i) {
     var P1 = w4NextParams(X), people = w4People(X), s = i === null ? null : X.spouses[i], cur, max = null, on;
     var dcOwner = isOnePerson(X) ? 0 : X.dcfsa && X.dcfsa.spouse === 1 ? 1 : 0;
@@ -1689,11 +1691,13 @@
     }
     if (typeof max !== 'number' || !isFinite(max)) max = null;
     cur = Math.max(0, cur);
-    var def = max === null ? cur : Math.min(cur, max), id = nxaId(key, i), t = nxText(id);
+    var asEntered = NXA_USED_AS_ENTERED[key] === true;
+    var top = max === null ? null : asEntered ? Math.max(max, cur) : max;
+    var def = max === null || asEntered ? cur : Math.min(cur, max), id = nxaId(key, i), t = nxText(id);
     var typed = t !== '' && isMoneyText(t) && parseMoney(t) >= 0 ? parseMoney(t) : null;
-    var value = typed === null ? def : max === null ? typed : Math.min(typed, max);
-    var scale = max === null ? donationScale(Math.max(cur, value), 0) : { max: max, step: NXA_LIMIT_STEP };
-    return { id: id, key: key, i: i, on: on, cur: cur, max: max, def: def, typed: typed, value: value, over: typed !== null && max !== null && typed > max,
+    var value = typed === null ? def : top === null ? typed : Math.min(typed, top);
+    var scale = top === null ? donationScale(Math.max(cur, value), 0) : { max: top, step: NXA_LIMIT_STEP };
+    return { id: id, key: key, i: i, on: on, cur: cur, max: max, top: top, def: def, typed: typed, value: value, over: typed !== null && top !== null && typed > top,
       step: scale.step, rangeMax: scale.max, changed: on && Math.round(value * 100) !== Math.round(def * 100) };
   }
   function nxaList(X) { return NXA_IDS.map(function (id) { var a = nxaOf(id); return nxaState(X, a.key, a.i); }); }
@@ -1701,6 +1705,15 @@
     if (s.key === 'don') x.donations = s.value;
     else if (s.key === 'dcfsa') { x.dcfsa = x.dcfsa || { spouse: 0 }; x.dcfsa.amount = s.value; }
     else x.spouses[s.i][NXA_SPOUSE_KEY[s.key]] = s.value;
+  }
+  // Spec 20.8.9 A5: the hint under one amount.
+  function nxaHint(s, Y1) {
+    if (s.max === null) return 'Slide, tap + and -, or type the exact figure.';
+    var usual = ' is above the usual ' + Y1 + ' limit of ' + fmtMoney(s.max) + ' and is used as entered.';
+    if (s.over && s.top > s.max) return fmtMoney(s.top) + ', this year\'s amount, is the most here and is used. It' + usual;
+    if (s.over) return 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + ', so ' + fmtMoney(s.max) + ' is used.';
+    if (s.value > s.max) return fmtMoney(s.value) + usual;
+    return 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + '.';
   }
   // The second calculation (spec 18.3): only its nextYearPlan is read. available false: no plan year, or the calculation threw (P5).
   var w4NextNow = null;
@@ -2072,8 +2085,7 @@
       }
       var cents = Math.round(s.def * 100), now = Math.round(s.value * 100), chg = $(s.id + '-chg');
       if (chg) { chg.textContent = nxChangeText(cents, now); chg.className = 'nx-chg' + (now > cents ? ' up' : now < cents ? ' down' : ''); }
-      setText(s.id + '-hint', s.max === null ? 'Slide, tap + and -, or type the exact figure.'
-        : 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + (s.over ? ', so ' + fmtMoney(s.max) + ' is used.' : '.'));
+      setText(s.id + '-hint', nxaHint(s, Y1));
     });
     NXA_KINDS.forEach(function (k) {
       var block = $('nxa-' + k.key + '-block');
@@ -2087,7 +2099,7 @@
   function nxaSlideTo(id, v) {
     var a = nxaOf(id), s = nxaState(gatherBaseInput(), a.key, a.i), box = $(id);
     v = Math.max(0, Math.min(s.rangeMax, Math.round(Number(v) || 0)));
-    if (s.max !== null) v = Math.min(v, s.max);
+    if (s.top !== null) v = Math.min(v, s.top);
     if (box) { box.value = Math.round(v * 100) === Math.round(s.def * 100) ? '' : formatMoneyInput(v); if (box.setAttribute) box.setAttribute('aria-invalid', 'false'); }
   }
   function nxaStep(id, delta) {
