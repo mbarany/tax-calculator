@@ -4213,8 +4213,9 @@ check("Y27 18.10.10 provisionalItems exact list", ref.PARAMS[2027]["provisionalI
     "Form W-4 for 2027 is a draft",
     "IT-2104-I instructions PDF for 2027 not published; the 2027 form and its web instructions are used",
     "New Jersey withholding tables for 2027 not published; the tables in use since October 1, 2020 are used",
-    "Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form"], True)
-check("Y27 18.10.10 provisionalItems count 24 (spec 20.7, 21.3.1)", len(ref.PARAMS[2027]["provisionalItems"]), 24)
+    "Form W-4 for 2027, Step 3: the amounts per child and per other dependent and the income limit are from the draft form",
+    "Form NJ-W4 wage chart for 2027 not published; the chart on the 1-21 form is used"], True)
+check("Y27 18.10.10 provisionalItems count 25 (spec 20.7, 21.3.1, 21.3.5)", len(ref.PARAMS[2027]["provisionalItems"]), 25)
 # 21.3.2 PARAMS[year].paycheck.fed.w4Step3, cents, values copied from the spec table (research 37 Q1, Q2)
 for _y, _pc in ((2026, 220000), (2027, 230000)):
     checkeq("21.3.2 w4Step3 %d" % _y, ref.PARAMS[_y]["paycheck"]["fed"]["w4Step3"], {
@@ -5291,6 +5292,409 @@ for _nm, _st, _pays, _deps, _w4, _box, _vals, _probes, _S in NZ_CASES:
     for _r, _s3, _bal in _probes:
         checkeq("21.11 %s b_%d at Step 3 %s" % (_nm, _r, _s3), nz_b(_st, _pays, _deps, _w4, _box, _s3, _r), (_bal, "EXACT"))
     checkeq("21.11 %s Step 3 by 21.3.1 steps 1 to 11" % _nm, nz_search(_st, _pays, _deps, _w4, _box)[0], _S)
+
+# =====================================================================================================================
+# Spec 21.3.3 to 21.3.5 (State allowances 1 to 6): Form IT-2104 lines 1 and 2 from the worksheet count, Form NJ-W4 line 3
+# letter from the wage chart. The data (21.3.5) is checked value for value against the spec tables; the worksheet (step
+# 12), the nonwage reduction (13), the count (14), the carrier (15), Z (16), the down scan (17, 18) and the letter
+# (19 to 23) are worked here from the spec text on the reference's own outputs (ref.py has the data only; no function
+# there reads it). Worked cases N12 to N19 of 21.11: every expected number is copied from the spec text.
+# =====================================================================================================================
+from decimal import Decimal, ROUND_HALF_UP  # noqa: E402
+for _y in (2026, 2027):
+    checkeq("21.3.5 it2104Worksheet %d" % _y, ref.PARAMS[_y]["paycheck"]["ny"]["it2104Worksheet"], {
+        "perSmallCredit": 1, "perLargeCredit": 3, "nycSchool": 2, "hohOneJob": 2, "unit": 100000,
+        "stdDeductionTable": {"joint": 1605000, "single": 800000, "hoh": 1120000, "separate": 800000},
+        "nonwageThreshold": 100000, "nonwageUnit": 100000, "copyAbove": 14})
+    checkeq("21.3.5 wageChart %d" % _y, ref.PARAMS[_y]["paycheck"]["nj"]["wageChart"], {
+        "bands": [[0, 1000000], [1000100, 2000000], [2000100, 3000000], [3000100, 4000000], [4000100, 5000000],
+                  [5000100, 6000000], [6000100, 7000000], [7000100, 8000000], [8000100, 9000000], [9000001, None]],
+        "cells": ["BBBBBBBBBB", "BBBBCCCCCC", "BBBAADDDDD", "BBAAAAAEEE", "BCAAAAAEEE",
+                  "BCDAAAEEEE", "BCDAAEEEEE", "BCDEEEEEEE", "BCDEEEEEEE", "BCDEEEEEEE"]})
+
+_ST_W4 = {"joint": "joint", "single": "single", "hoh": "hoh", "separate": "single"}
+_ST_IT = {"joint": "married", "single": "single", "hoh": "single", "separate": None}
+_ST_BOX = {"joint": 2, "single": 1, "hoh": 4, "separate": 3}
+_ST_N = {12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52}        # 20.2.2 table count
+
+
+def st_input(status, home, people, deps=(), extra=None, it_sep=None, paychecks=26, year=2027):
+    """people: [(workState, salary)] or [(workState, salary, k401)]; deps: [(age, claimedBy or None)]. Plain entries of 21.3,
+    otherStateTax "no" where the question shows (16.5 "O"), Step 3 0 (it moves no state balance, 21.3.3 "Order")."""
+    sps = []
+    for p in people:
+        ws, sal = p[0], p[1]
+        sp = {"workState": ws, "salary": sal}
+        if len(p) > 2:
+            sp["k401"] = p[2]
+        if ws in ("NY", "NJ"):
+            ny = {"priorSalary": sal, "paychecks": paychecks,
+                  "w4": {"status": _ST_W4[status], "step2": False, "step3": 0, "step4a": 0, "step4b": 0, "step4c": 0}}
+            if ws == "NY":
+                t = {}
+                st = it_sep if status == "separate" else _ST_IT[status]
+                if st:
+                    t["status"] = st
+                t["line1"] = 0
+                if home == "NYC":
+                    t["line2"] = 0
+                t["line3"] = 0
+                if home == "NYC":
+                    t["line4"] = 0
+                if home == "Yonkers":
+                    t["line5"] = 0
+                ny["it2104"] = t
+            else:
+                ny["njw4"] = {"filingBox": _ST_BOX[status], "line4": 0, "line5": 0}
+            if (home == "NJ" and ws == "NY") or (home != "NJ" and ws == "NJ"):
+                ny["otherStateTax"] = "no"
+            sp["nextYear"] = ny
+        sps.append(sp)
+    if len(sps) == 1:
+        sps.append({"workState": "none", "salary": 0})
+    dl = []
+    for a, c in deps:
+        d = {"age": a}
+        if c is not None:
+            d["claimedBy"] = c
+        dl.append(d)
+    x = {"year": year, "filingStatus": status, "home": home, "spouses": sps, "dependents": dl}
+    x.update(extra or {})
+    return x
+
+
+def _st_cents(v):
+    return int((Decimal(str(v)) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def _st_working(x):
+    ppl = [0] if x["filingStatus"] in ("single", "hoh") else [0, 1]
+    return [i for i in ppl if x["spouses"][i].get("workState") in ("NY", "NJ")]
+
+
+def _st_people_on(x, r):
+    if x["filingStatus"] == "separate":
+        return [r]
+    return [0] if x["filingStatus"] in ("single", "hoh") else [0, 1]
+
+
+def _st_deps_on(x, r):
+    """21.3.1 step 1 (the cases give claimedBy explicitly; a missing one is not worked out here)."""
+    deps = x.get("dependents") or []
+    if x["filingStatus"] != "separate":
+        return deps
+    if any(d.get("claimedBy") not in (0, 1) for d in deps):
+        raise ValueError("default claimant not worked out in these tests")
+    return [d for d in deps if d["claimedBy"] == r]
+
+
+def st_nonwage(x, r):
+    """21.3.3 step 13: q_r in cents (qualDividends not added; separate: each amount split by investmentShareA, half up)."""
+    keys = ("interest", "ordDividends", "stGains", "ltGains")
+    amts = [_st_cents(max(0, x.get(k) or 0)) for k in keys]
+    if x["filingStatus"] != "separate":
+        return sum(amts)
+    s = (x.get("allocation") or {}).get("investmentShareA", 0.5)
+    s = Decimal(str(min(1, max(0, s))))
+    part = (lambda c: int((Decimal(c) * s).quantize(Decimal(1), rounding=ROUND_HALF_UP))) if r == 0 else \
+        (lambda c: int((Decimal(c) * (1 - s)).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+    return sum(part(c) for c in amts)
+
+
+def st_lines(V, n_deps, status, home, G):
+    """21.3.3 step 12: lines 6 to 18, 19 and 31 from the return's values V."""
+    L = {6: n_deps, 7: 0, 8: G["perSmallCredit"] if V["ny_household_credit"] > 0 else 0, 9: 0,
+         10: G["perLargeCredit"] if V["ny_care_credit"] > 0 else 0,
+         11: G["perLargeCredit"] if V["ny_eitc"] > 0 else 0,
+         12: G["perLargeCredit"] if V["ny_escc"] > 0 else 0,
+         13: G["nycSchool"] if home == "NYC" else 0, 14: 0,
+         15: G["hohOneJob"] if status == "hoh" else 0, 16: 0, 17: 0, 18: 0}
+    if V["ny_itemizes"]:
+        over = Decimal(str(V["ny_deduction"])) * 100 - G["stdDeductionTable"][status]
+        L[18] = int(max(Decimal(0), over) // G["unit"])
+    L[19] = sum(L[k] for k in range(6, 19))
+    L[31] = L[6] + L[15] + L[16] + L[17] + L[18]
+    return L
+
+
+def st_count(L, q, home, G):
+    """21.3.3 steps 13 and 14: R_r, W1_r and (NYC home) W2_r."""
+    R = q // G["nonwageUnit"] if q > G["nonwageThreshold"] else 0
+    return R, max(0, L[19] - R), (max(0, L[31] - R) if home == "NYC" else None)
+
+
+def st_carrier(x, r):
+    """21.3.3 step 15: the person on r with workState NY who carries the count (joint: the higher next-year pay)."""
+    ny = [i for i in _st_working(x) if i in _st_people_on(x, r) and x["spouses"][i]["workState"] == "NY"]
+    if not ny:
+        return None
+    if x["filingStatus"] == "joint" and len(ny) == 2:
+        return 1 if _st_cents(x["spouses"][1]["salary"]) > _st_cents(x["spouses"][0]["salary"]) else 0
+    return ny[0]
+
+
+def st_z(x, who):
+    """21.3.3 step 16: (g, Z1, Z2) or None when Question 2 gives no table count."""
+    P = x["spouses"][who]["nextYear"].get("paychecks")
+    if P not in _ST_N:
+        return None
+    pc = ref.PARAMS[x["year"]]["paycheck"]
+    N = _ST_N[P]
+    g = int((Decimal(_st_cents(x["spouses"][who]["salary"])) / P).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    c1, c2 = pc["nys"]["tableC"][N], pc["nyc"]["tableC"][N]
+    return g, -(-g // c1), -(-g // c2)
+
+
+def st_cell(x, p, r):
+    """21.3.4 step 20: the letter both readings of the wage chart give, or None."""
+    H = ref.PARAMS[x["year"]]["paycheck"]["nj"]["wageChart"]
+
+    def band(c):
+        for k, (lo, hi) in enumerate(H["bands"]):
+            if c >= lo and (hi is None or c <= hi):
+                return k
+        return None
+
+    def reading(net):
+        def amt(i):
+            sp = x["spouses"][i]
+            c = _st_cents(sp.get("salary") or 0)
+            return max(0, c - _st_cents(sp.get("k401") or 0)) if net else c
+        Y = amt(p)
+        O = sum(amt(i) for i in _st_people_on(x, r) if i != p)
+        a, b = band(Y), band(O)
+        return None if a is None or b is None else H["cells"][a][b]
+    l1, l2 = reading(False), reading(True)
+    return l1 if l1 is not None and l1 == l2 and l1 != "B" else None
+
+
+def _st_vals(res, x, r):
+    if x["filingStatus"] != "separate":
+        return res["values"]
+    return [q for q in res["returns"] if q["spouse"] == r][0]["values"]
+
+
+def st_call(x0, boxes):
+    """The next-year call on X'_0 with boxes {person: {"line1": a, "line2": c, "rate": letter}} changed."""
+    x = copy.deepcopy(x0)
+    for i, b in boxes.items():
+        ny = x["spouses"][i]["nextYear"]
+        for k, v in b.items():
+            if k == "rate":
+                if v is not None:
+                    ny["njw4"]["rate"] = v
+            else:
+                ny["it2104"][k] = v
+    return ref.compute(x)
+
+
+def st_bal(res, r, j):
+    t = res["nextYearPlan"]["returns"][r][j]
+    return t["balance"], t["route"], t["status"], t["reason"]
+
+
+def st_search(x0):
+    """21.3.3 steps 12 to 18 and 21.3.4 steps 19 to 23 on the reference. Returns (boxes per person, info per return)."""
+    status, home = x0["filingStatus"], x0["home"]
+    G = ref.PARAMS[x0["year"]]["paycheck"]["ny"]["it2104Worksheet"]
+    base = ref.compute(copy.deepcopy(x0))
+    rets = [0, 1] if status == "separate" else [0]
+    boxes, info = {}, {}
+    for r in rets:
+        V = _st_vals(base, x0, r)
+        L = st_lines(V, len(_st_deps_on(x0, r)), status, home, G)
+        q = st_nonwage(x0, r)
+        R, W1, W2 = st_count(L, q, home, G)
+        who = st_carrier(x0, r)
+        o = info[r] = {"L": L, "q": q, "R": R, "W1": W1, "W2": W2, "carrier": who, "Z": None, "probes": {}}
+        if who is None:
+            continue
+        z = st_z(x0, who)
+        o["Z"] = z
+        n1 = n2 = 0
+        if z is not None:
+            exact1 = st_bal(base, r, "ny")[1] == "EXACT" and (home != "Yonkers" or st_bal(base, r, "yonkers")[1] == "EXACT")
+            if W1 > 0 and exact1:
+                for a in range(min(W1, z[1]), -1, -1):
+                    res = st_call(x0, {who: {"line1": a}})
+                    o["probes"][("line1", a)] = st_bal(res, r, "ny")[0], (st_bal(res, r, "yonkers")[0] if home == "Yonkers" else None)
+                    ny_b, yk_b = o["probes"][("line1", a)]
+                    if ny_b <= 0 and (yk_b is None or yk_b <= 0):
+                        n1 = a
+                        break
+            if home == "NYC" and W2 > 0 and st_bal(base, r, "nyc")[1] == "EXACT":
+                for c in range(min(W2, z[2]), -1, -1):
+                    res = st_call(x0, {who: {"line2": c}})
+                    o["probes"][("line2", c)] = st_bal(res, r, "nyc")[0]
+                    if o["probes"][("line2", c)] <= 0:
+                        n2 = c
+                        break
+        boxes.setdefault(who, {})["line1"] = n1
+        if home == "NYC":
+            boxes[who]["line2"] = n2
+    # NJ-W4 letters (21.3.4), per return
+    for r in rets:
+        nj_people = [i for i in _st_working(x0) if i in _st_people_on(x0, r) and x0["spouses"][i]["workState"] == "NJ"]
+        if not nj_people:
+            continue
+        for i in nj_people:
+            boxes.setdefault(i, {})["rate"] = None
+        if home != "NJ" or _ST_BOX[status] not in (2, 4) or st_bal(base, r, "nj")[1] != "EXACT":
+            continue
+        cells = {i: st_cell(x0, i, r) for i in nj_people}
+        combos = [{}]
+        for i in nj_people:
+            if cells[i]:
+                combos = [{**c, i: None} for c in combos] + [{**c, i: cells[i]} for c in combos]
+        bals = []
+        for c in combos:
+            b = st_bal(st_call(x0, {i: {"rate": v} for i, v in c.items()}), r, "nj")[0]
+            bals.append((c, b))
+        info.setdefault(r, {})["nj"] = bals
+        blank = [b for c, b in bals if not any(c.values())][0]
+        if blank >= 0:
+            continue
+        ok = [(c, b) for c, b in bals if b <= 0]
+        ok.sort(key=lambda cb: (-cb[1], sum(1 for v in cb[0].values() if v), 1 if cb[0].get(1) else 0))
+        for i, v in ok[0][0].items():
+            boxes[i]["rate"] = v
+    return boxes, info
+
+
+# Worksheet lines one at a time (21.3.3 step 12), values V as the return would give them
+_SG = ref.PARAMS[2027]["paycheck"]["ny"]["it2104Worksheet"]
+_V0 = dict(ny_household_credit=0, ny_care_credit=0, ny_eitc=0, ny_escc=0, ny_itemizes=False, ny_deduction=8000)
+for _nm, _v, _nd, _st, _hm, _line, _want in (
+        ("line 6 dependents", {}, 3, "joint", "NJ", 6, 3),
+        ("line 7 college tuition credit", {}, 0, "joint", "NJ", 7, 0),
+        ("line 8 household credit", {"ny_household_credit": 30}, 0, "single", "NY", 8, 1),
+        ("line 8 no household credit", {}, 0, "single", "NY", 8, 0),
+        ("line 9 real property tax credit", {}, 0, "single", "NY", 9, 0),
+        ("line 10 care credit", {"ny_care_credit": 1}, 0, "joint", "NY", 10, 3),
+        ("line 11 earned income credit", {"ny_eitc": 1}, 0, "joint", "NY", 11, 3),
+        ("line 12 Empire State child credit", {"ny_escc": 330}, 0, "joint", "NY", 12, 3),
+        ("line 13 NYC home", {}, 0, "joint", "NYC", 13, 2),
+        ("line 13 Yonkers home", {}, 0, "joint", "Yonkers", 13, 0),
+        ("line 14 other credits", {}, 0, "joint", "NYC", 14, 0),
+        ("line 15 head of household", {}, 1, "hoh", "NY", 15, 2),
+        ("line 15 single", {}, 0, "single", "NY", 15, 0),
+        ("line 16 adjustments", {}, 0, "single", "NY", 16, 0),
+        ("line 17 ECET", {}, 0, "single", "NY", 17, 0),
+        ("line 18 not itemizing", {"ny_deduction": 50000}, 0, "joint", "NY", 18, 0),
+        ("line 18 at the table amount", {"ny_itemizes": True, "ny_deduction": 16050}, 0, "joint", "NY", 18, 0),
+        ("line 18 table + $1", {"ny_itemizes": True, "ny_deduction": 16051}, 0, "joint", "NY", 18, 0),
+        ("line 18 table + $999", {"ny_itemizes": True, "ny_deduction": 17049}, 0, "joint", "NY", 18, 0),
+        ("line 18 table + $1,000", {"ny_itemizes": True, "ny_deduction": 17050}, 0, "joint", "NY", 18, 1),
+        ("line 18 table + $1,001", {"ny_itemizes": True, "ny_deduction": 17051}, 0, "joint", "NY", 18, 1),
+        ("line 18 head of household table", {"ny_itemizes": True, "ny_deduction": 13200}, 1, "hoh", "NY", 18, 2),
+        ("line 18 single table", {"ny_itemizes": True, "ny_deduction": 30999}, 0, "single", "NJ", 18, 22),
+        ("line 18 separate table", {"ny_itemizes": True, "ny_deduction": 9000}, 0, "separate", "NJ", 18, 1),
+        ("line 18 below the table (itemizing)", {"ny_itemizes": True, "ny_deduction": 7000}, 0, "separate", "NJ", 18, 0),
+        ("line 19 sum", {"ny_care_credit": 5, "ny_escc": 5, "ny_itemizes": True, "ny_deduction": 18050}, 2, "joint", "NYC", 19, 2 + 3 + 3 + 2 + 2),
+        ("line 31 sum", {"ny_care_credit": 5, "ny_escc": 5, "ny_itemizes": True, "ny_deduction": 18050}, 2, "joint", "NYC", 31, 2 + 2),
+        ("line 31 head of household", {}, 2, "hoh", "NYC", 31, 4)):
+    check("21.3.3 step 12 %s" % _nm, st_lines(dict(_V0, **_v), _nd, _st, _hm, _SG)[_line], _want)
+# Steps 13 and 14: the nonwage edges ($0, $1,000, $1,000.01, $1,999.99, $2,000) and a negative count
+_L5 = {19: 5, 31: 3}
+for _q, _R in ((0, 0), (100000, 0), (100001, 1), (199999, 1), (200000, 2), (950000, 9)):
+    check("21.3.3 step 13 R at q %d cents" % _q, st_count(_L5, _q, "NYC", _SG)[0], _R)
+checkeq("21.3.3 step 14 W1, W2 at R 4", st_count(_L5, 400000, "NYC", _SG), (4, 1, 0))
+checkeq("21.3.3 step 14 W1 below 0 is 0, no W2 outside NYC", st_count(_L5, 900000, "NJ", _SG), (9, 0, None))
+check("21.3.3 step 13 q adds interest, ordinary dividends and gains, not qualified dividends",
+      st_nonwage({"filingStatus": "joint", "interest": 400, "ordDividends": 300, "qualDividends": 300, "stGains": 200, "ltGains": 100.01}, 0), 100001)
+checkeq("21.3.3 step 13 separate split by investmentShareA, half up each",
+        (st_nonwage({"filingStatus": "separate", "interest": 0.03, "allocation": {"investmentShareA": 0.5}}, 0),
+         st_nonwage({"filingStatus": "separate", "interest": 0.03, "allocation": {"investmentShareA": 0.5}}, 1)), (2, 2))
+# Step 16: Z = ceil(g / C) with C the table C value for N
+checkeq("21.3.3 step 16 Z for 120,000 every two weeks", st_z(st_input("single", "NJ", [("NY", 120000)]), 0), (461538, 120, 120))
+checkeq("21.3.3 step 16 Z for 53 paychecks uses table 52", st_z(st_input("single", "NY", [("NY", 52000)], paychecks=53), 0),
+        (98113, 51, 51))
+checkeq("21.3.3 step 16 no Z for 10 paychecks", st_z(st_input("single", "NY", [("NY", 52000)], paychecks=10), 0), None)
+# 21.3.4 step 20: the chart cell, both readings
+_c = lambda a, b, k=0: st_cell(st_input("joint", "NJ", [("NJ", a, k), ("NJ", b)]), 0, 0)
+for _nm, _args, _want in (
+        ("300,000 / 15,000", (300000, 15000), "C"), ("15,000 / 300,000", (15000, 300000), "C"),
+        ("10,000 own (band 0)", (10000, 300000), None), ("10,000.01 own (no band)", (10000.01, 300000), None),
+        ("10,000.99 own (no band)", (10000.99, 300000), None), ("10,001 own", (10001, 300000), "C"),
+        ("90,000 own other 90,000", (90000, 90000), "E"), ("90,000.01 own other 90,000.01", (90000.01, 90000.01), "E"),
+        ("25,000 / 35,000 A", (25000, 35000), "A"), ("25,000 / 15,000 B is no letter", (25000, 15000), None),
+        ("readings disagree: 401(k) moves the row", (41000, 15000, 2000), None),
+        ("readings agree with 401(k)", (95000, 95000, 1000), "E")):
+    checkeq("21.3.4 step 20 cell %s" % _nm, _c(*_args), _want)
+checkeq("21.3.4 step 20 head of household: no other wages, column 0", st_cell(st_input("hoh", "NJ", [("NJ", 300000)], [(8, None)]), 0, 0), None)
+
+# Worked cases N12 to N19 (21.11): values V, worksheet lines 6 to 18, W, Z, the probes printed and the written boxes
+_NL = lambda *a: dict(zip(range(6, 19), a))
+ST_CASES = (
+    ("N12", st_input("single", "NJ", [("NY", 120000)]),
+     {0: dict(ny_household_credit=0, ny_care_credit=0, ny_eitc=0, ny_escc=0, ny_itemizes=False, ny_deduction=8000)},
+     {0: (_NL(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0, 0, None, 0, (461538, 120, 120))},
+     [(0, {0: {"line1": 0}}, "ny", (-99, "EXACT", "OVER_WITHHELD", "NO_EXTRA_ON_FORM"))],
+     {0: {"line1": 0}}),
+    ("N13", st_input("joint", "NJ", [("NY", 150000), ("NJ", 60000)], [(5, None), (10, None)],
+                     {"propertyTax": 14000, "mortgageInterest": 22000, "donations": 3000, "childcare": 6000}),
+     {0: dict(ny_household_credit=0, ny_care_credit=0, ny_eitc=0, ny_escc=0, ny_itemizes=True, ny_deduction=37050)},
+     {0: (_NL(2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 21), 0, 23, None, 0, (576923, 150, 150))},
+     [(0, {0: {"line1": 23}}, "ny", 522), (0, {0: {"line1": 16}}, "ny", 34), (0, {0: {"line1": 15}}, "ny", -36),
+      (0, {0: {"line1": 0}}, "ny", -1082), (0, {0: {"line1": 14}}, "ny", -106),
+      (0, {0: {"line1": 15}}, "ny", (-36, "EXACT", "OVER_WITHHELD", "NO_EXTRA_ON_FORM")),
+      (0, {}, "nj", 1141), (0, {1: {"rate": "E"}}, "nj", 273)],
+     {0: {"line1": 15}, 1: {"rate": None}}),
+    ("N14", st_input("joint", "NJ", [("NJ", 300000), ("NJ", 15000)], [(8, None)]),
+     {}, {0: (_NL(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0, 1, None, None, None)},
+     [(0, {}, "nj", -1035), (0, {0: {"rate": "C"}}, "nj", -755), (0, {1: {"rate": "C"}}, "nj", -1035),
+      (0, {0: {"rate": "C"}, 1: {"rate": "C"}}, "nj", -755),
+      (0, {0: {"rate": "C"}}, "nj", (-755, "EXACT", "OVER_WITHHELD", "NO_EXTRA_ON_FORM"))],
+     {0: {"rate": "C"}, 1: {"rate": None}}),
+    ("N15", st_input("joint", "NYC", [("NY", 95000), ("none", 0)], [(2, None), (8, None)], {"childcare": 10000}),
+     {0: dict(ny_escc=1500, ny_household_credit=0, ny_care_credit=0, ny_eitc=0, ny_itemizes=False)},
+     {0: (_NL(2, 0, 0, 0, 0, 0, 3, 2, 0, 0, 0, 0, 0), 0, 7, 2, 0, (365385, 95, 95))},
+     [(0, {0: {"line1": 7, "line2": 2}}, "ny", -1831), (0, {0: {"line1": 7, "line2": 2}}, "nyc", -927),
+      (0, {}, "ny", -2234), (0, {}, "nyc", -1012)],
+     {0: {"line1": 7, "line2": 2}}),
+    ("N16", st_input("hoh", "Yonkers", [("NY", 60000)], [(6, None)], {"childcare": 5000}),
+     {0: dict(ny_care_credit=1313, ny_escc=500, ny_household_credit=0, ny_eitc=0, ny_itemizes=False)},
+     {0: (_NL(1, 0, 0, 0, 3, 0, 3, 0, 0, 2, 0, 0, 0), 0, 9, None, 0, (230769, 60, 60))},
+     [(0, {0: {"line1": 9}}, "ny", -1672), (0, {0: {"line1": 9}}, "yonkers", -280), (0, {}, "ny", -2150), (0, {}, "yonkers", -360)],
+     {0: {"line1": 9}}),
+    ("N17", st_input("separate", "NY", [("NY", 100000), ("NY", 50000)], [(7, 0)], it_sep="married"),
+     {0: dict(ny_household_credit=0, ny_care_credit=0, ny_eitc=0, ny_escc=0, ny_itemizes=False)},
+     {0: (_NL(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0, 1, None, 0, (384615, 100, 100)),
+      1: (_NL(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0, 0, None, 1, None)},
+     [(0, {0: {"line1": 1}}, "ny", -2), (0, {}, "ny", -60), (1, {}, "ny", (0, "EXACT", "BALANCED", "NONE")),
+      (1, {0: {"line1": 1}}, "ny", 0)],
+     {0: {"line1": 1}, 1: {"line1": 0}}),
+    ("N18", st_input("joint", "NY", [("NY", 130000), ("NJ", 50000)], (), {"interest": 3500}),
+     {0: dict(ny_household_credit=0, ny_care_credit=0, ny_eitc=0, ny_escc=0, ny_itemizes=False, ny_resident_credit=2049)},
+     {0: (_NL(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), 350000, 0, None, 0, None)},
+     [(0, {}, "ny", (458, "EXACT", "INCREASE", "NONE")), (0, {}, "nj", 1139)],
+     {0: {"line1": 0}, 1: {"rate": None}}),
+    ("N19", st_input("joint", "NJ", [("NY", 180000), ("NY", 90000)], [(3, None), (9, None), (12, None)],
+                     {"childcare": 12000, "propertyTax": 16000, "mortgageInterest": 30000}),
+     {0: dict(ny_household_credit=0, ny_care_credit=0, ny_eitc=0, ny_escc=0, ny_itemizes=True, ny_deduction=34500)},
+     {0: (_NL(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18), 0, 21, None, 0, (692308, 180, 180))},
+     [(0, {0: {"line1": 21}}, "ny", 523), (0, {0: {"line1": 14}}, "ny", 32), (0, {0: {"line1": 13}}, "ny", -47),
+      (0, {}, "ny", -1078)],
+     {0: {"line1": 13}}),
+)
+for _nm, _x, _vals, _ws, _probes, _boxes in ST_CASES:
+    _r0 = ref.compute(copy.deepcopy(_x))
+    for _r, _want in _vals.items():
+        _v = _st_vals(_r0, _x, _r)
+        checkeq("21.11 %s return %d values V" % (_nm, _r), {k: _v[k] for k in _want}, _want)
+    _got, _info = st_search(_x)
+    for _r, (_L, _q, _W1, _W2, _carrier, _z) in _ws.items():
+        _o = _info[_r]
+        checkeq("21.11 %s return %d worksheet lines 6 to 18" % (_nm, _r), {k: _o["L"][k] for k in range(6, 19)}, _L)
+        checkeq("21.11 %s return %d q, W1, W2" % (_nm, _r), (_o["q"], _o["W1"], _o["W2"]), (_q, _W1, _W2))
+        if _carrier is not None or _o["carrier"] is not None:
+            check("21.11 %s return %d carrier" % (_nm, _r), _o["carrier"], _carrier)
+        if _z is not None:
+            checkeq("21.11 %s return %d g, Z1, Z2" % (_nm, _r), _o["Z"], _z)
+    for _r, _bx, _j, _want in _probes:
+        _b = st_bal(st_call(_x, _bx), _r, _j)
+        checkeq("21.11 %s %s(%s) return %d" % (_nm, _j, _bx, _r), _b if isinstance(_want, tuple) else _b[0], _want)
+    checkeq("21.11 %s written boxes (21.3.3 steps 17, 18; 21.3.4 step 22)" % _nm, _got, _boxes)
 
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
