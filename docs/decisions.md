@@ -29,6 +29,62 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-17: This year's forms
+
+Owner: "If possible can you guess what my 2026 withholdings looked like based on the numbers and point out where it might be different/changing for 2027." Decision taken with him: a closed section in the result of the plan for next year, "Compare with <Y>: what your forms probably looked like", page behavior only like the button (it calls the section 19 paycheck functions with `PARAMS[Y].paycheck`; no engine function changes, no new `PARAMS` value), shown only when `PARAMS[Y].paycheck` exists and the plan has its big answer. His rulings that bind it: the page can never know the real forms, so every row is a setup that would have taken out what was entered, several matching setups are listed side by side, and no assumption is hidden; every figure comes from the section 19 functions with Y's tables and the person's own entries; plain words, detail folded. Rules: `docs/spec.md` section 23 (CY1 to CY29, NP7 to NP10, cases 31 to 35).
+
+### 2026-12-17: This year's forms 1. Page only, and hidden when it cannot work
+
+Nothing the engine returns changes and nothing new is sent or saved, so the comparison harness has nothing to compare; the page test NP9 recomputes each shown amount from `_internal`. When Y has no paycheck tables (2025 today) or the plan has no big answer, the section is not on the page at all, with no "cannot" line in its place: a closed section that can only say it has nothing adds a fold to an already long result. The owner's brief listed "no paycheck tables for Y" as a one-line case; the decision taken for the section ("shown only when `PARAMS[Y].paycheck` exists") makes that line unreachable, so it is not written.
+
+### 2026-12-17: This year's forms 2. The assumptions are on the page, unfolded
+
+Same paychecks in Y as entered for Y + 1, the same pay and pre-tax amounts on every paycheck, forms unchanged during the year, filing status matching the return, other lines empty, the employer's method to the cent; and, only when they apply, all work in New York State or Yonkers, an employer that does not have to take a tax out took none, New Jersey wages after 401(k) only (CY4). Each is a sentence inside the section, not in "Details", because the owner ruled that no assumption may be hidden and each one can move a row.
+
+### 2026-12-17: This year's forms 3. This year's pay and pre-tax amounts, each kept apart, as entered
+
+The setups are for Y, so they use Y's `salary` and pre-tax amounts as X sends them, spread over the paychecks by 20.5.1. The brief named 22.2's `priorPreTax`; that is one sum, and the wage bases need the amounts apart (New Jersey subtracts only 401(k), 19.3), so the same five amounts are used one by one. As X sends them, before any section 3 clamp: the employer took out what the person entered, and 22.4.2 reads `priorPreTax` the same way.
+
+### 2026-12-17: This year's forms 4. One solved entry, on this year's higher-paid job
+
+"Every setup is solved for the whole return with both jobs on the same plain form except for the one solved entry, placed as the button places it" (brief). The button's carrier is the higher-paid job by next year's pay (21.3.1 step 6); this year's guess uses this year's pay, because it describes this year's forms. When the two differ the <Y + 1> column says which form each entry is on.
+
+### 2026-12-17: This year's forms 5. The employer's method without rounding to the dollar
+
+The plan counts the smaller of the two federal readings (20.5.1), which suits a plan that must never leave tax to pay. A guess of what was taken out has no such side to favor, so it uses the method itself, to the cent, and says so (CY4 (5)). Rounding to the dollar moves a paycheck by at most 50 cents, inside the match tolerance of one dollar a paycheck.
+
+### 2026-12-17: This year's forms 6. Which Step 2(c) settings exist
+
+From the form text quoted in `research/36` 2.2: Step 2 is for a person who "hold[s] more than one job at a time" or a couple "married filing jointly and your spouse also works", and option (c) says "Do the same on Form W-4 for the other job" (M1 page 2; M1 page 4 "The box must also be checked on the Form W-4 for the other job"). On this page every person has one job (20.2.1), so a single, head of household or separate filer is in neither case and the box is not an option; a joint couple with two jobs has "not checked on both" and "checked on both", never one of each.
+
+### 2026-12-17: This year's forms 7. "Matches": within one dollar a paycheck per person, judged on the shown dollars
+
+A dollar entry (Step 3, Step 4(c), IT-2104 lines 3 to 5, NJ-W4 line 5) reaches any amount to within one paycheck's step, so one dollar a paycheck per person is the finest gap a setup can be told apart by, and it also covers the employer's optional dollar rounding and cents. The match is judged on the gap as shown in whole dollars, so "about $26 more" is never shown next to "not within $26" (case 33).
+
+### 2026-12-17: This year's forms 8. Closest: not below for dollar entries, either side for counts and letters
+
+For Step 3 and the extra amounts the brief pins "closest to the entered amount without going below it"; their steps are a dollar, so the gap is under a step. Allowances and rate letters move the amount in coarse steps (an allowance is about $1,000 of pay a year), so the nearest one on either side is the honest match, ties to fewer allowances or no letter (more taken out). When the entered amount is above the amount at 0 allowances, the row is the extra on line 3 (or 4, 5) instead, as the brief says.
+
+### 2026-12-17: This year's forms 9. Search bounds, and marks in place of bounds
+
+Federal Step 3 is searched up to U, where the carrier's own amount reaches 0 (proved in CY14), by halving, since the yearly amount does not rise as Step 3 rises (21.3.1 step 10). Allowances are scanned one by one up to Z of 21.3.3 step 16 (from there more allowances change nothing), because the New York amount is not always monotone at the cent (21.3.3 step 17). The brief offered the worksheet count as the allowance bound "if that is what bounds it"; it is not: the worksheet gives what the person is entitled to on this page's entries (lines 7, 9, 14 and 17 are 0 here, 21.9 items 16 to 18), not what was written on the form. So the bound is Z, and a count above this year's worksheet count W_Y is listed and marked. The same for Step 3 above the credits for the dependents (max of the form's printed amount and the return's child credits, 21.3.1): listed, marked, and the mark names the other entries that could explain it (other credits, Step 4(b) deductions).
+
+### 2026-12-17: This year's forms 10. New York State: both readings, and two statuses for couples
+
+Section 22's switch offers the tables and a fixed percent, so both readings are always listed; the switch only orders them. For couples the tables are tried with "Married" and with "Married, but withhold at higher single rate" (the single tables and Table B, Paycheck 4), because IT-2104's own advice sends two-earner couples to the second box (21.3, M7) and the two give different amounts. The fixed percent needs the person's own amount (22.4.1 rules 1 and 2); the household total of two New York jobs cannot be split (Simple plan 6), so then the page says so instead of guessing. Each percent is rounded half up to two decimals and checked by taking it back through 22.4.5, so the row shows what that percent really takes out.
+
+### 2026-12-17: This year's forms 11. Optional taxes count 0
+
+An employer that does not have to take a tax out (16.5 "O") has no form line that sets how much (19.13 item 6). The setups count it at 0 and the page says so (CY4 (8)); when only such employers could have taken the tax out and an amount was entered, one line says no form line explains it (CY29 (4)).
+
+### 2026-12-17: This year's forms 12. New Jersey: the letter only, the main wage reading
+
+The brief pins the rate letter with line 4 at 0. No letter is rate A or B by the line 2 box (19.9), so that letter is not listed twice. Line 4 is not searched: what an allowance stands for has no official text (21.9 item 14), so a count found by search would be a number the form cannot back. When no letter comes close the page says the forms probably had other entries (case 35). The cafeteria-plan reading of 20.5.1 is not tried; the assumption is stated when it could matter (CY4 (9)).
+
+### 2026-12-17: This year's forms 13. The <Y + 1> column reads the plan as listed
+
+Each row is set beside the value the plan lists for the same box: the boxes of "Your forms" as the shown call used them, with every `write` in its place (R6), in both forms modes, and the percent for a fixed-percent person. On the simple route in "current" mode the plan knows no box value, so the column reads "as now" (plus the added amount), and "as now" is never called a change.
+
 ## 2026-12-17: Flat percent
 
 Owner: his employer does not use New York's withholding table for him; his payroll lets him set a flat percent of pay as New York State tax (5.5% this year). The plan for next year assumed the table and Form IT-2104, so it showed a New York refund he will not get and gave no percent to enter. He approved a per-person option, "My payroll takes a fixed percent of my pay for New York State tax", with the plan giving the percent to enter so New York State tax ends at about zero. The same day he turned it into a visible switch with nothing to type (Flat percent 8). Rules: `docs/spec.md` section 22. Research: `research/40` (F1 to F5).
