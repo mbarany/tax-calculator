@@ -441,12 +441,12 @@
   /* 20.8.11 Preview 3: the plan step in one screen */
   .nx-inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 20px; margin-top: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
   @media (min-width: 940px) { .nx-inputs.nx-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nx-inputs .nx-both { grid-column: 1 / -1; } }
-  .nx-name { margin: 0 0 2px; font-size: 0.95rem; }
-  .nx-rows { display: grid; grid-template-columns: auto auto 6.2em minmax(0, 1fr); align-items: center; gap: 2px 7px; font-size: 0.9rem; }
+  .nx-name.nx-bar { margin: 0 0 4px; }
+  .nx-rows { display: grid; grid-template-columns: auto auto auto auto; justify-content: start; align-items: center; gap: 2px 7px; font-size: 0.9rem; }
   .nx-row { display: contents; }
-  .nx-row .nx-l { color: var(--text); white-space: nowrap; font-weight: 400; margin: 0; }
+  .nx-row .nx-l { color: var(--text); font-weight: 400; margin: 0; }
   .nx-row .nx-l i { font-style: normal; color: var(--muted); }
-  .nx-note { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nx-note { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
   .nx-grp { grid-column: 1 / -1; margin: 5px 0 0; font-size: 0.85rem; font-weight: 650; }
   .nx-row-msg, .nx-over { grid-column: 1 / -1; margin: 0; }
   .nx-row-msg:not(:has(.msg)) { display: none; }
@@ -457,9 +457,9 @@
   .nx-box > span { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 0.85rem; pointer-events: none; }
   .nx-chg { font-size: 0.74rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
   .nx-chg.up { color: var(--good); } .nx-chg.down { color: var(--warn); }
-  @media (min-width: 940px) { .nx-both .nx-rows { grid-template-columns: auto auto 6.2em minmax(0, auto) auto auto 6.2em minmax(0, 1fr); } }
+  @media (min-width: 940px) { .nx-both .nx-rows { grid-template-columns: repeat(8, auto); } }
   .nx-both .nx-rows .nx-row-msg, .nx-both .nx-rows .nx-over { grid-column: 1 / -1; }
-  @media (max-width: 599px) { .nx-row .nx-l { white-space: normal; } .nx-box, .nx-box input, .nx-rows input.nx-n { width: 84px; }
+  @media (max-width: 599px) { .nx-box, .nx-box input, .nx-rows input.nx-n { width: 84px; }
     .nx-rows, .nx-both .nx-rows { grid-template-columns: minmax(0, 1fr) auto 6.2em; } .nx-note { grid-column: 1 / -1; margin: -4px 0 2px; font-size: 0.74rem; } .nx-note:empty { display: none; } }
   .nx-answer { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 28px; }
   .nx-big-col { flex: 1 1 260px; }
@@ -1210,9 +1210,9 @@
   }
   function nxPersonColHtml(i) {
     var p = 's' + i + '-nx-', who = i === 0 ? 'You' : 'Your spouse';
-    return '<div class="nx-col" id="' + p + 'col"><h3 class="nx-name" id="' + p + 'name">' + nxWho(i) + '</h3><div class="nx-rows">' +
+    return '<div class="nx-col" id="' + p + 'col"><h3 class="nx-name nx-bar" id="' + p + 'name">' + nxWho(i) + '</h3><div class="nx-rows">' +
       nxRowHtml(p + 'pay', 'Pay', 'a year', who) + nxRowHtml(p + 'paychecks', 'Paychecks', 'a year', who, 'whole') +
-      '<p class="nx-grp" id="' + p + 'grp"></p>' +
+      '<h4 class="nx-grp" id="' + p + 'grp"></h4>' +
       nxRowHtml(nxaId('k401', i), '401(k)', 'a year', who) +
       nxRowHtml(p + 'hpp', 'Health plans', 'per paycheck', who, null, 'medical, dental and vision') +
       nxRowHtml(nxaId('hfsa', i), 'Health FSA', 'a year', who) + nxRowHtml(nxaId('hsa', i), 'HSA', 'a year', who) + '</div></div>';
@@ -1293,7 +1293,7 @@
   function w4Html() {
     return '<div id="nx-head" class="nx-head"></div>' +
       '<div id="nx-ask" class="nx-inputs" role="group" aria-label="What you expect next year">' + nxPersonColHtml(0) + nxPersonColHtml(1) +
-        '<div class="nx-both" id="nx-both"><h3 class="nx-name" id="nx-both-name">Both of you</h3><div class="nx-rows">' +
+        '<div class="nx-both" id="nx-both"><h3 class="nx-name nx-bar" id="nx-both-name">Both of you</h3><div class="nx-rows">' +
         nxRowHtml(nxaId('don', null), 'Donations', 'a year', '') + nxRowHtml(nxaId('dcfsa', null), 'Dependent care FSA', 'a year', '') + '</div></div>' +
         '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">saved</option><option value="auto">auto</option><option value="new">new</option>' +
         '<option value="current">current</option></select></div>' +
@@ -1771,7 +1771,8 @@
     var P1 = w4NextParams(X), people = w4People(X), s = i === null ? null : X.spouses[i], cur, max = null, on;
     var dcOwner = isOnePerson(X) ? 0 : X.dcfsa && X.dcfsa.spouse === 1 ? 1 : 0;
     if (key === 'don') { cur = num(X.donations); on = !!P1 && people.length > 0; }
-    else if (key === 'dcfsa') { cur = num(X.dcfsa && X.dcfsa.amount); on = !!P1 && people.indexOf(dcOwner) >= 0; if (P1) max = P1.fed.dcfsaLimit; }
+    // 20.8.11 OS3d: shown with donations; owner is this year's person when in the plan, else the plan's one working person.
+    else if (key === 'dcfsa') { cur = num(X.dcfsa && X.dcfsa.amount); on = !!P1 && people.length > 0; if (P1) max = P1.fed.dcfsaLimit; }
     else {
       cur = num(s[NXA_SPOUSE_KEY[key]]); on = !!P1 && people.indexOf(i) >= 0;
       if (P1) max = key === 'k401' ? P1.limits.k401 : key === 'hfsa' ? P1.healthFsaLimit
@@ -1785,13 +1786,18 @@
     var typed = t !== '' && isMoneyText(t) && parseMoney(t) >= 0 ? parseMoney(t) : null;
     // 20.8.11 OS3c, NP16: with no slider there is no top to hold a typed amount to; the 401(k) and health FSA are used as entered.
     var value = typed === null ? def : top === null || asEntered ? typed : Math.min(typed, top);
+    var ownerIn = people.indexOf(dcOwner) >= 0;
     return { id: id, key: key, i: i, on: on, cur: cur, max: max, top: top, def: def, typed: typed, value: value, over: typed !== null && max !== null && typed > (asEntered ? max : top),
-      changed: on && Math.round(value * 100) !== Math.round(def * 100) };
+      changed: on && Math.round(value * 100) !== Math.round(def * 100), ownerIn: ownerIn, owner: ownerIn ? dcOwner : people[0] };
   }
   function nxaList(X) { return NXA_IDS.map(function (id) { var a = nxaOf(id); return nxaState(X, a.key, a.i); }); }
   function nxaSet(x, s) {
     if (s.key === 'don') x.donations = s.value;
-    else if (s.key === 'dcfsa') { x.dcfsa = x.dcfsa || { spouse: 0 }; x.dcfsa.amount = s.value; }
+    else if (s.key === 'dcfsa') {
+      if (!s.ownerIn && s.typed === null) return;   // OS3d (2): untouched, this year's FSA stays as X sends it
+      x.dcfsa = x.dcfsa || { spouse: 0 }; x.dcfsa.amount = s.value;
+      if (!s.ownerIn) x.dcfsa.spouse = s.owner;     // OS3d (3)
+    }
     else x.spouses[s.i][NXA_SPOUSE_KEY[s.key]] = s.value;
   }
   // The second calculation (spec 18.3): only its nextYearPlan is read. available false: no plan year, or the calculation threw (P5).

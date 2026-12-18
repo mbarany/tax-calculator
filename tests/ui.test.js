@@ -3513,7 +3513,10 @@ test('plan for next year: its own step after Full breakdown, in the order of OS1
       'You, HSA, a year', 'Donations, a year', 'Dependent care FSA, a year']);
   assert.ok(/<label class="nx-l" for="s1-nx-pay" id="s1-nx-pay-label"><span class="sr">Your spouse, <\/span>Pay, <i>a year<\/i><\/label>/.test(next));
   assert.deepStrictEqual([r.p.el('s0-nx-grp').textContent, r.p.el('s1-nx-grp').textContent], ['Deductions from your pay in 2027', 'Deductions from your spouse\'s pay in 2027']);
-  assert.ok(next.includes('<h3 class="nx-name" id="nx-both-name">Both of you</h3>'));
+  // One-screen plan 25: the names are headings with the payroll's band; the deductions line is a smaller heading under them.
+  assert.ok(next.includes('<h3 class="nx-name nx-bar" id="nx-both-name">Both of you</h3>'));
+  for (const i of [0, 1]) assert.ok(next.includes(`<h3 class="nx-name nx-bar" id="s${i}-nx-name">`) && next.includes(`<h4 class="nx-grp" id="s${i}-nx-grp">`), 'person ' + i);
+  assert.ok(next.includes('<h3 class="nx-bar" id="s0-pp-who">'), 'the payroll bar it matches');
   assert.strictEqual(r.p.el('nx-pay-h').textContent, 'What to enter in your payroll');
   assert.strictEqual(r.p.el('tab-divider-text').textContent, '2026 ends here');
   // Columns "You" and "Spouse" for a couple; nothing for someone not working; one person: no name and no "Both of you".
@@ -4137,11 +4140,11 @@ test('amounts OS3b: the 401(k), health FSA and HSA in each person\'s column and 
   assert.deepStrictEqual([x.donations, x.dcfsa, x.spouses.map(s => [s.k401, s.healthFsa, s.hsa])],
     [4000, { amount: 5000, spouse: 1 }, [[30000, 2000, 0], [8000, 1500, 3000]]]);
   assert.strictEqual(X.spouses[0].k401, 30000, 'this year as entered');
-  // Shown only where the entry applies: a spouse who does not work has none; the dependent care FSA follows its person.
+  // Shown only where the entry applies: a spouse who does not work has none; the dependent care FSA shows with donations (OS3d).
   p.type('s1-work', 'none');
-  for (const id of ['s1-nxa-k401', 's1-nxa-hfsa', 's1-nxa-hsa', 'nxa-dcfsa']) assert.strictEqual(p.el(id + '-row').hidden, true, id + ' hidden');
-  assert.deepStrictEqual([p.el('s1-nx-col').hidden, p.el('s0-nxa-k401-row').hidden, p.el('nxa-don-row').hidden], [true, false, false]);
-  assert.strictEqual(plain(p.ui.w4NextNow().input).dcfsa.amount, 5000, 'not shown: copied as X sends it');
+  for (const id of ['s1-nxa-k401', 's1-nxa-hfsa', 's1-nxa-hsa']) assert.strictEqual(p.el(id + '-row').hidden, true, id + ' hidden');
+  assert.deepStrictEqual([p.el('s1-nx-col').hidden, p.el('s0-nxa-k401-row').hidden, p.el('nxa-don-row').hidden, p.el('nxa-dcfsa-row').hidden], [true, false, false, false]);
+  assert.deepStrictEqual(plain(p.ui.w4NextNow().input).dcfsa, { amount: 5000, spouse: 1 }, 'its person not in the plan, untouched: copied as X sends it');
   p.type('dcfsa-spouse', '0');
   assert.strictEqual(p.el('nxa-dcfsa-row').hidden, false);
   // Self-only coverage: the self-only limit, plus the catch-up at 55.
@@ -4151,6 +4154,90 @@ test('amounts OS3b: the 401(k), health FSA and HSA in each person\'s column and 
   // Nobody working: no amounts and no "Both of you".
   p.type('s0-work', 'none'); p.type('s1-work', 'none');
   assert.deepStrictEqual([p.el('nx-both').hidden, p.el('nxa-don-row').hidden, p.el('nx-ask').hidden], [true, true, true]);
+});
+// docs/spec.md 20.8.11 OS3d, NP22 (One-screen plan 24): the dependent care FSA box shows whenever donations do. The owner's report:
+// "its missing dependent care fsa" with "You" not working, "Whose paycheck it comes from" left at its default "You", the spouse working.
+const DC_JOINT = { 's0-work': 'none', 's1-work': 'NY', 's1-salary': '90,000', 'wh-fed': '9,000', 'wh-ny': '4,000', 'donations': '1,000', 's1-nx-paychecks': '24' };
+const dcShown = p => ({ row: p.el('nxa-dcfsa-row').hidden, don: p.el('nxa-don-row').hidden, value: p.el('nxa-dcfsa').value, tag: p.el('nxa-dcfsa-tag').textContent, note: p.el('nxa-dcfsa-note').textContent });
+test('NP22 (OS3d): the dependent care FSA box shows when this year\'s FSA person does not work and the other does; untouched it is copied as X sends it, a typed amount goes on the working person', () => {
+  const r = nextPage(DC_JOINT), p = r.p, P1 = p.engine.PARAMS[2027], max = 'max $' + P1.fed.dcfsaLimit.toLocaleString('en-US');
+  assert.strictEqual(p.el('dcfsa-spouse').value, '0', 'the default "You", never picked');
+  assert.deepStrictEqual(dcShown(p), { row: false, don: false, value: '0', tag: 'same as 2026', note: max }, 'shown beside donations (hidden before OS3d)');
+  const X = plain(r.run.input);
+  assert.deepStrictEqual([X.dcfsa, plain(r.nx.input).dcfsa], [{ amount: 0, spouse: 0 }, { amount: 0, spouse: 0 }], 'untouched: as X sends it');
+  // A typed amount moves to the working person in X' only; this year's entries and X stay.
+  p.type('nxa-dcfsa', '3,000');
+  assert.deepStrictEqual(plain(p.ui.w4NextNow().input).dcfsa, { amount: 3000, spouse: 1 });
+  assert.deepStrictEqual([p.el('dcfsa-spouse').value, p.el('dcfsa-amount').value, plain(p.recalc().input).dcfsa], ['0', '', { amount: 0, spouse: 0 }]);
+  assert.strictEqual(p.el('nxa-dcfsa-tag').textContent, 'new');
+  assert.deepStrictEqual(plain(nxaEngine({ p, nx: p.ui.w4NextNow() })), plain(p.ui.w4NextNow().plan), 'the plan is the engine\'s for that input');
+  // Above the max: held to PARAMS[2027]'s limit, on the working person, with OS3c's line.
+  p.type('nxa-dcfsa', '9,000');
+  assert.deepStrictEqual(plain(p.ui.w4NextNow().input).dcfsa, { amount: P1.fed.dcfsaLimit, spouse: 1 });
+  assert.strictEqual(p.el('nxa-dcfsa-over').textContent, 'Up to $7,500 in 2027, so $7,500 is used.');
+  // Typing the default back, or emptying the box and leaving it, returns to the copy.
+  p.type('nxa-dcfsa', '0');
+  assert.deepStrictEqual(plain(p.ui.w4NextNow().input).dcfsa, { amount: 0, spouse: 0 });
+  osALeave(p, 'nxa-dcfsa', '');
+  assert.deepStrictEqual([p.el('nxa-dcfsa').value, plain(p.ui.w4NextNow().input).dcfsa], ['0', { amount: 0, spouse: 0 }]);
+  // Both working: the FSA stays on this year's person, typed or not.
+  p.type('s0-work', 'NJ'); p.type('s0-salary', '50,000'); p.type('s0-nx-paychecks', '26'); p.type('nxa-dcfsa', '4,000');
+  assert.deepStrictEqual(plain(p.ui.w4NextNow().input).dcfsa, { amount: 4000, spouse: 0 });
+  // Nobody working: no box, as donations.
+  p.type('s0-work', 'none'); p.type('s1-work', 'none');
+  assert.deepStrictEqual([p.el('nxa-dcfsa-row').hidden, p.el('nxa-don-row').hidden], [true, true]);
+});
+test('NP22 (OS3d): this year\'s FSA picked on the person who does not work: the box shows this year\'s amount held to the limit, the copy is unchanged, and priorPreTax keeps it on that person', () => {
+  // You work in New York on a fixed percent; the FSA runs through your spouse, who does not work (this year a page problem already).
+  const r = nextPage({ 's0-work': 'NY', 's0-salary': '120,000', 's0-k401': '10,000', 's1-work': 'none', 'wh-fed': '15,000', 'wh-ny': '6,000', 's0-nx-paychecks': '26',
+    's0-nx-flat': true, 'dcfsa-amount': '8,000', 'dcfsa-spouse': '1', 'childcare': '9,000', 'dep-u6': '1' }, { year: 2025 }), p = r.p, P1 = p.engine.PARAMS[2026];
+  assert.ok(r.run.checks.some(c => c.kind === 'pretax' && c.field === 's1-k401'), 'this year: deductions above the salary on the spouse');
+  assert.deepStrictEqual(dcShown(p), { row: false, don: false, value: '7,500', tag: 'same as 2025', note: 'max $' + P1.fed.dcfsaLimit.toLocaleString('en-US') });
+  // Untouched: exactly the copy (8,000 on the spouse, not held to the limit), as before OS3d.
+  assert.deepStrictEqual(plain(r.nx.input).dcfsa, { amount: 8000, spouse: 1 });
+  assert.strictEqual(r.nx.input.spouses[0].nextYear.nyFlat.priorPreTax, 10000, 'priorPreTax: the FSA stays on this year\'s person');
+  p.type('nxa-dcfsa', '6,000');
+  const x = plain(p.ui.w4NextNow().input);
+  assert.deepStrictEqual([x.dcfsa, x.spouses[0].nextYear.nyFlat.priorPreTax], [{ amount: 6000, spouse: 0 }, 10000]);
+  // The engine on that input: the FSA on the working person is excluded (a child under 13, childcare above it), no pre-tax warning.
+  const res = p.engine.computeTaxes(JSON.parse(JSON.stringify(x)));
+  assert.ok(!res.warnings.some(w => /pre-tax amounts exceed salary/.test(w)), res.warnings.join(' | '));
+});
+test('NP22 (OS3d): married filing separately, single and head of household', () => {
+  // Separate: the typed FSA goes on the working person's return.
+  const s = nextPage(Object.assign({}, DC_JOINT, { 'sp-wh-fed': '0', 'sp-wh-ny': '0' }), { status: 'separate', home: 'NY' }), sp = s.p;
+  assert.deepStrictEqual([sp.el('nxa-dcfsa-row').hidden, plain(s.nx.input).dcfsa], [false, { amount: 0, spouse: 0 }]);
+  sp.type('nxa-dcfsa', '2,000');
+  assert.deepStrictEqual(plain(sp.ui.w4NextNow().input).dcfsa, { amount: 2000, spouse: 1 });
+  const plan = sp.ui.w4NextNow().plan;
+  assert.ok(plan && Array.isArray(plan.returns) && plan.returns.length === 2, 'a plan per return');
+  // Single and head of household: shown whenever the person works, and dcfsa.spouse stays 0 (even if a 1 was saved for a couple).
+  for (const status of ['single', 'hoh']) {
+    const r = nextPage(Object.assign({}, NX_SINGLE, { 'dcfsa-spouse': '1' }), { status, home: 'NY' }), p = r.p;
+    assert.deepStrictEqual([p.el('nxa-dcfsa-row').hidden, plain(r.nx.input).dcfsa], [false, { amount: 0, spouse: 0 }], status);
+    p.type('nxa-dcfsa', '1,500');
+    assert.deepStrictEqual(plain(p.ui.w4NextNow().input).dcfsa, { amount: 1500, spouse: 0 }, status);
+    p.type('s0-work', 'none');
+    assert.deepStrictEqual([p.el('nxa-dcfsa-row').hidden, p.el('nxa-don-row').hidden], [true, true], status + ': not working, no plan rows');
+  }
+});
+// The next-year input of every saved household in the export fixtures, recorded before OS3d (sha-256 of its JSON): untouched, nothing moves.
+test('NP22 (OS3d): the next-year input of every export fixture, every year, is byte-identical to before One-screen plan 24', () => {
+  const crypto = require('crypto'), sha = s => crypto.createHash('sha256').update(s).digest('hex');
+  const file = path.join(__dirname, 'ui-fixtures', 'next-input-before-dcfsa-box.json'), got = {};
+  for (const f of fs.readdirSync(FIXTURE_DIR).filter(f => /^format-\d+-.+\.json$/.test(f) && !/-expected(-[a-z0-9-]+)?\.json$/.test(f)).sort()) {
+    const ui = loadPage(null, { storage: memoryStorage() }).ui, text = fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8');
+    ui.applyImport(ui.planImport(text), {});
+    for (const y of Object.keys(JSON.parse(text).years).sort()) {
+      ui.switchYear(Number(y)); ui.recalc();
+      const nx = ui.w4NextNow();
+      got[f + ' ' + y] = nx && nx.input ? sha(JSON.stringify(nx.input)) : null;
+    }
+  }
+  if (process.env.RECORD_NEXT_INPUT) fs.writeFileSync(file, JSON.stringify(got, null, 1) + '\n');
+  const want = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(Object.keys(want).length >= 20, 'every fixture year recorded');
+  assert.deepStrictEqual(got, want);
 });
 test('amounts 20.8.9: untouched, the next-year input is the copy of every entry, a 401(k) and a health FSA above the 2027 limit included', () => {
   // 401(k) with the age-50 catch-up and a health FSA above the limit: the engine uses both as entered, so the plan must too.
@@ -7488,10 +7575,94 @@ async function asyncTest(name, fn) {
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${String(e && e.stack || e).split('\n').slice(0, 4).join('\n       ')}`); }
 }
 
+// One Chrome page per viewport, storage cleared; ev evaluates an expression (promises awaited).
+async function freshPlanPage(s, W, scheme) {
+  const { targetId } = await s.send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await s.send('Target.attachToTarget', { targetId, flatten: true });
+  const call = (m, p) => s.send(m, p, sessionId);
+  const ev = async e => { const r = await call('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
+  const ready = async () => { for (let i = 0; i < 200 && (await ev("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) await new Promise(r => setTimeout(r, 25)); };
+  await call('Page.enable');
+  await call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 600 });
+  await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  await call('Page.navigate', { url: 'file://' + built.out }); await ready();
+  await ev('localStorage.clear(), true'); await call('Page.navigate', { url: 'file://' + built.out }); await ready();
+  return { ev, close: () => call('Target.closeTarget', { targetId }).catch(() => {}) };
+}
+// In-page helpers: set a box or select and fire input and change; pick a radio; wait.
+const PAGE_HELPERS = `const wait = ms => new Promise(r => setTimeout(r, ms));
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  const pick = id => { const e = document.getElementById(id); e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); };`;
+// docs/spec.md 20.8.11 OS3 and OS15 (One-screen plan 26): long values in the two question columns. Every text box (text node ranges and
+// inputs) stays inside its own column and the card, and no two text boxes of different columns intersect.
+const PLAN_COLUMNS_PROBE = `(async () => { ${PAGE_HELPERS}
+  set('year', '2026');
+  for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NJ'], ['s0-salary', '560,000'], ['s1-salary', '1,250,000'], ['s0-health', '6,000'], ['s1-health', '6,000'],
+    ['s0-k401', '25,500'], ['s1-k401', '25,500'], ['wh-fed', '400,000'], ['wh-ny', '60,000'], ['wh-nj', '50,000']]) set(id, v);
+  await wait(400); document.getElementById('tab-next').click(); await wait(200);
+  for (const [id, v] of [['s0-nx-pay', '1,250,000'], ['s0-nx-paychecks', '26'], ['s1-nx-paychecks', '26'], ['s0-nx-hpp', '514.17'], ['s1-nx-hpp', '514.17'],
+    ['s0-nxa-hsa', '99,000'], ['nxa-dcfsa', '9,000'], ['nxa-don', '1,000,000']]) set(id, v);
+  document.activeElement && document.activeElement.blur(); await wait(900);
+  const rectsOf = root => {
+    const out = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) {
+      if (!n.textContent.trim() || n.parentElement.closest('.sr,[hidden]')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) if (r.width > 0) out.push({ t: n.textContent.trim().slice(0, 24), l: r.left, r: r.right, top: r.top, b: r.bottom });
+    }
+    root.querySelectorAll('input').forEach(e => { const r = e.getBoundingClientRect(); if (r.width > 0) out.push({ t: '#' + e.id, l: r.left, r: r.right, top: r.top, b: r.bottom }); });
+    return out;
+  };
+  const bad = [], card = document.getElementById('sec-w4').getBoundingClientRect();
+  const cols = ['s0-nx-col', 's1-nx-col', 'nx-both'].map(id => document.getElementById(id)).filter(e => e && e.getClientRects().length).map(el => {
+    const box = el.getBoundingClientRect(), rs = rectsOf(el);
+    rs.forEach(r => { if (r.r > box.right + 0.5 || r.l < box.left - 0.5) bad.push(el.id + ': ' + r.t + ' at ' + Math.round(r.l) + '-' + Math.round(r.r) + ', column ' + Math.round(box.left) + '-' + Math.round(box.right));
+      if (r.r > card.right + 0.5 || r.r > innerWidth) bad.push(el.id + ': ' + r.t + ' past the card'); });
+    return { id: el.id, rs }; });
+  for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) for (const a of cols[i].rs) for (const b of cols[j].rs)
+    if (a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.top < b.b - 0.5 && b.top < a.b - 0.5) bad.push(cols[i].id + ' and ' + cols[j].id + ': ' + a.t + ' over ' + b.t);
+  const r = id => document.getElementById(id).getBoundingClientRect();
+  return { W: innerWidth, side: Math.abs(r('s0-nx-col').top - r('s1-nx-col').top) < 1, note: document.getElementById('s0-nx-hpp-note').textContent,
+    tag: document.getElementById('s0-nx-pay-tag').textContent, over: !document.getElementById('s0-nxa-hsa-over').hidden, bad: bad.slice(0, 6) };
+})()`;
+async function planColumnsCheck(scheme) {
+  const s = cdpSession(CHROME), timer = setTimeout(() => s.close(), 120000), out = [];
+  try {
+    for (const W of [1280, 1100, 1024, 900, 768, 390, 360]) { const pg = await freshPlanPage(s, W, scheme); out.push(await pg.ev(PLAN_COLUMNS_PROBE)); await pg.close(); }
+  } finally { clearTimeout(timer); s.close(); }
+  return out;
+}
+// NP22 (OS3d) and One-screen plan 25: the dependent care FSA row is on screen whenever a person works, for every filing status at a
+// New York home; the group names are heading elements with the payroll's band.
+const DC_ROW_PROBE = status => `(async () => { ${PAGE_HELPERS}
+  set('year', '2026'); pick('home-NY'); pick('fs-${status}'); await wait(100);
+  const one = ${JSON.stringify(status === 'single' || status === 'hoh')};
+  for (const [id, v] of one ? [['s0-work', 'NY'], ['s0-salary', '80,000'], ['wh-fed', '8,000'], ['wh-ny', '4,000']]
+    : [['s0-work', 'none'], ['s1-work', 'NY'], ['s1-salary', '90,000'], ['wh-fed', '9,000'], ['wh-ny', '4,000']]) set(id, v);
+  if (${JSON.stringify(status === 'separate')}) { set('sp-wh-fed', '9,000'); set('sp-wh-ny', '4,000'); set('wh-fed', '0'); set('wh-ny', '0'); }
+  await wait(400); for (let i = 0; i < 100 && document.getElementById('band').getAttribute('data-split') !== 'done'; i++) await wait(100);
+  document.getElementById('tab-next').click(); await wait(500);
+  const seen = id => { const e = document.getElementById(id), r = e && e.getBoundingClientRect();
+    return !!(r && r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && r.right <= innerWidth + 0.5 && r.left >= -0.5); };
+  const head = id => { const e = document.getElementById(id); return e.tagName + '.' + [...e.classList].sort().join('.'); };
+  return { W: innerWidth, box: seen('nxa-dcfsa'), label: seen('nxa-dcfsa-label'), don: seen('nxa-don'), heads: ['s0-nx-name', 's1-nx-name', 'nx-both-name'].map(head),
+    grp: head('s0-nx-grp'), bothSeen: seen('nx-both-name'), sw: document.documentElement.scrollWidth };
+})()`;
+async function dcRowCheck() {
+  const s = cdpSession(CHROME), timer = setTimeout(() => s.close(), 120000), out = [];
+  try {
+    for (const W of [1280, 768, 390, 360]) for (const status of ['joint', 'single', 'hoh', 'separate']) {
+      const pg = await freshPlanPage(s, W, 'light'); out.push(Object.assign({ status }, await pg.ev(DC_ROW_PROBE(status)))); await pg.close();
+    }
+  } finally { clearTimeout(timer); s.close(); }
+  return out;
+}
+
 // docs/spec.md 20.8.11 OS17 and NP19 (rewritten from 20.8.10 K8, which it supersedes): the audit household typed in as a person would,
 // no button, the other-state answers left blank, "Details" closed; measured from the top of the heading to the bottom of the "Details" line.
 const PLAN_STEP_BEFORE = { 1280: { step: 3707, big: 2600, doc: 4013 }, 390: { step: 5119, big: 3707, doc: 5524 } };   // measured on the page before 20.8.10
-const PLAN_STEP_LIMITS = { 1280: { step: 930, big: 375 }, 390: { step: 1960, big: 870 } };   // OS17: measured 882/353 and 1,866/829 on 2026-12-18, plus about 5%
+const PLAN_STEP_LIMITS = { 1280: { step: 940, big: 380 }, 390: { step: 2000, big: 885 } };   // OS17: measured 892/363 and 1,903/845 on 2026-12-18 (One-screen plan 25), plus about 5%
 async function planStepCheck() {
   const s = cdpSession(CHROME);
   const timer = setTimeout(() => s.close(), 90000);
@@ -7658,6 +7829,26 @@ async function planStepCheck() {
         }
         assert.deepStrictEqual([r[1280].colsSide, r[390].colsSide], [true, false], 'NP19: the two people side by side at 1280, one column at 390');
         assert.deepStrictEqual([r[1280].govsInLine, r[390].govsStacked], [true, true], 'NP19: payroll groups three to a line at 1280, stacked at 390');
+      });
+      await asyncTest(`plan step columns with long values (${scheme} mode, OS3, OS15, One-screen plan 26): at 1280, 1100, 1024, 900, 768, 390 and 360 nothing leaves its column or touches the other`, async () => {
+        const rows = await planColumnsCheck(scheme);
+        for (const m of rows) {
+          const label = `${m.W}px`;
+          assert.deepStrictEqual([m.note, m.tag, m.over], ['$13,368.42 a year', '+123.2%', true], label + ': the long values are on screen');
+          assert.deepStrictEqual(m.bad, [], label + ': overlaps');
+        }
+        assert.deepStrictEqual(rows.map(m => m.side), [true, true, true, false, false, false, false], 'two columns from 940 px');
+      });
+      if (scheme === 'light') await asyncTest('NP22 (OS3d) and One-screen plan 25: the dependent care FSA row shows at 1280, 768, 390 and 360 for joint, single, head of household and separate at a New York home; the names are band headings', async () => {
+        const rows = await dcRowCheck();
+        assert.strictEqual(rows.length, 16);
+        for (const m of rows) {
+          const label = `${m.status} at ${m.W}px`;
+          assert.deepStrictEqual([m.box, m.label, m.don, m.sw <= m.W], [true, true, true, true], label + ': the row is on screen');
+          assert.deepStrictEqual(m.heads, ['H3.nx-bar.nx-name', 'H3.nx-bar.nx-name', 'H3.nx-bar.nx-name'], label + ': band headings');
+          assert.strictEqual(m.grp, 'H4.nx-grp', label + ': the deductions line is a smaller heading');
+          assert.strictEqual(m.bothSeen, false, label + ': one person working, so no "Both of you" name');
+        }
       });
       await asyncTest(`header band (${scheme} mode): nothing spills out of it at 1280, 1024, 768 and 390px; at most 96px tall at 1280px`, async () => {
         const rows = await bandCheck(scheme);
