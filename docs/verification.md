@@ -235,11 +235,12 @@ Run state on 2026-12-18: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3
 
 ## "Advanced" removed, the rest of <Y + 1>, the payroll contributions line (page only)
 
-State in the repo on 2026-12-18. Rules: `docs/spec.md` 20.8.12 (AR1 to AR8, RY1 to RY13, PL1 to PL3, PN1, PN2, NP23 to NP34) and section 13 PC1, PC2; choices: `docs/decisions.md` One-screen plan 27 to 36. The engine is unchanged; `tests/reference/` and `tests/diff/` are untouched.
+State in the repo on 2026-12-18. Rules: `docs/spec.md` 20.8.12 (AR1 to AR8, RY1 to RY13, PL1 to PL3, PN1, PN2, NP23 to NP34) and section 13 PC1 to PC4; choices: `docs/decisions.md` One-screen plan 27 to 36. The engine and the reference are unchanged; `tests/reference/test_ref.py` gains PC1 and PC2, `tests/diff/` gains PC3 and PC4 (`node tests/diff/run.js`: 322,748 of 322,748 households agree, every invariant holds).
 
 | Check | Result | Source |
 |---|---|---|
-| Stored payroll rates (PC1, PC2) | Form NJ-2450 line 3 columns A, B, C for 2025 and 2026 and the New York paid family leave and disability maximums for 2025 to 2027 recomputed from the stored rates in exact integer cents: all 12 match | `tests/vectors.test.js` |
+| Stored payroll rates (PC1, PC2) | Form NJ-2450 line 3 columns A, B, C for 2025 and 2026 and the New York paid family leave and disability maximums for 2025 to 2027 recomputed from the stored rates in exact integer cents: all 12 match in both builds (the reference adds 13 checks, 9,237 to 9,250 passed) | `tests/vectors.test.js`, `tests/reference/test_ref.py` |
+| Payroll caps and work state (PC3, PC4), both builds | each build with its own stored figures; the whole run, 322,748 households, 0 failures on either side: cap on every key of every return 322,748; at the cap with gross salary at or above the base, New York disability 188,755, paid family leave 117,298, New Jersey unemployment 101,429, disability 61,313, family leave 61,313; work state "NJ" 146,457, "NY" 199,843, "none" 94,660 | `tests/diff/report.md` section "Payroll contribution invariants" |
 | Kept entries (NP24) | every export fixture imports and exports to the bytes the page wrote before the change (`tests/ui-fixtures/export-bytes-before-advanced-removed.json`) | `tests/ui.test.js` |
 | Worked cases RY-A to RY-D (NP31) | every listed value, line, label, table cell and note through the page; RY-A also typed into the real page | `tests/ui.test.js`, `tests/e2e.test.js` |
 | Blank area (NP29), catch-up input (NP30), refusals (NP32), saved and exported (NP33), payroll line and notes (NP34), import line (NP25), not counted (NP26), notes (NP27), removed means gone (NP23) | all pass | `tests/ui.test.js` |
