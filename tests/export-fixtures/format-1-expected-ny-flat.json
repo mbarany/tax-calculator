@@ -90,9 +90,18 @@
                   "ny": 9975
                 },
                 "paychecks": 26,
+                "w4": {
+                  "status": "single",
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 0
+                },
+                "it2104": {
+                  "nyPercent": 100
+                },
                 "nyFlat": {
                   "on": true,
-                  "percent": 5.25,
                   "percentDecimals": 2,
                   "priorPreTax": 10000
                 }
@@ -136,18 +145,18 @@
                 0
               ],
               "fed": {
-                "status": "NO_PLAN",
+                "status": "BALANCED",
                 "reason": "NONE",
-                "route": "NONE",
-                "exactBlockedBy": "FORMS_MISSING",
-                "exactBlockedSpouse": 0,
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
                 "simpleBlockedBy": "PAY_CHANGED",
                 "tax": 36734,
-                "projected": null,
-                "balance": null,
-                "balanceAfter": null,
-                "tolerance": 0,
-                "readingGap": 0,
+                "projected": 36734,
+                "balance": 0,
+                "balanceAfter": 0,
+                "tolerance": 25,
+                "readingGap": 5,
                 "directPayment": 0,
                 "dueDate": null,
                 "people": [
@@ -170,9 +179,9 @@
                 "exactBlockedSpouse": null,
                 "simpleBlockedBy": null,
                 "tax": 11328,
-                "projected": 10474,
-                "balance": 854,
-                "balanceAfter": -4,
+                "projected": 10500,
+                "balance": 828,
+                "balanceAfter": -12,
                 "tolerance": 20,
                 "readingGap": 0,
                 "directPayment": 0,
@@ -181,24 +190,24 @@
                   {
                     "spouse": 0,
                     "line": "NY_FLAT_PERCENT",
-                    "share": 854,
+                    "share": 828,
                     "paychecks": 26,
                     "add": 0,
                     "current": null,
                     "write": null,
                     "flat": {
-                      "percentNow": 52500,
+                      "percentNow": null,
                       "decimals": 2,
                       "step": 100,
                       "priorWithheld": 997500,
-                      "priorBase": 19000000,
-                      "base": 19950000,
-                      "baseGap": 50000,
+                      "priorBase": null,
+                      "base": 20000000,
+                      "baseGap": 0,
                       "nowKnown": true,
-                      "takenOutNow": 1047375,
-                      "target": 1132775,
-                      "percentWrite": 56800,
-                      "takenOutAfter": 1133160
+                      "takenOutNow": 1050000,
+                      "target": 1132800,
+                      "percentWrite": 56700,
+                      "takenOutAfter": 1134000
                     }
                   }
                 ],
@@ -395,9 +404,7 @@
                 "paychecks": 26,
                 "nyFlat": {
                   "on": true,
-                  "percent": 5,
                   "percentDecimals": 2,
-                  "priorWithheld": 7200,
                   "priorPreTax": 0
                 }
               }
@@ -494,9 +501,9 @@
                 "exactBlockedSpouse": null,
                 "simpleBlockedBy": null,
                 "tax": 13569,
-                "projected": 11970,
-                "balance": 1599,
-                "balanceAfter": -14,
+                "projected": 4770,
+                "balance": 8799,
+                "balanceAfter": -6,
                 "tolerance": 15,
                 "readingGap": 0,
                 "directPayment": 0,
@@ -505,24 +512,24 @@
                   {
                     "spouse": 0,
                     "line": "NY_FLAT_PERCENT",
-                    "share": 1599,
+                    "share": 8799,
                     "paychecks": 26,
                     "add": 0,
                     "current": null,
                     "write": null,
                     "flat": {
-                      "percentNow": 50000,
+                      "percentNow": null,
                       "decimals": 2,
                       "step": 100,
-                      "priorWithheld": 720000,
-                      "priorBase": 14400000,
-                      "base": 14400000,
+                      "priorWithheld": null,
+                      "priorBase": null,
+                      "base": 15000000,
                       "baseGap": 0,
-                      "nowKnown": true,
-                      "takenOutNow": 720000,
+                      "nowKnown": false,
+                      "takenOutNow": null,
                       "target": 879900,
-                      "percentWrite": 61200,
-                      "takenOutAfter": 881280
+                      "percentWrite": 58700,
+                      "takenOutAfter": 880500
                     }
                   },
                   {

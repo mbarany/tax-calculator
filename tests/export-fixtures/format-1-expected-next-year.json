@@ -118,6 +118,18 @@
                 "priorWithheld": {
                   "fed": 10000,
                   "nj": 2600
+                },
+                "w4": {
+                  "status": "single",
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 0
+                },
+                "njw4": {
+                  "filingBox": 1,
+                  "line4": 0,
+                  "line5": 0
                 }
               }
             },
@@ -448,6 +460,19 @@
                   "fed": 22000,
                   "ny": 6800,
                   "nj": 1700
+                },
+                "w4": {
+                  "status": "joint",
+                  "step3": 2300,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 0
+                },
+                "it2104": {
+                  "status": "married",
+                  "line1": 0,
+                  "line3": 0,
+                  "nyPercent": 100
                 }
               }
             },
@@ -460,7 +485,19 @@
               "hsa": 0,
               "age55": false,
               "nextYear": {
-                "priorSalary": 70000
+                "priorSalary": 70000,
+                "w4": {
+                  "status": "joint",
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 0
+                },
+                "njw4": {
+                  "filingBox": 2,
+                  "line4": 0,
+                  "line5": 0
+                }
               }
             }
           ],

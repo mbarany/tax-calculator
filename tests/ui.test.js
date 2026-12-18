@@ -6283,7 +6283,7 @@ test('NP11 (20.8.11 OS1): nothing optional, no slider, no button and no form box
     const r = nextPage(f, { home: o.home, status: o.status });
     if (o.flat) { r.p.el('s0-pp-how-flat').checked = true; r.p.el('inputs').dispatch('change', r.p.el('s0-pp-how-flat')); }
     const p = r.p, label = JSON.stringify(o);
-    const view = ['nx-head', 'nx-result', 'nx-attn', 'nx-pay'].map(id => p.el(id).hidden ? '' : p.el(id).innerHTML).join(' ') + panelHtml(p, 'next').replace(/<details class="nx-details"[\s\S]*$/, '');
+    const view = ['nx-head', 'nx-result', 'nx-attn', 'nx-pay'].map(id => p.el(id).hidden ? '' : p.el(id).innerHTML).join(' ') + panelHtml(p, 'next').replace(/<details class="nx-fold nx-details"[\s\S]*$/, '');
     assert.ok(!/type="range"|id="nx-go"|data-nx-go|data-nx-step|Work it out for me/.test(view), label + ': no slider, no button');
     assert.ok(!/optional|provisional/i.test(ospWords(view)), label + ': no "optional" or "provisional" in view');
     const inView = [...view.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)].map(m => m[1]).filter(id => !/type="hidden"/.test(view.slice(view.indexOf('id="' + id + '"') - 120, view.indexOf('id="' + id + '"'))));
@@ -6385,7 +6385,7 @@ test('NP15 (OS13): the fixed percent sends on, two decimals and priorPreTax only
   const saved = p.ui.formFields();
   assert.deepStrictEqual([saved['s0-nx-flat-pct'], saved['s0-nx-flat-wh']], ['5.5', '2,900'], 'kept as saved');
   assert.ok(/"percent": 5.5/.test(p.ui.exportText('all', '2026-12-18')), 'written back to the export');
-  assert.ok(!ospWords(panelHtml(p, 'next').replace(/<details class="nx-details"[\s\S]*$/, '')).includes('5.5'), 'the saved percent is not shown');
+  assert.ok(!ospWords(panelHtml(p, 'next').replace(/<details class="nx-fold nx-details"[\s\S]*$/, '')).includes('5.5'), 'the saved percent is not shown');
   p.el('s0-pp-how-tables').checked = true; p.el('inputs').dispatch('change', p.el('s0-pp-how-tables'));
   assert.strictEqual(JSON.stringify(nextRead(p).nx.input), tablesInput, 'back on the tables: the same input as before the switch');
 });
