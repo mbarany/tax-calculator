@@ -149,7 +149,7 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 | NJ-WT | J2 | NJ Division of Taxation | NJ-WT employer withholding instructions | current | https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf | 08, 12, 20, 29, 31 | 2026-12-09, 2026-12-10, 2026-12-12 |
 | NJAC4.3 / NJAC4.15 |  | Cornell LII copy of statute or rule | N.J.A.C. 12:16-4.3 and 12:16-4.15 (Cornell LII) | current text | https://www.law.cornell.edu/regulations/new-jersey/N-J-A-C-12-16-4-3 | 12 | 2026-12-09 |
 | NJDOL-PR26 |  | NJ Dept. of Labor | Press release, new benefit rates and wage bases for 2026 (Dec 29, 2025) | 2026 | https://www.nj.gov/labor/lwdhome/press/2025/20251229_newbenefitrates2026.shtml | 02, 33 | 2026-12-09, 2026-12-14 |
-| NJDOL-RATES | NJRATE | NJ Dept. of Labor | Employer services rate information (UI, WF, TDI, FLI) | 2025, 2026 | https://www.nj.gov/labor/ea/employer-services/rate-info/ | 02, 20, 33 | 2026-12-09, 2026-12-10, 2026-12-14 |
+| NJDOL-RATES | NJRATE | NJ Dept. of Labor | Employer services rate information (UI, WF, TDI, FLI) | 2025, 2026, 2027 | https://www.nj.gov/labor/ea/employer-services/rate-info/ | 02, 20, 33, 34 | 2026-12-09, 2026-12-10, 2026-12-14, 2026-12-18 |
 | NJIT13 | NJ-IT13 | NJ Division of Taxation | "Exemptions and Deductions" web page, last updated 12/09/26 | current | https://www.nj.gov/treasury/taxation/njit13.shtml | 04, 11, 12 | 2026-12-09 |
 | NJIT14 |  | NJ Division of Taxation | Credit for taxes paid to other jurisdictions page | current | https://www.nj.gov/treasury/taxation/njit14.shtml | 06 | 2026-12-09 |
 | NJIT16 |  | NJ Division of Taxation | Excess UI/WF/SWF, DI, FLI contributions page | current | https://www.nj.gov/treasury/taxation/njit16.shtml | 02, 33 | 2026-12-09, 2026-12-14 |
@@ -315,7 +315,7 @@ Copies of these documents are not kept in the repo. Only the URL and the quoted 
 
 ## Tax year 2027 (research 34)
 
-Ids Y1 to Y60 are the ids of `docs/research/34-tax-year-2027-figures-and-forms.md` (section 1), cited as `R34 Yn` in the `PARAMS[2027]` comments of `src/engine.js`. All fetched on 2026-12-14; Y44 to Y60 in the file's round 2. Some are listed only to record that no 2027 edition was posted (Y15 to Y19, Y28, Y32, Y33); `docs/spec.md` 18.10 says which figures rest on each.
+Ids Y1 to Y63 are the ids of `docs/research/34-tax-year-2027-figures-and-forms.md` (section 1), cited as `R34 Yn` in the `PARAMS[2027]` comments of `src/engine.js`. All fetched on 2026-12-14; Y44 to Y60 in the file's round 2. Some are listed only to record that no 2027 edition was posted (Y15 to Y19, Y28, Y32, Y33); `docs/spec.md` 18.10 says which figures rest on each.
 
 | Id | Other ids | Issued by | Title | Tax year | URL | Research | Fetched |
 |---|---|---|---|---|---|---|---|
@@ -379,6 +379,9 @@ Ids Y1 to Y60 are the ids of `docs/research/34-tax-year-2027-figures-and-forms.m
 | Y58 |  | NJ Legislature | New Jersey Legislature, statutes in plain text (STATUTES-TEXT.zip, file STATUTES.TXT) | current text | https://pub.njleg.gov/statutes/STATUTES-TEXT.zip (directory https://pub.njleg.gov/statutes/) | 34 | 2026-12-14 |
 | Y59 |  | NJ Legislature | New Jersey Legislature bill history service, S3311 and A5121 (2026 session) | n/a | https://www.njleg.state.nj.us/api/billDetail/billHistory/S3311/2026<br>https://www.njleg.state.nj.us/api/billDetail/billHistory/A5121/2026 | 34 | 2026-12-14 |
 | Y60 |  | NY Senate (laws database) | nysenate.gov Tax Law 606 page, read through the page-to-text fetch tool (locator only, not quoted as law) | current | https://www.nysenate.gov/legislation/laws/TAX/606 | 34 | 2026-12-14 |
+| Y61 |  | NY Paid Family Leave | "2027 Updates" (2027 rate, maximum and average weekly wage) | 2027 | https://paidfamilyleave.ny.gov/2027 | 34 | 2026-12-18 |
+| Y62 |  | NY Dept. of Labor | Household Employers Guide for Unemployment Insurance (IA 318D): no employee unemployment contribution | current | https://forms.labor.ny.gov/UI/IA318D.pdf | 34 | 2026-12-18 |
+| Y63 |  | NJ Dept. of Labor | Employer handbook, disability and family leave (private plan cost) | current | https://nj.gov/labor/ea/help/employer_handbook/tdi-fli.shtml | 34 | 2026-12-18 |
 
 ## Employer withholding methods and form fields (research 35)
 
