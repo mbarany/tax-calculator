@@ -6740,6 +6740,8 @@
   function syncNxResult(input) {
     var nx = w4NextNow, ok = !!(nx && nx.available && nx.plan), share = $('w4-share-field');
     ['nx-result-panel', 'nx-details'].forEach(function (id) { var el = $(id); if (el) el.hidden = !ok; });
+    var ask = $('nx-ask');
+    if (ask && nx && !nx.available) ask.hidden = true;   // OS1 with 18.11 P5: a thrown next-year call leaves the heading and P5's sentence only
     if (share) share.hidden = !nxShareShown(input, nx);
     var res = $('nx-result');
     if (res && res.setAttribute) res.setAttribute('aria-busy', nxDeferred ? 'true' : 'false');
