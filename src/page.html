@@ -442,7 +442,7 @@
   .nx-inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 20px; margin-top: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
   @media (min-width: 940px) { .nx-inputs.nx-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nx-inputs .nx-both { grid-column: 1 / -1; } }
   .nx-name { margin: 0 0 2px; font-size: 0.95rem; }
-  .nx-rows { display: grid; grid-template-columns: auto auto 5.7em minmax(0, 1fr); align-items: center; gap: 2px 7px; font-size: 0.9rem; }
+  .nx-rows { display: grid; grid-template-columns: auto auto 6.2em minmax(0, 1fr); align-items: center; gap: 2px 7px; font-size: 0.9rem; }
   .nx-row { display: contents; }
   .nx-row .nx-l { color: var(--text); white-space: nowrap; font-weight: 400; margin: 0; }
   .nx-row .nx-l i { font-style: normal; color: var(--muted); }
@@ -457,10 +457,10 @@
   .nx-box > span { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 0.85rem; pointer-events: none; }
   .nx-chg { font-size: 0.74rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
   .nx-chg.up { color: var(--good); } .nx-chg.down { color: var(--warn); }
-  @media (min-width: 940px) { .nx-both .nx-rows { grid-template-columns: auto auto 5.6em minmax(0, auto) auto auto 5.6em minmax(0, 1fr); } }
+  @media (min-width: 940px) { .nx-both .nx-rows { grid-template-columns: auto auto 6.2em minmax(0, auto) auto auto 6.2em minmax(0, 1fr); } }
   .nx-both .nx-rows .nx-row-msg, .nx-both .nx-rows .nx-over { grid-column: 1 / -1; }
   @media (max-width: 599px) { .nx-row .nx-l { white-space: normal; } .nx-box, .nx-box input, .nx-rows input.nx-n { width: 84px; }
-    .nx-rows, .nx-both .nx-rows { grid-template-columns: minmax(0, 1fr) auto 5.3em; } .nx-note { grid-column: 1 / -1; margin: -4px 0 2px; font-size: 0.74rem; } .nx-note:empty { display: none; } }
+    .nx-rows, .nx-both .nx-rows { grid-template-columns: minmax(0, 1fr) auto 6.2em; } .nx-note { grid-column: 1 / -1; margin: -4px 0 2px; font-size: 0.74rem; } .nx-note:empty { display: none; } }
   .nx-answer { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 28px; }
   .nx-big-col { flex: 1 1 260px; }
   .nx-big { margin: 0; }
@@ -495,6 +495,7 @@
   .kv div { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; border-bottom: 1px dotted var(--line); }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86rem; user-select: all; cursor: copy; text-align: right; white-space: nowrap; }
+  @media (max-width: 599px) { .kv dd { white-space: normal; min-width: 0; } }   /* a long status word wraps at 360px instead of widening the page */
   .nx-seg { margin: 1px 0 3px; padding: 0; border: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
   .nx-seg > legend.nx-seg-q { float: left; max-width: calc(100% - 96px); padding: 0; font-size: 0.76rem; color: var(--muted); line-height: 1.25; }
   .nx-seg > legend.nx-seg-q:empty { display: none; }
@@ -2031,6 +2032,9 @@
   // ---------- New forms worked out by the page (docs/spec.md section 21) ----------
   // Boxes written by the button in this visit (21.4 B4). Not saved (21.8).
   var nxSuggested = {};
+  // 20.8.11 OS8: the boxes the routine wrote and the person has not changed since. They become B4's tags in "new" mode (OS12 (c)),
+  // and a separate IT-2104 status still in it is the routine's, which B1 empties.
+  var nxRoutineWrote = {};
   // 20.8.11 OS8: 'auto' (the routine fills the boxes by itself), 'new' (the person changed a box it filled) or 'current' (copied forms).
   function nxMode() { var m = val('nx-mode'); return m === 'new' || m === 'current' ? m : 'auto'; }
   // The forms are worked out by the page ("auto" or "new"): 21.6's result.
@@ -2104,7 +2108,7 @@
     flushSplit();   // separate returns: every dependent's claimant settled before Step 3 counts them (21.3.1 step 1)
     var input = gatherBaseInput(), wrote = {};
     setField('nx-mode', 'auto');
-    nxSuggested = {};
+    nxSuggested = {}; nxRoutineWrote = wrote;
     if (!w4NextParams(input) || !w4People(input).length) return;   // B8
     w4People(input).forEach(function (i) {
       var e = nxPlainEntries(input, i);
@@ -2128,7 +2132,7 @@
       var id = 's' + i + '-nx-other';
       if (!nxFieldShown(input, i, 'other')) return;
       var b = nxOtherFromWithheld(input, i);
-      if (b) { setField(id, b.answer); nxMarkValid(id); basis[id] = b; }
+      if (b) { setField(id, b.answer); nxMarkValid(id); basis[id] = b; wrote[id] = true; }
       else if (nxOtherBasis[id]) setField(id, '');
     });
     nxOtherBasis = basis;
@@ -2157,7 +2161,7 @@
           (rp[k] && rp[k].people || []).forEach(function (f) {
             if (f.write === null || f.write === undefined || !own(NX_LINE_KEY, f.line)) return;
             var id = 's' + f.spouse + '-nx-' + NX_LINE_KEY[f.line];
-            setField(id, formatMoneyInput(f.write / 100)); nxMarkValid(id); more = true;
+            setField(id, formatMoneyInput(f.write / 100)); nxMarkValid(id); wrote[id] = true; more = true;
           });
         });
       });
@@ -2200,8 +2204,8 @@
   // 21.4 B5: "Copy my current forms" empties every box the routine fills, the other-state answer only while the routine proved it.
   function nxClearForms() {
     var input = gatherBaseInput();
-    nxFillIds(input).concat(nxPctIds(input), nxOtherIds(input).filter(function (id) { return !!nxOtherBasis[id]; })).forEach(function (id) { setField(id, ''); nxMarkValid(id); });
-    nxSuggested = {}; nxOtherBasis = {}; nxStatusWrote = {};
+    nxFillIds(input).concat(nxPctIds(input), nxOtherIds(input).filter(function (id) { return !!nxOtherBasis[id] && !!nxRoutineWrote[id]; })).forEach(function (id) { setField(id, ''); nxMarkValid(id); });
+    nxSuggested = {}; nxOtherBasis = {}; nxStatusWrote = {}; nxRoutineWrote = {};
     setField('nx-mode', 'current');
     nxLastKey = null;
     var run = recalc();
@@ -2695,7 +2699,9 @@
     var m = val('nx-mode');
     if (m === 'new' || m === 'current' || m === 'auto') return;
     var X = gatherBaseInput();
-    setField('nx-mode', nxFillIds(X).concat(nxPctIds(X)).some(w4Filled) ? 'current' : 'auto');
+    // The separate IT-2104 status is the person's pick, saved in "auto" too (nxSaveRules), so it alone does not mean copied forms.
+    var copied = nxFillIds(X).concat(nxPctIds(X)).filter(function (id) { return !(isSeparate(X) && /-nx-it-status$/.test(id)); });
+    setField('nx-mode', copied.some(w4Filled) ? 'current' : 'auto');
   }
   // A year has data once any amount or count is entered, a box is ticked, or a choice differs from its default.
   function fieldsHaveData(f) {
@@ -2805,7 +2811,7 @@
     COUNT_GROUPS.forEach(function (g) { setField(g.id, typeof f[g.id] === 'string' ? String(parseCount(f[g.id])) : '0'); });
     CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
     W4_TEXT_IDS.forEach(function (id) { setField(id, typeof f[id] === 'string' ? f[id].slice(0, 12) : ''); });
-    nxSuggested = {}; nxOtherBasis = {}; nxStatusWrote = {};   // 21.8: the tags are not saved
+    nxSuggested = {}; nxOtherBasis = {}; nxStatusWrote = {}; nxRoutineWrote = {};   // 21.8: the tags are not saved
     nxDefShown = {}; nxLastKey = null;
     nxResolveMode();
     syncW4ShareChoice();
@@ -6170,17 +6176,20 @@
     if (i !== null && t.exactBlockedBy === 'FORMS_MISSING' && !nxFormName(nx.input, e.k, i)) field = 's' + i + '-pp-oq-yes';
     if (i !== null && t.exactBlockedBy === 'FORMS_MISSING' && /pick the status/.test(text)) field = 's' + i + '-pp-itst-single';
     text = text.replace('Press Clear to plan from your current forms instead.', 'Choose "Copy my current forms" under "Advanced" to plan from your current forms instead.')
-      .replace(/"Your forms" below/g, '"Your forms" under "Advanced"');
+      .replace(/under "Your forms" below/g, 'under "Advanced"').replace(/"Your forms" below/g, '"Your forms" under "Advanced"');
     return field ? '<a href="#" data-goto="' + field + '">' + escapeHtml(text) + '</a>' : escapeHtml(text);
   }
   function nxFillHtml(nx, Y, off) {
-    var plan = nx.plan, x = nx.input, items = off && off.length ? off.map(function (e) { return nxFillItem(nx, e, nxNewBlockedText(nx, e)); })
+    // One line per box: S11's paycheck line (with the year) replaces R10's for the same person.
+    var asked = nxPaycheckLines(nx).map(function (line) { return /your spouse/.test(line) ? 1 : 0; }), isNew = !!(off && off.length);
+    off = (off || []).filter(function (e) { return !(e.t.exactBlockedBy === 'PAYCHECKS_MISSING' && asked.indexOf(e.t.exactBlockedSpouse) >= 0); });
+    var plan = nx.plan, x = nx.input, items = isNew ? off.map(function (e) { return nxFillItem(nx, e, nxNewBlockedText(nx, e)); })
       : nxTaxes(plan).filter(function (e) { return e.t.status === 'NO_PLAN'; }).map(function (e) { return nxFillItem(nx, e, nxBlockedText(nx, e, Y)); });
     nxPaycheckLines(nx).forEach(function (line) {
       var i = /your spouse/.test(line) ? 1 : 0;
       items.push('<a href="#" data-goto="s' + (isOnePerson(x) ? 0 : i) + '-nx-paychecks">' + escapeHtml(line) + '</a>');
     });
-    return '<p class="nx-headline" id="nx-headline" data-kind="' + (off && off.length ? 'NEW_INCOMPLETE' : 'INCOMPLETE') + '">To see your plan for ' + nx.year + ', fill in:</p>' +
+    return '<p class="nx-headline" id="nx-headline" data-kind="' + (isNew ? 'NEW_INCOMPLETE' : 'INCOMPLETE') + '">To see your plan for ' + nx.year + ', fill in:</p>' +
       nxList('nx-list', 'nx-fill', nxUnique(items));
   }
   // OS4, OS9, OS9a: the answer, or the fill-in list.
@@ -6500,7 +6509,9 @@
   // R13: where an other-state answer the button filled came from, while it still carries its tag.
   function nxOtherBasisText(input, i) {
     var id = 's' + i + '-nx-other', b = nxOtherBasis[id];
-    if (!b || !nxSuggested[id] || nxText(id) !== b.answer) return '';
+    // 20.8.11 OS6 (c): the routine's answer carries no tag in "auto" mode (nor after an edit elsewhere makes it "new"); its basis is listed
+    // while the box holds the routine's answer.
+    if (!b || (!nxSuggested[id] && nxMode() === 'current') || nxText(id) !== b.answer) return '';
     var nj = b.taxes[0] === 'nj', head = (nj ? 'New Jersey' : 'New York') + ' tax taken out by ' + nxPersons(input, i) + ' ' + (nj ? 'New York' : 'New Jersey') + ' employer: ';
     if (b.answer === 'no') return head + 'none, from the $0 you entered' + (b.taxes.length > 1 ? ' for ' + b.taxes.map(function (k) { return W4_TAX_NAMES[k]; }).join(' and ') : '') + ' under Tax already taken out.';
     var name = W4_TAX_NAMES[b.j];
@@ -6585,7 +6596,7 @@
     ];
     var notes = (attn && attn.length > 1 ? attn.map(function (a) { return a.text; }) : []).concat(nxNoteLines(input, nx));
     return (notes.length ? '<h3>Notes on this plan</h3>' + nxList('nx-lines', 'nx-lines', nxUnique(notes).map(escapeHtml)) : '') + '<h3>How this was figured</h3>' + nxList('', 'nx-how', how) +
-      (items.length ? '<h3>Not yet published for ' + Y1 + '</h3>' + nxList('', 'nx-more-provisional', items.map(function (s) { return escapeHtml(String(s)); })) +
+      (items.length ? '<h3>Not yet published for ' + Y1 + ' (provisional)</h3>' + nxList('', 'nx-more-provisional', items.map(function (s) { return escapeHtml(String(s)); })) +
         '<p>These use the ' + input.year + ' amounts until the ' + Y1 + ' ones are published.</p>' : '') +
       '<h3>What this plan does not cover</h3>' + nxList('', 'nx-not-covered', notCovered);
   }
@@ -6955,7 +6966,7 @@
     if (!t.checked) return true;
     var i = m[1];
     if (m[2] === 'how') setChecked('s' + i + '-nx-flat', m[3] === 'flat');
-    if (m[2] === 'itst') { setField('s' + i + '-nx-it-status', m[3]); delete nxStatusWrote['s' + i + '-nx-it-status']; }
+    if (m[2] === 'itst') { setField('s' + i + '-nx-it-status', m[3]); delete nxStatusWrote['s' + i + '-nx-it-status']; delete nxRoutineWrote['s' + i + '-nx-it-status']; delete nxSuggested['s' + i + '-nx-it-status']; }
     if (m[2] === 'oq') setField('s' + i + '-nx-other', m[3]);
     nxRecalcNow();
     return true;
@@ -6967,9 +6978,11 @@
     if (t && t.id === 'year') { switchYear(Number(t.value)); return; }
     if (t && t.id === 'donations-range') { onDonationSlider(e, t); return; }
     if (t && (t.name === 'nx-how' || /^s[01]-pp-/.test(t.id || ''))) { if (e.type === 'change' || t.type === 'radio') onNxControl(t); return; }
+    // OS8: an edit under "Advanced" leaves "auto"; the boxes the routine wrote keep B4's tag in "new" mode (OS12 (c)).
+    if (t && isNxFormId(t.id) && nxMode() === 'auto') { setField('nx-mode', 'new'); nxLastKey = null; nxSuggested = Object.assign({}, nxRoutineWrote); }
     if (t && t.id && own(nxSuggested, t.id)) delete nxSuggested[t.id];   // 21.2 F3: an edit keeps the mode and drops that box's tag
     if (t && t.id && own(nxStatusWrote, t.id)) delete nxStatusWrote[t.id];   // a typed status is the person's own
-    if (t && isNxFormId(t.id) && nxMode() === 'auto') { setField('nx-mode', 'new'); nxLastKey = null; }   // OS8: an edit under "Advanced" leaves "auto"
+    if (t && t.id) delete nxRoutineWrote[t.id];
     if (t && t.classList && t.classList.contains('money-input')) {
       t.setAttribute('aria-invalid', isMoneyText(t.value) ? 'false' : 'true');
     }

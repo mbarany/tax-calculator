@@ -65,6 +65,10 @@ Three gaps the built page showed. (1) A couple with a New York job and a New Jer
 
 OS10 delays the routine and the plan while typing. This year's entries are saved at once (only the next-year call waits), so a reload right after typing loses nothing.
 
+### 2026-12-18: One-screen plan 22. Which entries make a saved year load as "current"
+
+A saved year with no `formsMode` loads as "current" when a box "Copy my current forms" empties holds an entry (OS8). The Form IT-2104 status a person picks in their New York State payroll group at married filing separately (OS6 (b)) is an answer the routine asks for, not a copied form, so it does not count; without this a saved "auto" year at married filing separately came back as "current". R12's "press again" line is gone: the routine reruns by itself in "auto" mode, and in "new" mode the plan's `write` is listed (R6).
+
 ## 2026-12-18: One-screen plan
 
 Owner, after picking "A fixed percent of pay" and seeing empty Form IT-2104 boxes, an optional "Percent taken out in 2026" box and no percent for 2027: the step is "still way too long"; show only the summary of what comes back or is owed, the fields his employer's payroll setup asks for, and the rest in a concise fold; nothing optional, nothing that other screens already hold. Then: pay and donations as tight boxes with a ± percent, a per-paycheck box for health plans, and the health FSA and HSA in view with the new maximums. His payroll's New York screen has Filing Status, Exemption 1, Amount Type (Flat Percentage), Amount $ and Percentage % with two decimals. Rules: `docs/spec.md` 20.8.11 (OS1 to OS19, NP11 to NP21). Page only, no engine change. The owner reviews a mock before it is built, so these rules may change after that review.
