@@ -661,6 +661,7 @@ function main() {
   const NXI = nextInvariants(scen, eng, ref);
   const NPI = npInvariants(scen, eng, ref);
   const FPI = fpInvariants(scen, eng, ref, NPI.nf6);
+  const PCI = pcInvariants(scen, eng, ref);
   const PCS = paycheckSection();
   const NPS = npSection(scen, eng, ref, mism);
   const FPS = fpSection(scen, eng, ref, mism, FPI);
@@ -678,7 +679,7 @@ function main() {
       smallest: { id: g.smallest.id, label: g.smallest.label, input: g.smallest.input, engine: g.smallest.engine, reference: g.smallest.reference } })),
     mismatches: mism, invariants: INV.json, statusInvariants: FSI.json, homeInvariants: HI.json, planInvariants: PI.json,
     socialSecurityInvariants: SSI.json, nextYearInvariants: NXI.json, nextYearPlanInvariants: NPI.json,
-    flatPercentInvariants: FPI.json, newForms: NF.json
+    flatPercentInvariants: FPI.json, newForms: NF.json, payrollInvariants: PCI.json
   }, null, 1));
 
   const L = [];
@@ -873,6 +874,7 @@ function main() {
   L.push(...FPS.md);
   L.push(...NF.md);
   L.push(...PCS.md);
+  L.push(...PCI.md);
   L.push('## Extra Social Security invariants (docs/spec.md section 17.7; engine and reference)', '');
   L.push(...SSI.md, '');
   L.push('## New York home invariants (docs/spec.md section 13, home invariants; engine and reference)', '');
@@ -3393,6 +3395,107 @@ function nfEngineParam(p) {
 function nfParamRows() {
   const refR = referenceResults(NF_PARAMS.map(x => x.ref), 'reference parameters');
   return NF_PARAMS.map((x, k) => { const e = nfEngineParam(x.path), r = refR[k]; return { path: x.path, e, r, ok: util.isDeepStrictEqual(e, r) }; });
+}
+
+// ---------------------------------------------------------------- payroll contributions (spec section 13 PC3, PC4)
+// Each build's own stored figures: the engine's PARAMS[year].payroll, the reference's PARAMS[year] or COMMON (read
+// live through ref_runner.py, also when assembling: they are data, not results). [engine name, reference name, common].
+const PC_FIGURES = [['nyPflRate', 'ny_pfl_rate'], ['nyPflMax', 'ny_pfl_max'], ['nyDblRate', 'ny_dbl_rate', true],
+  ['nyDblAnnualMax', 'ny_dbl_max', true], ['njUiRate', 'nj_ui_rate', true], ['njWfRate', 'nj_wf_rate', true],
+  ['njUiBase', 'nj_ui_base'], ['njTdiRate', 'nj_tdi_rate'], ['njFliRate', 'nj_fli_rate'], ['njTdiFliBase', 'nj_tdi_fli_base']];
+const PC_PAY = ['ss', 'medicare', 'ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'];
+// An exact decimal (number or string) times 10^d as a BigInt; null when it is not one or has more than d decimals.
+function pcScaled(x, d) {
+  const s = typeof x === 'number' && Number.isFinite(x) ? String(x) : typeof x === 'string' ? x : null;
+  const m = s && s.match(/^(\d+)(?:\.(\d+))?$/);
+  if (!m) return null;
+  const f = (m[2] || '').replace(/0+$/, '');
+  return f.length > d ? null : BigInt(m[1] + f.padEnd(d, '0'));
+}
+// One build's caps for a year: whole dollars by PC3, and the exact thresholds at which each equals its cap.
+function pcCaps(get) {
+  const ppm = k => pcScaled(get(k), 6), c = k => pcScaled(get(k), 2), bad = [];
+  const F = {};
+  for (const [k] of PC_FIGURES) { F[k] = /Rate$/.test(k) ? ppm(k) : c(k); if (F[k] === null) bad.push(`${k} = ${JSON.stringify(get(k))}`); }
+  if (bad.length) return { bad };
+  const cents = (rate, amt) => (rate * amt + 500000n) / 1000000n, dollars = x => Number((x + 50n) / 100n);
+  return {
+    cap: { ny_sdi: dollars(F.nyDblAnnualMax), ny_pfl: dollars(F.nyPflMax),
+      nj_ui: dollars(cents(F.njUiRate, F.njUiBase) + cents(F.njWfRate, F.njUiBase)),
+      nj_tdi: dollars(cents(F.njTdiRate, F.njTdiFliBase)), nj_fli: dollars(cents(F.njFliRate, F.njTdiFliBase)) },
+    // salary in cents S at or above the base: S x rate >= max (New York), S >= base (New Jersey)
+    full: { ny_sdi: S => S * F.nyDblRate >= F.nyDblAnnualMax * 1000000n, ny_pfl: S => S * F.nyPflRate >= F.nyPflMax * 1000000n,
+      nj_ui: S => S >= F.njUiBase, nj_tdi: S => S >= F.njTdiFliBase, nj_fli: S => S >= F.njTdiFliBase }
+  };
+}
+function pcInvariants(scen, eng, ref) {
+  const years = [...new Set(scen.map(s => s.input.year))].filter(y => Number.isInteger(y) && E.PARAMS[y]).sort();
+  const refIn = years.flatMap(y => PC_FIGURES.map(([, rk, common]) => (common ? { __common__: rk } : { __params__: [y, rk] })));
+  const refOut = refIn.length ? runReference(refIn, 'payroll figures') : [];
+  const caps = { engine: {}, reference: {} };
+  years.forEach((y, j) => {
+    caps.engine[y] = pcCaps(k => { const p = E.PARAMS[y].payroll; return p && hasOwn(p, k) ? p[k] : undefined; });
+    caps.reference[y] = pcCaps(k => { const x = refOut[j * PC_FIGURES.length + PC_FIGURES.findIndex(f => f[0] === k)]; return x && !x.missing ? x.value : undefined; });
+  });
+  const C = {};      // kind -> { n, engine: [ids], reference: [ids] }
+  const count = (kind, id, side, ok) => {
+    const o = C[kind] = C[kind] || { n: new Set(), engine: [], reference: [] };
+    o.n.add(id);
+    if (!ok && o[side][o[side].length - 1] !== id) o[side].push(id);
+  };
+  scen.forEach((s, i) => {
+    const st = statusOf(s.input), sp = spousesOf(s.input);
+    for (const [x, side] of [[eng[i], 'engine'], [ref[i], 'reference']]) {
+      if (!x || x.error || !x.values) continue;
+      const cp = caps[side][s.input.year];
+      if (!cp || cp.bad) continue;
+      const views = [{ v: x.values, people: st === 'single' || st === 'hoh' ? [0] : [0, 1] }];
+      if (st === 'separate' && Array.isArray(x.returns)) x.returns.forEach((r, k) => views.push({ v: (r && r.values) || {}, people: [k] }));
+      for (const { v, people } of views) {
+        for (const suf of ['a', 'b']) for (const k of Object.keys(cp.cap)) count('PC3 cap', s.id, side, typeof v[`${k}_${suf}`] === 'number' && v[`${k}_${suf}`] <= cp.cap[k]);
+        for (const j of people) {
+          const p = sp[j], suf = 'ab'[j];
+          if (!p || typeof p !== 'object') continue;
+          const S = typeof p.salary === 'number' && p.salary >= 0 ? pcScaled(p.salary, 2) : null;
+          if (S !== null) {
+            for (const k of Object.keys(cp.cap)) {
+              if (p.workState !== (k.startsWith('ny_') ? 'NY' : 'NJ') || !cp.full[k](S)) continue;
+              count(`PC3 at the cap ${k}`, s.id, side, v[`${k}_${suf}`] === cp.cap[k]);
+            }
+          }
+          const zero = p.workState === 'NJ' ? ['ny_sdi', 'ny_pfl'] : p.workState === 'NY' ? ['nj_ui', 'nj_tdi', 'nj_fli'] : p.workState === 'none' ? PC_PAY : null;
+          if (zero) count(`PC4 ${p.workState}`, s.id, side, zero.every(k => v[`${k}_${suf}`] === 0));
+        }
+      }
+    }
+  });
+  const md = [], json = { figures: {}, kinds: {} };
+  const figBad = [];
+  years.forEach(y => ['engine', 'reference'].forEach(side => {
+    const cp = caps[side][y];
+    json.figures[`${side} ${y}`] = cp.bad ? { bad: cp.bad } : cp.cap;
+    if (cp.bad) figBad.push(`${side} ${y}: ${cp.bad.join(', ')}`);
+  }));
+  gateNote('payroll contribution figures (PC3)', figBad.filter(b => b.startsWith('engine')).length, figBad.filter(b => b.startsWith('reference')).length);
+  md.push('## Payroll contribution invariants (docs/spec.md section 13 PC3 and PC4; engine and reference)', '');
+  md.push('Every household of the run, every return (household values, and each separate return), each build with its own stored figures in exact integer cents. PC3 cap: every `ny_sdi`, `ny_pfl`, `nj_ui`, `nj_tdi`, `nj_fli` key (`_a` and `_b`) at most its cap. PC3 at the cap: a person on the return working in that state with gross salary (a number with at most two decimals) at or above the base has exactly the cap. PC4: work state "NJ" has no New York key, "NY" no New Jersey key, "none" every payroll key 0.', '');
+  md.push('| Year | Build | `ny_sdi` | `ny_pfl` | `nj_ui` | `nj_tdi` | `nj_fli` |', '|---|---|---|---|---|---|---|');
+  years.forEach(y => ['engine', 'reference'].forEach(side => {
+    const cp = caps[side][y];
+    md.push(cp.bad ? `| ${y} | ${side} | missing or not exact: ${cp.bad.join(', ')} | | | | |` : `| ${y} | ${side} | ${Object.values(cp.cap).join(' | ')} |`);
+  }));
+  md.push('', '| Invariant | Households | Engine fails | Reference fails |', '|---|---|---|---|');
+  const kinds = Object.keys(C).sort();
+  kinds.forEach(k => {
+    const o = C[k], f = l => (l.length ? `${l.length} (first #${l.slice(0, 5).join(', #')})` : '0');
+    md.push(`| ${k} | ${o.n.size} | ${f(o.engine)} | ${f(o.reference)} |`);
+    json.kinds[k] = { households: o.n.size, engine: o.engine.slice(0, 50), reference: o.reference.slice(0, 50) };
+    gateNote(`payroll contribution invariant ${k}`, o.engine.length, o.reference.length);
+  });
+  if (!kinds.length) md.push('| (no household reached) | 0 | 0 | 0 |');
+  md.push('');
+  console.log(`payroll invariants: ${kinds.map(k => `${k} ${C[k].n.size} (fails engine ${C[k].engine.length}, reference ${C[k].reference.length})`).join('; ')}`);
+  return { md, json };
 }
 const npWorkingIn = (inp, j) => { const sp = spousesOf(inp)[j]; return !!sp && (sp.workState === 'NY' || sp.workState === 'NJ'); };
 const nnW4Step3Of = inp => spousesOf(inp).map(sp => (sp && sp.nextYear && sp.nextYear.w4 ? sp.nextYear.w4.step3 : null));

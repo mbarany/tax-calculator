@@ -29,6 +29,50 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-18: "Advanced" removed, the rest of the plan year, payroll contributions
+
+Owner, 2026-12-18: "I think we can remove everything under the 'advanced' section as it does not serve any purpose." Then: "create a new 'advanced' area where you can enter tax taken so far and how many paychecks remain. keep it very simple", for the plan year ("2027"). Earlier the same day: "I'm trying to make this extremely simple and easy to read", "I don't want anything optional", "don't give me too many details". Rules: `docs/spec.md` 20.8.12 (AR1 to AR8, N1 to N4, RY1 to RY13, PL1 to PL3, PN1, PN2, NP23 to NP34) and section 13 PC1 to PC4. Page only; no engine change.
+
+### 2026-12-18: One-screen plan 27. Everything under "Advanced" goes
+
+The forms choice, "Your forms", "Who takes the extra", "Show every box", "Compare with <Y>" (section 23), the notes, "How this was figured", the provisional list, "What this plan does not cover" and the attention line under the answer are removed. With the page always working out the forms itself (One-screen plan 3), "Copy my current forms" and hand edits only led away from the plan the page shows; the attention line had no item left once no form box exists (20.8.12 A4). Four notes that change what a person does stay in "Details" as plain lines (N1 to N4); the rest restated how the page works.
+
+### 2026-12-18: One-screen plan 28. Old entries are kept, written back by the old rule
+
+Saved data and files hold copied or edited forms, `formsMode` and the share. Hard rule 9 forbids dropping them, so they load, are kept and are written back, never shown or sent (AR2), like the pay stub entries of 2026-12-16. They are written back by exactly the rule the page used before (a year that loads as "auto" writes none), so every existing file and saved year exports to the same bytes. An other-state answer the page proves from this year's tax is kept as read in a year with kept forms, because the earlier page wrote it as read in that mode.
+
+### 2026-12-18: One-screen plan 29. A couple's extra always splits by pay
+
+"Who takes the extra" went with "Advanced" (draft open point 3, owner's answer: "the split between two people is always by pay"). The next-year input never carries `withholdingPlan`; a saved share is a kept entry.
+
+### 2026-12-18: One-screen plan 30. The import review says when entries are kept but unused
+
+Draft open point 4, owner's answer: one plain line per year on the import review (AR5), so a person whose file held copied forms sees why the numbers are the page's own.
+
+### 2026-12-18: One-screen plan 31. A tax the page cannot plan shows as "not counted"
+
+Draft open point 2, owner's answer: a New York employer that takes New Jersey tax out (or the reverse) and Yonkers pay below the last Method 7 line were reachable only through "Copy my current forms". Now that it is gone, such a tax shows "not counted" in the table with one line under the big answer, as an unanswered other-state question already does (OS9a), and the answer for the other taxes still shows (AR8).
+
+### 2026-12-18: One-screen plan 32. The new "Advanced" is about the plan year
+
+Draft open point 1, owner's answer "2027": the area re-plans partway through <Y + 1>. Per person it asks the paychecks left and, per tax the employer must take out, the income tax taken out so far; the answer counts both and the payroll list shows the change lines for the remaining paychecks (RY1 to RY9). It sits as the last line inside "Details", closed, with only its boxes: the owner asked for an area that is "very simple", and inside "Details" the step does not grow when it is closed. Its entries are new export fields (`nextYear.paychecksLeft`, `nextYear.takenOutSoFar.*`): the old `paystub` fields mean the rest of the selected year and keep that meaning.
+
+### 2026-12-18: One-screen plan 33. No engine change for the rest of the year
+
+Draft open point 5, owner's answer: no engine change. The page works out each remaining paycheck's amount with the section 19 functions (as section 23 did) and checks itself on every run against the engine's projection (RY4); where section 3 would reduce a pre-tax amount, or the check fails, the area says plainly that it cannot work out the rest of the year, never a number. A Form W-4 Step 3 decrease is never shown (no source for one on a <Y + 1> form, 20.5.7); an amount taken out above what is needed lowers only the extra lines, as Helper 4 does.
+
+### 2026-12-18: One-screen plan 34. Payroll contributions: one line, two notes, two data checks
+
+From the audit of 2026-12-18 (`payroll-contributions-audit` in the owner's workspace): every rate, wage base and maximum for 2025 to 2027 matches the official text, and New York takes no unemployment contribution from an employee. Built: one plain line in "How the <Y + 1> tax adds up" with next year's disability, family leave and (with a New Jersey worker) unemployment contributions, hidden at 0 (the owner asked for one line, not the audit's table); two notes under "Paycheck taxes" (New York unemployment is paid by the employer; New Jersey's extra from two employers comes back on the New Jersey return); and vectors tying the stored rates to the printed maxima (PC1, PC2). PC3 and PC4 are written in section 13 for the comparison harness and the reference build, whose workers read only the spec. Not built (the audit's questions 1 to 4, no ruling): the Form NJ-2450 refund (the owner's 2026-12-14 choice SS 2 stands), paid family leave per New York employer, typed contribution amounts, and benefits received as income.
+
+### 2026-12-18: One-screen plan 35. Worked cases confirmed with the page's routine
+
+The draft's cases RY-A to RY-D emulated the routine for New Jersey homes without dependents. Run again with the page's own routine in the fake DOM and the engine's `withholdingPlan`: every listed entry (Step 4(c) $1, $257 and $254; line 3 $22 and $21; 4.77%) and every section 16 figure matched; no number changed.
+
+### 2026-12-18: One-screen plan 36. The question columns go side by side from 940 px
+
+OS3 said the two people's columns sit side by side from 700 px wide; the page (`src/page.html`, `.nx-inputs.nx-pair` at `min-width: 940px`) and its layout tests use 940 px. The spec now says what the page does; the payroll groups still go three to a line from 700 px (OS5).
+
 ## 2026-12-18: One-screen plan, Preview 3
 
 The owner approved the mock "Preview 3" (`.claude/output/tax-calc/simpler-plan-step-mock.html`) and said "build it out": "I'm trying to make this extremely simple and easy to read", "I don't want anything optional", "I only want to see the fields that I need to fill out in my withholdings, in my employer's payroll configuration", "remove the 'provisional' tag". The rules of `docs/spec.md` 20.8.11 were written before the mock and now follow it (rows marked "(Preview 3)").

@@ -42,7 +42,14 @@ def read_params(path):
     return {"value": x}
 
 
+def read_common(key):
+    """A value of ref.COMMON (the reference's figures shared by every year), as read_params shapes it."""
+    return {"value": ref.COMMON[key]} if key in ref.COMMON else {"missing": True}
+
+
 def run_one(inp):
+    if isinstance(inp, dict) and "__common__" in inp:
+        return read_common(inp["__common__"])
     if isinstance(inp, dict) and "__paycheck__" in inp:
         return {"value": PAYCHECK[inp["__paycheck__"]](inp["args"])}
     if isinstance(inp, dict) and "__params__" in inp:

@@ -6262,6 +6262,37 @@ for _k in (0, 1):
           nf_run(_y)["nextYearPlan"]["returns"][_k] == _r["nextYearPlan"]["returns"][_k], True)
     nf_bounds("separate return %d" % _k, _r["nextYearPlan"]["returns"][_k]["ny"])
 
+# Spec section 13 PC1 and PC2: the stored payroll rates tie to the printed yearly maximums, in exact integer cents
+# (a rate is an integer over 1,000,000; cents = floor((rate_ppm x amount_cents + 500,000) / 1,000,000)).
+def _pc_ppm(rate):
+    x = D(str(rate)) * 1000000
+    assert x == x.to_integral_value(), rate
+    return int(x)
+
+
+def _pc_cents(rate, dollars):
+    c = D(str(dollars)) * 100
+    assert c == c.to_integral_value(), dollars
+    return (_pc_ppm(rate) * int(c) + 500000) // 1000000
+
+
+# PC1: Form NJ-2450 line 3 columns A, B, C (research/02 section 3, research/33 E29, E34, E35); no 2027 form yet
+for _y, (_a, _b, _c) in ((2025, (18402, 38042, 54582)), (2026, (19040, 32509, 39353))):
+    _p = ref.PARAMS[_y]
+    check("PC1 %d NJ-2450 column A, UI + WF on the base" % _y,
+          _pc_cents(ref.COMMON["nj_ui_rate"], _p["nj_ui_base"]) + _pc_cents(ref.COMMON["nj_wf_rate"], _p["nj_ui_base"]), _a)
+    check("PC1 %d NJ-2450 column B, disability on the base" % _y, _pc_cents(_p["nj_tdi_rate"], _p["nj_tdi_fli_base"]), _b)
+    check("PC1 %d NJ-2450 column C, family leave on the base" % _y, _pc_cents(_p["nj_fli_rate"], _p["nj_tdi_fli_base"]), _c)
+# PC2: NY paid family leave maximum = rate x NYSAWW x 52 (research/02 section 4, research/34 Y35, Y36, Y61);
+# NY disability maximum = 52 weeks x 0.60 (WCL 209, research/34 Y25). Every year the reference has.
+_PC2_AWW = {2025: D("1757.19"), 2026: D("1833.63"), 2027: D("1922.25")}
+check("PC2 the reference's years are the years with an average weekly wage", sorted(ref.PARAMS) == sorted(_PC2_AWW), True)
+for _y in sorted(ref.PARAMS):
+    _p = ref.PARAMS[_y]
+    check("PC2 %d nyPflMax = cents(nyPflRate x AWW x 52)" % _y,
+          int(D(str(_p["ny_pfl_max"])) * 100), _pc_cents(_p["ny_pfl_rate"], _PC2_AWW[_y] * 52))
+    check("PC2 %d nyDblAnnualMax = 52 x 0.60" % _y, int(D(str(ref.COMMON["ny_dbl_max"])) * 100), 52 * 60)
+
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
     print("FAIL  " + f)

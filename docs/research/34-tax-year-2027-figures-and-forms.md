@@ -559,3 +559,16 @@ Y58 header: "NEW JERSEY GENERAL AND PERMANENT STATUTES (UPDATED THROUGH P.L.2026
 22. withholding nySafeHarbourPercent, nyNoPenaltyBelowPerTax: 90, 300.
 23. withholding nyLastDueDate: no 2027 value; the 2026 date does not carry.
 24. withholding njSafeHarbourPercent, njNoPenaltyBelow: 80, 400.
+
+## 10. Round 3 (2026-12-18): payroll contribution checks
+
+Fetched 2026-12-18 for the payroll contributions audit (`docs/spec.md` 20.8.12 part C and section 13 PC1 to PC4). Two pages refused curl and were read through the page-to-text fetch tool.
+
+| Id | Document | URL | Quote |
+|---|---|---|---|
+| Y61 | NY Paid Family Leave, "2027 Updates" (fetch tool) | https://paidfamilyleave.ny.gov/2027 | "For 2027, employees will contribute 0.452% of their gross wages per pay period" ... "with a maximum annual contribution of $451.81." "The maximum employee contribution for each covered employer in 2027 is $451.81." "For 2027, the NYSAWW is $1,922.25" |
+| Y62 | NY Department of Labor, Household Employers Guide for Unemployment Insurance (IA 318D) | https://forms.labor.ny.gov/UI/IA318D.pdf | "No Deductions from the Employee's Pay The law forbids you to deduct any part of your Unemployment Insurance contribution from an employee's pay." |
+| Y63 | NJ Department of Labor, employer handbook, disability and family leave (fetch tool) | https://nj.gov/labor/ea/help/employer_handbook/tdi-fli.shtml | "The cost to the worker for the private plan cannot be more than it would be under State Plan." |
+
+Check of Y61: 1,922.25 x 52 = 99,957.00; x 0.00452 = 451.81 (the stored `nyPflMax`). The NJ Department of Labor rate page (NJDOL-RATES, re-read the same day) lists "0.003825 0.0024 0.000425 0.0024 January 1, 2027 to December 31, 2027" and the wage bases "$46,400" and "$177,100", as Y37.
+
