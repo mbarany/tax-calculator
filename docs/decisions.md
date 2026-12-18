@@ -29,6 +29,34 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-18: One-screen plan, Preview 3
+
+The owner approved the mock "Preview 3" (`.claude/output/tax-calc/simpler-plan-step-mock.html`) and said "build it out": "I'm trying to make this extremely simple and easy to read", "I don't want anything optional", "I only want to see the fields that I need to fill out in my withholdings, in my employer's payroll configuration", "remove the 'provisional' tag". The rules of `docs/spec.md` 20.8.11 were written before the mock and now follow it (rows marked "(Preview 3)").
+
+### 2026-12-18: One-screen plan 14. Every next-year amount in view, grouped as deductions from pay
+
+The mock shows, per person, "Pay, a year" and "Paychecks, a year", then "Deductions from your pay in <Y + 1>" with 401(k), health plans per paycheck, health FSA and HSA, and under "Both of you" donations and the dependent care FSA, each prefilled with this year's entry, with its ± tag and a muted "max $N" (OS2, OS3, OS3b). So the fold "Change what you expect in <Y + 1>" goes: all seven amounts are in view and none is folded. The tag for an amount with no base reads "new", the mock's word. The existing limit rules are kept exactly: the 401(k) and health FSA are used as entered with a plain line, the HSA and dependent care FSA are held to the max (OS3c). At wide widths the two people's columns sit side by side (the owner was asked whether the deduction boxes should sit in two columns at wide widths; that was the recommended option and he said "build it out"), so the step is as short as the rows allow.
+
+### 2026-12-18: One-screen plan 15. No provisional tag in the step
+
+"Remove the 'provisional' tag." The heading reads "Plan for <Y + 1>" alone. One muted sentence at the end of "Details" says some figures are not published yet and the earlier year's are used; the list of those figures, with its mark, stays inside "Advanced" (S25), and every place outside the step is unchanged.
+
+### 2026-12-18: One-screen plan 16. Payroll fields in plain words, no muted lines
+
+The labels are the words a payroll screen uses ("Filing status", "Two jobs box", "Dependents amount", "Extra per paycheck", "Allowances", "Rate letter", "Flat percentage"); the form and line of each stay in the spec table and on "Your forms". The mock has no "Leave the rest of this form empty." and no "Set up both payrolls this way" line, so neither is in view: a field not listed is one the plain form leaves empty, and both sentences are in "Notes on this plan". The groups of one person sit three to a line, which is what makes the payroll part about as tall as one group.
+
+### 2026-12-18: One-screen plan 17. "auto" writes nothing new
+
+Writing every mode and the routine's boxes, as first ruled, would have changed the export of every existing file with a working person (the routine fills the boxes on load). The routine is a pure function of the saved entries, so in "auto" mode the boxes are not saved, and `formsMode` is written only when loading would not give it back ("new"; "current" with no copied box). Every file written before exports to the same bytes, and nothing is lost: loading reruns the routine.
+
+### 2026-12-18: One-screen plan 18. Heights measured on the built page
+
+OS17's limits are the built page's measured heights plus about 5% for fonts, replacing the row-count estimate of One-screen plan 10, which assumed side-by-side payroll blocks and muted lines that Preview 3 does not have.
+
+### 2026-12-18: One-screen plan 19. The table has no total row
+
+The mock's table lists the taxes with a "Result" column and no "Total" row: the big answer beside it is the total. Each row still adds up (tax = taken out of pay + paid directly + result).
+
 ## 2026-12-18: One-screen plan
 
 Owner, after picking "A fixed percent of pay" and seeing empty Form IT-2104 boxes, an optional "Percent taken out in 2026" box and no percent for 2027: the step is "still way too long"; show only the summary of what comes back or is owed, the fields his employer's payroll setup asks for, and the rest in a concise fold; nothing optional, nothing that other screens already hold. Then: pay and donations as tight boxes with a ± percent, a per-paycheck box for health plans, and the health FSA and HSA in view with the new maximums. His payroll's New York screen has Filing Status, Exemption 1, Amount Type (Flat Percentage), Amount $ and Percentage % with two decimals. Rules: `docs/spec.md` 20.8.11 (OS1 to OS19, NP11 to NP21). Page only, no engine change. The owner reviews a mock before it is built, so these rules may change after that review.
