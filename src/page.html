@@ -430,7 +430,7 @@
   .nx-rows tr.hl td, .nx-rows td b { font-weight: 700; font-variant-numeric: tabular-nums; }
   /* S30 (Shorter plan step): one table, a column per person; a form's name heads its rows; a note for one person spans the table. */
   .nx-sum .nx-sum-ret th { padding-top: 10px; font-weight: 700; color: var(--text); }
-  .nx-direct { display: block; color: var(--muted); font-size: 0.82rem; }
+  .nx-direct { display: block; color: var(--muted); font-size: 0.82rem; white-space: normal; }   /* 20.8.12 A3: the dated line wraps at 360px */
   .nx-back { color: var(--good); } .nx-owe { color: var(--bad); }
   /* 20.8.11 Preview 3: the plan step in one screen */
   .nx-inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 20px; margin-top: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
@@ -1170,7 +1170,8 @@
         (kind === 'plain' ? '' : id + '-tag ' + id + '-note ' + id + '-over ') + id + '-msg"></span>';
     return '<div class="nx-row" id="' + id + '-row"><label class="nx-l" for="' + id + '" id="' + id + '-label">' + sr + name + ', <i>' + unit + '</i>' +
       (srExtra ? '<span class="sr">, ' + srExtra + '</span>' : '') + '</label>' + box +
-      (kind === 'whole' || kind === 'plain' ? '<span></span><span></span>' : '<span class="nx-chg" id="' + id + '-tag"></span><span class="nx-note" id="' + id + '-note"></span>' +
+      // 20.8.12 NP28: the empty fourth cell is a note, so below 600px (three columns) it leaves the grid and the next row's label stays in column 1.
+      (kind === 'whole' || kind === 'plain' ? '<span></span><span class="nx-note"></span>' : '<span class="nx-chg" id="' + id + '-tag"></span><span class="nx-note" id="' + id + '-note"></span>' +
         '<p class="nx-over" id="' + id + '-over" hidden></p>') + '<div class="nx-row-msg">' + fieldMsg(id) + '</div></div>';
   }
   function nxPersonColHtml(i) {

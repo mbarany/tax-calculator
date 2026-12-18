@@ -272,26 +272,12 @@ for (const sc of STATUS_SCENARIOS) sc.name = `${sc.year} ${sc.status}: ${sc.name
 // boxes typed; forms: the copied forms; mode: the forms mode the person ends in.
 const NX_COUPLE_F = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 'wh-fed': '24,000', 'wh-ny': '7,500', 'wh-nj': '2,500' };
 const NX_SCENARIOS = [
-  { name: '2026 New Jersey couple, pay unchanged, current forms: one payroll row per field, what is there now + $X', year: 2026, f: NX_COUPLE_F, mode: 'current',
-    next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24' }, headline: 'OWE', fields: 4,
-    want: [{ priorSalary: 150000, priorWithheld: { fed: 24000, ny: 7500, nj: 2500 }, paychecks: 26 }, { priorSalary: 90000, paychecks: 24 }] },
-  { name: '2026 New Jersey couple after a raise typed in the tight pay box (+6.7%), forms copied: write $X', year: 2026, f: NX_COUPLE_F, mode: 'current',
-    pay: '160,000', tag: '+6.7%', exact: true,
-    next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24' }, headline: 'OWE', fields: 3,
-    forms: { 's0-nx-w4-status': 'joint', 's0-nx-it-status': 'married', 's0-nx-it-line1': '1', 's0-nx-other': 'no', 's1-nx-w4-status': 'joint', 's1-nx-nj-box': '2', 's1-nx-w4-step4c': '50' },
-    want: [{ priorSalary: 150000, priorWithheld: { fed: 24000, ny: 7500, nj: 2500 }, salary: undefined, paychecks: 26, w4: { status: 'joint' }, it2104: { status: 'married', line1: 1 }, otherStateTax: 'no' },
-      { priorSalary: 90000, paychecks: 24, w4: { status: 'joint', step4c: 50 }, njw4: { filingBox: 2 } }] },
   { name: '2026 single, New Jersey job, worked out by the page with no press: X\' carries the routine\'s entries', year: 2026, status: 'single', mode: 'auto',
     f: { 's0-work': 'NJ', 's0-salary': '78,000', 'wh-fed': '8,000', 'wh-nj': '1,900' }, next: { 's0-nx-paychecks': '26' },
     want: [{ priorSalary: 78000, priorWithheld: { fed: 8000, nj: 1900 }, paychecks: 26, w4: { status: 'single', step3: 0, step4a: 0, step4b: 0, step4c: 'WRITE' },
       njw4: { filingBox: 1, line4: 0, line5: 'WRITE' } }, undefined] }
 ];
-for (const w of NX_SCENARIOS[1].want) delete w.salary;
 
-// New forms worked out by the page (docs/spec.md section 21). plain: the entries 21.3 gives; listed: each entry shown, by box, with its
-// value in words, or WRITE for the plan's amount; writes: at least this many extra-amount lines filled.
-const NF_W4 = (status, i, step3 = 'empty') => Object.fromEntries([['w4-status', status], ['w4-step2', 'not checked'], ['w4-step3', step3], ['w4-step4a', 'empty'], ['w4-step4b', 'empty'], ['w4-step4c', 'WRITE']]
-  .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
 // 21.3.1 (New forms 16, steps 8 to 11 since Near zero 1): the Step 3 amount each person's form should hold, worked here from the
 // engine's PARAMS and its own next-year values for the input the page sent (dollars). Joint: the higher next-year pay carries it
 // (equal: you); separate: each their own return. A is the printed amount; when the plain forms take out more federal tax than the extra
@@ -396,106 +382,71 @@ function stateWant(x) {
   }
   return out;
 }
-const NF_OTHER = '(it goes on only one form in a household, the higher-paid job)';
+// New forms worked out by the page (docs/spec.md section 21 with 20.8.12). plain: the entries 21.3 gives; writes: at least this many
+// extra-amount lines filled; gone: texts of notes 20.8.12 removed, absent from the step; n4: R15's note (N4) shows.
 // Five dependents: three under 17 (2, 9, 14) and two other dependents (a 17-year-old and an adult).
 const NF_DEPS = [{ age: '2' }, { age: '9' }, { age: '14' }, { age: '17' }, { age: '40' }];
-// A New Jersey home: IT-2104 lines 2, 4 and 5 (New York City and Yonkers) are not shown.
-const NF_IT = (status, i, line1 = '0') => Object.fromEntries([['it-status', status], ['it-line1', line1], ['it-line3', 'WRITE']]
-  .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
-// A New York City home: lines 2 and 4 too.
-const NF_IT_NYC = (status, i, line1, line2) => Object.fromEntries([['it-status', status], ['it-line1', line1], ['it-line2', line2], ['it-line3', 'WRITE'], ['it-line4', 'WRITE']]
-  .map(([k, v]) => ['s' + i + '-nx-' + k, v]));
-const NF_SA_OTHER = 'Allowances for other credits on the form\'s worksheet are your own choice, which the page cannot work out for you.';
-const NF_NJ = (box, i) => Object.fromEntries([['nj-box', box], ['nj-rate', 'no letter'], ['nj-line4', '0'], ['nj-line5', 'WRITE']].map(([k, v]) => ['s' + i + '-nx-' + k, v]));
 const NF_SCENARIOS = [
-  { key: 'joint', name: 'new forms, joint at a New Jersey home, a New York job and a New Jersey job: the button, both calls and every entry', year: 2026, f: NX_COUPLE_F,
+  { key: 'joint', name: 'new forms, joint at a New Jersey home, a New York job and a New Jersey job: both calls and every entry', year: 2026, f: NX_COUPLE_F,
     next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, writes: 3,
     plain: [{ w4: { status: 'joint', step3: 0, step4a: 0, step4b: 0 }, it2104: { status: 'married', line1: 0, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
-    tagged: ['s0-nx-it-nypct'], untagged: ['s0-nx-other'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0), NF_IT('Married', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
-      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
-  { key: 'single', name: 'new forms, single at a New Jersey home with a New Jersey job after a raise: the button, both calls and every entry', year: 2026, status: 'single',
+    tagged: ['s0-nx-it-nypct'], untagged: ['s0-nx-other'] },
+  { key: 'single', name: 'new forms, single at a New Jersey home with a New Jersey job after a raise: both calls and every entry', year: 2026, status: 'single',
     f: { 's0-work': 'NJ', 's0-salary': '78,000', 'wh-fed': '6,500', 'wh-nj': '2,080' }, next: { 's0-nx-pay': '91,000', 's0-nx-paychecks': '26' }, writes: 1,
-    plain: [{ w4: { status: 'single', step3: 0 }, njw4: { filingBox: 1, line4: 0 } }],
-    listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_NJ('box 1, Single', 0)) },
-  // Your own New Jersey amount is $0, so the press proves "No" (21.4 B10 case 1). With $2,500 it would prove "Yes" and replace the answer (New forms 17).
+    plain: [{ w4: { status: 'single', step3: 0 }, njw4: { filingBox: 1, line4: 0 } }] },
+  // Your own New Jersey amount is $0, so it proves "No" (21.4 B10 case 1). With $2,500 it would prove "Yes" and replace the answer (New forms 17).
   { key: 'separate', name: 'new forms, married filing separately: the New York status is left to the person, then both calls and every entry', year: 2026, status: 'separate',
     f: Object.assign({}, NX_COUPLE_F, { 'wh-nj': '0' }), tagged: ['s0-nx-other'],
     sep: { 'sp-wh-fed': '9,000', 'sp-wh-nj': '2,500' }, next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, pick: { 's0-nx-it-status': 'single' }, writes: 2,
-    plain: [{ w4: { status: 'single', step3: 0 }, it2104: { line1: 0, nyPercent: 100 } }, { w4: { status: 'single', step3: 0 }, njw4: { filingBox: 3, line4: 0 } }],
-    listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_IT('Single or Head of household', 0), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
-      NF_W4('Single or Married filing separately', 1), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) },
-  // New forms 12, 13 and 17: the press writes 100 in the percent box; a percent the person types after it is listed as their own; the
-  // other-state answer comes from the $0 under Tax already taken out and says so.
-  { key: 'typed', name: 'new forms, single at a New Jersey home with a New York job: a percent typed after the press is listed as the person\'s own, the other-state answer comes from $0', year: 2026, status: 'single',
-    f: { 's0-work': 'NY', 's0-salary': '48,000', 'interest': '4,000', 'wh-fed': '3,600', 'wh-ny': '1,900', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '12' }, after: { 's0-nx-it-nypct': '80' }, writes: 2,
-    // The press wrote its amounts with the box at 100; call 1 is worked on the boxes as the press left them.
-    pressed: x => { x.spouses[0].nextYear.it2104.nyPercent = 100; },
-    plain: [{ w4: { status: 'single', step3: 0 }, it2104: { status: 'single', line1: 0, nyPercent: 80 }, otherStateTax: 'no' }],
-    tagged: ['s0-nx-other'], untagged: ['s0-nx-it-nypct'],
-    text: ['New Jersey tax taken out by your New York employer: none, from the $0 you entered under Tax already taken out.'],
-    listed: Object.assign(NF_W4('Single or Married filing separately', 0), NF_IT('Single or Head of household', 0),
-      { 's0-nx-it-nypct': '80% (your own entry). This page still counts all pay from this job as New York income, so the extra amount may be more than you need.' }) },
-  // New forms 16: Form W-4 Step 3 from the dependents. step3: the box each person's form holds after the press (also worked by step3Want).
+    plain: [{ w4: { status: 'single', step3: 0 }, it2104: { line1: 0, nyPercent: 100 } }, { w4: { status: 'single', step3: 0 }, njw4: { filingBox: 3, line4: 0 } }] },
+  // New forms 12 and 17: the routine writes 100 in the percent box; the other-state answer comes from the $0 under Tax already taken out.
+  { key: 'typed', name: 'new forms, single at a New Jersey home with a New York job: the percent box holds 100, the other-state answer comes from $0', year: 2026, status: 'single',
+    f: { 's0-work': 'NY', 's0-salary': '48,000', 'interest': '4,000', 'wh-fed': '3,600', 'wh-ny': '1,900', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '12' }, writes: 2,
+    plain: [{ w4: { status: 'single', step3: 0 }, it2104: { status: 'single', line1: 0, nyPercent: 100 }, otherStateTax: 'no' }],
+    tagged: ['s0-nx-other', 's0-nx-it-nypct'],
+    gone: ['New Jersey tax taken out by your New York employer: none, from the $0 you entered under Tax already taken out.'] },
+  // New forms 16: Form W-4 Step 3 from the dependents. step3: the box each person's form holds (also worked by step3Want).
   { key: 'step3-joint-under', shot: 'step3-joint-under', name: 'new forms Step 3, joint with three children and two other dependents under the income limit: the higher-paid job carries $7,900',
     // IT-2104 line 1 (21.3.3, State allowances 1): the worksheet gives 5 (five dependents) and the scan stops at 3, the most that leaves no
-    // New York State tax to pay (first written as 0, before the button filled the allowances).
+    // New York State tax to pay.
     year: 2026, f: NX_COUPLE_F, deps: NF_DEPS, next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' }, writes: 3, step3: { 0: 7900, 1: 0 },
     state: { line1: { 0: 3, 1: undefined } },
     plain: [{ w4: { status: 'joint', step3: 7900 }, it2104: { status: 'married', line1: 3, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
-    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-it-nypct', 's0-nx-it-line1'], untagged: ['s0-nx-other'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$7,900'), NF_IT('Married', 0, '3'), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
-      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
-  { key: 'step3-joint-over', shot: 'step3-joint-over', name: 'new forms Step 3, the same dependents with total income above $400,000: both forms empty, and the page says why',
+    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-it-nypct', 's0-nx-it-line1'], untagged: ['s0-nx-other'] },
+  { key: 'step3-joint-over', shot: 'step3-joint-over', name: 'new forms Step 3, the same dependents with total income above $400,000: both forms empty',
     year: 2026, f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '330,000', 's1-salary': '270,000', 'wh-fed': '130,000', 'wh-nj': '30,000' }, deps: NF_DEPS,
     next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, writes: 2, step3: { 0: 0, 1: 0 },
     plain: [{ w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
     tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3'],
-    // R14 case 2, changed by Near zero 6 (docs/spec.md 21.6 R14): the credits for these dependents are $0 at $600,000.
-    text: ['Step 3 is empty because at the $600,000 of total income this page expects for 2027, the credits for your dependents shrink to $0.'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0), NF_NJ('box 2, Married/Civil Union Couple Joint', 0),
-      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
+    // R14 case 2 (21.6), a note 20.8.12 removed.
+    gone: ['Step 3 is empty because at the $600,000 of total income this page expects for 2027'] },
   { key: 'step3-separate', shot: 'step3-separate', name: 'new forms Step 3, married filing separately: each form carries the dependents its own return claims',
     year: 2026, status: 'separate', f: Object.assign({}, NX_COUPLE_F, { 'wh-nj': '0' }), deps: [{ age: '9' }, { age: '9' }, { age: '40' }],
     sep: { 'sp-wh-fed': '9,000', 'sp-wh-nj': '2,500', 'claim-dep-6-12': '1', 'claim-dep-adult': '0' },
     next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '24' }, pick: { 's0-nx-it-status': 'single' }, writes: 2, step3: { 0: 500, 1: 4600 },
-    // IT-2104 line 1 (21.3.3 step 15, State allowances 1): after the status is picked, return A's one dependent (the adult) gives 1 (first
-    // written as 0, before the button filled the allowances).
+    // IT-2104 line 1 (21.3.3 step 15, State allowances 1): after the status is picked, return A's one dependent (the adult) gives 1.
     plain: [{ w4: { status: 'single', step3: 500 }, it2104: { line1: 1, nyPercent: 100 } }, { w4: { status: 'single', step3: 4600 }, njw4: { filingBox: 3, line4: 0 } }],
-    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-other'],
-    listed: Object.assign(NF_W4('Single or Married filing separately', 0, '$500'), NF_IT('Single or Head of household', 0, '1'), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
-      NF_W4('Single or Married filing separately', 1, '$4,600'), NF_NJ('box 3, Married/Civil Union Partner Separate', 1)) },
+    tagged: ['s0-nx-w4-step3', 's1-nx-w4-step3', 's0-nx-other'] },
   // Near zero 1 (docs/spec.md 21.11 case N5): seven children, one earner at $424,000. Step 3 rises to the $14,900 of credits the return
-  // expects; federal $450 back (the extra Medicare), New Jersey $3,120 back. press: the press is timed and its engine calls counted.
-  { key: 'step3-n5', shot: 'step3-n5', name: 'near zero, case N5: seven children, one earner at $424,000: Step 3 $14,900 and every text',
+  // expects; federal $450 back (the extra Medicare), New Jersey $3,120 back. press: the routine's run is timed and its engine calls counted.
+  { key: 'step3-n5', shot: 'step3-n5', name: 'near zero, case N5: seven children, one earner at $424,000: Step 3 $14,900, the run counted and timed',
     year: 2026, f: { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '424,000', 'wh-fed': '60,000', 'wh-nj': '20,000' },
     deps: [9, 9, 9, 9, 9, 9, 9].map(a => ({ age: String(a) })), next: { 's0-nx-paychecks': '26' }, writes: 0, step3: { 0: 14900 }, press: true,
     plain: [{ w4: { status: 'joint', step3: 14900, step4c: 0 }, njw4: { filingBox: 2, line4: 0 } }],
     tagged: ['s0-nx-w4-step3'],
     big: 'about $3,570 back',
-    text: ['Form W-4 Step 3 for you: $14,900. The form prints amounts for 7 children under 17 and 0 other dependents only when total income is $400,000 or less, ' +
-      'and this page expects $424,000 for 2027. Above that the credits for these dependents get smaller but do not stop: this page expects $14,900 of them on your ' +
-      '2027 return, and federal rules let you count on Step 3 the credits you reasonably expect to claim. The page puts all of it on Step 3. Other credits, such as ' +
-      'the credit for child care, are left out of Step 3.',
-      'Federal: the new forms already take out about $450 more than needed, which comes back when you file. About $450 of it is extra Medicare tax that an employer ' +
-      'must take out of pay above $200,000 even when your return owes less of it; you cannot ask the employer to stop, so it comes back when you file. Step 3 already ' +
-      'holds all the credits for your dependents that this page expects for 2027, so it cannot go higher. Claiming other credits on the new form is your own choice, ' +
-      'which the page cannot work out for you.'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$14,900'), NF_NJ('box 2, Married/Civil Union Couple Joint', 0)) },
+    // R9 and M5 (21.6, Near zero 6), notes 20.8.12 removed.
+    gone: ['Form W-4 Step 3 for you: $14,900.', 'Step 3 already holds all the credits for your dependents that this page expects for 2027'] },
   // State allowances 1 to 3 (docs/spec.md 21.11 case N13): itemized deductions; the worksheet gives 23 and the scan stops at 15, more than 14.
-  // New Jersey needs an extra, so no letter (21.3.4 step 22) and line 5 as before. Every shown number is compared with engine calls below.
-  { key: 'state-n13', shot: 'state-n13', name: 'state allowances, case N13: IT-2104 line 1 15 of 23, more than 14, every shown number from the engine',
+  // New Jersey needs an extra, so no letter (21.3.4 step 22) and line 5 as before. Every shown number is compared with engine calls.
+  { key: 'state-n13', shot: 'state-n13', name: 'state allowances, case N13: IT-2104 line 1 15 of 23, more than 14 (note N4), every shown number from the engine',
     year: 2026, f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '60,000', 'property-tax': '14,000', 'mortgage': '22,000', 'donations': '3,000',
       'childcare': '6,000', 'wh-fed': '30,000', 'wh-ny': '7,000', 'wh-nj': '2,000' }, deps: [{ age: '5' }, { age: '10' }],
     next: { 's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 's0-nx-other': 'no' }, writes: 1, step3: { 0: 4600, 1: 0 }, press: true, state: { line1: { 0: 15 }, rate: {} },
     plain: [{ w4: { status: 'joint', step3: 4600 }, it2104: { status: 'married', line1: 15, nyPercent: 100 } }, { w4: { status: 'joint', step3: 0 }, njw4: { filingBox: 2, line4: 0 } }],
-    tagged: ['s0-nx-it-line1', 's1-nx-nj-rate'],
-    text: ['New York State: one more allowance would leave tax to pay when you file, so about $36 comes back.',
-      'This form claims more than 14 allowances, so your employer must send a copy to New York State, which may ask you to show you are entitled to them.',
-      'Form IT-2104 line 1 for you: 15 allowances. The form\'s worksheet gives 23: 2 dependents, 21 for itemized deductions above $16,050. ' +
-      'The page claims 15, the most that leaves no tax to pay when you file.'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$4,600'), NF_IT('Married', 0, '15'), { 's0-nx-it2104-1': 'not needed. All pay from this job counts as New York pay on this page.' },
-      NF_W4('Married filing jointly or Qualifying surviving spouse', 1, 'empty ' + NF_OTHER), NF_NJ('box 2, Married/Civil Union Couple Joint', 1)) },
+    tagged: ['s0-nx-it-line1', 's1-nx-nj-rate'], n4: true,
+    // M6 and R14 (21.6), notes 20.8.12 removed.
+    gone: ['one more allowance would leave tax to pay when you file', 'Form IT-2104 line 1 for you: 15 allowances.'] },
   // State allowances 1 and 2 (21.11 case N15): a New York City home, the full worksheet count on both lines, 7 and 2.
   { key: 'state-n15', shot: 'state-n15', name: 'state allowances, case N15: New York City, IT-2104 lines 1 and 2 at the full count, every shown number from the engine',
     year: 2026, home: 'NYC', f: { 's0-work': 'NY', 's1-work': 'none', 's0-salary': '95,000', 'childcare': '10,000', 'wh-fed': '9,000', 'wh-ny': '4,000' },
@@ -503,11 +454,8 @@ const NF_SCENARIOS = [
     state: { line1: { 0: 7 }, line2: { 0: 2 }, rate: {} },
     plain: [{ w4: { status: 'joint', step3: 4600 }, it2104: { status: 'married', line1: 7, line2: 2 } }],
     tagged: ['s0-nx-it-line1', 's0-nx-it-line2'],
-    text: ['New York State: the form lets you claim at most 7 allowances, and with all of them about $1,831 more than needed is still taken out; it comes back when you file. ' + NF_SA_OTHER,
-      'New York City: the form lets you claim at most 2 allowances, and with all of them about $927 more than needed is still taken out; it comes back when you file. ' + NF_SA_OTHER,
-      'Form IT-2104 line 1 for you: 7 allowances. The form\'s worksheet gives 7: 2 dependents, 3 for the Empire State child credit, 2 for the New York City school tax credit.',
-      'Form IT-2104 line 2 for you: 2 allowances. The form\'s worksheet gives 2: 2 dependents.'],
-    listed: Object.assign(NF_W4('Married filing jointly or Qualifying surviving spouse', 0, '$4,600'), NF_IT_NYC('Married', 0, '7', '2')) }
+    // M7 and R14 (21.6), notes 20.8.12 removed.
+    gone: ['the form lets you claim at most 7 allowances', 'Form IT-2104 line 2 for you: 2 allowances.'] }
 ];
 // ---------------------------------------------------------------- the plan step in one screen (docs/spec.md 20.8.11)
 // Worked here from the spec and direct engine calls, never from the page's own functions.
@@ -519,6 +467,8 @@ function nxdTag(D, V, Y) {
   return (V > D ? '+' : '-') + Math.floor(t / 10) + '.' + (t % 10) + '%';
 }
 const NXD_TAXES = ['fed', 'ny', 'nyc', 'yonkers', 'nj'];
+const NXD_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const nxdLongDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return NXD_MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]) + ', ' + m[1]; };
 const NXD_VALUE_KEY = { fed: 'fed_total_tax', ny: 'ny_tax', nyc: 'nyc_tax', yonkers: 'yonkers_tax', nj: 'nj_total_tax' };
 const NXD_TAX_NAME = { fed: 'Federal', ny: 'New York State', nyc: 'New York City', yonkers: 'Yonkers', nj: 'New Jersey' };
 // OS9a: the taxes waiting on an unanswered other-state question ("r.k"): no outcome (or, in "auto" and "new" mode, off the exact route,
@@ -550,7 +500,7 @@ function nxdAnswer(plan, call, x, worked, waiting = new Set()) {
   let direct = 0;
   for (const e of all) {
     const d = e.t.status === 'PAY_DIRECTLY' ? e.t.directPayment : 0;
-    if (d) cells[e.key + '.direct'] = 'Pay ' + money(d) + ' directly';
+    if (d) cells[e.key + '.direct'] = 'Pay ' + money(d) + ' directly' + (e.t.dueDate ? ' by ' + nxdLongDate(e.t.dueDate) : '');   // 20.8.12 A3: dated
     if (isW(e)) { Object.assign(cells, { [e.key + '.tax']: '-', [e.key + '.taken']: '-', [e.key + '.after']: 'not counted yet' }); continue; }
     const tax = Math.round(values[e.r][NXD_VALUE_KEY[e.k]]), taken = tax - e.t.balanceAfter - d;
     if (e.k !== 'fed') assert.strictEqual(tax, e.t.tax, e.k + ': the state key is the plan\'s tax');
@@ -1434,17 +1384,18 @@ function checkHsa(dom, input, eng, label) {
     const nxdWait = () => new Promise(r => setTimeout(r, 450));   // past the 300 ms delay after the last keystroke (OS10)
     // "Details" and "Advanced", opened or closed by their summaries as a person would (inner folds first when closing).
     const nxdOpenAdv = async () => {
-      await page.evalJs("(() => { for (const id of ['nx-details', 'nx-more']) { const d = document.getElementById(id); if (!d.open) d.querySelector('summary').click(); } return true; })()");
+      await page.evalJs("(() => { for (const id of ['nx-details']) { const d = document.getElementById(id); if (!d.open) d.querySelector('summary').click(); } return true; })()");
       await page.settle();
     };
     const nxdCloseAll = async () => {
-      await page.evalJs("(() => { for (const id of ['nx-every', 'nx-forms', 'nx-more', 'nx-details']) { const d = document.getElementById(id); if (d && d.open) d.querySelector('summary').click(); } return true; })()");
+      await page.evalJs("(() => { for (const id of ['nx-rest', 'nx-details']) { const d = document.getElementById(id); if (d && d.open) d.querySelector('summary').click(); } return true; })()");
       await page.settle();
     };
     // Is the element on screen as the folds are: laid out, and not inside a closed fold.
     const nxdInView = id => page.evalJs(`(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e || !e.getClientRects().length) return false;
       for (let d = e.parentElement && e.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) if (!d.open) return false; return true; })()`);
-    const nxdNotes = async () => { await nxdOpenAdv(); return page.evalJs("document.getElementById('nx-more-body').textContent.replace(/\\s+/g, ' ')"); };
+    // 20.8.12 A3: the notes N1 to N4 in "Details", by key.
+    const nxdNotes = async () => { await nxdOpenAdv(); return JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#nx-adds [data-nx-note]')].map(e => [e.getAttribute('data-nx-note'), e.textContent]))")); };
     const nxdReadPayroll = () => page.evalJs(`JSON.stringify((() => { const o = {};
       for (const i of [0, 1]) { const b = document.getElementById('s' + i + '-pp-block'); if (!b || b.hidden) continue; o[i] = {};
         for (const g of ['fed', 'ny', 'nyc', 'yk', 'nj']) { const el = document.getElementById('s' + i + '-pp-' + g); if (!el || el.hidden) continue;
@@ -1590,27 +1541,17 @@ function checkHsa(dom, input, eng, label) {
         await page.click('#tab-next'); await page.settle();
         // page.fill opened every fold; close them as a user would before answering the questions.
         await nxdCloseAll();
-        assert.strictEqual(await page.evalJs("JSON.stringify(['nx-details', 'nx-more', 'nx-forms'].map(id => document.getElementById(id).open))"), '[false,false,false]', 'folds closed');
+        assert.strictEqual(await page.evalJs("JSON.stringify(['nx-details', 'nx-rest'].map(id => document.getElementById(id).open))"), '[false,false]', 'folds closed');
         assert.strictEqual(await nxdMode(), 'auto', 'worked out by the page by default');
         for (const [id, v] of Object.entries(sc.next)) await page.type(id, v);
         await page.blur(); await page.settle();
-        if (sc.mode === 'current') {
-          // OS8: "Copy my current forms" under "Advanced" empties the boxes and plans from this year's tax or the copied forms.
-          await nxdOpenAdv();
-          await page.click('#nx-how-current'); await page.settle();
-          assert.strictEqual(await nxdMode(), 'current');
-          for (const [id, v] of Object.entries(sc.forms || {})) if (/-(status|step2|box|rate|other)$/.test(id)) await page.choose(id, v); else await page.type(id, v);
-          await page.blur(); await page.settle();
-          await nxdCloseAll();
-          assert.strictEqual(await nxdMode(), 'current', 'copying keeps "current"');
-        }
         if (sc.pay) {
           // OS3, OS3a: the exact figure typed in the tight pay box; its tag follows; no fold opens by itself (OS11).
           await page.type('s0-nx-pay', sc.pay);
           assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-pay-tag').textContent"), sc.tag, 'the pay tag');
           assert.strictEqual(sc.tag, nxdTag(typedMoney(sc.f['s0-salary']) * 100, typedMoney(sc.pay) * 100, sc.year));
           await page.blur(); await page.settle();
-          assert.strictEqual(await page.evalJs("document.getElementById('nx-forms').open || document.getElementById('nx-details').open"), false, 'no fold opens when the pay moves');
+          assert.strictEqual(await page.evalJs("document.getElementById('nx-rest').open || document.getElementById('nx-details').open"), false, 'no fold opens when the pay moves');
         }
         const nx = await nxdNow();
         const sent = await page.pageInput();
@@ -1634,43 +1575,13 @@ function checkHsa(dom, input, eng, label) {
         if (sc.headline) assert.strictEqual(plan.headline.kind, sc.headline);
         // Every number shown is the engine's, on screen: the big answer, the table and the payroll list.
         await nxdCheck('shown');
-        const pay = await nxdReadPayroll();
-        if (sc.mode === 'current') {
-          const fields = Object.values(nonEmpty(pay)).flatMap(g => Object.values(g).flat());
-          assert.strictEqual(fields.length, sc.fields, 'payroll rows');
-          assert.strictEqual(await page.evalJs("document.getElementById('nx-pay-h').textContent"), 'What to change in your payroll');
-          if (sc.exact) assert.ok(fields.every(f => !/\+/.test(f[1])), 'exact: every row is $X');
-          else assert.ok(fields.every(f => f[1].startsWith('what is there now + $')), 'simple: every row is what is there now + $X');
-          // S29 moved to "Notes on this plan" (OS4): what changing nothing gives.
-          if (plan.headline.kind === 'OWE') assert.ok((await nxdNotes()).includes('If you change nothing, you would owe about ' + money(plan.headline.owe)), 'the change-nothing line');
-          await nxdCloseAll();
-        } else assert.strictEqual(await page.evalJs("document.getElementById('nx-pay-h').textContent"), 'What to enter in your payroll');
+        assert.strictEqual(await page.evalJs("document.getElementById('nx-pay-h').textContent"), 'What to enter in your payroll');
         // Every layout: nothing wider than the screen, nothing cut off on the left.
         try {
           for (const W of [360, 390, 768, 1280]) {
             await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
             const m = await nxdLayout(W, '#nx-pay dt, #nx-pay dd, #nx-pay h4, #nx-ask label, #nx-headline');
             assert.ok(m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
-            // The forms to copy, under "Advanced": every label's number on one line, its words after it on the same line, wrapping only when
-            // needed (S7 as changed by 20.8.10 K3: never cut or overlapping the box), the boxes of a grid row lined up at the bottom, no option
-            // text cut in its select. The three folds are opened for the measure and put back.
-            const g = JSON.parse(await page.evalJs(`(() => { const ids = ['nx-details', 'nx-more', 'nx-forms'], was = ids.map(id => document.getElementById(id).open);
-              ids.forEach(id => { document.getElementById(id).open = true; }); const d = document.getElementById('nx-forms');
-              const cut = [...d.querySelectorAll('.nx-grid label')].filter(l => { if (!l.offsetParent) return false;
-                const num = l.querySelector('.nx-num'), words = l.querySelector('.nx-words'), box = document.getElementById(l.htmlFor);
-                return l.scrollWidth > l.clientWidth + 0.5 || !num || num.getBoundingClientRect().height > 26 || num.scrollWidth > num.clientWidth + 0.5 ||
-                  (words && words.scrollWidth > words.clientWidth + 0.5) ||
-                  l.getBoundingClientRect().bottom > box.getBoundingClientRect().top + 0.5; }).map(l => l.htmlFor);
-              const rows = [...d.querySelectorAll('.nx-grid')].filter(x => x.offsetParent).flatMap(grid => {
-                const tops = {}; [...grid.querySelectorAll('label')].filter(l => l.offsetParent).forEach(l => { const box = document.getElementById(l.htmlFor);
-                  const k = Math.round(l.getBoundingClientRect().top); (tops[k] = tops[k] || []).push(Math.round(box.getBoundingClientRect().bottom)); });
-                return Object.values(tops).filter(t => Math.max(...t) - Math.min(...t) > 1); });
-              const measured = [...d.querySelectorAll('.nx-grid label')].some(l => l.offsetParent);
-              const ctx = document.createElement('canvas').getContext('2d');
-              const wide = [...d.querySelectorAll('select')].filter(s => s.offsetParent).filter(s => { ctx.font = getComputedStyle(s).font;
-                return [...s.options].some(o => ctx.measureText(o.text).width > s.clientWidth - 34); }).map(s => s.id);
-              ids.forEach((id, n) => { document.getElementById(id).open = was[n]; }); return JSON.stringify({ cut, rows, wide, measured }); })()`));
-            assert.deepStrictEqual(g, { cut: [], rows: [], wide: [], measured: true }, `${W}px forms grid: ${JSON.stringify(g)}`);
           }
         } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
         // Saved per year: the same mode and plan after a reload, and exported under nextYear.
@@ -1681,10 +1592,9 @@ function checkHsa(dom, input, eng, label) {
         assert.strictEqual(file.format, 1);
         const ny0 = file.years[String(sc.year)].you.nextYear;
         assert.strictEqual(ny0.paychecks, Number(sc.next['s0-nx-paychecks']));
-        // OS8: "auto" is never written and its boxes are not saved; "current" is written only with every copied box empty.
-        assert.strictEqual(ny0.formsMode, sc.mode === 'current' && !sc.forms ? 'current' : undefined, 'formsMode in the file');
-        if (sc.mode === 'auto') assert.strictEqual((ny0.w4 || {}).status, undefined, 'the routine\'s boxes are not exported');
-        if (sc.forms) assert.strictEqual(ny0.w4.status, 'joint', 'the copied boxes are exported');
+        // OS8, 20.8.12 AR2: "auto" is never written and the routine's boxes are not saved.
+        assert.strictEqual(ny0.formsMode, undefined, 'formsMode in the file');
+        assert.strictEqual((ny0.w4 || {}).status, undefined, 'the routine\'s boxes are not exported');
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
       });
     }
@@ -1695,7 +1605,6 @@ function checkHsa(dom, input, eng, label) {
     console.log(`New forms worked out by the page (${NF_SCENARIOS.length} households)`);
     const LINE_OF = { W4_STEP4C: ['w4', 'step4c', 'w4-step4c'], IT2104_LINE3: ['it2104', 'line3', 'it-line3'], IT2104_LINE4: ['it2104', 'line4', 'it-line4'],
       IT2104_LINE5: ['it2104', 'line5', 'it-line5'], NJW4_LINE5: ['njw4', 'line5', 'nj-line5'] };
-    const centsText = c => (c % 100 ? centsMoney(c / 100) : money(c / 100));
     for (const sc of NF_SCENARIOS) {
       await test(sc.name, async () => {
         const before = page.problems.length;
@@ -1715,50 +1624,22 @@ function checkHsa(dom, input, eng, label) {
         for (const [id, v] of Object.entries(sc.next)) if (/-other$/.test(id)) await nxdAnswerOther(id, v);
         await nxdWait();
         const thisYear = await page.pageInput();
-        // OS8: worked out by the page with no press, no "suggested" tag (B4 is not set in "auto"), no fold opened, no question asked.
+        // OS8, 20.8.12 AR1: worked out by the page with no press, no "suggested" tag, no fold opened, no question asked.
         assert.strictEqual(await nxdMode(), 'auto');
         assert.deepStrictEqual(await page.evalJs('TaxUI.nxSuggested()'), [], 'no "suggested" tags');
-        assert.strictEqual(await page.evalJs("[...document.querySelectorAll('#sec-w4 .nx-sugg')].every(e => e.hidden)"), true, 'no tag shows');
         // A letter box the routine leaves empty on purpose (21.3.4 step 22) is checked against stateWant below.
         for (const id of sc.tagged || []) if (!/-nj-rate$/.test(id)) assert.notStrictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), '', id + ' filled by the page');
-        assert.strictEqual(await page.evalJs("document.getElementById('nx-replace-dialog').open"), false, 'no question: every box was empty');
-        assert.strictEqual(await page.evalJs("document.getElementById('nx-forms').open || document.getElementById('nx-details').open"), false, 'no fold opens by itself (OS11)');
+        assert.strictEqual(await page.evalJs("!document.getElementById('nx-replace-dialog') && !document.getElementById('nx-forms') && !document.getElementById('nx-attn')"), true, 'no question, no form boxes, no attention line (20.8.12 Part A)');
+        assert.strictEqual(await page.evalJs("document.getElementById('nx-rest').open || document.getElementById('nx-details').open"), false, 'no fold opens by itself (OS11)');
         if (sc.pick) {
-          // R10 with OS9's words: the page asks for the status; the person picks it on the control in the payroll block, which keeps the
+          // R10 with AR7's words: the page asks for the status; the person picks it on the control in the payroll block, which keeps the
           // pick and runs the routine again (21.4 B1, OS8: the separate IT-2104 status is in the routine key).
           const asked = await page.evalJs("document.getElementById('nx-result').textContent");
-          assert.ok(asked.includes('pick the status on your Form IT-2104 under "Advanced".'), 'R10: ' + asked);
+          assert.ok(asked.includes('pick your New York filing status under "What to enter in your payroll". The page cannot tell which fits married filing separately.'), 'AR7: ' + asked);
           for (const [id, v] of Object.entries(sc.pick)) { await page.click('#' + id.replace('-nx-it-status', '-pp-itst-' + v)); await page.settle(); }
           for (const [id, v] of Object.entries(sc.pick)) assert.strictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), v, id + ' kept');
         }
-        // A value the person types after the routine (F3) under "Advanced": the mode becomes "new" (OS8), the value is listed as theirs.
-        for (const [id, v] of Object.entries(sc.after || {})) { await page.clearField(id); await page.type(id, v); }
-        if (sc.after) {
-          await page.blur(); await page.settle();
-          assert.strictEqual(await nxdMode(), 'new', 'an edit under "Advanced" leaves "auto"');
-          assert.ok((await page.evalJs("document.getElementById('nx-attn').textContent")).startsWith('You changed an entry under "Advanced", so the page no longer works out your entries by itself.'), 'OS11 (b)');
-          await nxdCloseAll();
-        }
-        for (const id of sc.untagged || []) {
-          const v = Object.assign({}, sc.next, sc.after)[id];
-          assert.strictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), v, id + ' kept as given');
-        }
-        if (sc.press) {
-          // Near zero 3: running the routine again ("Work them out again") gives the same boxes, within the engine-call cap, and stays
-          // responsive. Counted and timed in the page.
-          const boxes = "JSON.stringify(TaxUI.NX_IDS.map(id => [id, document.getElementById(id) ? document.getElementById(id).value : null]))";
-          const was = await page.evalJs(boxes);
-          const m = JSON.parse(await page.evalJs(`(() => { const E = TaxEngine, f = E.computeTaxes; let n = 0; E.computeTaxes = function (y) { n++; return f.call(this, y); };
-            const t = performance.now(); try { TaxUI.nxFill(); } finally { E.computeTaxes = f; } return JSON.stringify({ n, ms: performance.now() - t }); })()`));
-          await page.settle();
-          assert.strictEqual(await page.evalJs(boxes), was, 'running it again changes nothing');
-          // 1 call for I, K and M, at most 16 probes (21.3.1 step 11), the allowance scans (at most min(W, Z) + 1 per line, here the
-          // calls the scan below needs) and at most 3 letter calls (21.3.3, 21.3.4), then B2, at most 20 repeats of B3, and the result.
-          const sw = stateWant(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')));
-          assert.ok(m.n <= 1 + 16 + sw.calls + 1 + 3 + 1 + 20 + 2, 'engine calls per run: ' + m.n);
-          assert.ok(m.ms < 1000, 'the run took ' + m.ms + ' ms');
-          console.log(`    ${sc.key} run in Chrome: ${m.n} engine calls, ${m.ms.toFixed(0)} ms`);
-        }
+        for (const id of sc.untagged || []) assert.strictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), sc.next[id], id + ' kept as given');
         assert.deepStrictEqual(await page.pageInput(), thisYear, 'this year\'s input never changes');
         const nx = await nxdNow();
         assert.ok(!JSON.stringify(nx.input).includes('formsMode'), 'the mode is never sent');
@@ -1786,7 +1667,6 @@ function checkHsa(dom, input, eng, label) {
         // Call 1: the plain entries with every extra-amount line at 0; the boxes hold its write values (21.4 B2).
         const call1In = JSON.parse(JSON.stringify(nx.input));
         for (const s of call1In.spouses) if (s.nextYear) for (const [form, k] of Object.values(LINE_OF)) if (s.nextYear[form] && k in s.nextYear[form]) s.nextYear[form][k] = 0;
-        if (sc.pressed) sc.pressed(call1In);
         const call1 = Engine.computeTaxes(call1In).nextYearPlan;
         const writes = {};
         for (const rp of call1.returns) for (const k of NXD_TAXES) for (const f of rp[k].people) {
@@ -1795,32 +1675,22 @@ function checkHsa(dom, input, eng, label) {
           if (f.write !== null) { writes['s' + f.spouse + '-nx-' + id] = f.write; assert.strictEqual(nx.input.spouses[f.spouse].nextYear[form][key], f.write / 100, `${k} ${f.spouse}: the box holds call 1's write`); }
         }
         assert.ok(Object.keys(writes).length >= sc.writes, 'write values: ' + JSON.stringify(writes));
-        // Call 2: what is shown is the engine's plan for the boxes as they now are: the big answer, the table and every payroll row.
+        // Call 2: what is shown is the engine's plan for the boxes as they now are: the big answer, the table and every payroll row
+        // (the listed values of the removed "Show every box" are the payroll rows, 20.8.12 Part A).
         const { plan, want } = await nxdCheck('shown');
         if (sc.big) assert.strictEqual(want.shown.result, sc.big, 'the worked case\'s big answer');
         const taxes = []; for (const rp of plan.returns) for (const k of NXD_TAXES) if (rp[k].status !== 'NOT_APPLICABLE' && rp[k].people.length) taxes.push(rp[k]);
         assert.ok(taxes.every(t => t.route === 'EXACT'), 'every tax on the exact route');
         assert.strictEqual(plan.headline.kind === 'OWE' ? want.direct > 0 : true, true, 'what is owed is paid directly');
-        // Every listed entry, under "Show every box" inside "Advanced" (OS12 (c)), closed by default: the plan's write for an extra-amount
-        // line, otherwise what the box holds, in the form's words.
-        await nxdOpenAdv();
-        assert.strictEqual(await page.evalJs("document.getElementById('nx-every').open"), false, '"Show every box" closed');
-        await page.click('#nx-every > summary'); await page.settle();
-        const listed = JSON.parse(await page.evalJs(`JSON.stringify(Object.fromEntries([...document.querySelectorAll('#nx-every [data-nx-entry]')].map(e => {
-          const r = e.getBoundingClientRect(); return [e.getAttribute('data-nx-entry'), { text: e.textContent, visible: r.width > 0 && r.height > 0 }]; })))`));
-        const planWrites = {};
-        for (const t of taxes) for (const f of t.people) if (LINE_OF[f.line] && f.write !== null) planWrites['s' + f.spouse + '-nx-' + LINE_OF[f.line][2]] = f.write;
-        assert.deepStrictEqual(Object.keys(listed).sort(), Object.keys(sc.listed).sort(), 'one entry per box shown');
-        for (const [id, wantText] of Object.entries(sc.listed)) {
-          const c = id in planWrites ? planWrites[id] : writes[id] || 0;   // R6: the plan's write, else what the routine wrote
-          const text = wantText === 'WRITE' ? (c ? centsText(c) + ' per paycheck' : 'empty') : wantText;
-          assert.ok(listed[id].visible, id + ' on screen');
-          assert.strictEqual(listed[id].text.replace(/^[^:]+: /, '').replace(/\s·$/, ''), text, id);
-        }
-        // R13, R14, the near-zero and allowance notes, and S27's sentence (with a direct payment) are in "Notes on this plan" (OS4, OS5, OS12 (c)).
-        const notes = await page.evalJs("(document.getElementById('nx-more-body').textContent + ' ' + document.getElementById('nx-every').textContent).replace(/\\s+/g, ' ')");
-        for (const t of sc.text || []) assert.ok(notes.includes(t), t);
-        if (want.direct > 0) assert.ok(notes.includes('After you pay ' + money(want.direct) + ' of '), 'names the direct payment');
+        // 20.8.12 A3: the notes in "Details" are N1 to N4 by their conditions; the texts of the removed notes are gone.
+        const notes = await nxdNotes(), keys = notes.map(n => n[0]);
+        assert.deepStrictEqual(keys, [...keys].sort(), 'notes in order');
+        const two = Object.keys(await nxdReadPayroll()).length === 2;   // two people in w4People
+        assert.strictEqual(keys.includes('N1'), two, 'N1 exactly with two people');
+        if (two) assert.deepStrictEqual(notes.find(n => n[0] === 'N1'), ['N1', 'Enter these in both of your payrolls: they are worked out together.']);
+        assert.deepStrictEqual(notes.filter(n => n[0] === 'N4'), sc.n4 ? [['N4', 'This form claims more than 14 allowances, so your employer must send a copy to New York State, which may ask you to show you are entitled to them.']] : [], 'N4 above 14 allowances');
+        const stepText = await page.evalJs("document.getElementById('sec-w4').textContent.replace(/\\s+/g, ' ')");
+        for (const t of sc.gone || []) assert.ok(!stepText.includes(t), 'removed text still shown: ' + t);
         await nxdCloseAll();
         // 1280 and 360, light and dark: nothing past the edge, no label, row or entry cut short; a screenshot of each.
         try {
@@ -1828,7 +1698,7 @@ function checkHsa(dom, input, eng, label) {
             await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
             await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
             await page.settle();
-            const m = await nxdLayout(W, '#sec-w4 label, #nx-pay dt, #nx-pay dd, #nx-pay h4, #nx-headline, #nx-attn');
+            const m = await nxdLayout(W, '#sec-w4 label, #nx-pay dt, #nx-pay dd, #nx-pay h4, #nx-headline');
             assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px ${scheme}: ${JSON.stringify(m)}`);
             const { data } = await page.call('Page.captureScreenshot', { captureBeyondViewport: true, format: 'png',
               // The answer and "What to enter in your payroll" (OS1).
@@ -1846,17 +1716,36 @@ function checkHsa(dom, input, eng, label) {
           await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
           await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
         }
-        // Saved and exported: the same mode and plan after a reload; "auto" is never written and its boxes are not saved (OS8), so the
-        // routine writes them again from the saved entries; "new" is written with every box.
-        const mode = sc.after ? 'new' : 'auto';
-        await page.load({ keep: true }); await page.settle();
+        // Saved and exported: "auto" is never written and its boxes are not saved (OS8), so on a reload the routine writes them again
+        // from the saved entries: the same boxes and plan. press: that run is counted and timed in the page (Near zero 3), the engine
+        // wrapped as the page defines it.
+        const boxes = "JSON.stringify(TaxUI.w4NextNow().input)";   // what the routine's boxes send (AR2: a box not sent is not compared)
+        const was = await page.evalJs(boxes);
+        let hook = null;
+        if (sc.press) hook = (await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const Y1 = ${sc.year + 1}; window.__nf = { n: 0, t: [] };
+          Object.defineProperty(globalThis, 'TaxEngine', { configurable: true, get() { return undefined; }, set(E) {
+            const f = E.computeTaxes; E.computeTaxes = function (y) { if (y && y.year === Y1) { window.__nf.n++; window.__nf.t.push(performance.now()); } return f.apply(this, arguments); };
+            Object.defineProperty(globalThis, 'TaxEngine', { value: E, writable: true, configurable: true, enumerable: true }); } }); })()` })).identifier;
+        try { await page.load({ keep: true }); await page.settle(); await nxdWait(); await page.settle(); }
+        finally { if (hook) await page.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: hook }); }
+        assert.strictEqual(await page.evalJs(boxes), was, 'running it again on a reload changes nothing');
+        if (sc.press) {
+          const m = JSON.parse(await page.evalJs('JSON.stringify(window.__nf || null)'));
+          assert.ok(m && m.n > 0, 'the wrapped engine counted the run: ' + JSON.stringify(m));
+          const ms = m.t[m.t.length - 1] - m.t[0];
+          // 1 call for I, K and M, at most 16 probes (21.3.1 step 11), the allowance scans (at most min(W, Z) + 1 per line, here the
+          // calls the scan needs) and at most 3 letter calls (21.3.3, 21.3.4), then B2, at most 20 repeats of B3, and the result.
+          assert.ok(m.n <= 1 + 16 + sw.calls + 1 + 3 + 1 + 20 + 2, 'engine calls per run: ' + m.n);
+          assert.ok(ms < 1000, 'the run took ' + ms + ' ms');
+          console.log(`    ${sc.key} run in Chrome: ${m.n} engine calls, ${ms.toFixed(0)} ms`);
+        }
         assert.strictEqual(await page.evalJs('TaxUI.nxNewMode()'), true);
-        assert.strictEqual(await nxdMode(), mode);
+        assert.strictEqual(await nxdMode(), 'auto');
         assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().plan)')), plan, 'restored after reload');
         const file = JSON.parse(await page.evalJs(`TaxUI.exportText(${sc.year}, '2026-12-15')`));
         const ny0 = file.years[String(sc.year)].you.nextYear;
-        assert.strictEqual(ny0.formsMode, mode === 'new' ? 'new' : undefined, 'formsMode in the file');
-        assert.strictEqual((ny0.w4 || {}).status, mode === 'new' ? nx.input.spouses[0].nextYear.w4.status : undefined, 'form boxes in the file only in "new" mode');
+        assert.strictEqual(ny0.formsMode, undefined, 'formsMode in the file');
+        assert.strictEqual((ny0.w4 || {}).status, undefined, 'no form box in the file');
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
         assert.deepStrictEqual(page.requests.filter(u => !/^(file:|data:|about:)/.test(u)), [], 'no network requests');
       });
@@ -1865,7 +1754,7 @@ function checkHsa(dom, input, eng, label) {
     console.log('New York State tax as a fixed percent of pay');
     // docs/spec.md section 22 with 20.8.11 OS6 (a) and OS13, typed into the real page: the switch in the person's "New York State" payroll
     // group; nothing to type (no percent, no tax), so X' carries only on, two decimals and the pay before tax; the "Flat percentage" row is
-    // the plan's percentWrite with exactly 2 decimals; OS13's rounding line in "Notes on this plan".
+    // the plan's percentWrite with exactly 2 decimals; note N3 in "Details" (20.8.12 A3, in place of OS13's rounding line).
     const FLAT_SCENARIOS = [
       { key: 'case19', name: 'fixed percent case 19 household: single, one New York job, the switch in the payroll block; X\' carries only on, 2 decimals and the pay base; every shown number is the engine\'s', status: 'single',
         f: { 's0-work': 'NY', 's0-salary': '200,000', 'wh-fed': '36,375', 'wh-ny': '10,890', 'wh-nj': '0' }, next: { 's0-nx-paychecks': '26' },
@@ -1921,12 +1810,12 @@ function checkHsa(dom, input, eng, label) {
         }
         const text = await page.evalJs("document.getElementById('sec-w4').textContent.replace(/\\s+/g, ' ')");
         assert.ok(!text.includes('If your payroll accepts two decimals'), 'no two-decimal hint (OS13)');
-        // OS13's rounding line and P14's pay base line, in "Notes on this plan".
+        // 20.8.12 A3 N3 (in place of OS13's rounding line and P14's pay base line): one note per flat person in "Details", with the
+        // one-decimal percent rounded up only when it differs.
         const notes = await nxdNotes();
         const q1 = Math.ceil(F.percentWrite / 1000) * 1000, q1t = (q1 / 10000).toFixed(1) + '%';
-        assert.ok(notes.includes('New York State for you: ' + q + ' has two decimals. If your payroll takes only one, enter ' + q1t +
-          (q1 === F.percentWrite ? ', the same.' : ', rounded up, so no tax is left to pay.')), 'OS13 rounding line: ' + notes);
-        assert.ok(notes.includes('without this year\'s percent, the page assumes your payroll applies the percent to your pay after 401(k)'), notes);
+        assert.deepStrictEqual(notes.filter(n => n[0] === 'N3'), [['N3', 'New York State: the page works out your percent on 2027 pay after 401(k) and other amounts taken out before tax, ' +
+          'as New York\'s tables do. It does not say whether your employer may use a percent.' + (q1 === F.percentWrite ? '' : ' If your payroll takes only one decimal, enter ' + q1t + '.')]], 'N3: ' + JSON.stringify(notes));
         await nxdCloseAll();
         if (sc.shot) {
           try {
@@ -1948,7 +1837,7 @@ function checkHsa(dom, input, eng, label) {
         await page.load({ keep: true }); await page.settle();
         assert.deepStrictEqual((await nxdNow()).input, nx.input, 'restored after reload');
         assert.deepStrictEqual([await page.evalJs("document.getElementById('s0-pp-how-flat').checked"), await page.evalJs("document.getElementById('s0-nx-flat').checked"),
-          await page.evalJs("document.getElementById('nx-forms').open || document.getElementById('nx-details').open")], [true, true, false]);
+          await page.evalJs("document.getElementById('nx-rest').open || document.getElementById('nx-details').open")], [true, true, false]);
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
         assert.deepStrictEqual(page.requests.filter(u => !/^(file:|data:|about:)/.test(u)), [], 'no network requests');
       });
@@ -1971,7 +1860,7 @@ function checkHsa(dom, input, eng, label) {
       assert.ok(a.want.wait && (await nxdInView('nx-wait-line')), 'the waiting line is in view');
       // Every form box the routine fills holds an entry; none is in view (OS1).
       assert.strictEqual(await page.evalJs("TaxUI.NX_IDS.filter(id => /-(w4-status|it-status|it-line1|w4-step4c|it-line3)$/.test(id)).every(id => document.getElementById(id).value !== '')"), true, 'boxes filled');
-      assert.strictEqual(await page.evalJs("[...document.querySelectorAll('#nx-forms input, #nx-forms select')].some(e => e.getClientRects().length > 0 && !e.closest('details:not([open])'))"), false, 'no form box in view');
+      assert.strictEqual(await page.evalJs("TaxUI.NX_IDS.filter(id => /-nx-(w4|it|nj)-/.test(id)).some(id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; })"), false, 'no form box shown (20.8.12 Part A)');
       // Both questions in view, blank; "No" for each.
       for (const i of [0, 1]) {
         assert.ok(await nxdInView(`s${i}-pp-oq-no`), `person ${i}: the question in view`);
@@ -2037,14 +1926,16 @@ function checkHsa(dom, input, eng, label) {
       assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
-    // OS8, NP14: saved data written before 2026-12-18, in each of the old modes, built in the page's saved shape (key nj-ny-tax-calculator,
-    // version 3, one set of fields per year) and loaded: the mode it resolves to, the boxes, and the plan equal to the engine's on X'.
-    await test('one screen: saved data from before the change loads in its mode: "new" with form boxes, copied forms with no mode ("current"), no plan entries ("auto")', async () => {
+    // OS8 with 20.8.12 AR2 (NP24): saved data written before 2026-12-18, in each of the old modes, built in the page's saved shape (key
+    // nj-ny-tax-calculator, version 3, one set of fields per year) and loaded: the page plans with its own entries ("auto"); the kept mode
+    // and form boxes are written back unchanged and never sent; the plan equals the engine's on X'.
+    await test('one screen: saved data from before the change, "new" with form boxes or copied forms with no mode, plans with the routine and keeps the old entries unsent', async () => {
       const before = page.problems.length;
       await nxdAuditPage();
       await page.type('s0-nx-paychecks', '26'); await page.type('s1-nx-paychecks', '24'); await page.blur(); await page.settle();
       const base = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.formFields())'));
       const routine = JSON.parse(await page.evalJs("JSON.stringify(Object.fromEntries(TaxUI.NX_IDS.map(id => [id, document.getElementById(id) ? document.getElementById(id).value : ''])))"));
+      const plainX = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)'));
       assert.strictEqual(routine['s0-nx-w4-status'], 'joint', 'the routine filled the boxes');
       const key = await page.evalJs('TaxUI.STORAGE_KEY'), version = await page.evalJs('TaxUI.STORAGE_VERSION');
       assert.deepStrictEqual([key, version], ['nj-ny-tax-calculator', 3]);
@@ -2053,29 +1944,26 @@ function checkHsa(dom, input, eng, label) {
         await page.evalJs(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify({ version, year: 2026, tab: 'next', open: {}, results: {}, years: { 2026: fields } }))}), true`);
         await page.load({ keep: true }); await page.settle();
       };
-      const box = id => page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`);
       const exported = async () => { const f = JSON.parse(await page.evalJs("TaxUI.exportText(2026, '2026-12-18')")); assert.ok(f.years['2026'] && f.years['2026'].you, 'exported: ' + JSON.stringify(f).slice(0, 600)); return f.years['2026'].you.nextYear || {}; };
-      // (a) "new" with its form boxes: kept as saved, the routine does not refill them, the attention line of OS11 (b).
+      const box = id => page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`);
+      // (a) "new" with its form boxes: the page's own entries are sent; the saved mode and boxes are written back as saved.
       await loadSaved(Object.assign({}, base, routine, { 'nx-mode': 'new', 's0-nx-w4-step4c': '100' }));
-      assert.strictEqual(await nxdMode(), 'new');
-      assert.strictEqual(await box('s0-nx-w4-step4c'), '100', 'the saved box is kept');
+      assert.deepStrictEqual([await nxdMode(), await page.evalJs('TaxUI.nxKeptMode()')], ['auto', 'new']);
       const na = await nxdCheck('saved "new"');
-      assert.strictEqual(na.nx.input.spouses[0].nextYear.w4.step4c, 100);
-      assert.ok((await page.evalJs("document.getElementById('nx-attn').textContent")).includes('You changed an entry under "Advanced"'), 'OS11 (b)');
-      assert.strictEqual((await exported()).formsMode, 'new');
-      // (b) copied forms and no mode: "current", the boxes as saved, "What to change in your payroll".
+      assert.deepStrictEqual(na.nx.input, plainX, 'X\' is the routine\'s, not the saved box');
+      assert.strictEqual(await page.evalJs("!!document.getElementById('nx-attn')"), false, 'no attention line');
+      const ea = await exported();
+      assert.deepStrictEqual([ea.formsMode, ea.w4.step4c], ['new', 100], 'the kept mode and box are written back');
+      // (b) copied forms and no mode: planned the same; "What to enter in your payroll"; the copied boxes written back, no mode.
       const copied = { 's0-nx-w4-status': 'joint', 's1-nx-w4-status': 'joint', 's0-nx-it-status': 'married', 's0-nx-it-line1': '1', 's1-nx-it-status': 'married', 's1-nx-it-line1': '0' };
       const b = Object.assign({}, base, copied); delete b['nx-mode'];
       await loadSaved(b);
-      assert.strictEqual(await nxdMode(), 'current');
-      for (const [id, v] of Object.entries(copied)) assert.strictEqual(await box(id), v, id);
-      assert.strictEqual(await box('s0-nx-w4-step4c'), '', 'nothing filled by the page');
+      assert.strictEqual(await nxdMode(), 'auto');
       const nb = await nxdCheck('saved copied forms');
-      assert.deepStrictEqual(nb.nx.input.spouses[0].nextYear.w4, { status: 'joint' });
-      assert.deepStrictEqual(nb.nx.input.spouses[0].nextYear.it2104, { status: 'married', line1: 1 });
-      assert.strictEqual(await page.evalJs("document.getElementById('nx-pay-h').textContent"), 'What to change in your payroll');
+      assert.deepStrictEqual(nb.nx.input, plainX, 'X\' is the routine\'s');
+      assert.strictEqual(await page.evalJs("document.getElementById('nx-pay-h').textContent"), 'What to enter in your payroll');
       const eb = await exported();
-      assert.deepStrictEqual([eb.formsMode, eb.w4.status], [undefined, 'joint'], 'written as before: no mode, the copied boxes');
+      assert.deepStrictEqual([eb.formsMode, eb.w4.status, eb.it2104.line1], [undefined, 'joint', 1], 'written as before: no mode, the copied boxes');
       // (c) no plan entries at all: "auto", the routine fills the boxes on load, the fill-in list asks for the paychecks.
       await loadSaved(Object.fromEntries(Object.entries(base).filter(([id]) => !/^(s[01]-nx|s[01]-nxa|nxa|nx-)/.test(id))));
       assert.strictEqual(await nxdMode(), 'auto');
@@ -2084,6 +1972,82 @@ function checkHsa(dom, input, eng, label) {
       assert.ok(!nc.want.ready, 'the fill-in list: no paychecks yet');
       const ec = await exported();
       assert.deepStrictEqual([ec.formsMode, (ec.w4 || {}).status], [undefined, undefined], '"auto" writes no mode and no form box');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+    });
+
+    console.log('Plan for next year: partway through 2027 (20.8.12)');
+    // RY-A typed into the real page as a person would: the household, the paychecks, "No" to the other-state question, then "Details" and
+    // "Advanced: partway through 2027" opened by their summaries and the three boxes typed. Every shown number is checked against the
+    // worked case and against the engine's own catch-up (withholdingPlan) on the page's X' with the stub RY5 describes.
+    await test('partway through 2027, worked case RY-A: single, New York job, 10 paychecks left, $10,400 and $4,300 so far: Step 4(c) $24, about $603 back, every table cell', async () => {
+      const before = page.problems.length;
+      await page.load();
+      await page.fill({ year: 2026, deps: [], f: { 's0-work': 'NY', 's0-salary': '120,000', 'wh-fed': '17,000', 'wh-ny': '6,500' } });
+      await page.click('#fs-single');
+      await page.click('#tab-next'); await page.settle();
+      await nxdCloseAll();
+      await page.type('s0-nx-paychecks', '26'); await page.blur(); await page.settle();
+      await nxdAnswerOther('s0-nx-other', 'no'); await nxdWait(); await page.settle();
+      const full = await nxdCheck('full year');
+      const fullPay = await nxdReadPayroll();
+      assert.strictEqual(fullPay[0].fed.find(r => r[2] === 's0-nx-w4-step4c')[1], '$1', 'RY-D: the full-year plan');
+      const x = full.nx.input, sent = await page.pageInput();
+      // The area, opened as a person would.
+      await page.click('#nx-details > summary'); await page.settle();
+      await page.click('#nx-rest > summary'); await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('nx-rest-sum').textContent"), 'Advanced: partway through 2027');
+      await page.type('s0-nxy-left', '10'); await page.type('s0-nxy-fed', '10,400'); await page.type('s0-nxy-ny', '4,300');
+      await page.blur(); await nxdWait(); await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('nx-rest-sum').textContent"), 'Advanced: partway through 2027 (in use)');
+      // Nothing sent changes: X and X' (RY11, RY5).
+      assert.deepStrictEqual(await page.pageInput(), sent, 'X unchanged');
+      assert.deepStrictEqual((await nxdNow()).input, x, 'X\' unchanged');
+      // The engine's catch-up on X' with the stub of RY5, worked here: x_ij from the page's own paycheck amounts is the engine's (RY4).
+      const xc = JSON.parse(JSON.stringify(x)), I = Engine._internal, g = Math.round(12000000 / 26);
+      const fedPer = Math.min(...[false, true].map(r => I.fedPaycheck(2027, g, 26, 'single', false, 0, 0, 0, 100, r)));
+      const nyPer = I.nysPaycheck(2027, g, 26, 'single', 0, 0, 10000).total;
+      assert.strictEqual(Math.floor((fedPer * 26 + 50) / 100), full.plan.returns[0].fed.projected, 'RY4 (2): federal run check');
+      assert.strictEqual(Math.floor((nyPer * 26 + 50) / 100), full.plan.returns[0].ny.projected, 'RY4 (2): New York State run check');
+      xc.spouses[0].paystub = { frequency: 'biweekly', checksLeft: 10, payPerCheck: g / 100, withheldToDate: { fed: 10400, ny: 4300 }, withheldPerCheck: { fed: fedPer / 100, ny: nyPer / 100 } };
+      const wp = Engine.computeTaxes(xc).withholdingPlan, R = wp.returns[0];
+      assert.strictEqual(R.status, 'READY');
+      // The answer: label, amount and every cell, from the worked case and from the catch-up.
+      const dom = JSON.parse(await page.evalJs(`JSON.stringify({ label: document.getElementById('nx-big-lbl').textContent,
+        shown: Object.fromEntries([...document.querySelectorAll('#nx-headline [data-nx]')].map(e => [e.getAttribute('data-nx'), e.textContent])),
+        cells: Object.fromEntries([...document.querySelectorAll('#nx-sum [data-nx-cell]')].map(e => [e.getAttribute('data-nx-cell'), e.textContent])),
+        line: document.getElementById('nx-rest-line').hidden ? null : document.getElementById('nx-rest-line').textContent,
+        penalty: !!document.getElementById('nx-penalty-line'),
+        notes: [...document.querySelectorAll('#nx-adds [data-nx-note]')].map(e => [e.getAttribute('data-nx-note'), e.textContent]) })`));
+      assert.strictEqual(dom.label, 'When you file for 2027 in 2028, counting what was taken out so far');
+      assert.deepStrictEqual(dom.shown, { result: 'about $603 back' });
+      assert.deepStrictEqual(dom.cells, { '0.fed.tax': '$17,290', '0.fed.taken': '$17,290', '0.fed.after': '$0', '0.ny.tax': '$6,069', '0.ny.taken': '$6,672', '0.ny.after': '$603 back',
+        '0.nj.tax': '$0', '0.nj.taken': '$0', '0.nj.after': '$0' });
+      assert.strictEqual(money(-(R.fed.balance_after + R.ny.balance_after)), '$603', 'the catch-up\'s balances');
+      assert.strictEqual(dom.line, 'For your remaining 10 paychecks in 2027, with every field set as listed:');
+      assert.strictEqual(dom.penalty, false, 'no penalty line without a direct payment');
+      assert.deepStrictEqual(dom.notes, [['N2', 'About $603 more than needed is taken out for New York State tax, which these entries do not lower; it comes back when you file.']]);
+      // The payroll list: Step 4(c) is the listed $1 plus the catch-up's extra per paycheck ($23); line 3 stays $0.
+      const pay = await nxdReadPayroll();
+      const extra = R.fed.people.find(q => q.spouse === 0).extra_per_check;
+      assert.strictEqual(extra, 23);
+      assert.deepStrictEqual(pay[0].fed.find(r => r[2] === 's0-nx-w4-step4c'), ['Extra per paycheck', '$24', 's0-nx-w4-step4c']);
+      assert.deepStrictEqual(pay[0].ny.find(r => r[2] === 's0-nx-it-line3'), ['Extra per paycheck', '$0', 's0-nx-it-line3']);
+      assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-w4-step4c').value"), '1', 'RY10: the form box keeps the full-year plan');
+      // 1280 and 360: nothing past the edge in the step with the area open and filled.
+      try {
+        for (const W of [1280, 360]) {
+          await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
+          await page.settle();
+          const m = await nxdLayout(W, '#nx-rest label, #nx-rest-line, #nx-pay dt, #nx-pay dd, #nx-headline');
+          assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
+        }
+      } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+      // Saved and exported only while typed (RY12); the area starts closed after a reload, with the same answer.
+      await page.load({ keep: true }); await page.settle(); await nxdWait(); await page.settle();
+      assert.strictEqual(await page.evalJs("document.getElementById('nx-rest').open"), false, 'closed after a reload');
+      assert.strictEqual(await page.evalJs("document.querySelector('#nx-headline [data-nx]').textContent"), 'about $603 back');
+      const ny0 = JSON.parse(await page.evalJs("TaxUI.exportText(2026, '2026-12-18')")).years['2026'].you.nextYear;
+      assert.deepStrictEqual([ny0.paychecksLeft, ny0.takenOutSoFar], [10, { fed: 10400, ny: 4300 }]);
       assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
@@ -2578,14 +2542,14 @@ function checkHsa(dom, input, eng, label) {
       // Less common situations names W-2 box 4 and Form 843 on purpose (docs/spec.md section 17.10): its texts are checked word for word,
       // and only those two phrases are let through there.
       const text = (await page.evalJs(`[...document.querySelectorAll('#inputs label, #inputs .hint, #inputs legend, #inputs h2, #inputs h3, #inputs summary')]
-        .filter(e => !e.closest('#sec-ss') && !e.closest('#nx-forms') && !e.closest('#nx-do')).map(e => e.textContent).join(' | ')`))
-        // The button's hint (21.5 L2) speaks of the forms' boxes; it sat inside "Your forms" until 20.8.10 K1 moved it above the result.
+        .filter(e => !e.closest('#sec-ss') && !e.closest('#nx-pay') && !e.closest('#nx-people')).map(e => (e.id ? '#' + e.id + ' ' : '') + e.textContent).join(' | ')`))
+        // #nx-people: the routine's form boxes, page state that is never shown (20.8.12 AR1). The button's hint (21.5 L2) speaks of the forms' boxes; it sat inside "Your forms" until 20.8.10 K1 moved it above the result.
         // docs/spec.md 20.8 S18 names the W-2 under Tax already taken out; the plan's forms fold names the forms (S7) on purpose.
         .split('For all of 2026: the year-to-date amounts on your last 2026 pay stub, or your W-2. The plan for 2027 uses these.').join(' ');
       for (const t of ['Federal income tax', 'New Jersey income tax', 'Qualified dividends']) {
         assert.ok(text.includes(t), 'missing label: ' + t);
       }
-      for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!text.includes(word), `"${word}" in a visible input label or hint`);
+      for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!text.includes(word), `"${word}" in a visible input label or hint: ` + text.slice(Math.max(0, text.indexOf(word) - 200), text.indexOf(word) + 60));
       let ss = await page.evalJs("document.getElementById('sec-ss').textContent.replace(/\\s+/g, ' ')");
       for (const a of ['Add box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843']) {
         assert.ok(ss.includes(a), 'spec text: ' + a); ss = ss.split(a).join(' ');
@@ -2905,9 +2869,11 @@ function checkHsa(dom, input, eng, label) {
         assert.ok(text.includes('What this does not cover'), 'page rendered');
         assert.ok(!/provisional/i.test(text), `${year}: provisional text on the page: ` + text.slice(Math.max(0, text.search(/provisional/i) - 160), text.search(/provisional/i) + 40));
         assert.strictEqual(await page.evalJs("document.getElementById('nx-title').textContent"), 'Plan for ' + (year + 1), `${year}: the heading alone`);
-        const lists = JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#nx-more-body h3')].map(x => x.textContent).filter(t => /^Not yet published for /.test(t)))"));
+        // 20.8.12 Part A: the "Not yet published" list left with "Advanced"; the muted sentence (b) of "Details" (OS4) stays.
+        assert.ok(!text.includes('Not yet published'), `${year}: no "Not yet published" list`);
         const items = Engine.PARAMS[year + 1].provisionalItems || [];
-        assert.deepStrictEqual(lists, items.length ? ['Not yet published for ' + (year + 1)] : [], `${year}: the list's heading in "Advanced"`);
+        assert.strictEqual(await page.evalJs("(document.getElementById('nx-provisional-line') || {}).textContent || null"),
+          items.length ? 'Some ' + (year + 1) + ' figures are not published yet; the page uses the ' + year + ' ones for those.' : null, `${year}: the line in "Details"`);
         assert.strictEqual(year === 2026, items.length > 0, `${year}: only the plan for 2027 has provisional items`);
       }
     });
@@ -2935,7 +2901,7 @@ function checkHsa(dom, input, eng, label) {
       const after = { form: await page.formState(), dom: await page.read(), input: await page.pageInput() };
       assert.deepStrictEqual(after.input, before.input, 'engine input after reload');
       // 20.8.11 OS12: the plan step's "Details" and the folds inside it are never saved and start closed on every load.
-      const PLAN_FOLDS = ['nx-details', 'nx-more', 'nx-forms', 'nx-every'];
+      const PLAN_FOLDS = ['nx-details', 'nx-rest'];
       assert.deepStrictEqual(after.form.open.filter(k => PLAN_FOLDS.includes(k)), [], 'plan folds closed after reload');
       before.form.open = before.form.open.filter(k => !PLAN_FOLDS.includes(k));
       assert.deepStrictEqual(after.form, before.form, 'fields, year and open sections after reload');
@@ -3178,10 +3144,12 @@ function checkHsa(dom, input, eng, label) {
       throw new Error('timed out waiting for ' + what);
     };
     const today = () => page.evalJs("(() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })()");
+    // Chrome first creates the file under its final name empty, writes <name>.crdownload, then renames that over it: the download is
+    // done only when the final file has bytes and no .crdownload is left (reading at "exists" read an empty file now and then).
     async function download(name) {
-      const file = path.join(downloads, name);
-      for (let i = 0; i < 200 && !fs.existsSync(file); i++) await new Promise(r => setTimeout(r, 25));
-      assert.ok(fs.existsSync(file), 'downloaded ' + name + '; have: ' + fs.readdirSync(downloads).join(', '));
+      const file = path.join(downloads, name), done = () => fs.existsSync(file) && fs.statSync(file).size > 0 && !fs.existsSync(file + '.crdownload');
+      for (let i = 0; i < 400 && !done(); i++) await new Promise(r => setTimeout(r, 25));
+      assert.ok(done(), 'downloaded ' + name + '; have: ' + fs.readdirSync(downloads).join(', '));
       const text = fs.readFileSync(file, 'utf8'); fs.unlinkSync(file);
       return text;
     }
@@ -3556,38 +3524,6 @@ function checkHsa(dom, input, eng, label) {
       assert.deepStrictEqual(input, want);
       await page.openAll();
       checkShown(await page.read(), input, Engine.computeTaxes(input).values, runReference([input])[0].values, 'migrated version 1 data');
-    });
-
-    console.log('Compare with this year (docs/spec.md section 23)');
-    await test('compare with this year case 34: typed into the page, the section opens under the result and shows the New Jersey row the section 19 functions give', async () => {
-      const before = page.problems.length;
-      await page.load();
-      await page.fill({ year: 2026, deps: [], f: { 's0-work': 'NJ', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '60,000', 'wh-nj': '5,929' } });
-      await page.click('#tab-next'); await page.settle();
-      for (const [id, v] of Object.entries({ 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' })) await page.type(id, v);
-      for (const [id, v] of Object.entries({ 's0-nx-w4-status': 'joint', 's1-nx-w4-status': 'joint', 's0-nx-nj-box': '2', 's1-nx-nj-box': '2', 's0-nx-nj-rate': 'C' })) await page.choose(id, v);
-      for (const id of ['s0-nx-nj-line4', 's0-nx-nj-line5', 's1-nx-nj-line4', 's1-nx-nj-line5']) await page.type(id, '0');
-      await page.blur(); await page.settle();
-      const saved = await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), sent = await page.pageInput();
-      const nx = JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow())'));
-      assert.strictEqual(await page.evalJs("document.getElementById('cy').open"), false, 'closed by default');
-      await page.click('#cy > summary'); await page.settle();
-      assert.strictEqual(await page.evalJs("document.getElementById('cy').open"), true, 'opened');
-      const row = JSON.parse(await page.evalJs(`JSON.stringify([...document.querySelectorAll('#cy tr[data-cy-row="0.nj.0"] [data-cy]')].map(e => [e.getAttribute('data-cy'), e.textContent, !!e.getClientRects().length]))`));
-      // The amount recomputed here from the engine's section 19 functions: Spouse 1 at rate C, Spouse 2 with no letter (rate B), 26 paychecks.
-      const I = Engine._internal, sh = a => I.paycheckShare(a, 26);
-      const C = 26 * (I.njPaycheck(sh(12000000), 26, 'C', 0, 0, 2026).total + I.njPaycheck(sh(6000000), 26, 'B', 0, 0, 2026).total);
-      assert.deepStrictEqual(row, [['label', 'Rate C on your form', true], ['amount', money(Math.floor((C + 50) / 100)), true], ['gap', 'about $1 more, matches', true],
-        ['next', 'rate C (you), no letter (your spouse); line 5 $36 (you), $18 (your spouse)', true],
-        ['change', 'Line 5 goes from $0 to $36 on your form, and from $0 to $18 on your spouse\'s', true]]);
-      assert.strictEqual(money(Math.floor((C + 50) / 100)), '$5,930');
-      assert.strictEqual(await page.evalJs("document.querySelector('#cy [data-cy-line=\"0.nj\"]').textContent"), 'This matches what you entered, within $52.');
-      assert.strictEqual(await page.evalJs("document.querySelector('#cy [data-cy-tax=\"0.fed\"]').textContent"), 'Federal: no 2026 amount entered under "Tax already taken out", so there is nothing to compare.');
-      // NP7: opening it changes nothing sent or saved.
-      assert.deepStrictEqual(await page.pageInput(), sent);
-      assert.deepStrictEqual(JSON.parse(await page.evalJs('JSON.stringify(TaxUI.w4NextNow().input)')), nx.input);
-      assert.strictEqual(await page.evalJs(`localStorage.getItem(${JSON.stringify(STORAGE_KEY)})`), saved);
-      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
     await test('no console errors or exceptions during the whole run', () => assert.deepStrictEqual(page.problems, []));

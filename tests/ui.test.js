@@ -6050,8 +6050,8 @@ test('NP27 (20.8.12 A3): N1 to N4 by their conditions, in order, inside "Details
     [Object.assign({}, NF_C22, { 's1-nx-flat': true }), {}]]) {
     const r = nextPage(f, o), keys = order(r.p);
     assert.deepStrictEqual(keys, [...keys].sort(), 'in order: ' + keys);
-    const two = [0, 1].every(i => r.p.el('s' + i + '-pp-block').hidden === false) && r.nx.input.filingStatus !== 'separate';
-    assert.strictEqual(keys.includes('N1'), two, 'N1 exactly with two people\'s payroll blocks on one return');
+    const two = [0, 1].every(i => r.p.el('s' + i + '-pp-block').hidden === false);   // two people in w4People, separate included
+    assert.strictEqual(keys.includes('N1'), two, 'N1 exactly with two people\'s payroll blocks');
     assert.strictEqual(keys.includes('N3'), r.plan.returns.some(rp => rp.ny.people.some(x => x.flat && x.flat.percentWrite !== null && x.flat.percentWrite !== undefined)), 'N3 with a flat person');
     assert.ok(!r.text.includes('Enter these in both'), 'notes are not in the answer');
   }
@@ -6789,7 +6789,7 @@ async function planStepCheck() {
 
 // NP28 (20.8.12): the audit household (RY-B) with "Details" and the new "Advanced" open and filled. Nothing leaves the step or the
 // page, no two text boxes of the area's two columns touch, and the step with both open stays under the measured height.
-const AREA_OPEN_LIMITS = { 1280: 1505, 390: 3080 };   // NP28: measured 1,432 and 2,932 on 2026-12-18, plus about 5%
+const AREA_OPEN_LIMITS = { 1280: 1505, 390: 2955 };   // NP28: measured 1,432 and 2,813 on 2026-12-18, plus about 5%
 const AREA_PROBE = `(async () => { ${PAGE_HELPERS}
   set('year', '2026');
   for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NY'], ['s0-salary', '115,000'], ['s1-salary', '105,000'], ['wh-fed', '14,000'], ['wh-ny', '5,200']]) set(id, v);
@@ -6815,6 +6815,8 @@ const AREA_PROBE = `(async () => { ${PAGE_HELPERS}
     return { id: el.id, rs }; });
   for (const a of (cols[0] || { rs: [] }).rs) for (const b of (cols[1] || { rs: [] }).rs)
     if (a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.top < b.b - 0.5 && b.top < a.b - 0.5) bad.push('the two columns: ' + a.t + ' over ' + b.t);
+  // No label of the area is cut (each row's label stays in the first column at every width).
+  document.querySelectorAll('#nx-rest label').forEach(l => { if (l.offsetParent && l.scrollWidth > l.clientWidth + 0.5) bad.push(l.id + ' cut: ' + l.scrollWidth + '/' + l.clientWidth); });
   // Any two shown text boxes of the area overlap? (A box's own "$" sign sits inside it on purpose.)
   const leaves = rectsOf(document.getElementById('nx-rest')), own = (a, b) => a.t[0] === '#' && b.t === '$' && document.getElementById(a.t.slice(1)).parentElement.textContent.trim() === '$';
   for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j];
