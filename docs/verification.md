@@ -207,6 +207,8 @@ Run state on 2026-12-17: `node tests/vectors.test.js` 9,178 passed, 0 failed, 3 
 
 ## Compare with this year, and the shorter plan step (page only)
 
+"Compare with <Y>" was removed from the page on 2026-12-18 (`docs/spec.md` 20.8.12); its tests are listed under "Removed with the old Advanced area" below.
+
 State in the repo on 2026-12-17. Rules: `docs/spec.md` section 23 and 20.8.10; choices: `docs/decisions.md` This year's forms and Shorter plan step. Neither changes what the engine returns or what is sent, saved or exported, so the comparison harness has nothing new to compare.
 
 | Check | Result | Source |
@@ -230,6 +232,58 @@ State in the repo on 2026-12-18. Rules: `docs/spec.md` 20.8.11 (OS1 to OS19, OS3
 | Export fixtures | every fixture loads and gives the same results; the plan expectations of 4 fixtures (`next-year`, `ny-flat`, `plan-amounts`, `plan-next-year`) changed only as OS8 (the routine fills the boxes in "auto" mode) and OS13 (no typed percent is sent) require | `tests/ui.test.js` fixtures test |
 
 Run state on 2026-12-18: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 305 passed, 0 failed; `node tests/e2e.test.js` 184 passed, 0 failed (after One-screen plan 23, no "(provisional)" on the list heading in "Advanced"). After One-screen plan 24 to 26: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 9,237 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 312 passed, 0 failed; `node tests/e2e.test.js` 184 passed, 0 failed (one earlier run failed the export round trip once, the known download timing failure, and passed on the rerun).
+
+## "Advanced" removed, the rest of <Y + 1>, the payroll contributions line (page only)
+
+State in the repo on 2026-12-18. Rules: `docs/spec.md` 20.8.12 (AR1 to AR8, RY1 to RY13, PL1 to PL3, PN1, PN2, NP23 to NP34) and section 13 PC1, PC2; choices: `docs/decisions.md` One-screen plan 27 to 36. The engine is unchanged; `tests/reference/` and `tests/diff/` are untouched.
+
+| Check | Result | Source |
+|---|---|---|
+| Stored payroll rates (PC1, PC2) | Form NJ-2450 line 3 columns A, B, C for 2025 and 2026 and the New York paid family leave and disability maximums for 2025 to 2027 recomputed from the stored rates in exact integer cents: all 12 match | `tests/vectors.test.js` |
+| Kept entries (NP24) | every export fixture imports and exports to the bytes the page wrote before the change (`tests/ui-fixtures/export-bytes-before-advanced-removed.json`) | `tests/ui.test.js` |
+| Worked cases RY-A to RY-D (NP31) | every listed value, line, label, table cell and note through the page; RY-A also typed into the real page | `tests/ui.test.js`, `tests/e2e.test.js` |
+| Blank area (NP29), catch-up input (NP30), refusals (NP32), saved and exported (NP33), payroll line and notes (NP34), import line (NP25), not counted (NP26), notes (NP27), removed means gone (NP23) | all pass | `tests/ui.test.js` |
+| Layout and height (NP28) | Chrome, light and dark, 1280, 1024, 768, 390 and 360: nothing leaves the step or overlaps with "Details" and the area open and filled. Step with "Details" closed unchanged (892 px at 1280, 1,899 at 390); open and filled 1,432 and 2,813 (limits 1,505 and 2,955) | `tests/ui.test.js` |
+| Export round trip in the browser | was flaky: Chrome creates the download empty under its final name before renaming the partial file over it, and the test read it at once. The test now waits for bytes and no partial file: 20 of 20 consecutive passes | `tests/e2e.test.js` |
+| Expectation changes | X' and the plan of `format-1-new-forms`, `format-1-ny-flat` and `format-1-plan-next-year` now carry the routine's entries (AR2); `format-1-w4-all-boxes` and `format-1-w4-couple-shortfall` send no share (AR3); the pay-directly cell carries its date (A3) | `tests/export-fixtures/`, `tests/ui-fixtures/` |
+
+### Removed with the old Advanced area (owner ruling 2026-12-18)
+
+31 tests, each testing only a removed feature (the forms choice and its modes, "Your forms", "Show every box", "Notes on this plan", the attention line, "Compare with <Y>"); any assertion that still held was moved into a surviving or new test.
+
+- `tests/ui.test.js`: plan for next year: a couple in "current" mode on the simple route: the big answer, the table, what to change in the payroll, and S15, S17 and S21 under "Advanced" (OS4, OS5, OS12)
+- `tests/ui.test.js`: plan for next year: a couple in "current" mode on the exact route after a raise writes whole values in the payroll list, with S19 and S20 under "Advanced"
+- `tests/ui.test.js`: plan for next year: over-withheld lines, the Step 3 note while 2027 is provisional, and nothing to change, in "current" mode (OS4, OS5)
+- `tests/ui.test.js`: plan for next year: copied forms saved per year, exported under nextYear, imported back to the same input and the same bytes (OS8 "current")
+- `tests/ui.test.js`: new forms OS8 and OS12: the forms choice under "Advanced" replaces the button and Clear; "Your forms" is inside it; tags sit beside each box name (K3)
+- `tests/ui.test.js`: new forms R5 and OS7: every value form in full words under "Show every box" and in the payroll words; cents only when the box has them; NJ-W4 boxes 1 to 5
+- `tests/ui.test.js`: new forms NP14: an edit under "Advanced" sets "new", keeps every box and drops only that tag; "Copy my current forms" empties exactly the filled boxes and sets "current"
+- `tests/ui.test.js`: new forms B9 and NP14: from "Copy my current forms" with entries, "Worked out by the page" asks first; Keep mine changes nothing; Replace sets "auto"; from "new" no question
+- `tests/ui.test.js`: simpler result S31 and OS7: "Show every box" under "Advanced" holds every entry; the payroll list holds every field of each form, at 0 too, with the same values
+- `tests/ui.test.js`: simpler result S32 and OS12: every note is in "Advanced" under "Notes on this plan", written only while it is open; what to fill in stays in view
+- `tests/ui.test.js`: new forms 15: one fixed amount per paycheck in "Advanced" for a state or local tax with one person on its form line
+- `tests/ui.test.js`: new forms 21.8 and OS8: "auto" saves and exports no form box and no mode; "new" is exported as you.nextYear.formsMode; "current" only with every box empty
+- `tests/ui.test.js`: new forms OS8: old files and old saved data load as "current" when they hold copied forms, else "auto", and give what they gave before
+- `tests/ui.test.js`: fixtures: format-1-new-forms.json imports in "new" mode with the routine's entries and exports to the same bytes
+- `tests/ui.test.js`: new forms 16 and 17: the routine replaces a typed Step 3 and a typed percentage; "Copy my current forms" empties both; export then import keeps the amount
+- `tests/ui.test.js`: compare with this year CY2 to CY4 with OS12 (c): closed, inside "Advanced" after "Show every box" and before the notes; only while "Details" and "Advanced" are open; the opening lines and every assumption
+- `tests/ui.test.js`: compare with this year NP10: the section and its tables, opened, fit at 360 and 1280 px without sideways scrolling; amounts do not wrap
+- `tests/ui.test.js`: compare with this year NP7: nothing sent or saved changes; the fold's state is kept while the page is open, never saved; rows only recompute on their inputs (the pay box, OS13)
+- `tests/ui.test.js`: compare with this year NP8: only with paycheck tables and the big answer; each tax gets its block or exactly one plain line
+- `tests/ui.test.js`: compare with this year NP9: every amount is the section 19 functions times the paychecks, every searched entry is the rule's
+- `tests/ui.test.js`: compare with this year case 31: two New York jobs, "checked on both" matches; New York State on two readings; the routine's entries in the 2027 column
+- `tests/ui.test.js`: compare with this year case 32: one job with an extra amount; "current" mode (copied forms); New York State reading (b) on two bases
+- `tests/ui.test.js`: compare with this year case 33: a fixed percent on two bases first, and the tables only past the worksheet; the plan's percent with two decimals (OS13)
+- `tests/ui.test.js`: compare with this year case 34: a New Jersey rate letter; federal has no amount
+- `tests/ui.test.js`: compare with this year case 35: no setup comes close; the closest is named
+- `tests/ui.test.js`: NP14 (OS8): modes load, save and export as written; an edit under "Advanced" sets "new"; the two choices
+- `tests/ui.test.js`: NP20 (OS11): a check message on a box under "Advanced" shows one line with "Show", which opens the folds
+- `tests/ui.test.js`: fixed percent 22.8 P13: the sentence names the percent's decimals for a refund left by the percent; the old words stay with the option off; a note under "Advanced" (OS4)
+- `tests/e2e.test.js`: 2026 New Jersey couple, pay unchanged, current forms: one payroll row per field, what is there now + $X
+- `tests/e2e.test.js`: 2026 New Jersey couple after a raise typed in the tight pay box (+6.7%), forms copied: write $X
+- `tests/e2e.test.js`: compare with this year case 34: typed into the page, the section opens under the result and shows the New Jersey row the section 19 functions give
+
+Run state on 2026-12-18: `node tests/vectors.test.js` 13,924 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 299 passed, 0 failed; `node tests/e2e.test.js` 182 passed, 0 failed.
 
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
