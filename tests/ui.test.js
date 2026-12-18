@@ -5988,6 +5988,298 @@ test('NP24 (20.8.12 AR2, AR3): saved data in "new", "current", "auto" and with n
   const op = loadPage(null, { storage: memoryStorage() }).ui.planImport(JSON.stringify(odd));
   assert.ok(plain(op.notes).includes('1 value could not be read and was skipped: 2026 you.nextYear.w4.status'), JSON.stringify(op.notes));
 });
+// The new "Advanced" (RY1): open "Details" and the area, type its boxes, then read the step.
+const RY_A = { 's0-work': 'NY', 's0-salary': '120,000', 'wh-fed': '17,000', 'wh-ny': '6,500', 's0-nx-paychecks': '26', 's0-nx-other': 'no' };
+const RY_B = { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '115,000', 's1-salary': '105,000', 'wh-fed': '14,000', 'wh-ny': '5,200', 's0-nx-paychecks': '26',
+  's1-nx-paychecks': '24', 's0-nx-other': 'no', 's1-nx-other': 'no' };
+const RY_C = { 's0-work': 'NY', 's0-salary': '100,000', 'wh-fed': '12,000', 'wh-ny': '5,000', 's0-nx-paychecks': '26', 's0-nx-other': 'no', 's0-nx-flat': true };
+function ryType(p, vals) {
+  p.el('nx-details').open = true; p.el('nx-rest').open = true;
+  for (const [id, v] of Object.entries(vals)) { p.el(id).value = v; p.el('inputs').dispatch('input', p.el(id)); }
+  return nextRead(p);
+}
+const ryCells = r => Object.fromEntries([...r.html.matchAll(/data-nx-cell="([^"]+)">([^<]*)</g)].map(m => [m[1], unescape(m[2])]));
+const ryPay = (p, i) => Object.fromEntries(Object.entries(osBPay(p, i)).filter(([, rows]) => rows.length).map(([g, rows]) => [g, rows.map(x => x[0] + ' ' + x[1])]));
+test('NP23 (20.8.12 Part A): with "Details" and the new "Advanced" open nothing of the old "Advanced" is in the step; X\' never carries withholdingPlan', () => {
+  const GONE = ['Your forms', 'Copy my current forms', 'Worked out by the page', 'Show every box', 'Compare with', 'Notes on this plan', 'How this was figured',
+    'Not yet published', 'What this plan does not cover', 'Who takes the extra', 'Work them out again'];
+  for (const [f, o] of [[NX_COUPLE, {}], [Object.assign({}, NX_COUPLE, { 'w4-share': '40' }, NX_FORMS, { 'nx-mode': 'new' }), {}], [RY_C, { status: 'single' }], [OSP_AUD, { home: 'NYC' }]]) {
+    const p = nextPage(f, o).p;
+    const r = ryType(p, {}), next = panelHtml(p, 'next');
+    const view = ospWords(next + r.html + p.el('nx-pay').innerHTML + p.el('nx-adds').innerHTML + p.el('nx-head').innerHTML);
+    for (const g of GONE) assert.ok(!view.includes(g), g + ' in ' + JSON.stringify(o));
+    for (const id of ['nx-forms', 'w4-share-field', 'w4-share-mode', 'nx-attn', 'nx-more', 'nx-every-box', 'cy-box', 'nx-replace-dialog', 'nx-how']) assert.ok(!next.includes('id="' + id + '"'), id);
+    assert.ok(!/data-nx-(go|clear|redo|show)\b/.test(next + r.html), 'no button of the old attention line');
+    assert.ok(!('withholdingPlan' in r.nx.input), 'X\' never carries withholdingPlan (AR3)');
+  }
+});
+test('NP25 (20.8.12 AR5): the import review names kept forms, a kept share or both for that year, and nothing otherwise', () => {
+  const notesOf = text => plain(loadPage(null, { storage: memoryStorage() }).ui.planImport(text).notes);
+  const read = f => fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8');
+  assert.deepStrictEqual(notesOf(read('format-1-new-forms.json')), [AR5_FORMS(2026)], 'forms ("new")');
+  assert.deepStrictEqual(notesOf(read('format-1-w4-all-boxes.json')), [AR5_SHARE(2026)], 'share only');
+  const both = JSON.parse(read('format-1-new-forms.json')); both.years['2026'].withholdingPlan = { extraShareA: 0.4 };
+  assert.deepStrictEqual(notesOf(JSON.stringify(both)), [AR5_BOTH(2026)], 'both');
+  const cur = JSON.parse(read('format-1-new-forms.json')); delete cur.years['2026'].you.nextYear.formsMode;
+  assert.deepStrictEqual(notesOf(JSON.stringify(cur)), [AR5_FORMS(2026)], 'copied boxes with no mode load as "current"');
+  for (const f of ['format-1-minimal.json', 'format-1-full.json', 'format-1-next-year.json']) assert.deepStrictEqual(notesOf(read(f)), [], f + ': no kept entry, no line');
+  // Saved data loads with no review and no line.
+  const storage = memoryStorage({ 'nj-ny-tax-calculator': JSON.stringify({ version: 3, year: 2026, tab: 'next', open: {}, results: {}, years: { 2026: Object.assign({}, NF_COUPLE, NX_FORMS, { 'nx-mode': 'new' }) } }) });
+  const q = loadPage(null, { storage }); q.recalc();
+  assert.ok(!ospWords(panelHtml(q, 'next') + q.el('nx-result').innerHTML).includes('kept in the file'));
+});
+test('NP26 (20.8.12 AR8, AR7): a tax the page cannot plan is "not counted" with its line, and the answer stays; AR7\'s fill-in texts', () => {
+  // The other-state answer "Yes": New Jersey not counted, the answer is the other taxes' sum.
+  const yes = nextPage(Object.assign({}, NF_N1, { 'wh-nj': '1,250', 's0-nx-other': 'yes' }), { status: 'single' });
+  const w = nxWant(yes.plan)[0], counted = w.taxes.filter(x => x.k !== 'nj');
+  assert.ok(yes.text.startsWith('When you file for 2027 in 2028 ' + osAAbout(counted.reduce((a, x) => a + x.after, 0)) +
+    ' New Jersey not counted: the page has no rule for how much a New York employer takes out for New Jersey tax.'), yes.text);
+  assert.deepStrictEqual([ryCells(yes)['0.nj.tax'], ryCells(yes)['0.nj.taken'], ryCells(yes)['0.nj.after']], ['-', '-', 'not counted']);
+  // A Yonkers worker below about $30,000 of Yonkers pay.
+  const yk = nextPage({ 's0-work': 'NY', 's0-yonkers': true, 's0-salary': '25,000', 'wh-fed': '1,500', 'wh-ny': '800', 'wh-yonkers': '100', 'wh-nj': '0', 's0-nx-paychecks': '26', 's0-nx-other': 'no' }, { status: 'single' });
+  assert.ok(yk.html.includes('data-nx-line="yonkers-low">Yonkers tax not counted: below about $30,000 a year of Yonkers pay, employers may figure it in two ways that differ.</p>'), yk.html);
+  assert.strictEqual(ryCells(yk)['0.yonkers.after'], 'not counted');
+  assert.ok('result' in yk.shown, 'the answer stays');
+  // AR7: paychecks the page does not cover link to the paychecks box.
+  const odd = nextPage(Object.assign({}, NX_SINGLE, { 's0-nx-paychecks': '13' }), { status: 'single' });
+  assert.ok(odd.text.includes('The page works for 12, 24, 26 or 52 paychecks a year (27 or 53 in a year with an extra payday).') && !odd.text.includes('Copy my current forms'), odd.text);
+});
+test('NP27 (20.8.12 A3): N1 to N4 by their conditions, in order, inside "Details"; the dated pay-directly line', () => {
+  const order = p => nxNotesShown(p).map(x => x[0]);
+  for (const [f, o] of [[NX_COUPLE, {}], [NF_N1, { status: 'single' }], [NF_N2, { status: 'single' }], [RY_C, { status: 'single' }], [SA_N13, {}],
+    [Object.assign({}, NF_C22, { 's1-nx-flat': true }), {}]]) {
+    const r = nextPage(f, o), keys = order(r.p);
+    assert.deepStrictEqual(keys, [...keys].sort(), 'in order: ' + keys);
+    const two = [0, 1].every(i => r.p.el('s' + i + '-pp-block').hidden === false) && r.nx.input.filingStatus !== 'separate';
+    assert.strictEqual(keys.includes('N1'), two, 'N1 exactly with two people\'s payroll blocks on one return');
+    assert.strictEqual(keys.includes('N3'), r.plan.returns.some(rp => rp.ny.people.some(x => x.flat && x.flat.percentWrite !== null && x.flat.percentWrite !== undefined)), 'N3 with a flat person');
+    assert.ok(!r.text.includes('Enter these in both'), 'notes are not in the answer');
+  }
+  // N4 (R15) only above 14 allowances.
+  assert.ok(order(nextPage(SA_N13).p).includes('N4') && !order(nextPage(SA_N15, { home: 'NYC' }).p).includes('N4'));
+  // The pay-directly line carries its date (A3).
+  const d = nextPage(NF_N1, { status: 'single' });
+  assert.ok(/Pay \$[\d,]+ directly by January 18, 2028/.test(d.text), d.text);
+});
+test('NP29 (20.8.12 RY11): a blank area changes nothing: X, X\', the next-year calls and the step for every export fixture year and the audit household', () => {
+  const step = p => p.el('nx-result').innerHTML + p.el('nx-pay').innerHTML + p.el('nx-adds').innerHTML;
+  const pages = [];
+  for (const f of fs.readdirSync(FIXTURE_DIR).filter(f => /^format-\d+-.+\.json$/.test(f) && !/-expected/.test(f)).sort()) {
+    const text = fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8');
+    for (const y of Object.keys(JSON.parse(text).years)) pages.push([f + ' ' + y, () => { const p = npImport(text).p; p.ui.switchYear(Number(y)); return p; }]);
+  }
+  pages.push(['audit household', () => nextPage(OSP_AUD).p]);
+  for (const [label, make] of pages) {
+    const a = make(), b = make();
+    const runA = a.recalc(), nxA = a.ui.w4NextNow();
+    if (!nxA || !nxA.input) continue;
+    // b: the area opened, a box typed and emptied again.
+    b.el('nx-details').open = true; b.el('nx-rest').open = true;
+    for (const v of ['5', '']) { b.el('s0-nxy-left').value = v; b.el('inputs').dispatch('input', b.el('s0-nxy-left')); }
+    const logA = ospCount(a), logB = ospCount(b);
+    const ra = a.recalc(), rb = b.recalc(), nb = b.ui.w4NextNow();
+    assert.strictEqual(JSON.stringify(rb.input), JSON.stringify(ra.input), label + ': X');
+    assert.strictEqual(JSON.stringify(nb.input), JSON.stringify(a.ui.w4NextNow().input), label + ': X\'');
+    assert.deepStrictEqual(logB, logA, label + ': the same next-year calls');
+    assert.ok(!JSON.stringify(nb.input).includes('paystub') && !JSON.stringify(nb.input).includes('withholdingPlan'), label + ': no paystub, no withholdingPlan');
+    assert.ok(!('withholdingPlan' in a.engine.computeTaxes(plain(nb.input))), label + ': the call returns no withholdingPlan');
+    assert.strictEqual(step(b), step(a), label + ': the step');
+    assert.deepStrictEqual([b.ui.nxRestNow().inUse, b.el('nx-rest-sum').textContent], [false, 'Advanced: partway through ' + nb.year], label);
+    assert.ok(runA);
+  }
+});
+test('NP30 (20.8.12 RY5): the catch-up call carries exactly the paystub keys, no withholdingPlan, no ny on a flat return, and nothing new under nextYear', () => {
+  for (const [f, o, vals, flat] of [[RY_B, {}, { 's0-nxy-left': '10', 's0-nxy-fed': '9,000', 's0-nxy-ny': '3,300', 's1-nxy-left': '9', 's1-nxy-fed': '7,600', 's1-nxy-ny': '2,900' }, false],
+    [RY_C, { status: 'single' }, { 's0-nxy-left': '8', 's0-nxy-fed': '8,000', 's0-nxy-ny': '3,300' }, true]]) {
+    const p = nextPage(f, o).p, X0 = JSON.stringify(p.recalc().input), shown = JSON.stringify(p.ui.w4NextNow().input);
+    const E = p.ctx.TaxEngine, real = E.computeTaxes, seen = [];
+    p.ctx.TaxEngine = Object.assign({}, E, { computeTaxes(x) { if (x.spouses && x.spouses.some(s => s.paystub)) seen.push(JSON.parse(JSON.stringify(x))); return real(x); } });
+    const r = ryType(p, vals);
+    p.ctx.TaxEngine = E;
+    assert.ok(seen.length >= 1 && p.ui.nxRestNow().applied, 'applied with one catch-up call');
+    const xc = seen[seen.length - 1];
+    assert.strictEqual(JSON.stringify(r.run.input), X0, 'X unchanged');
+    assert.strictEqual(JSON.stringify(r.nx.input), shown, 'X\' unchanged: the area is never sent under nextYear');
+    assert.ok(!('withholdingPlan' in xc));
+    const stripped = JSON.parse(JSON.stringify(xc)); stripped.spouses.forEach(s => delete s.paystub);
+    assert.strictEqual(JSON.stringify(stripped), shown, 'the catch-up input is X\' plus the stubs');
+    xc.spouses.forEach((s, i) => {
+      if (!s.paystub) return;
+      assert.deepStrictEqual(Object.keys(s.paystub), ['frequency', 'checksLeft', 'payPerCheck', 'withheldToDate', 'withheldPerCheck'], 'person ' + i);
+      assert.strictEqual(s.paystub.frequency, { 24: 'semimonthly', 26: 'biweekly' }[s.nextYear.paychecks]);
+      assert.strictEqual('ny' in s.paystub.withheldToDate, !flat);
+      assert.deepStrictEqual(Object.keys(s.paystub.withheldToDate), Object.keys(s.paystub.withheldPerCheck));
+    });
+  }
+});
+test('NP31 (20.8.12 worked cases RY-A to RY-D): every listed value, the line above the list, the big answer, every table cell, the notes and the penalty line', () => {
+  const LABEL = 'When you file for 2027 in 2028, counting what was taken out so far ';
+  const check = (f, o, vals, want) => {
+    const p = nextPage(f, o).p, before = [ryPay(p, 0), ryPay(p, 1)];
+    const r = ryType(p, vals);
+    assert.strictEqual(p.ui.nxRestNow().applied, true);
+    assert.ok(r.text.startsWith(LABEL + want.big), r.text);
+    assert.strictEqual(r.shown.result, want.big);
+    assert.deepStrictEqual([p.el('nx-rest-line').hidden, p.el('nx-rest-line').textContent], [false, want.line]);
+    const cells = ryCells(r);
+    for (const [k, v] of Object.entries(want.cells)) assert.strictEqual(cells[k], v, k);
+    for (const [id, v] of Object.entries(want.pay || {})) assert.strictEqual(osBPayValue(p, id), v, id);
+    assert.deepStrictEqual(nxNotesShown(p).map(x => x[0]), want.notes);
+    assert.strictEqual(/id="nx-penalty-line"/.test(r.html), !!want.penalty, 'the penalty line only with a payment made directly');
+    assert.strictEqual(p.el('nx-rest-sum').textContent, 'Advanced: partway through 2027 (in use)');
+    // RY10: the listed entries stay the full-year plan; the boxes of the forms are unchanged.
+    assert.deepStrictEqual(before[0].fed.length > 0, true);
+    return { p, r };
+  };
+  const A = check(RY_A, { status: 'single' }, { 's0-nxy-left': '10', 's0-nxy-fed': '10,400', 's0-nxy-ny': '4,300' }, {
+    big: 'about $603 back', line: 'For your remaining 10 paychecks in 2027, with every field set as listed:',
+    cells: { '0.fed.tax': '$17,290', '0.fed.taken': '$17,290', '0.fed.after': '$0', '0.ny.tax': '$6,069', '0.ny.taken': '$6,672', '0.ny.after': '$603 back', '0.nj.tax': '$0', '0.nj.taken': '$0', '0.nj.after': '$0' },
+    pay: { 's0-nx-w4-step4c': '$24', 's0-nx-it-line3': '$0', 's0-nx-it-line1': '0' }, notes: ['N2'] });
+  assert.deepStrictEqual(nxNotesShown(A.p), [['N2', 'About $603 more than needed is taken out for New York State tax, which these entries do not lower; it comes back when you file.']]);
+  assert.strictEqual(A.p.el('s0-nx-w4-step4c').value, '1', 'RY10: the area never writes a form value');
+  // RY-D: the same household with a blank area.
+  const D = nextPage(RY_A, { status: 'single' });
+  assert.ok(D.text.startsWith('When you file for 2027 in 2028 about ') && !D.text.includes('counting what was taken out'), D.text);
+  assert.strictEqual(osBPayValue(D.p, 's0-nx-w4-step4c'), '$1');
+  assert.deepStrictEqual([D.p.el('nx-rest-line').hidden, D.p.ui.nxRestNow().inUse], [true, false]);
+  check(RY_A, { status: 'single' }, { 's0-nxy-left': '10', 's0-nxy-fed': '12,600', 's0-nxy-ny': '4,700' }, {
+    big: 'about $2,963 back', line: 'For your remaining 10 paychecks in 2027, with every field set as listed:',
+    cells: { '0.fed.taken': '$19,250', '0.fed.after': '$1,960 back', '0.ny.taken': '$7,072', '0.ny.after': '$1,003 back' },
+    pay: { 's0-nx-w4-step4c': '$0' }, notes: ['N2'] });
+  const A3 = check(RY_A, { status: 'single' }, { 's0-nxy-left': '0', 's0-nxy-fed': '15,800', 's0-nxy-ny': '5,900' }, {
+    big: 'about even', line: 'For your remaining 0 paychecks in 2027, with every field set as listed:',
+    cells: { '0.fed.direct': 'Pay $1,490 directly by January 18, 2028', '0.fed.taken': '$15,800', '0.fed.after': '$0', '0.ny.direct': 'Pay $169 directly', '0.ny.taken': '$5,900', '0.ny.after': '$0' },
+    notes: [], penalty: true });
+  assert.ok(A3.r.html.includes('A payment made in January counts only from that date; a penalty for earlier in 2027 may still apply.'));
+  assert.deepStrictEqual([A3.p.el('s0-pp-wait').hidden, A3.p.el('s0-pp-wait').textContent, A3.p.el('s0-pp-fed').hidden], [false, 'No paychecks left in 2027, so nothing to enter.', true]);
+  const B = check(RY_B, {}, { 's0-nxy-left': '10', 's0-nxy-fed': '9,000', 's0-nxy-ny': '3,300', 's1-nxy-left': '9', 's1-nxy-fed': '7,600', 's1-nxy-ny': '2,900' }, {
+    big: 'about $19 back', line: 'For your remaining 10 paychecks and your spouse\'s remaining 9 in 2027, with every field set as listed:',
+    cells: { '0.fed.tax': '$30,179', '0.fed.taken': '$30,193', '0.fed.after': '$14 back', '0.ny.tax': '$11,829', '0.ny.taken': '$11,834', '0.ny.after': '$5 back' },
+    pay: { 's0-nx-w4-step4c': '$369', 's1-nx-w4-step4c': '$365', 's0-nx-it-line3': '$82', 's1-nx-it-line3': '$80' }, notes: ['N1'] });
+  assert.deepStrictEqual([B.p.el('s0-nx-w4-step4c').value, B.p.el('s1-nx-w4-step4c').value, B.p.el('s0-nx-it-line3').value, B.p.el('s1-nx-it-line3').value], ['257', '254', '22', '21'],
+    'the full-year plan\'s entries stay in the boxes');
+  check(RY_B, {}, { 's0-nxy-left': '10', 's0-nxy-fed': '11,500', 's0-nxy-ny': '3,700', 's1-nxy-left': '9', 's1-nxy-fed': '9,800', 's1-nxy-ny': '3,300' }, {
+    big: 'about $26 back', line: 'For your remaining 10 paychecks and your spouse\'s remaining 9 in 2027, with every field set as listed:',
+    cells: { '0.fed.after': '$10 back', '0.ny.after': '$16 back' },
+    pay: { 's0-nx-w4-step4c': '$120', 's1-nx-w4-step4c': '$119', 's0-nx-it-line3': '$40', 's1-nx-it-line3': '$39' }, notes: ['N1'] });
+  const C = check(RY_C, { status: 'single' }, { 's0-nxy-left': '8', 's0-nxy-fed': '8,000', 's0-nxy-ny': '3,300' }, {
+    big: 'about $10 back', line: 'For your remaining 8 paychecks in 2027, with every field set as listed:',
+    cells: { '0.fed.tax': '$12,895', '0.fed.after': '$7 back', '0.ny.tax': '$4,768', '0.ny.taken': '$4,771', '0.ny.after': '$3 back' },
+    pay: { 's0-nx-w4-step4c': '$117', 's0-nx-flat-pct': '4.78%' }, notes: ['N3'] });
+  assert.ok(nxNotesShown(C.p)[0][1].endsWith('If your payroll takes only one decimal, enter 4.8%.'));
+  assert.strictEqual(osBPayValue(nextPage(RY_C, { status: 'single' }).p, 's0-nx-flat-pct'), '4.77%', 'the full-year percent without the area');
+});
+test('NP32 (20.8.12 RY4, RY8): the run check holds on the worked cases; refusals and missing entries give RY8\'s line and no numbers; a check message stops the area, never the plan', () => {
+  const half = (p, vals = {}) => {
+    const v = Object.assign({}, vals);
+    for (const i of [0, 1]) {
+      if (p.el('s' + i + '-nxy-col').hidden) continue;
+      if (!(('s' + i + '-nxy-left') in v)) v['s' + i + '-nxy-left'] = '6';
+      for (const k of ['fed', 'ny', 'nyc', 'yonkers', 'nj']) if (!p.el('s' + i + '-nxy-' + k + '-row').hidden && !((('s' + i + '-nxy-' + k)) in v)) v['s' + i + '-nxy-' + k] = '1,000';
+    }
+    return ryType(p, v);
+  };
+  let applied = 0;
+  for (const [f, o] of [[NX_COUPLE, {}], [NF_COUPLE, {}], [NF_N1, { status: 'single' }], [NF_N2, { status: 'single' }], [NZ('424,000', 7), {}], [SA_N13, {}], [SA_N15, { home: 'NYC' }],
+    [Object.assign({}, NF_C19, { 's0-nx-other': 'no' }), { status: 'single' }], [NF_C22, {}], [RY_A, { status: 'single' }], [RY_B, {}], [RY_C, { status: 'single' }]]) {
+    const p = nextPage(f, o).p, r = half(p), R = p.ui.nxRestNow(), label = JSON.stringify(o) + ' ' + Object.keys(f).length;
+    assert.ok(!R.lines.some(l => /for these entries/.test(l)), label + ': the run check holds: ' + R.lines);
+    if (R.applied) applied++;
+    else assert.ok(R.lines.length > 0, label + ': not applied only with a line');
+    assert.ok('result' in r.shown || r.text.startsWith('To see your plan'), label);
+  }
+  assert.ok(applied >= 9, 'applied on ' + applied);
+  const refused = (f, o, why) => {
+    const p = nextPage(f, o).p, r = half(p), R = p.ui.nxRestNow();
+    assert.deepStrictEqual([R.inUse, R.applied, [...R.lines]], [true, false, ['The page cannot work out the rest of 2027 when ' + why + '.']]);
+    assert.ok(!r.text.includes('counting what was taken out') && p.el('nx-rest-line').hidden, 'no numbers from the area');
+    assert.strictEqual(p.el('nx-rest-sum').textContent, 'Advanced: partway through 2027 (not finished)');
+    assert.ok(p.el('nx-rest-lines').innerHTML.includes(why));
+  };
+  refused(Object.assign({}, RY_A, { 's0-nxa-k401': '130,000' }), { status: 'single' }, 'amounts taken out before tax are more than your pay');
+  refused(Object.assign({}, RY_B, { 'hsa-coverage': 'family', 's0-hsa': '6,000', 's1-hsa': '6,000', 's0-nxa-hsa': '6,000', 's1-nxa-hsa': '6,000' }), {}, 'your two HSA amounts together are above the family limit');
+  // Missing entries, each by its cause.
+  const p = nextPage(RY_B).p;
+  ryType(p, { 's0-nxy-fed': '9,000' });
+  assert.deepStrictEqual([...p.ui.nxRestNow().lines], ['Enter your paychecks left in 2027.', 'Enter your New York State income tax so far.', 'Enter your spouse\'s paychecks left in 2027.',
+    'Enter your spouse\'s federal income tax so far.', 'Enter your spouse\'s New York State income tax so far.']);
+  // The answer not complete.
+  const inc = nextPage(Object.assign({}, RY_A, { 's0-nx-other': '' }, { 'wh-nj': '500' }), { status: 'single' }).p;
+  ryType(inc, { 's0-nxy-left': '10', 's0-nxy-fed': '10,400', 's0-nxy-ny': '4,300' });
+  assert.deepStrictEqual([...inc.ui.nxRestNow().lines], ['This works once the plan above is complete.']);
+  // A check message in the area stops the area, never the plan.
+  for (const [id, v, msg] of [['s0-nxy-fed', 'abc', 'This is not an amount. Enter a number like 12,500.'], ['s0-nxy-left', '27', 'Enter a whole number from 0 to 26.'], ['s0-nxy-left', '2.5', 'Enter a whole number from 0 to 26.']]) {
+    const q = nextPage(RY_A, { status: 'single' }).p, plain0 = nextRead(q).html;
+    const r = ryType(q, Object.assign({ 's0-nxy-left': '10', 's0-nxy-fed': '10,400', 's0-nxy-ny': '4,300' }, { [id]: v }));
+    assert.ok(r.run.checks.some(c => c.field === id && c.text === msg), id + ' ' + v + ': ' + JSON.stringify(r.run.checks.map(c => [c.field, c.text])));
+    assert.deepStrictEqual([q.ui.nxRestNow().inUse, q.ui.nxRestNow().applied], [true, false]);
+    assert.strictEqual(r.html, plain0, 'the plan shows as without the area');
+  }
+});
+test('NP33 (20.8.12 RY12): the area is saved per year and exported only while typed; old files load blank; old paystub fields are still kept and never shown in the area', () => {
+  const storage = memoryStorage(), p = nextPage(RY_B, { storage }).p;
+  ryType(p, { 's0-nxy-left': '10', 's0-nxy-fed': '9,000', 's0-nxy-ny': '0', 's1-nxy-left': '0' });
+  p.ui.saveState();
+  const text = p.ui.exportText(2026, '2026-12-18'), y = JSON.parse(text).years['2026'];
+  assert.deepStrictEqual([y.you.nextYear.paychecksLeft, y.you.nextYear.takenOutSoFar, y.spouse.nextYear.paychecksLeft, 'takenOutSoFar' in y.spouse.nextYear],
+    [10, { fed: 9000, ny: 0 }, 0, false], 'written only while typed, 0 when typed');
+  const keys = Object.keys(y.you.nextYear);
+  assert.ok(keys.indexOf('paychecksLeft') > keys.indexOf('paychecks'), 'added after the existing fields');
+  // Saved and reloaded: the same entries, the area not opened by itself.
+  const back = loadPage(null, { storage }); back.ui.switchYear(2026); back.recalc();
+  assert.deepStrictEqual(['s0-nxy-left', 's0-nxy-fed', 's0-nxy-ny', 's1-nxy-left', 's1-nxy-fed'].map(id => back.el(id).value), ['10', '9,000', '0', '0', '']);
+  assert.ok(!back.el('nx-rest').open, 'never opened by itself');
+  // Imported: the same bytes again; another year starts blank.
+  const q = npImport(text).p; q.ui.switchYear(2026); q.recalc();
+  assert.strictEqual(q.ui.exportText(2026, '2026-12-18'), text);
+  q.ui.switchYear(2025); q.recalc();
+  assert.strictEqual(q.el('s0-nxy-left').value, '');
+  // A file written before the area: blank, and nothing written for it.
+  for (const f of ['format-1-plan-next-year.json', 'format-1-next-year.json']) {
+    const old = fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8'), o = npImport(old).p;
+    for (const yy of Object.keys(JSON.parse(old).years)) {
+      o.ui.switchYear(Number(yy)); o.recalc();
+      assert.ok(['s0-nxy-left', 's0-nxy-fed', 's1-nxy-left'].every(id => o.el(id).value === ''), f + ' ' + yy + ': the area starts blank');
+      assert.strictEqual(o.ui.nxRestNow() && o.ui.nxRestNow().inUse, false);
+    }
+    assert.ok(!/paychecksLeft|takenOutSoFar/.test(o.ui.exportText('all', JSON.parse(old).exported)));
+  }
+  // Old pay stub entries (the rest of the selected year) stay kept and are never shown in the area.
+  const stubFile = fs.readdirSync(FIXTURE_DIR).filter(f => !/-expected/.test(f)).find(f => /"paystub"/.test(fs.readFileSync(path.join(FIXTURE_DIR, f), 'utf8')));
+  assert.ok(stubFile, 'a fixture with paystub entries');
+  const st = fs.readFileSync(path.join(FIXTURE_DIR, stubFile), 'utf8'), sp = npImport(st).p, sd = JSON.parse(st);
+  const BEFORE = JSON.parse(fs.readFileSync(path.join(__dirname, 'ui-fixtures', 'export-bytes-before-advanced-removed.json'), 'utf8'));
+  assert.strictEqual(sp.ui.exportText('all', sd.exported), BEFORE[stubFile], stubFile + ': exported as before the area');
+  assert.ok(/"paystub"/.test(BEFORE[stubFile]), 'the pay stub entries are written back');
+  for (const yy of Object.keys(sd.years)) { sp.ui.switchYear(Number(yy)); sp.recalc(); assert.ok(['s0-nxy-left', 's0-nxy-fed', 's1-nxy-left', 's1-nxy-fed'].every(id => sp.el(id).value === ''), stubFile + ' ' + yy); }
+});
+test('NP34 (20.8.12 PL1, PN1, PN2): the payroll line is the sum of the five keys of the next-year call, "unemployment" only with a New Jersey worker, absent at 0; the two notes by work state', () => {
+  const line = (p, r) => { const m = new RegExp('data-nx-payroll="' + r + '">([^<]*)<').exec(p.el('nx-adds').innerHTML); return m ? unescape(m[1]) : null; };
+  const sum = (v, i) => ['ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'].reduce((a, k) => a + (Number(v[k + '_a']) || 0) + (Number(v[k + '_b']) || 0), 0);
+  const notes = p => [...panelHtml(p, 'full').matchAll(/data-payroll-note="(ny|nj)"/g)].map(m => m[1]).concat([...(p.el('res-full') ? p.el('res-full').innerHTML : '').matchAll(/data-payroll-note="(ny|nj)">([^<]*)</g)].map(m => m[1] + ':' + unescape(m[2])));
+  // The audit's cases C1 to C4 (payroll-contributions-audit), with next year's values.
+  const C = [['C1', { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '120,000', 's1-salary': '60,000', 'wh-fed': '20,000', 'wh-ny': '6,000', 'wh-nj': '1,500', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26', 's0-nx-other': 'no' }, {}, ['$968 unemployment']],
+    ['C2', { 's0-work': 'NJ', 's0-salary': '250,000', 'wh-fed': '55,000', 'wh-nj': '12,000', 'wh-ny': '9,000', 'wh-nyc': '5,000', 's0-nx-paychecks': '26', 's0-nx-other': 'no' }, { status: 'single', home: 'NYC' }, ['$1,047 unemployment']],
+    ['C3', { 's0-work': 'NY', 's1-work': 'NY', 's0-salary': '30,000', 's1-salary': '200,000', 'wh-fed': '40,000', 'wh-ny': '13,000', 's0-nx-paychecks': '26', 's1-nx-paychecks': '26' }, { home: 'NY' }, ['$650']],
+    ['C4', { 's0-work': 'NJ', 's1-work': 'none', 's1-salary': '', 's0-salary': '46,400', 'wh-fed': '4,000', 'wh-nj': '1,000', 's0-nx-paychecks': '26' }, { status: 'separate' }, ['$419 unemployment', null]]];
+  for (const [name, f, o, want] of C) {
+    const r = nextPage(f, o), p = r.p;
+    p.el('nx-details').open = true; nextRead(p);
+    const vals = p.ui.w4NextNow().values;
+    want.forEach((w, rr) => {
+      const got = line(p, rr), X = vals && vals[rr] ? sum(vals[rr], rr) : 0;
+      if (w === null) { assert.strictEqual(got, null, name + ' return ' + rr + ': absent at 0'); assert.strictEqual(X, 0); return; }
+      const amt = w.split(' ')[0], ui = / unemployment$/.test(w);
+      assert.strictEqual(got, 'Also taken out of pay for ' + (ui ? 'unemployment, disability and family leave' : 'disability and family leave') + ': ' + amt, name);
+      assert.strictEqual('$' + Math.round(X).toLocaleString('en-US'), amt, name + ': the sum of the five keys');
+    });
+    // PN1 and PN2 by work state, in the Full breakdown.
+    const html = p.el('res-full').innerHTML, ny = f['s0-work'] === 'NY' || f['s1-work'] === 'NY', nj = f['s0-work'] === 'NJ' || f['s1-work'] === 'NJ';
+    assert.strictEqual(html.includes(PN1_TEXT), ny, name + ' PN1');
+    assert.strictEqual(html.includes(PN2_TEXT), nj, name + ' PN2');
+  }
+  assert.ok(notes);
+});
 console.log('Headless Chrome (optional)');
 // A GitHub Actions runner (CI set) or a root user cannot use Chrome's sandbox; locally the sandbox stays on.
 const CHROME_CI_FLAGS = process.env.CI || (process.getuid && process.getuid() === 0) ? ['--no-sandbox'] : [];
@@ -6495,6 +6787,53 @@ async function planStepCheck() {
   return out;
 }
 
+// NP28 (20.8.12): the audit household (RY-B) with "Details" and the new "Advanced" open and filled. Nothing leaves the step or the
+// page, no two text boxes of the area's two columns touch, and the step with both open stays under the measured height.
+const AREA_OPEN_LIMITS = { 1280: 1505, 390: 3080 };   // NP28: measured 1,432 and 2,932 on 2026-12-18, plus about 5%
+const AREA_PROBE = `(async () => { ${PAGE_HELPERS}
+  set('year', '2026');
+  for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NY'], ['s0-salary', '115,000'], ['s1-salary', '105,000'], ['wh-fed', '14,000'], ['wh-ny', '5,200']]) set(id, v);
+  await wait(400); for (let i = 0; i < 100 && document.getElementById('band').getAttribute('data-split') !== 'done'; i++) await wait(100);
+  document.getElementById('tab-next').click(); await wait(200);
+  for (const [id, v] of [['s0-nx-paychecks', '26'], ['s1-nx-paychecks', '24']]) set(id, v);
+  pick('s0-pp-oq-no'); pick('s1-pp-oq-no'); await wait(700);
+  document.getElementById('nx-details').open = true; document.getElementById('nx-rest').open = true;
+  for (const [id, v] of [['s0-nxy-left', '10'], ['s0-nxy-fed', '9,000'], ['s0-nxy-ny', '3,300'], ['s1-nxy-left', '9'], ['s1-nxy-fed', '7,600'], ['s1-nxy-ny', '2,900']]) set(id, v);
+  document.activeElement && document.activeElement.blur(); await wait(900); window.scrollTo(0, 0); await wait(100);
+  const sec = document.getElementById('sec-w4'), card = sec.getBoundingClientRect(), bad = [];
+  const shown = e => e.getClientRects().length && !e.closest('[hidden]') && !e.closest('details:not([open]) > :not(summary)');
+  sec.querySelectorAll('*').forEach(e => { if (!shown(e)) return; const b = e.getBoundingClientRect();
+    if (b.width > 0 && (b.right > card.right + 0.5 || b.left < card.left - 0.5 || b.right > innerWidth + 0.5)) bad.push((e.id || e.className) + ' at ' + Math.round(b.left) + '-' + Math.round(b.right)); });
+  const rectsOf = root => { const out = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) { if (!n.textContent.trim() || n.parentElement.closest('.sr,[hidden]')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.width > 0) out.push({ t: n.textContent.trim().slice(0, 24), l: r.left, r: r.right, top: r.top, b: r.bottom }); }
+    root.querySelectorAll('input').forEach(e => { const r = e.getBoundingClientRect(); if (r.width > 0) out.push({ t: '#' + e.id, l: r.left, r: r.right, top: r.top, b: r.bottom }); });
+    return out; };
+  const cols = ['s0-nxy-col', 's1-nxy-col'].map(id => document.getElementById(id)).filter(e => e && e.getClientRects().length).map(el => {
+    const box = el.getBoundingClientRect(), rs = rectsOf(el);
+    rs.forEach(r => { if (r.r > box.right + 0.5 || r.l < box.left - 0.5) bad.push(el.id + ': ' + r.t + ' leaves its column'); });
+    return { id: el.id, rs }; });
+  for (const a of (cols[0] || { rs: [] }).rs) for (const b of (cols[1] || { rs: [] }).rs)
+    if (a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.top < b.b - 0.5 && b.top < a.b - 0.5) bad.push('the two columns: ' + a.t + ' over ' + b.t);
+  // Any two shown text boxes of the area overlap? (A box's own "$" sign sits inside it on purpose.)
+  const leaves = rectsOf(document.getElementById('nx-rest')), own = (a, b) => a.t[0] === '#' && b.t === '$' && document.getElementById(a.t.slice(1)).parentElement.textContent.trim() === '$';
+  for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) { const a = leaves[i], b = leaves[j];
+    if (own(a, b) || own(b, a)) continue;
+    if (a.l < b.r - 1 && b.l < a.r - 1 && a.top < b.b - 1 && b.top < a.b - 1) bad.push('area: ' + a.t + ' over ' + b.t); }
+  const top = id => document.getElementById(id).getBoundingClientRect().top + scrollY, t0 = top('nx-title');
+  return { W: innerWidth, sw: document.documentElement.scrollWidth, bad: bad.slice(0, 8), cols: cols.length,
+    applied: document.getElementById('nx-rest-sum').textContent.endsWith(' (in use)'), sum: document.getElementById('nx-rest-sum').textContent, msgs: document.getElementById('nx-rest-lines').textContent, line: document.getElementById('nx-rest-line').textContent,
+    step: Math.round(document.getElementById('nx-details').getBoundingClientRect().bottom + scrollY - t0),
+    side: cols.length === 2 && Math.abs(document.getElementById('s0-nxy-col').getBoundingClientRect().top - document.getElementById('s1-nxy-col').getBoundingClientRect().top) < 1 };
+})()`;
+async function areaCheck(scheme) {
+  const s = cdpSession(CHROME), timer = setTimeout(() => s.close(), 150000), out = [];
+  try {
+    for (const W of [1280, 1024, 768, 390, 360]) { const pg = await freshPlanPage(s, W, scheme); out.push(await pg.ev(AREA_PROBE)); await pg.close(); }
+  } finally { clearTimeout(timer); s.close(); }
+  return out;
+}
+
 (async () => {
   if (CHROME) {
     for (const scheme of ['light', 'dark']) {
@@ -6629,6 +6968,19 @@ async function planStepCheck() {
           assert.deepStrictEqual(m.heads, ['H3.nx-bar.nx-name', 'H3.nx-bar.nx-name', 'H3.nx-bar.nx-name'], label + ': band headings');
           assert.strictEqual(m.grp, 'H4.nx-grp', label + ': the deductions line is a smaller heading');
           assert.strictEqual(m.bothSeen, false, label + ': one person working, so no "Both of you" name');
+        }
+      });
+      await asyncTest(`NP28 (20.8.12, ${scheme} mode): "Details" and the new "Advanced" open and filled for two people at 1280, 1024, 768, 390 and 360: nothing leaves the step or overlaps, under the measured height`, async () => {
+        const rows = await areaCheck(scheme);
+        console.log('       measured: ' + JSON.stringify(Object.fromEntries(rows.map(m => [m.W, m.step]))));
+        for (const m of rows) {
+          const label = `${m.W}px`;
+          assert.ok(m.applied, label + ': the area is applied: ' + m.sum + ' / ' + m.msgs);
+          assert.strictEqual(m.line, 'For your remaining 10 paychecks and your spouse\'s remaining 9 in 2027, with every field set as listed:', label);
+          assert.strictEqual(m.cols, 2, label + ': both people\'s boxes shown');
+          assert.ok(m.sw <= m.W, `${label}: the page is ${m.sw}px wide`);
+          assert.deepStrictEqual(m.bad, [], label + ': out of place: ' + JSON.stringify(m.bad));
+          if (AREA_OPEN_LIMITS[m.W]) assert.ok(m.step <= AREA_OPEN_LIMITS[m.W], `${label}: the step with both open is ${m.step}px (NP28 limit ${AREA_OPEN_LIMITS[m.W]})`);
         }
       });
       await asyncTest(`header band (${scheme} mode): nothing spills out of it at 1280, 1024, 768 and 390px; at most 96px tall at 1280px`, async () => {

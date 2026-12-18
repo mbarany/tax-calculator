@@ -5764,7 +5764,12 @@
     var bad = nxTaxes(plan).some(function (e) {
       if (e.t.route !== 'EXACT') return false;
       var C = 0;
-      e.rp.people.forEach(function (i) { if (per[i] && per[i][e.k] !== undefined) C += per[i][e.k] * pays[i].P; });
+      e.rp.people.forEach(function (i) {
+        // 22.5.2: a flat person counts N_i (this year's percent, 0 when not known), not a table amount.
+        var fl = (e.t.people.filter(function (f) { return f.spouse === i; })[0] || {}).flat;
+        if (fl) C += fl.nowKnown ? fl.takenOutNow : 0;
+        else if (per[i] && per[i][e.k] !== undefined) C += per[i][e.k] * pays[i].P;
+      });
       return Math.floor((C + 50) / 100) !== e.t.projected;
     });
     if (bad || people.some(function (i) { return !pays[i]; })) return cannot('');
@@ -5857,7 +5862,7 @@
     t.balanceAfter = t.tax - Math.floor((taken + 50) / 100) - direct;
     if (direct > 0) { t.status = 'PAY_DIRECTLY'; t.directPayment = direct; t.dueDate = P1.withholding ? P1.withholding.nyLastDueDate : null; }
     else t.status = t.balanceAfter < 0 ? 'OVER_WITHHELD' : 'BALANCED';
-    t.tolerance = table.reduce(function (a, i) { return a + Math.max(0, out.m[i] - 1); }, 0);
+    // 20.8.12 RY7 (6): the tolerance set by the caller counts every person with the tax, the flat one too (RY-C shows no N2).
   }
   // RY1, RY7 (3), RY8: the area's summary, boxes and lines, and the line above the payroll list.
   function syncNxRest(input) {
