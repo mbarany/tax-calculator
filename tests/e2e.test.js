@@ -2896,16 +2896,15 @@ function checkHsa(dom, input, eng, label) {
         await page.load(); await page.fill(sc);
         await page.evalJs("document.querySelectorAll('details').forEach(d => { d.open = true; }), true");
         await page.settle();   // "Advanced" is filled in once it and "Details" are open (OS10)
-        // docs/spec.md 20.8.11 OS1 and OS12 (c), One-screen plan 15: the heading "Plan for <Y + 1>" alone; the one provisional mark is on
-        // the heading of the "Not yet published" list inside "Advanced", for a plan year that has provisional items (2027).
-        const text = await page.evalJs("[...document.querySelectorAll('body > header, body > nav, body > main')].map(e => { const c = e.cloneNode(true); " +
-          "c.querySelectorAll('#nx-more-body h3').forEach(x => { if (/^Not yet published for /.test(x.textContent)) x.remove(); }); return c.textContent; }).join(' ')");
+        // docs/spec.md 20.8.11 OS1 and OS12 (c), One-screen plan 15 and 23: the heading "Plan for <Y + 1>" alone, and the "Not yet published"
+        // list inside "Advanced" (plan year 2027) has no provisional mark either.
+        const text = await page.evalJs("[...document.querySelectorAll('body > header, body > nav, body > main')].map(e => e.textContent).join(' ')");
         assert.ok(text.includes('What this does not cover'), 'page rendered');
         assert.ok(!/provisional/i.test(text), `${year}: provisional text on the page: ` + text.slice(Math.max(0, text.search(/provisional/i) - 160), text.search(/provisional/i) + 40));
         assert.strictEqual(await page.evalJs("document.getElementById('nx-title').textContent"), 'Plan for ' + (year + 1), `${year}: the heading alone`);
         const lists = JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#nx-more-body h3')].map(x => x.textContent).filter(t => /^Not yet published for /.test(t)))"));
         const items = Engine.PARAMS[year + 1].provisionalItems || [];
-        assert.deepStrictEqual(lists, items.length ? ['Not yet published for ' + (year + 1) + ' (provisional)'] : [], `${year}: the list's heading in "Advanced"`);
+        assert.deepStrictEqual(lists, items.length ? ['Not yet published for ' + (year + 1)] : [], `${year}: the list's heading in "Advanced"`);
         assert.strictEqual(year === 2026, items.length > 0, `${year}: only the plan for 2027 has provisional items`);
       }
     });

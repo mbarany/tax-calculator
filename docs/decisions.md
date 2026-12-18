@@ -39,7 +39,7 @@ The mock shows, per person, "Pay, a year" and "Paychecks, a year", then "Deducti
 
 ### 2026-12-18: One-screen plan 15. No provisional tag in the step
 
-"Remove the 'provisional' tag." The heading reads "Plan for <Y + 1>" alone. One muted sentence at the end of "Details" says some figures are not published yet and the earlier year's are used; the list of those figures, with its mark, stays inside "Advanced" (S25), and every place outside the step is unchanged.
+"Remove the 'provisional' tag." The heading reads "Plan for <Y + 1>" alone. One muted sentence at the end of "Details" says some figures are not published yet and the earlier year's are used; the list of those figures stays inside "Advanced" (S25; its mark was kept here and removed by One-screen plan 23), and every place outside the step is unchanged.
 
 ### 2026-12-18: One-screen plan 16. Payroll fields in plain words, no muted lines
 
@@ -68,6 +68,22 @@ OS10 delays the routine and the plan while typing. This year's entries are saved
 ### 2026-12-18: One-screen plan 22. Which entries make a saved year load as "current"
 
 A saved year with no `formsMode` loads as "current" when a box "Copy my current forms" empties holds an entry (OS8). The Form IT-2104 status a person picks in their New York State payroll group at married filing separately (OS6 (b)) is an answer the routine asks for, not a copied form, so it does not count; without this a saved "auto" year at married filing separately came back as "current". R12's "press again" line is gone: the routine reruns by itself in "auto" mode, and in "new" mode the plan's `write` is listed (R6).
+
+### 2026-12-18: One-screen plan 23. No provisional tag inside "Advanced" either
+
+"Remove the 'provisional' tag" covers the whole step: the list heading in "Advanced" (S25) reads "Not yet published for <Y + 1>" with no "(provisional)"; the list and the muted sentence in "Details" stay.
+
+### 2026-12-18: One-screen plan 24. The dependent care FSA box shows whenever donations do
+
+The owner on the live page: "its missing dependent care fsa". The "Both of you" row showed donations but not the dependent care FSA because A1 showed the FSA only when this year's FSA person ("Whose paycheck it comes from", default "You") works; with that person not working and the other working, the box was hidden, even when this year's amount was 0 and the answer had never really been chosen. Now the box shows whenever a person is in the plan (OS3d). Whose pay it comes from in the next-year input: this year's person when in the plan, else the one working person (two working people always include this year's person). To keep every existing household's plan the same, an untouched box keeps this year's FSA exactly as copied before (on this year's person, where section 3 reduces it to 0 for lack of pay, already a page problem this year); only a typed amount moves it. Nothing new is saved: the plan's person follows from this year's entries.
+
+### 2026-12-18: One-screen plan 25. The person names read as headings
+
+"Can the headers of 'you', 'spouse' and 'both of you' be a bit more clear that they are headers." The names were bold text the size of a label. They now use the shaded band of the payroll list's person bars, so both halves of the step mark a person the same way, with a little space above; "Deductions from ..." becomes a level-4 heading, smaller, so the order of the headings is clear to a screen reader too (OS3). The bands add about 10 px a person row: the audit household's step went from 882 to 892 px at 1280 px wide and from 1,866 to 1,903 px at 390 px (answer 353 to 363 and 829 to 845 px), so OS17's limits are the new measurements plus about 5% (940, 380, 2,000 and 885 px).
+
+### 2026-12-18: One-screen plan 26. Long values stay in their own column
+
+The owner's screenshot at a wide width, dark theme: the yearly note of the health plans box ("$13,368.42 a year") ran past the "You" column into the "Spouse" column's label. The row grid gave the note a column that could shrink to nothing while the label never wrapped, so a long note simply overflowed. Every part of a row is now as wide as its content, and the label and the note wrap at their spaces inside their own column when the row does not fit (OS3). Switching to one column earlier was the other option; it would make the step taller at every width from 940 px up, while wrapping only adds a line when a value is long.
 
 ## 2026-12-18: One-screen plan
 
