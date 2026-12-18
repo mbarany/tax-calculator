@@ -477,6 +477,7 @@
   .nx-sum td { text-align: right; padding-left: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nx-sum .nx-sum-ret th { padding-top: 6px; font-weight: 700; }
   .nx-sum td.nx-back, .nx-sum td.nx-owe { font-weight: 650; }
+  .nx-sum td.nx-wait-cell { white-space: normal; color: var(--muted); }
   .nx-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; background: var(--muted); }
   .nx-dot.d-fed { background: #3b82f6; } .nx-dot.d-ny { background: #0ea5b7; } .nx-dot.d-nyc { background: #8b5cf6; } .nx-dot.d-yk { background: #a16207; } .nx-dot.d-nj { background: #ea7a3a; }
   @media (max-width: 599px) { .nx-sum { font-size: 0.82rem; } .nx-sum thead th, .nx-sum td { padding-left: 8px; } .nx-big-amt { font-size: 1.5rem; } .nx-big-lbl { font-size: 1rem; } }
@@ -720,6 +721,8 @@
   // Notes the person marked "I checked this, it is right", per year: key (kind, field, full text) -> true. Saved as years[y].confirmed.
   var confirmedByYear = {};
   var openDetails = {};
+  var NX_UNSAVED_FOLDS = ['nx-details', 'nx-more', 'nx-forms', 'nx-every'];
+  NX_UNSAVED_FOLDS.forEach(function (k) { Object.defineProperty(openDetails, k, { value: false, writable: true, enumerable: false, configurable: true }); });
   var lastSavedOpen = {};
 
   // Each group stands for every age inside it: the engine's age tests (6, 13, 17, 19; students 22, 24)
@@ -1779,8 +1782,9 @@
     var top = max === null ? null : asEntered ? Math.max(max, cur) : max;
     var def = max === null || asEntered ? cur : Math.min(cur, max), id = nxaId(key, i), t = nxBoxRaw(id);
     var typed = t !== '' && isMoneyText(t) && parseMoney(t) >= 0 ? parseMoney(t) : null;
-    var value = typed === null ? def : top === null ? typed : Math.min(typed, top);
-    return { id: id, key: key, i: i, on: on, cur: cur, max: max, top: top, def: def, typed: typed, value: value, over: typed !== null && top !== null && typed > top,
+    // 20.8.11 OS3c, NP16: with no slider there is no top to hold a typed amount to; the 401(k) and health FSA are used as entered.
+    var value = typed === null ? def : top === null || asEntered ? typed : Math.min(typed, top);
+    return { id: id, key: key, i: i, on: on, cur: cur, max: max, top: top, def: def, typed: typed, value: value, over: typed !== null && max !== null && typed > (asEntered ? max : top),
       changed: on && Math.round(value * 100) !== Math.round(def * 100) };
   }
   function nxaList(X) { return NXA_IDS.map(function (id) { var a = nxaOf(id); return nxaState(X, a.key, a.i); }); }
@@ -2368,10 +2372,7 @@
   function nxaOver(s, Y1) {
     if (s.max === null) return '';
     var usual = ' is above the usual ' + Y1 + ' limit of ' + fmtMoney(s.max) + ' and is used as entered.';
-    if (NXA_USED_AS_ENTERED[s.key] === true) {
-      if (s.over && s.top > s.max) return fmtMoney(s.top) + ', this year\'s amount, is the most here and is used. It' + usual;
-      return s.value > s.max ? fmtMoneyCents(s.value) + usual : '';
-    }
+    if (NXA_USED_AS_ENTERED[s.key] === true) return s.value > s.max ? fmtMoneyCents(s.value) + usual : '';
     return s.over ? 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + ', so ' + fmtMoney(s.max) + ' is used.' : '';
   }
   // OS8: the forms choice in "Advanced" follows the mode.
@@ -2838,7 +2839,17 @@
       // "all" was a collapsible in older versions; it is always shown now, so a saved value for it is ignored.
       Object.keys(data.results).forEach(function (k) { if (data.results[k] === true && k !== 'all') openDetails[k] = true; });
     }
-    ['nx-details', 'nx-forms', 'nx-more'].forEach(function (id) { var fold = $(id); if (fold) fold.open = openDetails[id] === true; });
+    nxUnsavedFolds(true);
+    NX_UNSAVED_FOLDS.forEach(function (id) { var fold = $(id); if (fold) fold.open = false; });
+  }
+  // 20.8.11 OS12: "Details" and every fold inside it start closed on every load; their state is kept while the page is open and is
+  // never saved (a non-enumerable key is left out of the saved JSON, as section 23 does for its folds). closeAll: on load.
+  function nxUnsavedFolds(closeAll) {
+    NX_UNSAVED_FOLDS.forEach(function (k) {
+      var v = closeAll ? false : openDetails[k] === true;
+      delete openDetails[k];
+      Object.defineProperty(openDetails, k, { value: v, writable: true, enumerable: false, configurable: true });
+    });
   }
   function restoreState() {
     var data = readSaved();
@@ -6093,7 +6104,7 @@
         var t = e.t, key = r + '.' + e.k, wait = waiting && own(waiting, key);
         return '<tr data-nx-row="' + key + '"><th scope="row"><span class="nx-dot d-' + NX_DOT[e.k] + '" aria-hidden="true"></span>' + nxTax(e.k) +
           (t.status === 'PAY_DIRECTLY' ? '<span class="nx-direct" data-nx-cell="' + key + '.direct">Pay ' + fmtMoney(t.directPayment) + ' directly</span>' : '') + '</th>' +
-          (wait ? cell(key + '.tax', '-') + cell(key + '.taken', '-') + cell(key + '.after', 'not counted yet')
+          (wait ? cell(key + '.tax', '-') + cell(key + '.taken', '-') + cell(key + '.after', 'not counted yet', 'nx-wait-cell')
             : cell(key + '.tax', fmtMoney(nxShownTax(nx, e))) + cell(key + '.taken', fmtMoney(nxTakenOut(nx, e))) + cell(key + '.after', nxResultWords(t.balanceAfter), nxResultClass(t.balanceAfter))) + '</tr>';
       }).join('');
       return (sep ? '<tr class="nx-sum-ret"><th colspan="4" scope="rowgroup">' + nxRetName(x, r) + '</th></tr>' : '') + rows;
@@ -6121,7 +6132,8 @@
     var x = nx.input, out = {};
     nxTaxes(nx.plan).forEach(function (e) {
       var t = e.t, i = t.exactBlockedSpouse;
-      if (t.balanceAfter !== null && t.balanceAfter !== undefined) return;
+      var offExact = nxNewMode() && t.route !== 'EXACT' && t.route !== 'FLAT';   // R1 in "auto" and "new" mode, OS9a
+      if (t.balanceAfter !== null && t.balanceAfter !== undefined && !offExact) return;
       if (t.exactBlockedBy !== 'FORMS_MISSING' || (i !== 0 && i !== 1)) return;
       if (w4Roles(x, i)[e.k] !== 'O' || nxText('s' + i + '-nx-other') !== '') return;
       out[e.r + '.' + e.k] = e;
@@ -6955,7 +6967,7 @@
       if (!t.checked) return;
       setField('home', HOMES.indexOf(t.value) >= 0 ? t.value : 'NJ');
     }
-    var typing = e.type === 'input' && t && t.tagName !== 'SELECT' && (t.type === 'text' || /(money|whole|pct|count)-input/.test(t.className || ''));
+    var typing = e.type === 'input' && t && t.type !== 'checkbox' && t.type !== 'radio';   // OS10: a select's own change event follows at once
     if (typing) nxRecalcSoon(); else nxRecalcNow();
   }
 

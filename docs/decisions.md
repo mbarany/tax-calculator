@@ -57,6 +57,14 @@ OS17's limits are the built page's measured heights plus about 5% for fonts, rep
 
 The mock's table lists the taxes with a "Result" column and no "Total" row: the big answer beside it is the total. Each row still adds up (tax = taken out of pay + paid directly + result).
 
+### 2026-12-18: One-screen plan 20. Found while building: the waiting question, the health FSA above its max, folds not saved
+
+Three gaps the built page showed. (1) A couple with a New York job and a New Jersey job at a New Jersey home, the other-state answer blank: New Jersey tax has a simple-route figure (from the New Jersey job's own withholding), so OS9a as first written (`balanceAfter` null) did not apply and R1 hid the whole answer behind one fill-in line. OS9a now also covers a tax R1 lists in "auto" and "new" mode when it waits on the same question; the answer shows without it, as for the audit household. (2) With no slider, A3's "held to M" (the slider's top) silently cut a typed health FSA above the limit to the limit; NP16 and OS3c say the 401(k) and health FSA are used as entered, so the typed amount is used and OS3c's line says so. (3) OS12 says "Details" and its folds start closed on every load and are not saved; the page saved them with the other result folds. They are now kept out of the saved state, as section 23 already does for its folds.
+
+### 2026-12-18: One-screen plan 21. Typing waits, saving does not
+
+OS10 delays the routine and the plan while typing. This year's entries are saved at once (only the next-year call waits), so a reload right after typing loses nothing.
+
 ## 2026-12-18: One-screen plan
 
 Owner, after picking "A fixed percent of pay" and seeing empty Form IT-2104 boxes, an optional "Percent taken out in 2026" box and no percent for 2027: the step is "still way too long"; show only the summary of what comes back or is owed, the fields his employer's payroll setup asks for, and the rest in a concise fold; nothing optional, nothing that other screens already hold. Then: pay and donations as tight boxes with a ± percent, a per-paycheck box for health plans, and the health FSA and HSA in view with the new maximums. His payroll's New York screen has Filing Status, Exemption 1, Amount Type (Flat Percentage), Amount $ and Percentage % with two decimals. Rules: `docs/spec.md` 20.8.11 (OS1 to OS19, NP11 to NP21). Page only, no engine change. The owner reviews a mock before it is built, so these rules may change after that review.

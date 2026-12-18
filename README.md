@@ -14,11 +14,12 @@ It estimates federal income tax, payroll taxes, and the state and local taxes th
   New Jersey job, and the credit New York gives for it.
 - A job in Yonkers, for someone who does not live there: the Yonkers tax on that pay.
 
-A last step, "Plan for next year", asks two questions per person (expected pay next year and paychecks next year) and
-tells you what to write on your federal W-4, New York IT-2104 or New Jersey NJ-W4 so next year ends owing nothing, or
-how much to pay directly. While pay stays the same it uses the tax taken out this year; when pay changes, you copy
-your current forms into a closed section, or press "Work it out for me" to get new forms filled in for you, and it
-works out each employer's withholding exactly.
+A last step, "Plan for next year", fits on one screen: per person, next year's pay, paychecks and the amounts taken
+out before tax (401(k), health plans per paycheck, health FSA, HSA), each starting at this year's entry with its
+change shown beside it. Below them it shows what you would get back or owe when you file next year, per tax, and
+the fields to set in your employer's payroll (federal W-4, New York IT-2104 or New Jersey NJ-W4), worked out by
+itself from each employer's withholding method so next year ends close to even. The detail and your current forms,
+if you would rather copy them in, sit in a closed "Details" section.
 
 Use it here: https://mbarany.github.io/tax-calculator/
 
@@ -39,7 +40,7 @@ On a phone:
 
 <img src="tests/screenshots/tab-1-about-390.png" alt="About you tab on a phone" width="260"> <img src="tests/screenshots/tab-2-income-390.png" alt="Income tab on a phone" width="260"> <img src="tests/screenshots/tab-6-full-breakdown-390.png" alt="Full breakdown on a phone" width="260">
 
-The plan for next year, its own last step: two questions per person, then one box per form line to change, with what to write in it.
+The plan for next year, its own last step: the amounts for next year, the answer per tax, and what to enter in each person's payroll.
 
 <img src="tests/screenshots/w4-helper-1280.png" alt="Plan for next year for a couple" width="640">
 
