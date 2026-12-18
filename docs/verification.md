@@ -227,7 +227,7 @@ State in the repo on 2026-12-18. Rules: `docs/spec.md` 20.8.11 (OS1 to OS19, NP1
 | Real page | the audit household read without pressing anything; pay, a health plan per paycheck and donations edited; a fixed percent read to two decimals; saved data from before the change in each old mode reloaded to the same input | `tests/e2e.test.js` |
 | Export fixtures | every fixture loads and gives the same results; the plan expectations of 4 fixtures (`next-year`, `ny-flat`, `plan-amounts`, `plan-next-year`) changed only as OS8 (the routine fills the boxes in "auto" mode) and OS13 (no typed percent is sent) require | `tests/ui.test.js` fixtures test |
 
-Run state on 2026-12-18: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 304 passed, 0 failed; `node tests/e2e.test.js` 184 passed, 0 failed.
+Run state on 2026-12-18: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 305 passed, 0 failed; `node tests/e2e.test.js` 184 passed, 0 failed (after One-screen plan 23, no "(provisional)" on the list heading in "Advanced").
 
 ## Comparison exit rules and the New Jersey no-tax threshold check
 

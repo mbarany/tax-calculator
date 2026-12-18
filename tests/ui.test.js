@@ -6675,6 +6675,25 @@ test('NP11 (20.8.11 OS1): nothing optional, no slider, no button and no form box
     assert.ok(!/class="hint"/.test(panelHtml(p, 'next').split('id="nx-details"')[0]), label + ': no helper text under a box');
   }
 });
+test('NP11 (One-screen plan 23): no "provisional" in the step with "Details" closed or open ("Advanced" closed); the list heading has no mark', () => {
+  for (const o of [{}, { home: 'NYC' }, { status: 'separate' }]) {
+    const r = nextPage(o.status ? Object.assign({}, OSP_AUD, { 'sp-wh-fed': '7,000' }) : OSP_AUD, o), p = r.p, label = JSON.stringify(o);
+    assert.ok(r.nx.params.provisionalItems.length > 0, label + ': the plan year 2027 has provisional items');
+    // What is in view, as NP11 above reads it; with "Details" open add its own part and the closed "Advanced" summary.
+    const stepView = withDetails => ospWords(['nx-head', 'nx-result', 'nx-attn', 'nx-pay'].map(id => p.el(id).hidden ? '' : p.el(id).innerHTML).join(' ') +
+      panelHtml(p, 'next').replace(/<details class="nx-fold nx-details"[\s\S]*$/, '') + ' Details ' + (withDetails ? p.el('nx-adds').innerHTML + ' Advanced' : ''));
+    const closed = stepView(false);
+    assert.ok(closed.includes('What to enter in your payroll'), label + ': step rendered');
+    assert.ok(!/provisional/i.test(closed), label + ': "Details" closed: ' + closed.slice(Math.max(0, closed.search(/provisional/i) - 80), closed.search(/provisional/i) + 20));
+    p.el('nx-details').open = true; nextRead(p);
+    const open = stepView(true);
+    assert.ok(open.includes('Some 2027 figures are not published yet; the page uses the 2026 ones for those.'), label + ': the muted sentence stays in "Details"');
+    assert.ok(!/provisional/i.test(open), label + ': "Details" open, "Advanced" closed: ' + open.slice(Math.max(0, open.search(/provisional/i) - 80), open.search(/provisional/i) + 20));
+    const more = ospOpenAdvanced(p).more;
+    assert.ok(more.includes('<h3>Not yet published for 2027</h3>'), label + ': the list heading in "Advanced" has no mark');
+    assert.strictEqual((more.match(/<ul[^>]*id="nx-more-provisional"[\s\S]*?<\/ul>/) || [''])[0].split('<li').length - 1, r.nx.params.provisionalItems.length, label + ': the list stays');
+  }
+});
 test('NP12 (OS8): the routine by itself gives the boxes and the plan the press gave, and reruns only when its key changes', () => {
   const r = nextPage(OSP_AUD), p = r.p;
   assert.strictEqual(p.ui.nxMode(), 'auto');

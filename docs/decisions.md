@@ -39,7 +39,7 @@ The mock shows, per person, "Pay, a year" and "Paychecks, a year", then "Deducti
 
 ### 2026-12-18: One-screen plan 15. No provisional tag in the step
 
-"Remove the 'provisional' tag." The heading reads "Plan for <Y + 1>" alone. One muted sentence at the end of "Details" says some figures are not published yet and the earlier year's are used; the list of those figures, with its mark, stays inside "Advanced" (S25), and every place outside the step is unchanged.
+"Remove the 'provisional' tag." The heading reads "Plan for <Y + 1>" alone. One muted sentence at the end of "Details" says some figures are not published yet and the earlier year's are used; the list of those figures stays inside "Advanced" (S25; its mark was kept here and removed by One-screen plan 23), and every place outside the step is unchanged.
 
 ### 2026-12-18: One-screen plan 16. Payroll fields in plain words, no muted lines
 
@@ -68,6 +68,10 @@ OS10 delays the routine and the plan while typing. This year's entries are saved
 ### 2026-12-18: One-screen plan 22. Which entries make a saved year load as "current"
 
 A saved year with no `formsMode` loads as "current" when a box "Copy my current forms" empties holds an entry (OS8). The Form IT-2104 status a person picks in their New York State payroll group at married filing separately (OS6 (b)) is an answer the routine asks for, not a copied form, so it does not count; without this a saved "auto" year at married filing separately came back as "current". R12's "press again" line is gone: the routine reruns by itself in "auto" mode, and in "new" mode the plan's `write` is listed (R6).
+
+### 2026-12-18: One-screen plan 23. No provisional tag inside "Advanced" either
+
+"Remove the 'provisional' tag" covers the whole step: the list heading in "Advanced" (S25) reads "Not yet published for <Y + 1>" with no "(provisional)"; the list and the muted sentence in "Details" stay.
 
 ## 2026-12-18: One-screen plan
 

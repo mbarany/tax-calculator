@@ -6596,7 +6596,7 @@
     ];
     var notes = (attn && attn.length > 1 ? attn.map(function (a) { return a.text; }) : []).concat(nxNoteLines(input, nx));
     return (notes.length ? '<h3>Notes on this plan</h3>' + nxList('nx-lines', 'nx-lines', nxUnique(notes).map(escapeHtml)) : '') + '<h3>How this was figured</h3>' + nxList('', 'nx-how', how) +
-      (items.length ? '<h3>Not yet published for ' + Y1 + ' (provisional)</h3>' + nxList('', 'nx-more-provisional', items.map(function (s) { return escapeHtml(String(s)); })) +
+      (items.length ? '<h3>Not yet published for ' + Y1 + '</h3>' + nxList('', 'nx-more-provisional', items.map(function (s) { return escapeHtml(String(s)); })) +
         '<p>These use the ' + input.year + ' amounts until the ' + Y1 + ' ones are published.</p>' : '') +
       '<h3>What this plan does not cover</h3>' + nxList('', 'nx-not-covered', notCovered);
   }
