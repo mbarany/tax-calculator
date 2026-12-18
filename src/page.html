@@ -2071,6 +2071,9 @@
   // 21.4 B10: { answer: 'no' | 'yes', taxes, j, amount } when this year's "Tax already taken out" settles the other-state
   // question for person i, else null. W_j is the amount sent as priorWithheld (household box, or the person's own when separate).
   var nxOtherBasis = {};
+  // OS6 (b): IT-2104 statuses the routine wrote (joint, single, head of household). One it wrote is not the person's pick, so it is
+  // emptied when the filing status turns to married filing separately ("blank until picked").
+  var nxStatusWrote = {};
   function nxOtherFromWithheld(input, i) {
     var roles = w4Roles(input, i), opt = ['ny', 'nyc', 'yonkers', 'nj'].filter(function (k) { return roles[k] === 'O'; });
     if (!opt.length) return null;
@@ -2108,9 +2111,13 @@
       Object.keys(e).forEach(function (k) {
         var id = 's' + i + '-nx-' + k;
         // A status 21.3 leaves for the person to pick stays as they picked it (B1).
-        if (k === 'it-status' && e[k] === '' && !nxFlatOn(input, i)) { nxMarkValid(id); return; }
+        if (k === 'it-status' && e[k] === '' && !nxFlatOn(input, i)) {
+          if (own(nxStatusWrote, id) && val(id) === nxStatusWrote[id]) setField(id, '');
+          delete nxStatusWrote[id]; nxMarkValid(id); return;
+        }
         if (e[k] === '' && /^it-/.test(k)) { setField(id, ''); nxMarkValid(id); return; }   // 22.9 B11: emptied
         setField(id, e[k]); nxMarkValid(id); wrote[id] = true;
+        if (k === 'it-status') nxStatusWrote[id] = e[k];
       });
     });
     nxPctIds(input).forEach(function (id) { setField(id, '100'); nxMarkValid(id); wrote[id] = true; });
@@ -2194,7 +2201,7 @@
   function nxClearForms() {
     var input = gatherBaseInput();
     nxFillIds(input).concat(nxPctIds(input), nxOtherIds(input).filter(function (id) { return !!nxOtherBasis[id]; })).forEach(function (id) { setField(id, ''); nxMarkValid(id); });
-    nxSuggested = {}; nxOtherBasis = {};
+    nxSuggested = {}; nxOtherBasis = {}; nxStatusWrote = {};
     setField('nx-mode', 'current');
     nxLastKey = null;
     var run = recalc();
@@ -2798,7 +2805,7 @@
     COUNT_GROUPS.forEach(function (g) { setField(g.id, typeof f[g.id] === 'string' ? String(parseCount(f[g.id])) : '0'); });
     CHECK_IDS.forEach(function (id) { var el = $(id); if (el) el.checked = f[id] === 'true'; });
     W4_TEXT_IDS.forEach(function (id) { setField(id, typeof f[id] === 'string' ? f[id].slice(0, 12) : ''); });
-    nxSuggested = {}; nxOtherBasis = {};   // 21.8: the tags are not saved
+    nxSuggested = {}; nxOtherBasis = {}; nxStatusWrote = {};   // 21.8: the tags are not saved
     nxDefShown = {}; nxLastKey = null;
     nxResolveMode();
     syncW4ShareChoice();
@@ -5404,9 +5411,9 @@
     // The retired codes FLAT_PERCENT_MISSING and FLAT_WITHHELD_MISSING have no line (2026-12-17): no build gives them.
     switch (t.flatBlockedBy) {
       case 'FLAT_ENTRY_INVALID': return 'New York State: check the percent for ' + who + '; enter a number from 0 to 100 with at most 4 decimals, or leave it empty.';
-      case 'FLAT_WITHHELD_NEEDED':
-        return 'New York State: enter the New York State tax taken out of ' + whose + ' pay in ' + Y + ' under "Your forms", or copy ' + nxPersons(x, 1 - i) +
-          ' Form IT-2104 there. The tax already taken out is one total for both of you, so the page cannot tell how much was ' + (whose === 'your' ? 'yours' : whose) + '.';
+      case 'FLAT_WITHHELD_NEEDED':   // 20.8.11 OS13: the box for this year's tax is gone
+        return 'New York State: copy ' + nxPersons(x, 1 - i) + ' Form IT-2104 under "Advanced". The tax already taken out is one total for both of you, so the page cannot tell how much of it was ' +
+          (whose === 'your' ? 'yours' : whose) + '.';
       case 'FLAT_BASE_UNKNOWN':
         return F && F.percentNow !== null && F.priorWithheld !== null
           ? 'New York State: the percent and the tax you entered for ' + who + ' in ' + Y + ' do not show what pay the percent applies to. Check both, or empty the percent box.'
@@ -5446,7 +5453,7 @@
       // P14: what the page assumes without this year's figures (the pay base).
       if (!typed) {
         out.push('New York State for ' + who + ': without this year\'s percent, the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. ' +
-          'It rounds the percent up to ' + (F.decimals === 1 ? 'one decimal' : F.decimals + ' decimals') + ' so no tax is left to pay. Typing this year\'s percent under "Your forms" makes the result closer.');
+          'It rounds the percent up to ' + (F.decimals === 1 ? 'one decimal' : F.decimals + ' decimals') + ' so no tax is left to pay.');   // 20.8.11 OS13: no box to type in
       } else {
         out.push('New York State for ' + who + ': without the New York State tax taken out of your pay in ' + Y + ', the page assumes your payroll applies the percent to your pay after 401(k) and other amounts taken out before tax, as New York\'s tables do. ' +
           (nxFlatOnlyNyPerson(x, w.f.spouse) ? 'Entering your New York State tax under "Tax already taken out" makes the result closer.' : 'Typing that amount under "Your forms" makes the result closer.'));
@@ -5467,6 +5474,14 @@
     });
     out.push(NX_FLAT_P4);
     return nxUnique(out);
+  }
+  // 20.8.11 OS13: the rounding line, last in "Notes on this plan", per flat person with a percent to set.
+  function nxFlatRoundLines(nx) {
+    return nxFlatRows(nx.plan).filter(function (w) { return w.f.flat.percentWrite !== null; }).map(function (w) {
+      var q = w.f.flat.percentWrite, q1 = Math.ceil(q / 1000) * 1000;
+      return 'New York State for ' + nxPerson(nx.input, w.f.spouse) + ': ' + nxFlatPct(q, 2) + ' has two decimals. If your payroll takes only one, enter ' + nxFlatPct(q1, 1) +
+        (q1 === q ? ', the same.' : ', rounded up, so no tax is left to pay.');
+    });
   }
   // P12: the two-decimal hint under the big answer, from one more next-year call with percentDecimals 2 (nxFlatHintRun).
   // 20.8.11 OS13: the plan's percent already has two decimals, so P12's hint and its extra call are gone.
@@ -5629,12 +5644,11 @@
       if (on && nxFieldShown(X, i, 'flat-wh')) { var m = w4Money(val('s' + i + '-nx-flat-wh')); if (m !== null) W = Math.round(m * 100); }
       if (W === null && nxFlatOnlyNyPerson(X, i)) W = b.E;
       if (W === null) { unknown = true; return; }
-      var t = on ? cleanPctText(nxText('s' + i + '-nx-flat-pct')) : '', typed = t !== '' && PCT_TEXT.test(t) ? Math.round(Number(t) * 100) : null;
       [['after', o.after, ' of pay after amounts taken out before tax'], ['total', o.S, ' of total pay']].forEach(function (B) {
         if (!(B[1] > 0)) return;
         var h = cyRound(BigInt(W) * BigInt(10000), B[1]), F = cyRound(BigInt(100 * h) * BigInt(B[1]), 1000000);
         var row = { flat: true, i: i, base: B[0], h: h, C: F, W: W, bad: h > 10000, per: null };
-        row.label = cyPct(h) + B[2] + ' (' + cyCents(B[1]) + ')' + (b.Q.length > 1 ? ' for ' + nxPerson(X, i) : '') + (typed === h ? ', the percent you typed' : '');
+        row.label = cyPct(h) + B[2] + ' (' + cyCents(B[1]) + ')' + (b.Q.length > 1 ? ' for ' + nxPerson(X, i) : '');   // OS13: no typed-percent mark
         if (row.bad) row.mark = 'above 100%, not possible';
         rows.push(cyFinish(row, b, 100 * o.P));
       });
@@ -6016,7 +6030,7 @@
     var anyField = nxNewMode() ? true : w4People(nx.input).some(function (i) { return nxFieldsOf(plan, i).length > 0; });
     var large = plan.warnings.map(function (w) { return nxWarningInfo(w, nx); }).filter(function (c) { return c.kind === 'w4-large' || c.kind === 'w4-over-pay'; }).map(function (c) { return c.text; });
     var fedExtra = nxHasResult(plan) ? nxFedExtraLine(nx) : '';
-    return nxUnique(first.concat(nxTaxLines(nx), nxFlatNotes(nx, input.year), fedExtra ? [fedExtra] : [], large, nxLimitLines(nx, input.year, anyField), nxMoreLines(nx, input.year, anyField), basis));
+    return nxUnique(first.concat(nxTaxLines(nx), nxFlatNotes(nx, input.year), fedExtra ? [fedExtra] : [], large, nxLimitLines(nx, input.year, anyField), nxMoreLines(nx, input.year, anyField), basis, nxFlatRoundLines(nx)));
   }
   // 20.8.11 OS1: the heading alone; P5 when no plan can be worked out.
   function nxHeadHtml(input, nx) {
@@ -6941,7 +6955,7 @@
     if (!t.checked) return true;
     var i = m[1];
     if (m[2] === 'how') setChecked('s' + i + '-nx-flat', m[3] === 'flat');
-    if (m[2] === 'itst') setField('s' + i + '-nx-it-status', m[3]);
+    if (m[2] === 'itst') { setField('s' + i + '-nx-it-status', m[3]); delete nxStatusWrote['s' + i + '-nx-it-status']; }
     if (m[2] === 'oq') setField('s' + i + '-nx-other', m[3]);
     nxRecalcNow();
     return true;
@@ -6954,6 +6968,7 @@
     if (t && t.id === 'donations-range') { onDonationSlider(e, t); return; }
     if (t && (t.name === 'nx-how' || /^s[01]-pp-/.test(t.id || ''))) { if (e.type === 'change' || t.type === 'radio') onNxControl(t); return; }
     if (t && t.id && own(nxSuggested, t.id)) delete nxSuggested[t.id];   // 21.2 F3: an edit keeps the mode and drops that box's tag
+    if (t && t.id && own(nxStatusWrote, t.id)) delete nxStatusWrote[t.id];   // a typed status is the person's own
     if (t && isNxFormId(t.id) && nxMode() === 'auto') { setField('nx-mode', 'new'); nxLastKey = null; }   // OS8: an edit under "Advanced" leaves "auto"
     if (t && t.classList && t.classList.contains('money-input')) {
       t.setAttribute('aria-invalid', isMoneyText(t.value) ? 'false' : 'true');
