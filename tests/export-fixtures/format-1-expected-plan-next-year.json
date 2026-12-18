@@ -395,18 +395,17 @@
                 "paychecks": 26,
                 "w4": {
                   "status": "joint",
-                  "step2": true,
-                  "step3": 2000,
-                  "step4a": 500,
-                  "step4b": 1000,
-                  "step4c": 25
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 333
                 },
                 "it2104": {
                   "status": "married",
-                  "line1": 1,
+                  "line1": 0,
                   "line2": 0,
-                  "line3": 10,
-                  "line4": 5
+                  "line3": 19,
+                  "line4": 75
                 }
               }
             },
@@ -423,13 +422,15 @@
                 "paychecks": 24,
                 "w4": {
                   "status": "joint",
-                  "step2": true
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 203
                 },
                 "njw4": {
                   "filingBox": 2,
-                  "rate": "B",
-                  "line4": 1,
-                  "line5": 10
+                  "line4": 0,
+                  "line5": 75
                 },
                 "otherStateTax": "no"
               }
@@ -464,52 +465,52 @@
                 1
               ],
               "fed": {
-                "status": "INCREASE",
-                "reason": "NONE",
+                "status": "OVER_WITHHELD",
+                "reason": "UNDER_A_DOLLAR",
                 "route": "EXACT",
                 "exactBlockedBy": null,
                 "exactBlockedSpouse": null,
                 "simpleBlockedBy": "PAY_CHANGED",
                 "tax": 36779,
-                "projected": 35978,
-                "balance": 801,
-                "balanceAfter": -7,
+                "projected": 36812,
+                "balance": -33,
+                "balanceAfter": -33,
                 "tolerance": 48,
-                "readingGap": 17,
+                "readingGap": 9,
                 "directPayment": 0,
                 "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
-                    "line": "W4_STEP4C",
-                    "share": 513,
+                    "line": "NONE",
+                    "share": 21,
                     "paychecks": 26,
                     "add": 0,
-                    "current": 2500,
-                    "write": 4500
+                    "current": null,
+                    "write": null
                   },
                   {
                     "spouse": 1,
-                    "line": "W4_STEP4C",
-                    "share": 288,
+                    "line": "NONE",
+                    "share": 12,
                     "paychecks": 24,
                     "add": 0,
-                    "current": 0,
-                    "write": 1200
+                    "current": null,
+                    "write": null
                   }
                 ]
               },
               "ny": {
-                "status": "INCREASE",
+                "status": "BALANCED",
                 "reason": "NONE",
                 "route": "EXACT",
                 "exactBlockedBy": null,
                 "exactBlockedSpouse": null,
                 "simpleBlockedBy": "PAY_CHANGED",
                 "tax": 9337,
-                "projected": 9034,
-                "balance": 303,
-                "balanceAfter": -9,
+                "projected": 9337,
+                "balance": 0,
+                "balanceAfter": 0,
                 "tolerance": 25,
                 "readingGap": 0,
                 "directPayment": 0,
@@ -517,12 +518,12 @@
                 "people": [
                   {
                     "spouse": 0,
-                    "line": "IT2104_LINE3",
-                    "share": 303,
+                    "line": "NONE",
+                    "share": 0,
                     "paychecks": 26,
                     "add": 0,
-                    "current": 1000,
-                    "write": 2200
+                    "current": null,
+                    "write": null
                   },
                   {
                     "spouse": 1,
@@ -536,15 +537,15 @@
                 ]
               },
               "nyc": {
-                "status": "INCREASE",
-                "reason": "NONE",
+                "status": "OVER_WITHHELD",
+                "reason": "UNDER_A_DOLLAR",
                 "route": "EXACT",
                 "exactBlockedBy": null,
                 "exactBlockedSpouse": null,
                 "simpleBlockedBy": "PAY_CHANGED",
                 "tax": 8198,
-                "projected": 6382,
-                "balance": 1816,
+                "projected": 8202,
+                "balance": -4,
                 "balanceAfter": -4,
                 "tolerance": 25,
                 "readingGap": 0,
@@ -553,12 +554,12 @@
                 "people": [
                   {
                     "spouse": 0,
-                    "line": "IT2104_LINE4",
-                    "share": 1816,
+                    "line": "NONE",
+                    "share": 4,
                     "paychecks": 26,
                     "add": 0,
-                    "current": 500,
-                    "write": 7500
+                    "current": null,
+                    "write": null
                   },
                   {
                     "spouse": 1,
@@ -608,16 +609,16 @@
                 ]
               },
               "nj": {
-                "status": "INCREASE",
-                "reason": "NONE",
+                "status": "OVER_WITHHELD",
+                "reason": "UNDER_A_DOLLAR",
                 "route": "EXACT",
                 "exactBlockedBy": null,
                 "exactBlockedSpouse": null,
                 "simpleBlockedBy": "PAY_CHANGED",
                 "tax": 4232,
-                "projected": 2620,
-                "balance": 1612,
-                "balanceAfter": -20,
+                "projected": 4241,
+                "balance": -9,
+                "balanceAfter": -9,
                 "tolerance": 23,
                 "readingGap": 0,
                 "directPayment": 0,
@@ -634,12 +635,12 @@
                   },
                   {
                     "spouse": 1,
-                    "line": "NJW4_LINE5",
-                    "share": 1612,
+                    "line": "NONE",
+                    "share": 9,
                     "paychecks": 24,
                     "add": 0,
-                    "current": 1000,
-                    "write": 7800
+                    "current": null,
+                    "write": null
                   }
                 ]
               }
@@ -658,9 +659,9 @@
             }
           ],
           "headline": {
-            "kind": "OWE",
-            "owe": 4532,
-            "back": 0,
+            "kind": "EVEN",
+            "owe": 0,
+            "back": 46,
             "after": "EVEN",
             "afterBack": 0
           },

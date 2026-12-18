@@ -402,6 +402,16 @@
                   "ny": 12000
                 },
                 "paychecks": 26,
+                "w4": {
+                  "status": "joint",
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 335
+                },
+                "it2104": {
+                  "nyPercent": 100
+                },
                 "nyFlat": {
                   "on": true,
                   "percentDecimals": 2,
@@ -421,11 +431,17 @@
                 "priorSalary": 100000,
                 "paychecks": 26,
                 "w4": {
-                  "status": "joint"
+                  "status": "joint",
+                  "step3": 0,
+                  "step4a": 0,
+                  "step4b": 0,
+                  "step4c": 224
                 },
                 "it2104": {
                   "status": "married",
-                  "line1": 0
+                  "line1": 0,
+                  "line3": 0,
+                  "nyPercent": 100
                 }
               }
             }
@@ -459,24 +475,24 @@
               ],
               "fed": {
                 "status": "OVER_WITHHELD",
-                "reason": "SIMPLE_VIEW",
-                "route": "SIMPLE",
-                "exactBlockedBy": "FORMS_MISSING",
-                "exactBlockedSpouse": 0,
+                "reason": "UNDER_A_DOLLAR",
+                "route": "EXACT",
+                "exactBlockedBy": null,
+                "exactBlockedSpouse": null,
                 "simpleBlockedBy": null,
                 "tax": 36779,
-                "projected": 40000,
-                "balance": -3221,
-                "balanceAfter": -3221,
+                "projected": 36806,
+                "balance": -27,
+                "balanceAfter": -27,
                 "tolerance": 50,
-                "readingGap": 0,
+                "readingGap": 22,
                 "directPayment": 0,
                 "dueDate": null,
                 "people": [
                   {
                     "spouse": 0,
                     "line": "NONE",
-                    "share": 0,
+                    "share": 16,
                     "paychecks": 26,
                     "add": 0,
                     "current": null,
@@ -485,7 +501,7 @@
                   {
                     "spouse": 1,
                     "line": "NONE",
-                    "share": 0,
+                    "share": 11,
                     "paychecks": 26,
                     "add": 0,
                     "current": null,

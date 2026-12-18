@@ -103,8 +103,8 @@
                 "it2104": {
                   "status": "married",
                   "line1": 0,
-                  "line3": 80,
-                  "nyPercent": 80
+                  "line3": 0,
+                  "nyPercent": 100
                 },
                 "otherStateTax": "no"
               }
@@ -200,15 +200,15 @@
               },
               "ny": {
                 "status": "OVER_WITHHELD",
-                "reason": "UNDER_A_DOLLAR",
+                "reason": "NO_EXTRA_ON_FORM",
                 "route": "EXACT",
                 "exactBlockedBy": null,
                 "exactBlockedSpouse": null,
                 "simpleBlockedBy": null,
                 "tax": 8118,
-                "projected": 8135,
-                "balance": -17,
-                "balanceAfter": -17,
+                "projected": 8146,
+                "balance": -28,
+                "balanceAfter": -28,
                 "tolerance": 25,
                 "readingGap": 0,
                 "directPayment": 0,
@@ -217,7 +217,7 @@
                   {
                     "spouse": 0,
                     "line": "NONE",
-                    "share": 17,
+                    "share": 0,
                     "paychecks": 26,
                     "add": 0,
                     "current": null,
@@ -357,11 +357,11 @@
             }
           ],
           "headline": {
-            "kind": "EVEN",
+            "kind": "REFUND",
             "owe": 0,
-            "back": 48,
-            "after": "EVEN",
-            "afterBack": 0
+            "back": 59,
+            "after": "REFUND",
+            "afterBack": 28
           },
           "warnings": []
         }

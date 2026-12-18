@@ -982,7 +982,10 @@ async function checkEngineWarnings(page, dom, warnings) {
 }
 let passed = 0, failed = 0;
 const disagreements = [];
+// E2E_ONLY=<substring> runs only the tests whose name contains it.
+const ONLY = process.env.E2E_ONLY || '';
 async function test(name, fn) {
+  if (ONLY && !name.includes(ONLY)) return;
   try { await fn(); passed++; console.log(`  ok   ${name}`); }
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${String(e && e.stack || e).split('\n').slice(0, 5).join('\n       ')}`); }
 }
