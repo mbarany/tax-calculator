@@ -29,6 +29,102 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-18: One-screen plan, Preview 3
+
+The owner approved the mock "Preview 3" (`.claude/output/tax-calc/simpler-plan-step-mock.html`) and said "build it out": "I'm trying to make this extremely simple and easy to read", "I don't want anything optional", "I only want to see the fields that I need to fill out in my withholdings, in my employer's payroll configuration", "remove the 'provisional' tag". The rules of `docs/spec.md` 20.8.11 were written before the mock and now follow it (rows marked "(Preview 3)").
+
+### 2026-12-18: One-screen plan 14. Every next-year amount in view, grouped as deductions from pay
+
+The mock shows, per person, "Pay, a year" and "Paychecks, a year", then "Deductions from your pay in <Y + 1>" with 401(k), health plans per paycheck, health FSA and HSA, and under "Both of you" donations and the dependent care FSA, each prefilled with this year's entry, with its ± tag and a muted "max $N" (OS2, OS3, OS3b). So the fold "Change what you expect in <Y + 1>" goes: all seven amounts are in view and none is folded. The tag for an amount with no base reads "new", the mock's word. The existing limit rules are kept exactly: the 401(k) and health FSA are used as entered with a plain line, the HSA and dependent care FSA are held to the max (OS3c). At wide widths the two people's columns sit side by side (the owner was asked whether the deduction boxes should sit in two columns at wide widths; that was the recommended option and he said "build it out"), so the step is as short as the rows allow.
+
+### 2026-12-18: One-screen plan 15. No provisional tag in the step
+
+"Remove the 'provisional' tag." The heading reads "Plan for <Y + 1>" alone. One muted sentence at the end of "Details" says some figures are not published yet and the earlier year's are used; the list of those figures, with its mark, stays inside "Advanced" (S25), and every place outside the step is unchanged.
+
+### 2026-12-18: One-screen plan 16. Payroll fields in plain words, no muted lines
+
+The labels are the words a payroll screen uses ("Filing status", "Two jobs box", "Dependents amount", "Extra per paycheck", "Allowances", "Rate letter", "Flat percentage"); the form and line of each stay in the spec table and on "Your forms". The mock has no "Leave the rest of this form empty." and no "Set up both payrolls this way" line, so neither is in view: a field not listed is one the plain form leaves empty, and both sentences are in "Notes on this plan". The groups of one person sit three to a line, which is what makes the payroll part about as tall as one group.
+
+### 2026-12-18: One-screen plan 17. "auto" writes nothing new
+
+Writing every mode and the routine's boxes, as first ruled, would have changed the export of every existing file with a working person (the routine fills the boxes on load). The routine is a pure function of the saved entries, so in "auto" mode the boxes are not saved, and `formsMode` is written only when loading would not give it back ("new"; "current" with no copied box). Every file written before exports to the same bytes, and nothing is lost: loading reruns the routine.
+
+### 2026-12-18: One-screen plan 18. Heights measured on the built page
+
+OS17's limits are the built page's measured heights plus about 5% for fonts, replacing the row-count estimate of One-screen plan 10, which assumed side-by-side payroll blocks and muted lines that Preview 3 does not have.
+
+### 2026-12-18: One-screen plan 19. The table has no total row
+
+The mock's table lists the taxes with a "Result" column and no "Total" row: the big answer beside it is the total. Each row still adds up (tax = taken out of pay + paid directly + result).
+
+### 2026-12-18: One-screen plan 20. Found while building: the waiting question, the health FSA above its max, folds not saved
+
+Three gaps the built page showed. (1) A couple with a New York job and a New Jersey job at a New Jersey home, the other-state answer blank: New Jersey tax has a simple-route figure (from the New Jersey job's own withholding), so OS9a as first written (`balanceAfter` null) did not apply and R1 hid the whole answer behind one fill-in line. OS9a now also covers a tax R1 lists in "auto" and "new" mode when it waits on the same question; the answer shows without it, as for the audit household. (2) With no slider, A3's "held to M" (the slider's top) silently cut a typed health FSA above the limit to the limit; NP16 and OS3c say the 401(k) and health FSA are used as entered, so the typed amount is used and OS3c's line says so. (3) OS12 says "Details" and its folds start closed on every load and are not saved; the page saved them with the other result folds. They are now kept out of the saved state, as section 23 already does for its folds.
+
+### 2026-12-18: One-screen plan 21. Typing waits, saving does not
+
+OS10 delays the routine and the plan while typing. This year's entries are saved at once (only the next-year call waits), so a reload right after typing loses nothing.
+
+### 2026-12-18: One-screen plan 22. Which entries make a saved year load as "current"
+
+A saved year with no `formsMode` loads as "current" when a box "Copy my current forms" empties holds an entry (OS8). The Form IT-2104 status a person picks in their New York State payroll group at married filing separately (OS6 (b)) is an answer the routine asks for, not a copied form, so it does not count; without this a saved "auto" year at married filing separately came back as "current". R12's "press again" line is gone: the routine reruns by itself in "auto" mode, and in "new" mode the plan's `write` is listed (R6).
+
+## 2026-12-18: One-screen plan
+
+Owner, after picking "A fixed percent of pay" and seeing empty Form IT-2104 boxes, an optional "Percent taken out in 2026" box and no percent for 2027: the step is "still way too long"; show only the summary of what comes back or is owed, the fields his employer's payroll setup asks for, and the rest in a concise fold; nothing optional, nothing that other screens already hold. Then: pay and donations as tight boxes with a ± percent, a per-paycheck box for health plans, and the health FSA and HSA in view with the new maximums. His payroll's New York screen has Filing Status, Exemption 1, Amount Type (Flat Percentage), Amount $ and Percentage % with two decimals. Rules: `docs/spec.md` 20.8.11 (OS1 to OS19, NP11 to NP21). Page only, no engine change. The owner reviews a mock before it is built, so these rules may change after that review.
+
+### 2026-12-18: One-screen plan 1. Four things in view
+
+The questions, the answer, the payroll entries and one closed "Details" (OS1). Everything else the step had (forms boxes, "Show every box", "Compare with <Y>", notes, "How this was figured", "who takes the extra") moves unchanged into "More" inside "Details", so nothing is removed, only out of view. The sentence under the big answer, the "figured with <Y + 1> rules" line and the "if you change nothing" line move to the top of "Notes on this plan"; the table already says "Pay $X directly" for a tax paid directly.
+
+### 2026-12-18: One-screen plan 2. Tight boxes with a percent tag, no sliders
+
+The owner changed his mind on the sliders: one box prefilled with this year's figure and a live "+4.0%", "-2.5%" or "same as <Y>" beside it, for pay, donations and every next-year pre-tax amount (OS3, OS3a). One decimal, exact integer rounding half up; "+0.0%" when a change rounds to zero but is not zero, so the tag never says "same" for a different amount; "no <Y> amount" when there is no base. Defaults, limits and saving are the existing rules (S4, A2, A3); only the slider form goes.
+
+### 2026-12-18: One-screen plan 3. The button's routine runs by itself
+
+"There is no button to press and no empty form box in view." The forms mode gains "auto", the default: the routine of 21.4 B1 to B3 runs whenever anything it reads changes (OS8), so the payroll entries are always filled. "new" (refilled only on request) and "current" (copied forms) stay for "More". Every mode is written to the file now; a missing value loads as "current" when copied boxes exist (forms saved before this change) and as "auto" otherwise, so nobody's copied entries are overwritten on load. A page from before this change reads "auto" as "current" (its rule for an unknown value), which only changes wording there.
+
+### 2026-12-18: One-screen plan 4. Editing a box stops the routine
+
+If the routine kept running after the person edited a box in "More", it would overwrite the edit on the next keystroke anywhere. So an edit sets "new" and one line in view says so, with "Work them out again" (OS8, OS11 (b)). Saved "new" from before this change loads as "new", not "auto", for the same reason: the page cannot tell an untouched press from an edited one, because tags are not saved.
+
+### 2026-12-18: One-screen plan 5. Every payroll field, at 0 too
+
+The owner copies the entries field by field into the payroll screen, so every field the form's payroll setup asks for is a row with its value, 0 and "not checked" included; only fields the plain form leaves empty (W-4 Steps 4(a) and 4(b), IT-2104.1 at 100) are named in one muted "Leave the rest of this form empty." line (OS7). Labels are plain words with the form line in parentheses, so they match both a payroll screen and the form.
+
+### 2026-12-18: One-screen plan 6. Answers asked where their payroll field is
+
+The New York switch, the other-state question (only when this year's amount cannot settle it, 21.4 B10 case 3) and the separate filer's IT-2104 status are asked in the person's payroll block, not with the pay questions: each is a fact about that payroll (OS6). An unanswered other-state question no longer hides the whole answer: the other taxes show, the waiting tax reads "not counted yet" and one line says what to answer (OS9a). Safe because each tax's route and balance read only its own forms (21.3.3 "Order").
+
+### 2026-12-18: One-screen plan 7. No optional fixed-percent boxes; two decimals
+
+This year's percent and the person's own New York tax are removed from the page (OS13). The page sends `percentDecimals` 2 with no percent, which 22.3 already accepts, so the percent has two decimals as payroll screens take; this year's New York tax comes from "Tax already taken out" by 22.4.1 rule 2, else the pay base of 22.4.3 applies. No engine change. Saved values load, stay and are written back, never sent (as the pay stub entries). Checked consequences: `FLAT_ENTRY_INVALID` and `FLAT_WITHHELD_ABOVE_TOTAL` cannot occur from the page; `FLAT_WITHHELD_NEEDED` occurs only when the table part's exact route is blocked, and in the default mode the page then shows the line for that block, which is the one thing to fix; in "current" mode its line now says to copy the other person's IT-2104. The two-decimal hint and its extra call are gone; one note says to round up if the payroll takes one decimal.
+
+### 2026-12-18: One-screen plan 8. Health plans per paycheck, sent as this year's entry when untouched
+
+The owner wants to update the health deductions per pay period. The page's health premiums entry is yearly, so the box shows this year's entry divided by the paychecks, to the cent, and sends the typed figure times the paychecks. Untouched, it sends this year's yearly entry exactly, not the rounded figure times the paychecks, so nothing moves when nothing changes (OS3b; $3,000 over 26 is $115.38, and 26 x $115.38 is $2,999.88). What is saved is the typed per-paycheck figure (`nextYear.healthPerPaycheck`), so changing the paychecks keeps what the person typed. No limit: section 3 has none for health premiums beyond the salary fit. The health FSA and HSA keep 20.8.9's rules and show the <Y + 1> maximum the engine applies.
+
+### 2026-12-18: One-screen plan 9. Cost of running the routine on every change
+
+Bound from section 21's own searches (OS10). Measured about 0.05 ms per next-year call in Node; the audit household needs about 11 calls. The worst case is the IT-2104 scan, about one call per $1,000 of pay when the worksheet count is that large, about 50 ms at $1,000,000, so the routine runs on every change, after a 300 ms pause in typing. The display-only probe calls and section 23's rows are computed only when "More" is open.
+
+### 2026-12-18: One-screen plan 10. Heights from row counts
+
+The first targets (800 px at 1280 wide, 1,600 px at 390) cannot hold the payroll rows the owner asked for: the audit household has 14 rows per person, side by side, plus the questions and the table, 31 lines at about 28 px. The limits are set from the row count: 1,060 px and 1,850 px (OS17).
+
+### 2026-12-18: One-screen plan 11. "How the tax adds up": only section 11's keys
+
+The owner asked for high-level lines such as "this is how much you get for dependents". Each line of "Details" (a) reads named output keys of the next-year call (OS12 (a)); pay is the input the page built. No line for amounts taken out before tax as a number of its own: no output key holds it, so the line shows the wages after them (`fed_wages`). The federal lines follow section 6's total tax formula and may not add up only when credits exceed the tax before credits.
+
+### 2026-12-18: One-screen plan 12. Folds never open by themselves
+
+Opening "Your forms" on its own (on a pay change, a check message, a loaded percent) is what made the step long. Anything that needs attention shows as one line under the answer with a "Show" button that opens the right fold (OS11).
+
+### 2026-12-18: One-screen plan 13. Not done here
+
+`docs/export-format.md`, `docs/architecture.md` and `CLAUDE.md` still describe the slider and button layout, `formsMode` with two values and no `healthPerPaycheck`; they change with the page.
+
 ## 2026-12-17: Shorter plan step
 
 Owner: the "Plan for next year" step is too long. Measured for the audit household (2026, joint, New Jersey home, two New York jobs at $115,000 and $105,000, $14,000 federal and $5,200 New York State taken out, 26 and 24 paychecks, other-state answers "no", then "Work it out for me"; `docs/spec.md` 20.8.10): the page was 4,013 px tall at 1280 px wide and 5,524 px at 390 px, and the big answer started 2,600 px and 3,707 px below the step's top, under every form box. A mock (`.claude/output/tax-calc/condensed-page-mock.html` in the owner's workspace) measured seven layout changes one by one; folding "Your forms" closed after the press saved the most. Owner ruling 2026-12-17 ("did we just hide the inputs?"): condensing must not hide inputs, so "Your forms" stays open as before and the answer moves up instead: the button and the result sit above "Your forms" (K1). The other six changes are kept: the "All the numbers" table folded (K2), the "suggested" tag beside the box name with no reserved second label line (K3), a couple's forms side by side at wide widths (K4), one short-list table with a column per person and one line under it (K5), one slider hint and the change and box on the slider line at wide widths (K6), and the copying intro joined to the sub-line (K7). Page only: nothing sent, saved or exported changes.

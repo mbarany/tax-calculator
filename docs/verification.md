@@ -216,6 +216,19 @@ State in the repo on 2026-12-17. Rules: `docs/spec.md` section 23 and 20.8.10; c
 
 Run state on 2026-12-17, after the payroll switch, the compare section and the shorter step: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 294 passed, 0 failed; `node tests/e2e.test.js` 180 passed, 0 failed.
 
+## The one-screen plan step (page only)
+
+State in the repo on 2026-12-18. Rules: `docs/spec.md` 20.8.11 (OS1 to OS19, NP11 to NP21); choices: `docs/decisions.md` One-screen plan and One-screen plan, Preview 3. The engine is unchanged; the page now writes the routine's form entries in "auto" mode and adds `healthPerPaycheck` per person to the export (fields only added, `docs/export-format.md`).
+
+| Check | Result | Source |
+|---|---|---|
+| Height (OS17) | `tests/ui.test.js` in headless Chrome, the audit household with blank other-state answers: the step from its heading to "Details" 882 px at 1280 wide and 1,866 px at 390 wide (limits 930 and 1,960); the big answer 353 px and 829 px below the heading (limits 375 and 870). With the answers given: 854 px and 1,824 px. Before this change (20.8.10, after the press): 2,733 px and 4,733 px, the answer 779 px and 1,066 px down | `tests/ui.test.js` |
+| Nothing optional in view (NP11), the routine by itself (NP12), call count and delay (NP13), Advanced edits (NP14), payroll rows (NP15), maximums (NP16), unsaved folds (NP17), old saved data (NP18), no sideways scroll at 360 (NP19), the waiting line (NP20), the fixed percent with nothing typed (NP21) | each a fake-DOM or Chrome test | `tests/ui.test.js` |
+| Real page | the audit household read without pressing anything; pay, a health plan per paycheck and donations edited; a fixed percent read to two decimals; saved data from before the change in each old mode reloaded to the same input | `tests/e2e.test.js` |
+| Export fixtures | every fixture loads and gives the same results; the plan expectations of 4 fixtures (`next-year`, `ny-flat`, `plan-amounts`, `plan-next-year`) changed only as OS8 (the routine fills the boxes in "auto" mode) and OS13 (no typed percent is sent) require | `tests/ui.test.js` fixtures test |
+
+Run state on 2026-12-18: `node tests/vectors.test.js` 13,912 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 304 passed, 0 failed; `node tests/e2e.test.js` 184 passed, 0 failed.
+
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
 Since 2026-12-14 `node tests/diff/run.js` fails (exit 1) on any mismatching household, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"). Before, it failed only when the run itself crashed, so a disagreement or a broken invariant passed and showed only in the report (`docs/decisions.md` 2026-12-14).

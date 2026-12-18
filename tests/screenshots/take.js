@@ -40,14 +40,14 @@ function cdp() {
 const HOUSEHOLD = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '185,000', 's1-salary': '96,000', 's0-k401': '23,500', 's1-health': '4,800',
   'dep-u6': '1', 'dep-6-12': '1', 'childcare': '12,000', 'dcfsa-amount': '5,000', 'property-tax': '14,000', 'mortgage': '16,000',
   'donations': '6,000', 'interest': '2,400', 'wh-fed': '38,000', 'wh-ny': '9,800', 'wh-nj': '2,100', 's0-hsa': '4,300', 's1-hsa': '4,250' };
-// The plan for next year: a couple whose pay does not change (simple view), the same couple after a raise with their forms
-// copied (exact view), and one person. Each at 1280 and 360 wide, light and dark.
+// The plan for next year: a couple whose pay does not change, the same couple after a raise with their forms copied in
+// ("Details" and "Your forms" open), and one person. Each at 1280 and 360 wide, light and dark.
 const NX_COUPLE = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 'wh-fed': '24,000', 'wh-ny': '7,500', 'wh-nj': '2,500',
   's0-nx-paychecks': '26', 's1-nx-paychecks': '24' };
 const NX_HOUSEHOLDS = [
   ['couple-simple', NX_COUPLE, null, []],
   ['couple-exact-raise', Object.assign({}, NX_COUPLE, { 's0-nx-pay': '160,000', 's0-nx-w4-status': 'joint', 's0-nx-it-status': 'married', 's0-nx-it-line1': '1',
-    's0-nx-other': 'no', 's1-nx-w4-status': 'joint', 's1-nx-nj-box': '2', 's1-nx-w4-step4c': '50' }), null, ['nx-forms']],
+    's0-nx-other': 'no', 's1-nx-w4-status': 'joint', 's1-nx-nj-box': '2', 's1-nx-w4-step4c': '50', 'nx-mode': 'current' }), null, ['nx-details', 'nx-more', 'nx-forms']],
   ['single', { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '78,000', 'wh-fed': '8,000', 'wh-nj': '1,900', 's0-nx-paychecks': '26' }, 'single', []]
 ];
 
@@ -66,7 +66,7 @@ const NX_HOUSEHOLDS = [
     };
     const fill = f => js(`(() => { localStorage.clear(); const f = ${JSON.stringify(f)};
       document.querySelectorAll('.money-input').forEach(e => { e.value = ''; }); document.querySelectorAll('.count-input').forEach(e => { e.value = '0'; });
-      document.querySelectorAll('.whole-input, [id$="-ps-freq"], #w4-share-mode, #w4-share-pct, #sec-w4 input, #sec-w4 select').forEach(e => { if (e.type !== 'range' && e.type !== 'hidden') e.value = ''; });
+      document.querySelectorAll('.whole-input, [id$="-ps-freq"], #w4-share-mode, #w4-share-pct, #sec-w4 input, #sec-w4 select').forEach(e => { if (e.type !== 'range' && e.type !== 'hidden' && e.type !== 'radio' && e.type !== 'checkbox') e.value = ''; });
       for (const [k, v] of Object.entries(f)) document.getElementById(k).value = v;
       document.getElementById('inputs').dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('donations').dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
