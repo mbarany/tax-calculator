@@ -6771,7 +6771,9 @@
   // The section's line: the plan for next year (spec 20.8).
   function w4Summary(input) {
     var nx = w4NextNow, plan = nx && nx.plan;
-    if (!plan || !NX_IDS.some(function (id) { return w4FieldShown(input, id) && w4Filled(id); })) return 'Not entered';
+    // 20.8.11 OS3, OS8: a box the page filled (a default, or the routine's entry in "auto" mode) is not an entry of the person's.
+    var entered = function (id) { return !pageFilled(id) && (NX_DEF_IDS[id] ? nxBoxRaw(id) !== '' : w4Filled(id)); };
+    if (!plan || !NX_IDS.some(function (id) { return w4FieldShown(input, id) && entered(id); })) return 'Not entered';
     var h = plan.headline;
     if (h.kind === 'INCOMPLETE') return W4_RETURN_STATUS_TEXT.INCOMPLETE;
     var changes = nxUnique(nxTaxes(plan).filter(function (e) { return e.t.status === 'PAY_DIRECTLY' || e.t.people.some(function (f) { return f.line !== 'NONE'; }); })
@@ -6908,6 +6910,7 @@
     nxCancelDelay();
     nxDeferred = true;
     try { recalc(); } finally { nxDeferred = false; }
+    saveState();   // this year's entries are saved at once; the plan's boxes follow after the delay
     nxTimer = root.setTimeout(function () { nxTimer = null; recalc(); saveState(); }, NX_DELAY_MS);
   }
   function nxRecalcNow() { nxCancelDelay(); recalc(); saveState(); }

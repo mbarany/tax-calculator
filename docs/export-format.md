@@ -150,7 +150,7 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 | `you.nextYear.paychecks` / `spouse.nextYear.paychecks` | whole number, 1 to 366 | How many paychecks the person gets in the next year | empty |
 | `you.nextYear.w4.status` / `spouse.nextYear.w4.status` | `"single"`, `"joint"` or `"hoh"` | Form W-4 Step 1(c): "Single or Married filing separately", "Married filing jointly or Qualifying surviving spouse", "Head of household" | empty |
 | `you.nextYear.w4.step2` / `spouse.nextYear.w4.step2` | `true` or `false` | Form W-4 Step 2(c) box checked | empty (not checked) |
-| `you.nextYear.w4.step3` / `spouse.nextYear.w4.step3` | money | Form W-4 Step 3 as it is now. "Work it out for me" writes the amount the form gives for the dependents (`docs/spec.md` 21.3.1), saved like a typed amount | empty |
+| `you.nextYear.w4.step3` / `spouse.nextYear.w4.step3` | money | Form W-4 Step 3 as it is now. The entries the page works out hold the amount the form gives for the dependents (`docs/spec.md` 21.3.1), saved like a typed amount once the person edits a form box ("new" mode) | empty |
 | `you.nextYear.w4.step4a` / `spouse.nextYear.w4.step4a` | money | Form W-4 Step 4(a) as it is now | empty |
 | `you.nextYear.w4.step4b` / `spouse.nextYear.w4.step4b` | money | Form W-4 Step 4(b) as it is now | empty |
 | `you.nextYear.w4.step4c` / `spouse.nextYear.w4.step4c` | money | Form W-4 Step 4(c) as it is now | empty |
@@ -160,17 +160,17 @@ Added with the simple plan for next year (format 1, added fields only). Each per
 | `you.nextYear.it2104.line3` / `spouse.nextYear.it2104.line3` | money | Form IT-2104 line 3 (New York State amount) | empty |
 | `you.nextYear.it2104.line4` / `spouse.nextYear.it2104.line4` | money | Form IT-2104 line 4 (New York City amount) | empty |
 | `you.nextYear.it2104.line5` / `spouse.nextYear.it2104.line5` | money | Form IT-2104 line 5 (Yonkers amount) | empty |
-| `you.nextYear.it2104.nyPercent` / `spouse.nextYear.it2104.nyPercent` | number, 0 to 100 | Form IT-2104.1 Part 1: percent of the work in New York State. "Work it out for me" writes 100 into the box, whatever it held, which the calculation reads the same as empty | empty (all) |
-| `you.nextYear.it2104.yonkersPercent` / `spouse.nextYear.it2104.yonkersPercent` | number, 0 to 100 | Form IT-2104.1 Part 3: percent of the work in Yonkers. "Work it out for me" writes 100 into the box, whatever it held, which the calculation reads the same as empty | empty (all) |
+| `you.nextYear.it2104.nyPercent` / `spouse.nextYear.it2104.nyPercent` | number, 0 to 100 | Form IT-2104.1 Part 1: percent of the work in New York State. The entries the page works out write 100 into the box, whatever it held, which the calculation reads the same as empty | empty (all) |
+| `you.nextYear.it2104.yonkersPercent` / `spouse.nextYear.it2104.yonkersPercent` | number, 0 to 100 | Form IT-2104.1 Part 3: percent of the work in Yonkers. The entries the page works out write 100 into the box, whatever it held, which the calculation reads the same as empty | empty (all) |
 | `you.nextYear.njw4.filingBox` / `spouse.nextYear.njw4.filingBox` | whole number, 1 to 5 | Form NJ-W4 line 2, the box checked | empty |
 | `you.nextYear.njw4.rate` / `spouse.nextYear.njw4.rate` | `"A"`, `"B"`, `"C"`, `"D"` or `"E"` | Form NJ-W4 line 3 letter | empty (none) |
 | `you.nextYear.njw4.line4` / `spouse.nextYear.njw4.line4` | whole number | Form NJ-W4 line 4 (allowances) | empty |
 | `you.nextYear.njw4.line5` / `spouse.nextYear.njw4.line5` | money | Form NJ-W4 line 5 | empty |
 | `you.nextYear.otherStateTax` / `spouse.nextYear.otherStateTax` | `"no"` or `"yes"` | Whether the employer takes the other state's tax out of this person's pay (New Jersey tax at a New York job, or New York tax at a New Jersey job for a New York home) | empty |
 | `you.nextYear.nyFlat.on` / `spouse.nextYear.nyFlat.on` | `true` or `false` | `true`: the switch "New York State tax is taken out of ... pay by:" is on "A fixed percent of pay" (`docs/spec.md` 22.8 P1; before 2026-12-17 a check box with the same meaning, so older files load the same way). Written only when `true`. Missing or any other value: "New York's tables and Form IT-2104" | empty (the tables) |
-| `you.nextYear.nyFlat.percent` / `spouse.nextYear.nyFlat.percent` | number, 0 to 100 | The percent the payroll took out for New York State tax this year (optional since 2026-12-17) | empty |
+| `you.nextYear.nyFlat.percent` / `spouse.nextYear.nyFlat.percent` | number, 0 to 100 | The percent the payroll took out for New York State tax this year (optional since 2026-12-17; since 2026-12-18 the page no longer asks for it and never sends it, but keeps a value from an older file and writes it back) | empty |
 | `you.nextYear.nyFlat.percentDecimals` / `spouse.nextYear.nyFlat.percentDecimals` | whole number, 0 to 4 | How many decimals the percent was typed with ("5.50" is 2), so it reads back as typed | empty (from the number) |
-| `you.nextYear.nyFlat.priorWithheld` / `spouse.nextYear.nyFlat.priorWithheld` | money | New York State tax taken out of this person's pay this year, when the page shows the box (a couple who both work; optional since 2026-12-17) | empty |
+| `you.nextYear.nyFlat.priorWithheld` / `spouse.nextYear.nyFlat.priorWithheld` | money | New York State tax taken out of this person's pay this year (optional since 2026-12-17; since 2026-12-18 the page no longer asks for it and never sends it, but keeps a value from an older file and writes it back) | empty |
 
 The page sends these only for people on the household's returns, and the form fields only for the forms that apply to the person's job and home; entries for other forms stay in the file and are restored when they apply again.
 
@@ -180,13 +180,13 @@ Added with the new forms worked out by the page (`docs/spec.md` section 21.8; fo
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
-| `you.nextYear.formsMode` | `"current"` or `"new"` | What the form boxes above hold: the person's current forms (`"current"`), or new forms worked out by the page's "Work it out for me" button and perhaps edited since (`"new"`). Written only when `"new"`. Changes only the wording of the plan's result, never the numbers | empty (`"current"`) |
+| `you.nextYear.formsMode` | `"current"`, `"new"` or `"auto"` | What the form boxes above hold: the person's current forms, copied (`"current"`); new forms the page worked out and the person then edited (`"new"`); or the entries the page works out by itself on every change (`"auto"`, since 2026-12-18). Written as `"new"` always, as `"current"` only when no form box holds an entry, and never as `"auto"`. Changes only the wording of the plan's result, never the numbers | empty (see below) |
 
-A file without it, and saved data from before it, load as `"current"`; a value other than the two is skipped and listed, and the year loads as `"current"`. It is never sent to the calculation: the plan's numbers depend only on what the boxes hold. The "suggested" marks the button puts under the boxes are not saved or exported.
+Since 2026-12-18 (`docs/spec.md` 20.8.11 OS8): a year whose mode is `"auto"` writes no form box and no `formsMode`, because the page works the entries out again from the other entries on every load. A file without `formsMode` (every file written before, and every year in `"auto"`) loads as `"current"` when some form box holds an entry (forms copied before 2026-12-18) and as `"auto"` otherwise; `"auto"` read from a file loads the same way. So every file written before keeps its meaning and exports to the same bytes. A value other than the three is skipped and listed. It is never sent to the calculation: the plan's numbers depend only on what the boxes hold. The "suggested" marks of earlier versions were never saved or exported.
 
 ### Plan for next year, amounts besides pay: `nextYear`, `you.nextYear` and `spouse.nextYear`
 
-Added with the donations slider and the pre-tax amount sliders of the plan for next year (`docs/spec.md` 20.8.9; format 1, added fields only). Each is the amount expected in the next year, written only when it differs from its default: this year's entry, held to the next year's limit for the dependent care FSA and the HSA (the 401(k) and health FSA default to the entry unchanged).
+Added with the donations slider and the pre-tax amount sliders of the plan for next year (`docs/spec.md` 20.8.9; format 1, added fields only); since 2026-12-18 each is a box in view that starts at its default (20.8.11 OS3). Each is the amount expected in the next year, written only when it differs from its default: this year's entry, held to the next year's limit for the dependent care FSA and the HSA (the 401(k) and health FSA default to the entry unchanged).
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
@@ -197,6 +197,16 @@ Added with the donations slider and the pre-tax amount sliders of the plan for n
 | `you.nextYear.hsa` / `spouse.nextYear.hsa` | money | HSA from paycheck expected in the next year | empty (this year's `hsa`, held to the next year's limit) |
 
 A file without them, and saved data from before them, load as empty: the plan uses this year's amounts (held to the limits). An amount above the next year's limit is kept as written, and the plan uses the limit.
+
+### Plan for next year, health plans per paycheck: `you.nextYear.healthPerPaycheck` and `spouse.nextYear.healthPerPaycheck`
+
+Added with the one-screen plan (`docs/spec.md` 20.8.11 OS3b, 2026-12-18; format 1, added fields only).
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.nextYear.healthPerPaycheck` / `spouse.nextYear.healthPerPaycheck` | money (dollars and cents) | The person's pre-tax health plans (medical, dental and vision) taken out of each paycheck in the next year, as typed. Written only while typed and different from the figure the page shows from this year's `healthPremiums` and the next year's paychecks. The next-year call gets it times `nextYear.paychecks` as `healthPremiums`; with no paychecks entered, this year's amount | empty (this year's `healthPremiums`, spread over the paychecks) |
+
+A file without them, and saved data from before them, load as empty, and the plan uses this year's health premiums unchanged.
 
 ### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
 

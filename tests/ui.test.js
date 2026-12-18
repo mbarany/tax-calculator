@@ -1919,6 +1919,15 @@ test('no form names, form numbers or boxes in any input label or hint', () => {
   const formsText = unescape(rest.slice(fStart, fEnd).replace(/<[^>]*>/g, ' '));
   for (const a of ['Form W-4', 'Form IT-2104', 'Form NJ-W4', 'Step 2(c) , only two jobs', 'Step 3 , dependents and other credits', 'IT-2104.1 Part 1 , share of work in New York State', 'Line 2 , filing status', 'Line 5 , extra amount']) assert.ok(formsText.replace(/\s+/g, ' ').includes(a), 'spec text (S7 names, New forms 14): ' + a);
   rest = rest.slice(0, fStart) + rest.slice(fEnd);
+  // "What to enter in your payroll" (docs/spec.md 20.8.11 OS5) names each group's form beside it on purpose ("Federal Form W-4"): it is an
+  // answer to copy into a payroll screen, not an input label. Its form names are checked word for word, then it is left out like the forms fold.
+  const pStart = rest.indexOf('<section class="nx-pay" id="nx-pay"'), pEnd = rest.indexOf('</section>', pStart) + 10;
+  assert.ok(pStart > 0 && pEnd > pStart, 'payroll section found');
+  const payText = unescape(rest.slice(pStart, pEnd).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
+  assert.ok(payText.includes('What to enter in your payroll'), 'payroll heading');
+  for (const word of ['W-2', '1099', 'box ']) assert.ok(!payText.includes(word), 'payroll section has "' + word + '"');
+  for (const m of payText.matchAll(/Form (\S+)/g)) assert.ok(['W-4', 'IT-2104', 'NJ-W4'].includes(m[1]), 'payroll section names only the three forms: ' + m[0]);
+  rest = rest.slice(0, pStart) + rest.slice(pEnd);
   const parts = [formHtml, rest];
   const text = unescape(parts.join(' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
   assert.ok(text.includes('Qualified dividends'), 'inputs were collected');
@@ -2349,7 +2358,9 @@ test('fixtures: every format-N-*.json in tests/export-fixtures imports to the ex
       // The page sends no pay stub since the catch-up was removed (docs/spec.md 20.8.5), so no file gives a current-year plan.
       assert.ok(!('withholdingPlan' in run.result), `${name} ${y}: no withholding plan`);
       // A file from before the W-4 helper has no helper entry at all; one with pay stub entries keeps them in their hidden boxes.
-      if (!('withholdingPlan' in want) && !('nextYearPlan' in want)) for (const id of p.ui.W4_IDS) assert.ok(String(p.el(id).value).trim() === '', `${name} ${y}: helper box ${id} empty`);
+      // Since 20.8.11 (OS3, OS8) the page writes the defaults and, in "auto" mode, the routine's entries into the boxes without saving
+      // them, so "no helper entry" is read from what is saved, not from the box text.
+      if (!('withholdingPlan' in want) && !('nextYearPlan' in want)) { const saved = p.ui.formFields(); for (const id of p.ui.W4_IDS) assert.ok(String(saved[id] || '').trim() === '', `${name} ${y}: helper field ${id} saved empty`); }
       if ('nextYearPlan' in want) {
         const nx = p.ui.w4NextNow();
         assert.deepStrictEqual(plain(nx.input), want.nextYearInput, `${name} ${y}: next year input`);
@@ -6871,9 +6882,10 @@ async function asyncTest(name, fn) {
   catch (e) { failed++; console.log(`  FAIL ${name}\n       ${String(e && e.stack || e).split('\n').slice(0, 4).join('\n       ')}`); }
 }
 
-// docs/spec.md 20.8.10 K8: the audit household of the Shorter plan step, typed as a person would, then "Work it out for me",
-// measured as the mock's measure3.js does (document.scrollingElement.scrollHeight), at 1280 and 390 px wide.
+// docs/spec.md 20.8.11 OS17 and NP19 (rewritten from 20.8.10 K8, which it supersedes): the audit household typed in as a person would,
+// no button, the other-state answers left blank, "Details" closed; measured from the top of the heading to the bottom of the "Details" line.
 const PLAN_STEP_BEFORE = { 1280: { step: 3707, big: 2600, doc: 4013 }, 390: { step: 5119, big: 3707, doc: 5524 } };   // measured on the page before 20.8.10
+const PLAN_STEP_LIMITS = { 1280: { step: 930, big: 375 }, 390: { step: 1960, big: 870 } };   // OS17: measured 882/353 and 1,866/829 on 2026-12-18, plus about 5%
 async function planStepCheck() {
   const s = cdpSession(CHROME);
   const timer = setTimeout(() => s.close(), 90000);
@@ -6887,14 +6899,13 @@ async function planStepCheck() {
       if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const ready = async () => { for (let i = 0; i < 200 && (await ev("document.readyState + ':' + !!document.getElementById('card-income')")) !== 'complete:true'; i++) await wait(25); };
-    for (const [W, H, mobile] of [[1280, 800, false], [390, 844, true]]) {
+    for (const [W, H, mobile] of [[1280, 800, false], [390, 844, true], [360, 800, true]]) {
       await call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile });
       await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
       await call('Page.navigate', { url: 'file://' + built.out }); await ready();
       await ev('localStorage.clear(), true'); await call('Page.navigate', { url: 'file://' + built.out }); await ready(); await wait(200);
       const reveal = id => ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); const panel = e.closest('[role=tabpanel]');
-        if (panel && panel.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click();
-        for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) if (!d.open) d.querySelector('summary').click(); return true; })()`);
+        if (panel && panel.hidden) document.getElementById(panel.getAttribute('aria-labelledby')).click(); return true; })()`);
       const type = async (id, t) => { await reveal(id); await ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.focus(); e.select(); return true; })()`);
         await call('Input.insertText', { text: t }); };
       const choose = async (id, v) => { await reveal(id); await ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.focus(); e.value = ${JSON.stringify(v)};
@@ -6905,19 +6916,21 @@ async function planStepCheck() {
       await blur(); await wait(300);
       for (let i = 0; i < 100 && (await ev("document.getElementById('band').getAttribute('data-split')")) !== 'done'; i++) await wait(150);
       await ev("document.getElementById('tab-next').click(), true"); await wait(200);
-      await ev("(() => { const d = document.getElementById('nx-more'); if (d && d.open) d.querySelector('summary').click(); return true; })()");
-      await type('s0-nx-paychecks', '26'); await type('s1-nx-paychecks', '24'); await choose('s0-nx-other', 'no'); await choose('s1-nx-other', 'no'); await blur(); await wait(200);
-      await ev("document.getElementById('nx-go').click(), true"); await wait(600);
-      await ev("document.getElementById('tab-next').click(), true"); await wait(250);
+      await type('s0-nx-paychecks', '26'); await type('s1-nx-paychecks', '24'); await blur(); await wait(700);
+      await ev('window.scrollTo(0, 0), true'); await wait(100);
       out[W] = await ev(`(() => { const r = id => document.getElementById(id).getBoundingClientRect(), top = id => r(id).top + scrollY;
-        const sugg = document.getElementById('s0-nx-w4-step3-sugg'), lab = document.querySelector('label[for="s0-nx-w4-step3"]'), box = document.getElementById('s0-nx-w4-step3');
-        const past = [...document.querySelectorAll('#sec-w4 *')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > innerWidth + 0.5; }).map(e => e.id || e.className).slice(0, 5);
-        return { W: innerWidth, doc: document.scrollingElement.scrollHeight, step: Math.round(r('sec-w4').height), big: Math.round(top('nx-headline') - top('sec-w4')),
-          formsOpen: document.getElementById('nx-forms').open, formsBelow: top('nx-forms') > top('nx-more'), sw: document.documentElement.scrollWidth, past,
-          side: Math.abs(r('s0-nx-forms').top - r('s1-nx-forms').top) < 1 && r('s1-nx-forms').left > r('s0-nx-forms').right,
-          sliderLine: Math.abs(r('s0-nx-range').top + r('s0-nx-range').height / 2 - (r('s0-nx-pay').top + r('s0-nx-pay').height / 2)) < 12,
-          tagBeside: !sugg.hidden && sugg.getBoundingClientRect().bottom <= box.getBoundingClientRect().top + 0.5 && sugg.getBoundingClientRect().top >= lab.getBoundingClientRect().top - 2,
-          pair: !!document.getElementById('nx-pair'), allTableClosed: document.getElementById('all-table') ? !document.getElementById('all-table').open : null }; })()`);
+        const sec = document.getElementById('sec-w4'), sum = document.querySelector('#nx-details > summary'), t0 = top('nx-title');
+        const past = [...sec.querySelectorAll('*')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > innerWidth + 0.5; }).map(e => e.id || e.className).slice(0, 5);
+        const seen = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length) && getComputedStyle(e).visibility !== 'hidden';
+        const visibleText = [...sec.querySelectorAll('*')].filter(e => seen(e) && !e.closest('details:not([open]) > :not(summary)') && !e.closest('.sr')).map(e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')).join(' ');
+        const inputs = [...sec.querySelectorAll('input, select, textarea, button')].filter(e => seen(e) && !e.closest('details:not([open]) > :not(summary)') && !e.closest('[hidden]'))
+          .filter(e => !(e.type === 'radio' && e.closest('.seg'))).map(e => e.id || e.className);
+        return { W: innerWidth, sw: document.documentElement.scrollWidth, past, step: Math.round(sum.getBoundingClientRect().bottom + scrollY - t0), big: Math.round(top('nx-headline') - t0),
+          detailsClosed: !document.getElementById('nx-details').open, waitLine: !!document.getElementById('nx-wait-line'),
+          colsSide: Math.abs(r('s0-nx-col').top - r('s1-nx-col').top) < 1 && r('s1-nx-col').left > r('s0-nx-col').right,
+          govsInLine: Math.abs(r('s0-pp-fed').top - r('s0-pp-ny').top) < 1 && Math.abs(r('s0-pp-ny').top - r('s0-pp-oth').top) < 1,
+          govsStacked: r('s0-pp-ny').top >= r('s0-pp-fed').bottom - 0.5,
+          optional: /optional|provisional/i.test(visibleText), sliders: sec.querySelectorAll('input[type=range]').length, inputs }; })()`);
     }
   } finally { clearTimeout(timer); s.close(); }
   return out;
@@ -7020,21 +7033,25 @@ async function planStepCheck() {
         r.fs.forEach((st, i) => pick(st, fss[i][0], fss[i][1], [fss[i][0] + '-hint']));
         assert.deepStrictEqual([r.homeAfter.saved, r.homeAfter.checked], ['NYC', ['home-NYC']], 'arrows in one group leave the other alone');
       });
-      if (scheme === 'light') await asyncTest('Shorter plan step (20.8.10 K8): after the press, the big answer near the top and the step shorter than before, at 1280 and 390 wide; nothing hidden', async () => {
+      if (scheme === 'light') await asyncTest('One-screen plan step (20.8.11 OS17, NP19, NP11): the audit household with no button, under the measured heights, nothing optional, no slider, columns by width', async () => {
         const r = await planStepCheck();
-        console.log('       measured: ' + JSON.stringify({ 1280: [r[1280].big, r[1280].step, r[1280].doc], 390: [r[390].big, r[390].step, r[390].doc] }));
-        for (const [W, maxBig] of [[1280, 1100], [390, 1500]]) {
+        console.log('       measured: ' + JSON.stringify({ 1280: [r[1280].big, r[1280].step], 390: [r[390].big, r[390].step] }));
+        for (const W of [1280, 390, 360]) {
           const m = r[W], label = W + 'px';
           assert.strictEqual(m.W, W, label);
-          assert.ok(m.big <= maxBig, `${label}: the big answer is ${m.big}px below the step's top`);
-          assert.ok(m.step < PLAN_STEP_BEFORE[W].step && m.doc < PLAN_STEP_BEFORE[W].doc, `${label}: the step is ${m.step}px (before ${PLAN_STEP_BEFORE[W].step}), the page ${m.doc}px`);
-          assert.ok(m.formsOpen && m.formsBelow, `${label}: "Your forms" open after the press, below the result (K1)`);
           assert.ok(m.sw <= W && !m.past.length, `${label}: past the right edge: ${m.past.join(', ')}`);
-          assert.ok(m.tagBeside, `${label}: the "suggested" tag sits on the label line (K3)`);
-          assert.ok(m.pair, `${label}: one short-list table for the couple (K5)`);
+          assert.ok(m.detailsClosed, `${label}: "Details" starts closed`);
+          assert.ok(m.waitLine, `${label}: the other-state answers are blank, so OS9a's line shows under the answer`);
+          assert.ok(!m.optional, `${label}: no visible "optional" or "provisional" (NP11)`);
+          assert.strictEqual(m.sliders, 0, `${label}: no slider in the step (NP11)`);
+          const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa)$|^nxa-(don|dcfsa)$|^$/;
+          assert.deepStrictEqual(m.inputs.filter(id => !allowed.test(id) && !/summary|details/.test(id)), [], `${label}: only the OS2 boxes and OS6 controls are inputs in view (NP11)`);
+          if (W === 360) continue;
+          assert.ok(m.step <= PLAN_STEP_LIMITS[W].step, `${label}: the step is ${m.step}px (OS17 limit ${PLAN_STEP_LIMITS[W].step}; before 20.8.10 ${PLAN_STEP_BEFORE[W].step})`);
+          assert.ok(m.big <= PLAN_STEP_LIMITS[W].big, `${label}: the big answer is ${m.big}px below the heading (OS17 limit ${PLAN_STEP_LIMITS[W].big})`);
         }
-        assert.deepStrictEqual([r[1280].side, r[390].side], [true, false], 'K4: side by side wide, stacked on a phone');
-        assert.deepStrictEqual([r[1280].sliderLine, r[390].sliderLine], [true, false], 'K6: change and box on the slider line wide only');
+        assert.deepStrictEqual([r[1280].colsSide, r[390].colsSide], [true, false], 'NP19: the two people side by side at 1280, one column at 390');
+        assert.deepStrictEqual([r[1280].govsInLine, r[390].govsStacked], [true, true], 'NP19: payroll groups three to a line at 1280, stacked at 390');
       });
       await asyncTest(`header band (${scheme} mode): nothing spills out of it at 1280, 1024, 768 and 390px; at most 96px tall at 1280px`, async () => {
         const rows = await bandCheck(scheme);
