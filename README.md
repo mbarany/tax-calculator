@@ -18,8 +18,9 @@ A last step, "Plan for next year", fits on one screen: per person, next year's p
 out before tax (401(k), health plans per paycheck, health FSA, HSA), each starting at this year's entry with its
 change shown beside it. Below them it shows what you would get back or owe when you file next year, per tax, and
 the fields to set in your employer's payroll (federal W-4, New York IT-2104 or New Jersey NJ-W4), worked out by
-itself from each employer's withholding method so next year ends close to even. The detail and your current forms,
-if you would rather copy them in, sit in a closed "Details" section.
+itself from each employer's withholding method so next year ends close to even. The detail sits in a closed
+"Details" section, with a closed "Advanced" at its end: partway through next year, enter the paychecks left and the
+tax taken out so far, and the payroll fields cover just the rest of that year.
 
 Use it here: https://mbarany.github.io/tax-calculator/
 
