@@ -193,7 +193,7 @@ Added 2026-12-18 with the "Advanced: partway through <Y + 1>" area (`docs/spec.m
 | Field | Type | Meaning | Default |
 |---|---|---|---|
 | `you.nextYear.paychecksLeft` / `spouse.nextYear.paychecksLeft` | whole number | Paychecks left in the plan year after the latest pay stub, counting only paychecks after the payroll change starts | empty |
-| `you.nextYear.takenOutSoFar.fed`, `.ny`, `.nyc`, `.yonkers`, `.nj` (and the same under `spouse.nextYear`) | money | Income tax taken out so far in the plan year, per tax, from the latest pay stub | empty |
+| `you.nextYear.takenOutSoFar.fed`, `you.nextYear.takenOutSoFar.ny`, `you.nextYear.takenOutSoFar.nyc`, `you.nextYear.takenOutSoFar.yonkers`, `you.nextYear.takenOutSoFar.nj`, `spouse.nextYear.takenOutSoFar.fed`, `spouse.nextYear.takenOutSoFar.ny`, `spouse.nextYear.takenOutSoFar.nyc`, `spouse.nextYear.takenOutSoFar.yonkers`, `spouse.nextYear.takenOutSoFar.nj` | money | Income tax taken out so far in the plan year, per tax, from the latest pay stub | empty |
 
 ### Plan for next year, amounts besides pay: `nextYear`, `you.nextYear` and `spouse.nextYear`
 
