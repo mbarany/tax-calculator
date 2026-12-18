@@ -5326,6 +5326,29 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
+// ============================================================ spec section 13 PC1, PC2: stored payroll rates tie to the printed maximums
+// Exact integer cents: a rate is an integer over 1,000,000; cents = floor((ppm x amount in cents + 500,000) / 1,000,000).
+{
+  const ppm = r => BigInt(Math.round(r * 1e6)), amt = d => BigInt(Math.round(d * 100));
+  const cents = (r, d) => Number((ppm(r) * amt(d) + 500000n) / 1000000n) / 100;
+  // PC1: Form NJ-2450 line 3 columns A, B, C (research/02 section 3, research/33 E29, E34, E35). No printed 2027 form yet.
+  const NJ2450 = { 2025: [184.02, 380.42, 545.82], 2026: [190.40, 325.09, 393.53] };
+  for (const y of Object.keys(NJ2450)) {
+    const R = P[y].payroll, [a, b, c] = NJ2450[y];
+    check(`PC1 ${y} NJ-2450 column A (unemployment and workforce)`, Math.round((cents(R.njUiRate, R.njUiBase) + cents(R.njWfRate, R.njUiBase)) * 100), Math.round(a * 100));
+    check(`PC1 ${y} NJ-2450 column B (disability)`, Math.round(cents(R.njTdiRate, R.njTdiFliBase) * 100), Math.round(b * 100));
+    check(`PC1 ${y} NJ-2450 column C (family leave)`, Math.round(cents(R.njFliRate, R.njTdiFliBase) * 100), Math.round(c * 100));
+  }
+  // PC2: New York paid family leave maximum = rate x average weekly wage x 52 (research/02 section 4, research/34 Y35, Y36, Y61);
+  // disability maximum = 52 x $0.60 (WCL 209, research/34 Y25).
+  const AWW = { 2025: 1757.19, 2026: 1833.63, 2027: 1922.25 };
+  for (const y of Object.keys(AWW)) {
+    const R = P[y].payroll;
+    check(`PC2 ${y} nyPflMax = nyPflRate x AWW ${AWW[y]} x 52`, Math.round(R.nyPflMax * 100), Math.round(cents(R.nyPflRate, AWW[y] * 52) * 100));
+    check(`PC2 ${y} nyDblAnnualMax = 52 x 0.60`, Math.round(R.nyDblAnnualMax * 100), 52 * 60);
+  }
+}
+
 // ============================================================ report
 const disputed = failures.filter(f => f.disputed), real = failures.filter(f => !f.disputed);
 for (const f of real) console.log(`FAIL  ${f.name}: got ${f.actual}, expected ${f.expected}`);
