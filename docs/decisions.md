@@ -29,6 +29,22 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-21: Per person on a joint return
+
+Owner, 2026-12-21: "In the details of the next year's calculations, can you do the breakdown of taxes per person?" Rules: `docs/spec.md` 20.8.13 (PP1 to PP4, NP35 to NP37). Page only; no engine change.
+
+### 2026-12-21: Per person 1. Joint income tax is not split
+
+On a joint return the federal, New York, New York City, Yonkers and New Jersey income taxes are figured once for the couple: one taxable income, one rate schedule, one set of credits. No form or instruction gives a per-person share of a joint tax, so any split (by pay, by wages taxed, by withholding) would be the page's own assumption, and hard rule 1 allows no number without an official source. So the table shows per person only what is each person's own: pay, amounts taken out before tax, Social Security and Medicare, disability, family leave and unemployment (each figured per person by its own rule), and the income tax each payroll takes out, which each employer figures from that person's own form and pay. One muted line says why the joint tax itself has no amount per person.
+
+### 2026-12-21: Per person 2. Income tax taken out per person, and why it adds up
+
+The engine's plan returns only the household projection per tax, not each person's part of it. The page already works out each paycheck's amount per person with the section 19 functions for the rest of the year (RY4); the same amount times the paychecks is each person's part, and for a fixed percent the engine returns the person's own `takenOutAfter`. The page shows the split only when the two parts, added in cents and rounded as 20.5.2 rounds, give exactly the answer table's "Taken out of pay" (less the extra Medicare, which the engine reports for the return only); otherwise the line is left out. Whole dollars are rounded so the two add up to the cell to the dollar: each part is rounded down, and the one or two dollars left go to the larger cents remainders. The simple route has only a household amount from this year and is never split.
+
+### 2026-12-21: Per person 3. Measured heights of the open "Details"
+
+The audit household of NP28 is joint, so its open "Details" grows by this table. Its limits are the heights measured on the built page with the table, plus about 5%, as the rule for them says; the step with "Details" closed does not change.
+
 ## 2026-12-18: "Advanced" removed, the rest of the plan year, payroll contributions
 
 Owner, 2026-12-18: "I think we can remove everything under the 'advanced' section as it does not serve any purpose." Then: "create a new 'advanced' area where you can enter tax taken so far and how many paychecks remain. keep it very simple", for the plan year ("2027"). Earlier the same day: "I'm trying to make this extremely simple and easy to read", "I don't want anything optional", "don't give me too many details". Rules: `docs/spec.md` 20.8.12 (AR1 to AR8, N1 to N4, RY1 to RY13, PL1 to PL3, PN1, PN2, NP23 to NP34) and section 13 PC1 to PC4. Page only; no engine change.

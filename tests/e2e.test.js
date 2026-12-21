@@ -2051,6 +2051,68 @@ function checkHsa(dom, input, eng, label) {
       assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
+    // docs/spec.md 20.8.13: the per-person table on a joint return, typed in as a person would, against a direct engine call on the page's X'.
+    await test('per person on a joint return (20.8.13 NP35, NP36): New Jersey home, New York and New Jersey jobs; every amount from the engine, the income tax lines add up to the table; 1280 and 390', async () => {
+      const before = page.problems.length;
+      await page.load();
+      await page.fill({ year: 2026, deps: [], f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '140,000', 's1-salary': '90,000', 's0-k401': '10,000', 's1-k401': '5,000',
+        's0-health': '2,600', 's1-hsa': '2,000', 'wh-fed': '26,000', 'wh-ny': '7,000', 'wh-nj': '2,000' } });
+      await page.click('#tab-next'); await page.settle();
+      await nxdCloseAll();
+      await page.type('s0-nx-paychecks', '26'); await page.type('s1-nx-paychecks', '26'); await page.blur(); await page.settle();
+      await nxdAnswerOther('s0-nx-other', 'no'); await nxdWait(); await page.settle();
+      const { nx, call } = await nxdCheck('joint');
+      assert.strictEqual(await nxdInView('nx-adds'), false, '"Details" closed: the table is not in view');
+      await page.click('#nx-details > summary'); await page.settle();
+      const dom = JSON.parse(await page.evalJs(`JSON.stringify((() => { const t = document.querySelector('#nx-adds table.nx-pp');
+        return { heads: t ? [...t.querySelectorAll('thead th')].map(e => e.textContent) : null,
+          rows: t ? Object.fromEntries([...t.querySelectorAll('tbody tr')].map(r => [r.getAttribute('data-nx-pp-row'), [...r.children].map(c => c.textContent)])) : null,
+          cells: Object.fromEntries([...document.querySelectorAll('#nx-sum [data-nx-cell]')].map(e => [e.getAttribute('data-nx-cell'), e.textContent])),
+          line: !!document.querySelector('#nx-adds [data-nx-payroll]'), note: (document.querySelector('#nx-adds [data-nx-pp-note]') || {}).textContent }; })())`));
+      const v = call.values, x = nx.input, sx = ['_a', '_b'], I = Engine._internal;
+      assert.deepStrictEqual(dom.heads, ['Amount', 'You', 'Spouse']);
+      const want = { pay: ['Pay', money(140000), money(90000)] };
+      want.pretax = ['Taken out before tax', ...[0, 1].map(i => money(Math.round(x.spouses[i].salary) - v['fed_wages' + sx[i]]))];
+      want.ssmed = ['Social Security and Medicare', ...[0, 1].map(i => money(v['ss' + sx[i]] + v['medicare' + sx[i]]))];
+      const leave = i => ['ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'].reduce((a, k) => a + v[k + sx[i]], 0);
+      want.leave = ['Disability, family leave and unemployment', money(leave(0)), money(leave(1))];
+      for (const k of ['pay', 'pretax', 'ssmed', 'leave']) assert.deepStrictEqual(dom.rows[k], want[k], k);
+      assert.strictEqual(dom.line, false, 'the payroll line gives way to the table');
+      assert.strictEqual(dom.note, 'Income tax on a joint return is worked out for both of you together, so it has no amount per person.');
+      // Income tax: each person's yearly amount from the section 19 functions at the listed entries (20.5.1), rounded to add up to the cell.
+      const rhu = (a, b) => Math.floor((2 * a + b) / (2 * b)), c = d => Math.round((Number(d) || 0) * 100);
+      const bases = i => { const s = x.spouses[i], P = s.nextYear.paychecks, g = rhu(c(s.salary), P), k4 = rhu(c(s.k401), P);
+        const cafe = rhu(c(s.healthPremiums), P) + rhu(c(s.healthFsa), P) + rhu(c(s.hsa), P); return { P, wFed: Math.max(0, g - k4 - cafe), wNj: Math.max(0, g - k4), cafe }; };
+      const yearly = (i, k) => { const b = bases(i), ny = x.spouses[i].nextYear;
+        if (k === 'fed') { const w = ny.w4; return b.P * Math.min(...[false, true].map(r => I.fedPaycheck(2027, b.wFed, 26, w.status, w.step2 === true, c(w.step3), c(w.step4a), c(w.step4b), c(w.step4c), r))); }
+        if (k === 'ny') { const t = ny.it2104; return i === 0 ? b.P * I.nysPaycheck(2027, b.wFed, 26, t.status === 'married' ? 'married' : 'single', t.line1 || 0, c(t.line3), Math.round((t.nyPercent == null ? 100 : t.nyPercent) * 100)).total : 0; }
+        if (i !== 1) return 0;
+        const j = ny.njw4, rt = j.rate || ([1, 3].includes(j.filingBox) ? 'A' : 'B'), one = w => I.njPaycheck(w, 26, rt, j.line4 || 0, c(j.line5), 2027).total;
+        return b.P * (b.cafe > 0 ? Math.min(one(b.wNj), one(Math.max(0, b.wNj - b.cafe))) : one(b.wNj)); };
+      const names = { fed: 'Federal income tax taken out of pay', ny: 'New York State income tax taken out of pay', nj: 'New Jersey income tax taken out of pay' };
+      for (const k of ['fed', 'ny', 'nj']) {
+        const K = Number(dom.cells['0.' + k + '.taken'].replace(/[$,]/g, '')) - (k === 'fed' ? v.fed_addl_medicare_withheld : 0), cents = [yearly(0, k), yearly(1, k)];
+        assert.strictEqual(Math.floor((cents[0] + cents[1] + 50) / 100), K, k + ': the engine\'s own functions give the cell');
+        const row = dom.rows['tax-' + k], got = row.slice(1).map(s => Number(s.replace(/[$,]/g, '')));
+        assert.strictEqual(row[0], names[k]);
+        assert.strictEqual(got[0] + got[1], K, k + ': the two add up to the cell');
+        [0, 1].forEach(i => assert.ok([Math.floor(cents[i] / 100), Math.ceil(cents[i] / 100)].includes(got[i]), k + ' person ' + i + ': ' + got[i] + ' from ' + cents[i]));
+      }
+      try {
+        for (const W of [1280, 390]) {
+          await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
+          await page.settle();
+          const m = await nxdLayout(W, '#nx-adds table.nx-pp td, #nx-adds table.nx-pp tbody th');
+          assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
+        }
+      } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+      // Single: the line as before, no table.
+      await page.click('#fs-single'); await page.settle(); await nxdWait(); await page.settle();
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([!!document.querySelector('#nx-adds table.nx-pp'), (document.querySelector('#nx-adds [data-nx-payroll]') || {}).textContent || null])")),
+        [false, 'Also taken out of pay for disability and family leave: ' + money((await nxdNow()).values[0].ny_sdi_a + (await nxdNow()).values[0].ny_pfl_a)], 'single: the line, no table');
+      assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
+    });
+
     console.log('NY 2026 gifts and NJ no-tax threshold');
     await test('2026 New York itemizer with donations: every engine call sends the floor option false; totals equal the engine and the reference', async () => {
       const i = SCENARIOS.findIndex(x => x.year === 2026 && /^2026 itemizers: property tax, mortgage, big donations$/.test(x.name));

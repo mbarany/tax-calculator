@@ -286,6 +286,19 @@ State in the repo on 2026-12-18. Rules: `docs/spec.md` 20.8.12 (AR1 to AR8, RY1 
 
 Run state on 2026-12-18: `node tests/vectors.test.js` 13,924 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its expected failures; `node tests/ui.test.js` 299 passed, 0 failed; `node tests/e2e.test.js` 182 passed, 0 failed.
 
+## Per person on a joint return (page only)
+
+State in the repo on 2026-12-21. Rules: `docs/spec.md` 20.8.13 (PP1 to PP4, NP35 to NP37); choices: `docs/decisions.md` Per person 1 to 3. The engine and the reference are unchanged.
+
+| Check | Result | Source |
+|---|---|---|
+| Values (NP35) | three joint households (two earners at a New Jersey home with a New York and a New Jersey job and pre-tax amounts; both above $200,000, with the extra Medicare line; a fixed-percent person): pay, taken out before tax, Social Security and Medicare, and disability and family leave equal each person's keys of the next-year call; each income tax line's cents, worked in the test from the section 19 functions (or the engine's `takenOutAfter`), round to the answer table's cell, and the two shown dollars add up to it, each within a dollar of its cents. RY-B with the area applied: the same against the applied table. Typed into the real page in Chrome against a direct engine call, with no sideways scroll at 1280 and 390 | `tests/ui.test.js`, `tests/e2e.test.js` |
+| Where (NP36) | single, head of household and married filing separately show PL1's line as before and no table; joint with one earner shows the table with no all-zero line | `tests/ui.test.js` |
+| Layout (NP37, NP28) | Chrome, light and dark, 1280, 390 and 360 with $1,250,000 pay: every cell inside the step, amounts on one line, "Details" starts closed. Step with "Details" closed unchanged (896 px at 1280, 1,903 at 390). NP28 open and filled: 1,596 and 3,042 px (limits 1,676 and 3,194; 1,432 and 2,813 before the table) | `tests/ui.test.js` |
+| Expectation changes | NP17 reads the block's own table only; NP34 reads the per-person row for the two joint cases (C1, C3), whose two amounts add up to the same sum | `tests/ui.test.js` |
+
+Run state on 2026-12-21: `node tests/vectors.test.js` 13,924 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 9,250 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 304 passed, 0 failed (299 before); `node tests/e2e.test.js` 183 passed, 0 failed (182 before).
+
 ## Comparison exit rules and the New Jersey no-tax threshold check
 
 Since 2026-12-14 `node tests/diff/run.js` fails (exit 1) on any mismatching household, any crash, NaN, non-integer amount or missing key, and any invariant failure on either side (report section "Invariant gate"). Before, it failed only when the run itself crashed, so a disagreement or a broken invariant passed and showed only in the report (`docs/decisions.md` 2026-12-14).
