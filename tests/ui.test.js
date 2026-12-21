@@ -5596,7 +5596,9 @@ test('NP16 (OS3a, OS3c): tags in exact tenths, "new" from 0, "max $L" notes from
 test('NP17 (OS12 (a)): "How the 2027 tax adds up" line by line from the shown next-year values', () => {
   for (const [f, o] of [[OSP_AUD, {}], [Object.assign({}, NX_COUPLE, { 'dep-u6': '2', 'mortgage': '30,000', 'property-tax': '12,000', 'donations': '6,000' }), {}]]) {
     const r = nextPage(f, o), v = r.nx.values[0], n = k => Math.round(Number(v[k]) || 0);
-    const rows = [...r.p.el('nx-adds').innerHTML.matchAll(/<th scope="row">([^<]*)<\/th><td>([^<]*)<\/td>/g)].map(m => [unescape(m[1]), unescape(m[2])]);
+    // The block's own table only (20.8.13 adds the per-person table after it).
+    const block = /<table class="nx-adds" data-nx-adds="0">([\s\S]*?)<\/table>/.exec(r.p.el('nx-adds').innerHTML)[1];
+    const rows = [...block.matchAll(/<th scope="row">([^<]*)<\/th><td>([^<]*)<\/td>/g)].map(m => [unescape(m[1]), unescape(m[2])]);
     const money = x => (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US');
     const want = [['Pay, both of you', money(115000 + 105000)]];
     if (f !== OSP_AUD) want[0][1] = money(150000 + 90000);
@@ -6270,8 +6272,17 @@ test('NP34 (20.8.12 PL1, PN1, PN2): the payroll line is the sum of the five keys
       const got = line(p, rr), X = vals && vals[rr] ? sum(vals[rr], rr) : 0;
       if (w === null) { assert.strictEqual(got, null, name + ' return ' + rr + ': absent at 0'); assert.strictEqual(X, 0); return; }
       const amt = w.split(' ')[0], ui = / unemployment$/.test(w);
-      assert.strictEqual(got, 'Also taken out of pay for ' + (ui ? 'unemployment, disability and family leave' : 'disability and family leave') + ': ' + amt, name);
       assert.strictEqual('$' + Math.round(X).toLocaleString('en-US'), amt, name + ': the sum of the five keys');
+      if (!o.status || o.status === 'joint') {
+        // 20.8.13 PP1: a joint return with two people shows the per-person table in place of the line; its row adds up to the same sum.
+        assert.strictEqual(got, null, name + ': the line gives way to the per-person table');
+        const m = new RegExp('data-nx-pp-row="leave"><th scope="row">([^<]*)</th><td>([^<]*)</td><td>([^<]*)</td>').exec(p.el('nx-adds').innerHTML);
+        assert.ok(m, name + ': the per-person row');
+        assert.strictEqual(unescape(m[1]), ui ? 'Disability, family leave and unemployment' : 'Disability and family leave', name);
+        assert.strictEqual('$' + [m[2], m[3]].reduce((a, s) => a + Number(unescape(s).replace(/[$,]/g, '')), 0).toLocaleString('en-US'), amt, name + ': the two people add up to the line');
+        return;
+      }
+      assert.strictEqual(got, 'Also taken out of pay for ' + (ui ? 'unemployment, disability and family leave' : 'disability and family leave') + ': ' + amt, name);
     });
     // PN1 and PN2 by work state, in the Full breakdown.
     const html = p.el('res-full').innerHTML, ny = f['s0-work'] === 'NY' || f['s1-work'] === 'NY', nj = f['s0-work'] === 'NJ' || f['s1-work'] === 'NJ';
@@ -6279,6 +6290,111 @@ test('NP34 (20.8.12 PL1, PN1, PN2): the payroll line is the sum of the five keys
     assert.strictEqual(html.includes(PN2_TEXT), nj, name + ' PN2');
   }
   assert.ok(notes);
+});
+console.log('20.8.13: per person on a joint return (NP35, NP36, fake DOM)');
+const ppDollars = s => Number(unescape(s).replace(/[$,]/g, ''));
+// The per-person table of block r as { key: [label, you, spouse] }, or null when there is none.
+function ppTable(p, r = 0) {
+  const m = new RegExp('<table class="nx-adds nx-pp" data-nx-pp="' + r + '">([\\s\\S]*?)</table>').exec(p.el('nx-adds').innerHTML);
+  if (!m) return null;
+  assert.ok(/<thead><tr><th scope="col"><span class="sr">Amount<\/span><\/th><th scope="col">You<\/th><th scope="col">Spouse<\/th><\/tr><\/thead>/.test(m[1]), 'header row');
+  return Object.fromEntries([...m[1].matchAll(/data-nx-pp-row="([^"]+)"><th scope="row">([^<]*)<\/th><td>([^<]*)<\/td><td>([^<]*)<\/td>/g)]
+    .map(x => [x[1], [unescape(x[2]), ppDollars(x[3]), ppDollars(x[4])]]));
+}
+// 20.5.1 written out here from the spec (not from the page): one person's paycheck amount for tax k at the entries of X', in cents.
+function ppPerCheck(E, x, i, k) {
+  const I = E._internal, s = x.spouses[i], ny = s.nextYear, P = ny.paychecks, N = { 12: 12, 24: 24, 26: 26, 27: 26, 52: 52, 53: 52 }[P], c = v => Math.round((Number(v) || 0) * 100);
+  const rhu = (a, b) => Math.floor((2 * a + b) / (2 * b));
+  const dc = x.dcfsa && (x.dcfsa.spouse || 0) === i ? rhu(c(x.dcfsa.amount), P) : 0;
+  const g = rhu(c(s.salary), P), pre = rhu(c(s.k401), P), cafe = rhu(c(s.healthPremiums), P) + rhu(c(s.healthFsa), P) + rhu(c(s.hsa), P) + dc;
+  const wFed = Math.max(0, g - pre - cafe), wNj = Math.max(0, g - pre);
+  if (k === 'fed') { const w = ny.w4; return Math.min(...[false, true].map(r => I.fedPaycheck(x.year, wFed, N, w.status, w.step2 === true, c(w.step3), c(w.step4a), c(w.step4b), c(w.step4c), r))); }
+  if (k === 'ny') { const t = ny.it2104; return I.nysPaycheck(x.year, wFed, N, t.status === 'married' ? 'married' : 'single', t.line1 || 0, c(t.line3), t.nyPercent == null ? 10000 : Math.round(t.nyPercent * 100)).total; }
+  if (k === 'nj') {
+    const j = ny.njw4, rt = j.rate || ([1, 3].includes(j.filingBox) ? 'A' : 'B'), one = w => I.njPaycheck(w, N, rt, j.line4 || 0, c(j.line5), x.year).total;
+    return cafe > 0 ? Math.min(one(wNj), one(Math.max(0, wNj - cafe))) : one(wNj);
+  }
+  throw new Error('not in this household: ' + k);
+}
+const PP_HH = Object.assign({}, NX_COUPLE, { 's0-k401': '12,000', 's1-k401': '6,000', 's0-health': '3,000', 's1-health': '2,400', 's0-healthfsa': '2,000', 's1-hsa': '3,000',
+  's0-nx-other': 'no' });
+test('NP35 (20.8.13 PP2, PP3): every per-person amount is a per-person value of the shown next-year call; the income tax lines add up to the table\'s cells', () => {
+  const cases = [['two earners', PP_HH, {}], ['above $200,000', Object.assign({}, PP_HH, { 's0-salary': '260,000', 's1-salary': '230,000' }), {}],
+    ['fixed percent', Object.assign({}, RY_B, { 's0-nx-flat': true, 's0-k401': '5,000', 's1-health': '1,200' }), {}]];
+  for (const [name, f, o] of cases) {
+    const r = nextPage(f, o), p = r.p, nx = r.nx, x = nx.input, v = nx.values[0], E = p.ctx.TaxEngine;
+    assert.ok(r.text.includes('When you file for 2027'), name + ': the answer shows');
+    const t = ppTable(p), n = k => Math.round(Number(v[k]) || 0), sx = ['_a', '_b'];
+    assert.ok(t, name + ': the table shows');
+    const pay = [0, 1].map(i => Math.round(x.spouses[i].salary));
+    assert.deepStrictEqual(t.pay, ['Pay', pay[0], pay[1]], name + ': pay');
+    assert.deepStrictEqual(t.pretax, ['Taken out before tax', ...[0, 1].map(i => pay[i] - n('fed_wages' + sx[i]))], name + ': pay less each person\'s federal wages');
+    assert.ok(t.pretax[1] > 0, name + ': a pre-tax amount is counted');
+    assert.deepStrictEqual(t.ssmed, ['Social Security and Medicare', ...[0, 1].map(i => n('ss' + sx[i]) + n('medicare' + sx[i]))], name);
+    const leave = [0, 1].map(i => ['ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'].reduce((a, k) => a + n(k + sx[i]), 0));
+    const ui = n('nj_ui_a') + n('nj_ui_b') > 0;
+    assert.deepStrictEqual(t.leave, [ui ? 'Disability, family leave and unemployment' : 'Disability and family leave', ...leave], name);
+    assert.strictEqual(new RegExp('data-nx-payroll="0"').test(p.el('nx-adds').innerHTML), false, name + ': PL1\'s line gives way to the table');
+    assert.ok(p.el('nx-adds').innerHTML.includes('Income tax on a joint return is worked out for both of you together, so it has no amount per person.'), name + ': the muted line');
+    // Income tax: one line per tax of the answer table, its two amounts the plan's own per-person cents rounded so they add up to the cell.
+    const cells = ryCells(r), addl = n('fed_addl_medicare_withheld'), rp = nx.plan.returns[0];
+    assert.strictEqual(p.el('nx-adds').innerHTML.includes('of extra Medicare tax for the two of you together'), addl > 0, name + ': the extra Medicare line');
+    if (name === 'above $200,000') assert.ok(addl > 0, name + ': extra Medicare is taken out');
+    const taxes = ['fed', 'ny', 'nyc', 'yonkers', 'nj'].filter(k => rp[k] && rp[k].status !== 'NOT_APPLICABLE');
+    for (const k of taxes) {
+      const row = t['tax-' + k], K = ppDollars(cells['0.' + k + '.taken']) - (k === 'fed' ? addl : 0);
+      const cents = [0, 1].map(i => {
+        const fl = (rp[k].people.find(q => q.spouse === i) || {}).flat;
+        if (fl) return fl.takenOutAfter;
+        const role = x.spouses[i].workState === 'NY' ? (k === 'nj' ? 'O' : 'R') : x.spouses[i].workState === 'NJ' ? (k === 'ny' ? 'O' : 'R') : '-';
+        return role === 'R' ? ppPerCheck(E, x, i, k) * x.spouses[i].nextYear.paychecks : 0;
+      });
+      assert.strictEqual(Math.floor((cents[0] + cents[1] + 50) / 100), K, name + ' ' + k + ': the cents round to the cell (20.5.2)');
+      if (K === 0 && cents[0] === 0 && cents[1] === 0) { assert.strictEqual(row, undefined, name + ' ' + k + ': nothing taken out, no line'); continue; }
+      assert.ok(row, name + ': a line for ' + k);
+      assert.strictEqual(row[0], { fed: 'Federal income tax', ny: 'New York State income tax', nj: 'New Jersey income tax' }[k] + ' taken out of pay', name);
+      assert.strictEqual(row[1] + row[2], K, name + ' ' + k + ': the two add up to the table\'s cell' + (k === 'fed' ? ' less the extra Medicare' : ''));
+      [0, 1].forEach(i => assert.ok(row[1 + i] === Math.floor(cents[i] / 100) || row[1 + i] === Math.ceil(cents[i] / 100), `${name} ${k} person ${i}: ${row[1 + i]} from ${cents[i]} cents`));
+      if (name === 'fixed percent' && k === 'ny') assert.ok(rp.ny.people.some(q => q.flat && q.flat.takenOutAfter > 0), name + ': a fixed-percent person, counted by the engine\'s own takenOutAfter');
+    }
+  }
+});
+test('NP35 (20.8.13 PP3, RY7): with the "Advanced" area applied (RY-B), the income tax lines are so far plus the remaining paychecks and add up to the applied table', () => {
+  const p = nextPage(RY_B).p;
+  const r = ryType(p, { 's0-nxy-left': '10', 's0-nxy-fed': '9,000', 's0-nxy-ny': '3,300', 's1-nxy-left': '9', 's1-nxy-fed': '7,600', 's1-nxy-ny': '2,900' });
+  assert.ok(p.ui.nxRestNow().applied, 'applied');
+  const t = ppTable(p), cells = ryCells(r), x = r.nx.input, E = p.ctx.TaxEngine;
+  // RY-B: Step 4(c) You $369, Spouse $365; line 3 $82 and $80 for the remaining paychecks.
+  const shownLine = { fed: [369, 365], ny: [82, 80] }, left = [10, 9], soFar = { fed: [900000, 760000], ny: [330000, 290000] };
+  for (const k of ['fed', 'ny']) {
+    const xs = JSON.parse(JSON.stringify(x));
+    [0, 1].forEach(i => { if (k === 'fed') xs.spouses[i].nextYear.w4.step4c = shownLine.fed[i]; else xs.spouses[i].nextYear.it2104.line3 = shownLine.ny[i]; });
+    const cents = [0, 1].map(i => soFar[k][i] + ppPerCheck(E, xs, i, k) * left[i]);
+    const K = ppDollars(cells['0.' + k + '.taken']) - Math.round(r.nx.values[0].fed_addl_medicare_withheld * (k === 'fed'));
+    assert.strictEqual(Math.floor((cents[0] + cents[1] + 50) / 100), K, k + ': the cents round to the applied cell');
+    assert.strictEqual(t['tax-' + k][1] + t['tax-' + k][2], K, k + ': the two add up to the applied cell');
+    [0, 1].forEach(i => assert.ok([Math.floor(cents[i] / 100), Math.ceil(cents[i] / 100)].includes(t['tax-' + k][1 + i]), k + ' person ' + i));
+  }
+  assert.deepStrictEqual([cells['0.fed.taken'], cells['0.ny.taken']].map(ppDollars), [30179 + 14, 11829 + 5], 'RY-B: tax less balanceAfter (-14 and -5)');
+});
+test('NP36 (20.8.13 PP1): the table only for a joint return with two people; PL1\'s line unchanged for single, head of household and separate; all-zero lines absent', () => {
+  for (const [f, o] of [[RY_A, { status: 'single' }], [RY_A, { status: 'hoh' }], [PP_HH, { status: 'separate' }]]) {
+    const r = nextPage(f, o), p = r.p, html = p.el('nx-adds').innerHTML;
+    assert.strictEqual(ppTable(p, 0), null, JSON.stringify(o) + ': no table');
+    assert.strictEqual(ppTable(p, 1), null, JSON.stringify(o) + ': no table on the second return');
+    assert.ok(!/data-nx-pp-note|no amount per person/.test(html), JSON.stringify(o) + ': no joint line');
+    r.nx.values.forEach((v, rr) => {
+      const X = ['ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'].reduce((a, k) => a + (Number(v[k + '_a']) || 0) + (Number(v[k + '_b']) || 0), 0);
+      assert.strictEqual(new RegExp('data-nx-payroll="' + rr + '">Also taken out of pay for ').test(html), X > 0, JSON.stringify(o) + ' return ' + rr + ': PL1\'s line as before');
+    });
+  }
+  // Joint with one person not working: the table shows; the spouse's column is 0 and no line is all zero.
+  const r = nextPage({ 's0-work': 'NY', 's1-work': 'none', 's1-salary': '', 's0-salary': '120,000', 'wh-fed': '17,000', 'wh-ny': '6,500', 's0-nx-paychecks': '26', 's0-nx-other': 'no' });
+  const t = ppTable(r.p);
+  assert.ok(t && t.pay[2] === 0 && t.pay[1] === 120000, 'one earner');
+  assert.ok(!t.pretax, 'nothing taken out before tax: the line is absent');
+  assert.ok(Object.values(t).every(row => row[1] !== 0 || row[2] !== 0), 'no all-zero line');
+  assert.ok(t['tax-fed'] && t['tax-fed'][2] === 0, 'the spouse has no federal income tax taken out');
 });
 console.log('Headless Chrome (optional)');
 // A GitHub Actions runner (CI set) or a root user cannot use Chrome's sandbox; locally the sandbox stays on.
@@ -6789,7 +6905,7 @@ async function planStepCheck() {
 
 // NP28 (20.8.12): the audit household (RY-B) with "Details" and the new "Advanced" open and filled. Nothing leaves the step or the
 // page, no two text boxes of the area's two columns touch, and the step with both open stays under the measured height.
-const AREA_OPEN_LIMITS = { 1280: 1505, 390: 2955 };   // NP28: measured 1,432 and 2,813 on 2026-12-18, plus about 5%
+const AREA_OPEN_LIMITS = { 1280: 1676, 390: 3194 };   // NP28: measured 1,596 and 3,042 on 2026-12-21 with the per-person table of 20.8.13 (1,432 and 2,813 before it), plus about 5%
 const AREA_PROBE = `(async () => { ${PAGE_HELPERS}
   set('year', '2026');
   for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NY'], ['s0-salary', '115,000'], ['s1-salary', '105,000'], ['wh-fed', '14,000'], ['wh-ny', '5,200']]) set(id, v);
@@ -6828,6 +6944,35 @@ const AREA_PROBE = `(async () => { ${PAGE_HELPERS}
     step: Math.round(document.getElementById('nx-details').getBoundingClientRect().bottom + scrollY - t0),
     side: cols.length === 2 && Math.abs(document.getElementById('s0-nxy-col').getBoundingClientRect().top - document.getElementById('s1-nxy-col').getBoundingClientRect().top) < 1 };
 })()`;
+// NP37 (20.8.13 PP4): the per-person table with large amounts, "Details" opened as a person would. Every cell stays inside the step,
+// every amount on one line, a label wraps only inside its cell; "Details" starts closed.
+const PP_PROBE = `(async () => { ${PAGE_HELPERS}
+  set('year', '2026');
+  for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NJ'], ['s0-salary', '1,250,000'], ['s1-salary', '1,180,000'], ['s0-health', '6,000'], ['s1-hsa', '4,000'],
+    ['s0-k401', '25,500'], ['s1-k401', '25,500'], ['wh-fed', '800,000'], ['wh-ny', '90,000'], ['wh-nj', '100,000']]) set(id, v);
+  await wait(400); for (let i = 0; i < 100 && document.getElementById('band').getAttribute('data-split') !== 'done'; i++) await wait(100);
+  document.getElementById('tab-next').click(); await wait(200);
+  for (const [id, v] of [['s0-nx-paychecks', '26'], ['s1-nx-paychecks', '26']]) set(id, v);
+  pick('s0-pp-oq-no'); document.activeElement && document.activeElement.blur(); await wait(900);
+  const closed = !document.getElementById('nx-details').open;
+  document.querySelector('#nx-details > summary').click(); await wait(300); window.scrollTo(0, 0); await wait(100);
+  const sec = document.getElementById('sec-w4').getBoundingClientRect(), t = document.querySelector('#nx-adds table.nx-pp'), bad = [];
+  if (!t) return { W: innerWidth, closed, table: false };
+  t.querySelectorAll('th, td').forEach(c => { const b = c.getBoundingClientRect();
+    if (b.right > sec.right + 0.5 || b.left < sec.left - 0.5 || b.right > innerWidth + 0.5) bad.push('cell out: ' + c.textContent);
+    if (c.scrollWidth > c.clientWidth + 1) bad.push('cell cut: ' + c.textContent);
+    if (c.tagName === 'TD' || (c.closest('thead') && c.cellIndex > 0)) { const rg = document.createRange(); rg.selectNodeContents(c); if (rg.getClientRects().length > 1) bad.push('wrapped: ' + c.textContent); } });
+  document.querySelectorAll('#nx-adds [data-nx-pp-note], #nx-adds [data-nx-pp-addl]').forEach(e => { const b = e.getBoundingClientRect(); if (b.right > sec.right + 0.5) bad.push('line out: ' + e.textContent.slice(0, 30)); });
+  return { W: innerWidth, sw: document.documentElement.scrollWidth, closed, table: true, bad: bad.slice(0, 8), heads: [...t.querySelectorAll('thead th')].map(e => e.textContent),
+    rows: t.querySelectorAll('tbody tr').length, color: getComputedStyle(t.querySelector('td')).color, bg: getComputedStyle(document.body).backgroundColor };
+})()`;
+async function ppCheck(scheme) {
+  const s = cdpSession(CHROME), timer = setTimeout(() => s.close(), 90000), out = [];
+  try {
+    for (const W of [1280, 390, 360]) { const pg = await freshPlanPage(s, W, scheme); out.push(await pg.ev(PP_PROBE)); await pg.close(); }
+  } finally { clearTimeout(timer); s.close(); }
+  return out;
+}
 async function areaCheck(scheme) {
   const s = cdpSession(CHROME), timer = setTimeout(() => s.close(), 150000), out = [];
   try {
@@ -6983,6 +7128,18 @@ async function areaCheck(scheme) {
           assert.ok(m.sw <= m.W, `${label}: the page is ${m.sw}px wide`);
           assert.deepStrictEqual(m.bad, [], label + ': out of place: ' + JSON.stringify(m.bad));
           if (AREA_OPEN_LIMITS[m.W]) assert.ok(m.step <= AREA_OPEN_LIMITS[m.W], `${label}: the step with both open is ${m.step}px (NP28 limit ${AREA_OPEN_LIMITS[m.W]})`);
+        }
+      });
+      await asyncTest(`NP37 (20.8.13 PP4, ${scheme} mode): the per-person table with $1,250,000 pay at 1280, 390 and 360: nothing leaves the step, amounts on one line, "Details" starts closed`, async () => {
+        for (const m of await ppCheck(scheme)) {
+          const label = `${m.W}px`;
+          assert.ok(m.closed, label + ': "Details" starts closed');
+          assert.ok(m.table, label + ': the table shows');
+          assert.deepStrictEqual(m.heads, ['Amount', 'You', 'Spouse'], label + ': header row');
+          assert.ok(m.rows >= 6, label + ': ' + m.rows + ' rows');
+          assert.ok(m.sw <= m.W, `${label}: the page is ${m.sw}px wide`);
+          assert.deepStrictEqual(m.bad, [], label + ': out of place');
+          assert.notStrictEqual(m.color, m.bg, label + ': amounts readable on the background');
         }
       });
       await asyncTest(`header band (${scheme} mode): nothing spills out of it at 1280, 1024, 768 and 390px; at most 96px tall at 1280px`, async () => {

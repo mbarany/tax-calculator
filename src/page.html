@@ -506,6 +506,10 @@
   .nx-adds td { text-align: right; padding: 2px 0 2px 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nx-adds tr.sum th, .nx-adds tr.sum td { color: var(--text); font-weight: 650; border-top: 1px solid var(--line); padding-top: 4px; }
   .nx-adds-ret { margin: 8px 0 2px; font-weight: 650; font-size: 0.9rem; }
+  .nx-pp { margin-top: 8px; }
+  .nx-pp thead th { text-align: right; color: var(--text); font-weight: 650; padding: 2px 0 2px 12px; white-space: nowrap; }
+  .nx-pp thead th:first-child { padding-left: 0; }
+  .nx-pp tbody th { padding-right: 4px; }
   .nx-fine { margin: 8px 0 0; color: var(--muted); font-size: 0.82rem; }
   .nx-adv { margin-top: 6px; font-size: 0.9rem; }
   .nx-adv > summary { font-weight: 500; color: var(--muted); font-size: 0.82rem; }
@@ -5615,12 +5619,69 @@
       var ui = (Number(v.nj_ui_a) || 0) + (Number(v.nj_ui_b) || 0) > 0;
       var payLine = pay > 0 ? '<p class="nx-fine nx-payroll-line" data-nx-payroll="' + r + '">Also taken out of pay for ' + (ui ? 'unemployment, disability and family leave' : 'disability and family leave') +
         ': ' + fmtMoney(pay) + '</p>' : '';
+      if (!sep && !one) payLine = nxPerPersonHtml(nx, shown || nx, r, ui);   // 20.8.13 PP1: the table carries PL1's line
       return (sep ? '<p class="nx-adds-ret">' + nxRetName(x, r) + '</p>' : '') + '<table class="nx-adds" data-nx-adds="' + r + '"><tbody>' + rows.join('') + '</tbody></table>' + payLine;
     }).join('');
     var notes = nxShownReady ? nxKeptNotes(input, shown || nx) : [];
     return '<p class="kicker" id="nx-adds-h">How the ' + Y1 + ' tax adds up</p>' + blocks +
       notes.map(function (t, n) { return '<p class="nx-fine nx-note-line" data-nx-note="' + t[0] + '">' + escapeHtml(t[1]) + '</p>'; }).join('') +
       (nxProvisional(nx).length ? '<p class="nx-fine" id="nx-provisional-line">Some ' + Y1 + ' figures are not published yet; the page uses the ' + (Y1 - 1) + ' ones for those.</p>' : '');
+  }
+  // 20.8.13 PP1 to PP3: the per-person table under a joint return's block, from the shown next-year call (values, X', plan).
+  function nxPerPersonHtml(nx, shown, r, ui) {
+    var x = nx.input, v = nx.values[r], sx = ['_a', '_b'], rows = [];
+    var n = function (k) { return Math.round(Number(v[k]) || 0); };
+    var row = function (key, label, a) {
+      if (a[0] === 0 && a[1] === 0) return;
+      rows.push('<tr data-nx-pp-row="' + key + '"><th scope="row">' + escapeHtml(label) + '</th><td>' + fmtMoney(a[0]) + '</td><td>' + fmtMoney(a[1]) + '</td></tr>');
+    };
+    var pay = [0, 1].map(function (i) { return Math.round(num(x.spouses[i].salary)); });
+    row('pay', 'Pay', pay);
+    row('pretax', 'Taken out before tax', [0, 1].map(function (i) { return pay[i] - n('fed_wages' + sx[i]); }));
+    row('ssmed', 'Social Security and Medicare', [0, 1].map(function (i) { return n('ss' + sx[i]) + n('medicare' + sx[i]); }));
+    row('leave', ui ? 'Disability, family leave and unemployment' : 'Disability and family leave', [0, 1].map(function (i) {
+      return ['ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'].reduce(function (a, k) { return a + (Number(v[k + sx[i]]) || 0); }, 0);
+    }));
+    if (nxShownReady && shown && shown.plan) {
+      var skip = Object.assign({}, nxWaiting(shown), nxNotCounted(shown)), rest = shown.rest ? (nxRestNow && nxRestNow.perPerson) || {} : null;
+      nxTaxes(shown.plan).filter(function (e) { return e.r === r && !own(skip, r + '.' + e.k); }).forEach(function (e) {
+        var t = e.t;
+        if (t.balanceAfter === null || t.balanceAfter === undefined || (t.route !== 'EXACT' && t.route !== 'FLAT')) return;
+        var c = rest ? rest[r + '.' + e.k] : nxPpFull(x, e.rp, t, e.k);
+        var d = nxPpDollars(c, nxTakenOut(shown, e) - (e.k === 'fed' ? n('fed_addl_medicare_withheld') : 0));
+        if (d) row('tax-' + e.k, NXY_NAMES[e.k] + ' taken out of pay', d);
+      });
+    }
+    if (!rows.length) return '';
+    var addl = n('fed_addl_medicare_withheld');
+    return '<table class="nx-adds nx-pp" data-nx-pp="' + r + '"><thead><tr><th scope="col"><span class="sr">Amount</span></th><th scope="col">' + nxWho(0) +
+      '</th><th scope="col">' + nxWho(1) + '</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+      (addl > 0 ? '<p class="nx-fine" data-nx-pp-addl="' + r + '">Also taken out of pay: ' + fmtMoney(addl) + ' of extra Medicare tax for the two of you together.</p>' : '') +
+      '<p class="nx-fine" data-nx-pp-note="' + r + '">Income tax on a joint return is worked out for both of you together, so it has no amount per person.</p>';
+  }
+  // PP3 without the "Advanced" area: each person's cents for tax k, from 20.5.1's paycheck amounts at the listed entries (with the
+  // plan's write, if any) times the paychecks, or a fixed-percent person's own takenOutAfter; null when a person cannot be worked out.
+  function nxPpFull(x, rp, t, k) {
+    var c = [0, 0], ok = true;
+    rp.people.forEach(function (i) {
+      var f = t.people.filter(function (g) { return g.spouse === i; })[0] || {};
+      if (!ok) return;
+      if (f.flat) { if (typeof f.flat.takenOutAfter === 'number') c[i] = f.flat.takenOutAfter; else ok = false; return; }
+      if (w4Roles(x, i)[k] !== 'R') return;
+      var ny = x.spouses[i].nextYear;
+      if (!ny || !NXY_N[ny.paychecks]) { ok = false; return; }
+      var pay = nxyPay(x, i), moved = f.write !== null && f.write !== undefined && typeof f.current === 'number' ? f.write - f.current : 0;
+      c[i] = nxyPerCheck(x, i, k, pay, moved) * pay.P;
+    });
+    return ok ? c : null;
+  }
+  // PP3: whole dollars that add up to K, or null when the cents do not round to K (20.5.2's rounding). Each part is rounded down and
+  // the dollars left go to the larger cents remainders, "You" first on a tie.
+  function nxPpDollars(c, K) {
+    if (!c || !(c[0] >= 0) || !(c[1] >= 0) || Math.floor((c[0] + c[1] + 50) / 100) !== K) return null;
+    var d = [Math.floor(c[0] / 100), Math.floor(c[1] / 100)], order = c[1] % 100 > c[0] % 100 ? [1, 0] : [0, 1];
+    for (var j = 0, left = K - d[0] - d[1]; j < left; j++) d[order[j]] += 1;
+    return d;
   }
   // 20.8.12 A3: the notes the page keeps, N1 to N4, each only when its condition holds, as [id, text].
   function nxKeptNotes(input, nx) {
@@ -5830,6 +5891,22 @@
       });
     });
     if (fail) return cannot('');
+    // 20.8.13 PP3 with the area applied: so far plus each remaining paycheck at the line value shown (RY6), or RY9's percent, in cents.
+    out.perPerson = {};
+    shown.returns.forEach(function (rp, r) {
+      W4_TAXES.forEach(function (k) {
+        var t = rp[k], c = [0, 0];
+        if (!t || t.status === 'NOT_APPLICABLE') return;
+        rp.people.forEach(function (i) {
+          var f = t.people.filter(function (g) { return g.spouse === i; })[0] || {};
+          if (f.flat) { c[i] = soFar(i, 'ny') + out.m[i] * nxyRhu((f.flat.percentWrite || 0) * pays[i].wFed, 1000000); return; }
+          if (w4Roles(x, i)[k] !== 'R' || !per[i] || per[i][k] === undefined) return;
+          var moved = f.write !== null && f.write !== undefined ? f.write - listed(i, k) : 0;
+          c[i] = soFar(i, k) + nxyPerCheck(x, i, k, pays[i], moved) * out.m[i];
+        });
+        out.perPerson[r + '.' + k] = c;
+      });
+    });
     out.applied = true;
     out.direct = nxTaxes(shown).some(function (e) { return e.t.status === 'PAY_DIRECTLY'; });
     out.nx = Object.assign({}, nx, { plan: shown, rest: true });
