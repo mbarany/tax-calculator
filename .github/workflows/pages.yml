@@ -1,10 +1,9 @@
 name: Deploy to GitHub Pages
 
-# Publishes only after every CI check passed on main, so the tests run once, not twice.
+# Publishes as soon as main changes: every pull request passed the required "Final check" before merging.
+# CI still runs on main afterward and reports any problem.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
 
@@ -19,18 +18,13 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      # GITHUB_SHA is the latest main commit on a workflow_run event, not the commit checked out above,
-      # so the footer stamp is set from the checkout itself.
       - name: Build
         run: BUILD_SHA="$(git rev-parse HEAD)" node build.js
       - name: Assemble site
