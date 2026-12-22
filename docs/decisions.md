@@ -29,6 +29,10 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-21: SS 13. Less common situations shows only the label and the box
+
+Owner, 2026-12-21: "This section is way too wordy. simplify it. no need for all the text besides the part that says 'Social Security taken out of your pay, all employers combined'". So the open fold keeps, per person, the heading (two people only), the label and the money box (`docs/spec.md` 17.10). The group heading, "Most people leave this blank.", the "Fill this in only if" hint, the hint under each box and the five notes are removed. The fold, its title and "Optional" tag, the field ids, the input sent, saved data and export are unchanged. The two check notes that appear only after an amount is typed (W3, W4) were two and three sentences; each is now one sentence. The not-working line stays: it replaces the box for a person who does not work.
+
 ## 2026-12-21: Per person on a joint return
 
 Owner, 2026-12-21: "In the details of the next year's calculations, can you do the breakdown of taxes per person?" Rules: `docs/spec.md` 20.8.13 (PP1 to PP4, NP35 to NP37). Page only; no engine change.

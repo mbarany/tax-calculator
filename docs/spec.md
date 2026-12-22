@@ -1905,25 +1905,16 @@ The page sends `spouses[i].socialSecurityWithheld` only when the box is filled a
 
 ### 17.10 Page
 
-A new section on the "Taxes already paid" tab, after "Tax already taken out" and before the W-4 helper, folded by default (not in `ALWAYS_OPEN_SECTIONS`), titled **Less common situations**. It holds one box per person on the return whose work is not "none" (one box for single and head of household). Money is shown with cents in this section and in the credit line. `<max>` is `ssMaxTax` of the selected year as page money with cents (`$10,918.20`, `$11,439.00`).
+A new section on the "Taxes already paid" tab, after "Tax already taken out" and before the W-4 helper, folded by default (not in `ALWAYS_OPEN_SECTIONS`), titled **Less common situations**. It holds one box per person on the return whose work is not "none" (one box for single and head of household). Money is shown with cents in this section and in the credit line.
 
-Texts (exact):
+Texts (exact). Since 2026-12-21 (SS 13) the open section shows, per person, only the person's heading (`You`, `Your spouse`, only when two people are on the return), the label and the money box; no group heading, no hint above or under the boxes, no notes under them. A person on the return who does not work shows the heading and the line `<You are / Your spouse is> marked Not working. Nothing to enter.` in place of the box.
 
-- Group heading: `Social Security taken out by more than one employer`
-- Hint above the boxes: `Fill this in only if you had two or more employers this year, or think the wrong amount of Social Security was taken out of your pay.`
 - Label, you: `Social Security taken out of your pay, all employers combined`
 - Label, spouse: `Social Security taken out of your spouse's pay, all employers combined`
-- Hint under each box: `Add box 4 of every W-2 form, or the year-to-date Social Security on each employer's last pay stub. Count at most <max> per employer. Before the year ends, enter what you expect by year end.`
-- Notes under the boxes (always shown when the section is open):
-  - `If two or more employers together took out more than <max> from one person, the extra comes back on your federal return. Each person is counted separately.`
-  - `If one employer alone took out more than <max>, ask it to pay back the part above that. It does not come back on your tax return. If the employer will not pay, claim it from the Internal Revenue Service with Form 843. Not counted here.`
-  - `Only one employer and it took out too much? Ask it to pay you back. It does not come back on your tax return and is not counted here.`
-  - `If too little was taken out, you do not owe the difference on your return. Your employer corrects it.`
-  - `This changes only your federal refund or amount owed, not your taxes, take-home pay or any state amount. Extra New Jersey and New York payroll amounts are not counted.`
 - Results, federal refund or amount owed: when `fed_excess_ss_credit` > 0, a line `Extra Social Security coming back: $X` (with cents), and for joint with both persons' amounts above 0, `You: $A. Your spouse: $B.` The federal balance is shown with cents when it is not a whole number of dollars.
 - `WARNING_REWRITES`, one per engine string W1 to W4 of section 17.3, each with a `WARNING_KINDS` entry pointing at the box of the person the engine string's spouse tag names. In the texts, `Spouse 1` gives "you" and "your", `Spouse 2` gives "your spouse" and "your spouse's"; `$E` and `$S` are the engine's `<E>` and `<S>` shown as page money with cents (`$10,500.00`).
-  - W3 (first check note): `The Social Security you entered for <you / your spouse> ($E) is different from the $S the calculator works out from <your / your spouse's> salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.`
-  - W4 (second check note): `The Social Security you entered for <you / your spouse> ($E) is more than the $S the calculator works out from <your / your spouse's> salary. If <you / your spouse> had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.`
+  - W3 (first check note): `The Social Security you entered for <you / your spouse> ($E) is different from the $S the calculator works out from <your / your spouse's> salary, so check that you added up what every employer took out.`
+  - W4 (second check note): `The Social Security you entered for <you / your spouse> ($E) is more than the $S the calculator works out from <your / your spouse's> salary, so if <you / your spouse> had more than one job, enter the total pay from all jobs as the salary.`
   - W2 (negative): `Social Security taken out cannot be below zero, so it is counted as 0.`
   - W1 (not a number): `The Social Security amount is not a number, so it is left blank.`
 - "What this does not cover" (`NOT_COVERED`): the item `More than one employer per spouse (extra Social Security taken out by a second employer comes back when you file and is not counted here)` is replaced by these five:
