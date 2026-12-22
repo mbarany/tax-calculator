@@ -2102,10 +2102,30 @@ function checkHsa(dom, input, eng, label) {
         for (const W of [1280, 390]) {
           await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
           await page.settle();
-          const m = await nxdLayout(W, '#nx-adds table.nx-pp td, #nx-adds table.nx-pp tbody th');
+          const m = await nxdLayout(W, '#nx-adds table.nx-pp td, #nx-adds table.nx-pp tbody th, #nx-adds table.nx-tk td, #nx-adds table.nx-tk th');
           assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
         }
       } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
+      // docs/spec.md 20.8.14: the take-home table, each line recomputed here from X', PARAMS[2027] and the section 19 functions (TH3).
+      const tk = JSON.parse(await page.evalJs(`JSON.stringify((() => { const t = document.querySelector('#nx-adds table.nx-tk');
+        return t ? { heads: [...t.querySelectorAll('thead th')].map(e => e.textContent),
+          rows: Object.fromEntries([...t.querySelectorAll('tbody tr')].map(r => [r.getAttribute('data-nx-tk-row'), [...r.children].map(c => c.textContent)])),
+          later: (document.querySelector('#nx-adds [data-nx-tk-later]') || {}).textContent, after: (document.getElementById('nx-tk-after') || {}).textContent } : null; })())`));
+      assert.ok(tk, 'the take-home table shows');
+      assert.deepStrictEqual(tk.heads, ['Each paycheck', 'You', 'Spouse']);
+      const PR = Engine.PARAMS[2027].payroll, R6 = (a, rate) => rhu(a * Math.round(rate * 1e6), 1e6), cents2 = n => '$' + (n / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      const per = i => { const s = x.spouses[i], P = s.nextYear.paychecks, b = bases(i), g = rhu(c(s.salary), P), pre = g - b.wFed, w = g - b.cafe;
+        const ssmed = R6(Math.min(w, PR.ssBase * 100), PR.ssRate) + R6(w, PR.medicareRate);
+        const leave = i === 0 ? Math.min(R6(g, PR.nyDblRate), rhu(c(PR.nyDblAnnualMax), 26)) + Math.min(R6(g, PR.nyPflRate), c(PR.nyPflMax))
+          : rhu(R6(Math.min(c(s.salary), PR.njUiBase * 100), PR.njUiRate) + R6(Math.min(c(s.salary), PR.njUiBase * 100), PR.njWfRate) +
+            R6(Math.min(c(s.salary), PR.njTdiFliBase * 100), PR.njTdiRate) + R6(Math.min(c(s.salary), PR.njTdiFliBase * 100), PR.njFliRate), P);
+        const tax = ['fed', 'ny', 'nj'].reduce((a, k) => a + yearly(i, k) / P, 0);
+        return { pay: g, pretax: pre, ssmed, leave, tax, take: g - pre - ssmed - leave - tax }; };
+      const tw = [per(0), per(1)];
+      const tlabels = { pay: 'Pay', pretax: 'Taken out before tax', ssmed: 'Social Security and Medicare', leave: 'Disability, family leave and unemployment', tax: 'Income tax', take: 'Take-home pay' };
+      for (const k of Object.keys(tlabels)) assert.deepStrictEqual(tk.rows[k], [tlabels[k], cents2(tw[0][k]), cents2(tw[1][k])], 'take-home ' + k);
+      assert.strictEqual(tk.later, 'Later paychecks in 2027 change for you once a yearly maximum is reached.', 'TH5 (a): paid family leave reaches its maximum for the $140,000 New York job');
+      assert.strictEqual(tk.after, 'Amounts your employer takes out after tax, such as Roth contributions or insurance paid after tax, are not counted.');
       // Single: the line as before, no table.
       await page.click('#fs-single'); await page.settle(); await nxdWait(); await page.settle();
       assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([!!document.querySelector('#nx-adds table.nx-pp'), (document.querySelector('#nx-adds [data-nx-payroll]') || {}).textContent || null])")),
