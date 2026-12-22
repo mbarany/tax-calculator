@@ -373,3 +373,16 @@ State in the repo on 2026-12-21. Rules: `docs/spec.md` 17.10; choice: `docs/deci
 | Removed with the text | no whole test removed. Assertions removed from "Less common situations: ... exact texts": the group heading, "Most people leave this blank.", the "Fill this in only if" hint, the hint under each box and its year's maximum, the five notes. The plain-words tests (`tests/ui.test.js` "no form names, form numbers or boxes in any input label or hint", `tests/e2e.test.js` "input labels and hints use everyday words") no longer let "Add box 4 of every W-2 form" and "Form 843" through in this fold; they now allow no form word there | `tests/ui.test.js`, `tests/e2e.test.js` |
 
 Run state on 2026-12-21: `node tests/vectors.test.js` 13,924 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its 6 expected failures; `node tests/ui.test.js` 305 passed, 0 failed (304 before); `node tests/e2e.test.js` 183 passed, 0 failed (183 before).
+
+## Take-home pay per paycheck (page only)
+
+State in the repo on 2026-12-22. Rules: `docs/spec.md` 20.8.14 (TH1 to TH6, NP38 to NP40); choices: `docs/decisions.md` Take-home 1 to 4. The engine and the reference are unchanged.
+
+| Check | Result | Source |
+|---|---|---|
+| Values (NP38) | joint two earners (New York job and New Jersey job, New Jersey home, pre-tax amounts), single at a New York home, a fixed-percent New York person, a person above the Social Security wage base, joint with a spouse who does not work, married filing separately (both returns) and RY-B with the "Advanced" area applied: every line, to the cent, equals the test's own recomputation by TH3 from X', `PARAMS[2027]` and the section 19 functions, and take-home equals pay less the lines shown. Typed into the real page in Chrome (the two-earner household of NP35) against the same recomputation | `tests/ui.test.js`, `tests/e2e.test.js` |
+| Where and lines (NP39) | no column for a person who does not work; one table per return for separate; the later-paychecks line by its condition and words (you, both of you, a one-person return; none for a New Jersey worker below the Social Security base or a New York worker at $80,000); the after-tax line once; no table while New Jersey tax is "not counted yet" | `tests/ui.test.js` |
+| Layout (NP40, NP28) | Chrome, light and dark, 1280, 390 and 360 with $1,250,000 pay: every cell inside the step, amounts on one line, "Details" starts closed. Step with "Details" closed unchanged (896 px at 1280, 1,903 at 390). NP28 open and filled: 1,817 and 3,366 px (limits 1,908 and 3,534; 1,596 and 3,042 before the table) | `tests/ui.test.js` |
+| Not from a quoted per-paycheck rule | New Jersey unemployment, workforce, disability and family leave: the yearly amount spread evenly (Take-home 2); New York disability cap for semimonthly and monthly pay: 52 / 24 and 52 / 12 weeks a paycheck | `docs/spec.md` 20.8.14 TH3 (4) |
+
+Run state on 2026-12-22: `node tests/vectors.test.js` 13,924 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 9,250 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 310 passed, 0 failed (305 before); `node tests/e2e.test.js` 183 passed, 0 failed (183 before; the per-person test now also checks the take-home table).

@@ -29,6 +29,26 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-22: Take-home pay per paycheck
+
+Owner, 2026-12-22: "in the details of next year, could you estimate the 'take home pay' for each person per paycheck". Rules: `docs/spec.md` 20.8.14 (TH1 to TH6, NP38 to NP40). Page only; no engine change.
+
+### 2026-12-22: Take-home 1. A small per-paycheck table, not one row
+
+The owner wants it simple. One bold row "Take-home pay, per paycheck" under the yearly per-person table was the first choice, but the yearly rows above it cannot explain a per-paycheck figure: one paycheck carries each employer's per-paycheck tax table, a per-week disability limit and the Social Security rate before its yearly base, none of which is a yearly line divided by the paychecks. So each block gets one compact table, "Each paycheck", with one column per working person and six rows at most: Pay; Taken out before tax; Social Security and Medicare; Disability and family leave (with unemployment for a New Jersey job); Income tax; Take-home pay. The last row equals the first less the others. Where each line comes from (rule, then source id): Pay and Taken out before tax, TH3 (1) and (2), 20.5.1's per-paycheck amounts of X'; Social Security and Medicare, TH3 (3), section 4's wages, `PARAMS[Y + 1].payroll` from `research/34` Y9 page 29 and Y10, per payment by `research/33` E13; disability, TH3 (4), `research/34` Y25 (60 cents a week; `research/02` open item 4 for the 52 weekly caps); paid family leave, TH3 (4), `research/34` Y35 and Y36 ("each pay period"); New Jersey unemployment, workforce, disability and family leave, TH3 (4), `research/34` Y37, an even spread (Take-home 2); income tax, TH3 (5), the section 19 paycheck functions at the listed entries (`research/29`, `research/35` and the 2027 tables of 19.11), the fixed percent by 22.5.3 and RY9, and with the "Advanced" area applied RY6 and RY9.
+
+### 2026-12-22: Take-home 2. New Jersey contributions are an even spread
+
+`research/34` Y37 gives the 2027 worker rates and the taxable wage bases, and no quoted source states how a New Jersey employer takes them per paycheck. The rule asks for no method the page cannot cite, so the New Jersey line is the person's yearly amount (section 7, in cents from `PARAMS[Y + 1]`, the amount the engine rounds to whole dollars) divided evenly over the paychecks, and TH5 (a) does not name the New Jersey bases. Two smaller readings are also the page's own and are stated in TH3: the New York disability cap per paycheck is the 52 weekly caps of `nyDblAnnualMax` over the pay periods (60 cents weekly, $1.20 biweekly; 52 / 24 and 52 / 12 weeks for semimonthly and monthly pay are not quoted anywhere), and the fixed percent is applied to each paycheck's New York wage base, as RY9 does.
+
+### 2026-12-22: Take-home 3. To the cent
+
+The yearly tables of "Details" are whole dollars. A paycheck is paid in cents, every part of it is a cent amount, and the owner should be able to check the take-home figure against the lines above it exactly, so this table alone shows cents.
+
+### 2026-12-22: Take-home 4. Measured heights of the open "Details"
+
+The audit household of NP28 is joint, so its open "Details" grows by this table. Measured on the built page: before, 1,596 px at 1280 wide and 3,042 px at 390; with the table, 1,817 px and 3,366 px. The limits become those plus about 5%: 1,908 and 3,534 px (were 1,676 and 3,194). The step with "Details" closed does not change.
+
 ## 2026-12-21: SS 13. Less common situations shows only the label and the box
 
 Owner, 2026-12-21: "This section is way too wordy. simplify it. no need for all the text besides the part that says 'Social Security taken out of your pay, all employers combined'". So the open fold keeps, per person, the heading (two people only), the label and the money box (`docs/spec.md` 17.10). The group heading, "Most people leave this blank.", the "Fill this in only if" hint, the hint under each box and the five notes are removed. The fold, its title and "Optional" tag, the field ids, the input sent, saved data and export are unchanged. The two check notes that appear only after an amount is typed (W3, W4) were two and three sentences; each is now one sentence. The not-working line stays: it replaces the box for a person who does not work.

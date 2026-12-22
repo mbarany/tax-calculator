@@ -512,6 +512,10 @@
   .nx-pp thead th { text-align: right; color: var(--text); font-weight: 650; padding: 2px 0 2px 12px; white-space: nowrap; }
   .nx-pp thead th:first-child { padding-left: 0; }
   .nx-pp tbody th { padding-right: 4px; }
+  .nx-tk { margin-top: 10px; }
+  .nx-tk thead th { text-align: right; color: var(--text); font-weight: 650; padding: 2px 0 2px 12px; white-space: nowrap; }
+  .nx-tk thead th:first-child { text-align: left; padding-left: 0; }
+  .nx-tk tbody th { padding-right: 4px; }
   .nx-fine { margin: 8px 0 0; color: var(--muted); font-size: 0.82rem; }
   .nx-adv { margin-top: 6px; font-size: 0.9rem; }
   .nx-adv > summary { font-weight: 500; color: var(--muted); font-size: 0.82rem; }
@@ -5569,7 +5573,7 @@
   // 20.8.11 OS12 (a): how the <Y + 1> tax adds up, per return, from the shown next-year call's values; (b) the provisional sentence.
   function nxAddsHtml(input, nx, shown) {
     if (!nx || !nx.available || !nx.plan || !Array.isArray(nx.values)) return '';
-    var x = nx.input, Y1 = nx.year, sep = isSeparate(x), one = isOnePerson(x);
+    var x = nx.input, Y1 = nx.year, sep = isSeparate(x), one = isOnePerson(x), lastTk = -1;
     var blocks = nx.values.map(function (v, r) {
       var n = function (k) { return Math.round(Number(v[k]) || 0); }, rows = [];
       var row = function (label, amt, always, cls) {
@@ -5593,8 +5597,13 @@
       var payLine = pay > 0 ? '<p class="nx-fine nx-payroll-line" data-nx-payroll="' + r + '">Also taken out of pay for ' + (ui ? 'unemployment, disability and family leave' : 'disability and family leave') +
         ': ' + fmtMoney(pay) + '</p>' : '';
       if (!sep && !one) payLine = nxPerPersonHtml(nx, shown || nx, r, ui);   // 20.8.13 PP1: the table carries PL1's line
-      return (sep ? '<p class="nx-adds-ret">' + nxRetName(x, r) + '</p>' : '') + '<table class="nx-adds" data-nx-adds="' + r + '"><tbody>' + rows.join('') + '</tbody></table>' + payLine;
-    }).join('');
+      var tk = nxTakeHomeHtml(nx, shown || nx, r);   // 20.8.14 TH1
+      if (tk) lastTk = r;
+      return (sep ? '<p class="nx-adds-ret">' + nxRetName(x, r) + '</p>' : '') + '<table class="nx-adds" data-nx-adds="' + r + '"><tbody>' + rows.join('') + '</tbody></table>' + payLine + tk;
+    });
+    // TH5 (b): once, after the last take-home table.
+    if (lastTk >= 0) blocks[lastTk] += '<p class="nx-fine" id="nx-tk-after">Amounts your employer takes out after tax, such as Roth contributions or insurance paid after tax, are not counted.</p>';
+    blocks = blocks.join('');
     var notes = nxShownReady ? nxKeptNotes(input, shown || nx) : [];
     return '<p class="kicker" id="nx-adds-h">How the ' + Y1 + ' tax adds up</p>' + blocks +
       notes.map(function (t, n) { return '<p class="nx-fine nx-note-line" data-nx-note="' + t[0] + '">' + escapeHtml(t[1]) + '</p>'; }).join('') +
@@ -5655,6 +5664,88 @@
     var d = [Math.floor(c[0] / 100), Math.floor(c[1] / 100)], order = c[1] % 100 > c[0] % 100 ? [1, 0] : [0, 1];
     for (var j = 0, left = K - d[0] - d[1]; j < left; j++) d[order[j]] += 1;
     return d;
+  }
+  // 20.8.14 TH2, TH3: one typical <Y + 1> paycheck per working person of return r, in cents, or null when TH2 fails.
+  // A rate is used as an integer over 1,000,000, so every amount is exact cents rounded half up.
+  function nxTakeHome(nx, shown, r) {
+    if (!nxShownReady || !shown || !shown.plan || !nx.params || !Array.isArray(nx.values) || !nx.values[r]) return null;
+    var x = nx.input, sep = isSeparate(x), people = w4People(x).filter(function (i) { return !sep || i === r; });
+    if (!people.length || people.some(function (i) { var n = x.spouses[i].nextYear; return !n || !NXY_N[n.paychecks]; })) return null;
+    if (nxyReduced(x, nx.params)) return null;
+    var skip = Object.assign({}, nxWaiting(shown), nxNotCounted(shown));
+    if (Object.keys(skip).some(function (k) { return k.split('.')[0] === String(r); })) return null;
+    var v = nx.values[r], rest = shown.rest ? nxRestNow : null, pays = {}, inc = {}, ok = true;
+    people.forEach(function (i) { pays[i] = nxyPay(x, i); inc[i] = 0; });
+    nxTaxes(shown.plan).filter(function (e) { return e.r === r; }).forEach(function (e) {
+      var t = e.t;
+      if (!ok) return;
+      if (t.balanceAfter === null || t.balanceAfter === undefined || (t.route !== 'EXACT' && t.route !== 'FLAT')) { ok = false; return; }
+      var c = rest ? rest.perPerson && rest.perPerson[r + '.' + e.k] : nxPpFull(x, e.rp, t, e.k);
+      if (!nxPpDollars(c, nxTakenOut(shown, e) - (e.k === 'fed' ? Math.round(Number(v.fed_addl_medicare_withheld) || 0) : 0))) { ok = false; return; }
+      people.forEach(function (i) {
+        if (rest) { inc[i] += (rest.perCheck[r + '.' + e.k] || [0, 0])[i]; return; }
+        var f = t.people.filter(function (g) { return g.spouse === i; })[0] || {};
+        if (f.flat) {
+          if (typeof f.flat.percentWrite !== 'number') ok = false;
+          else inc[i] += nxyRhu(f.flat.percentWrite * pays[i].wFed, 1000000);
+          return;
+        }
+        if (w4Roles(x, i)[e.k] !== 'R') return;
+        var moved = f.write !== null && f.write !== undefined && typeof f.current === 'number' ? f.write - f.current : 0;
+        inc[i] += nxyPerCheck(x, i, e.k, pays[i], moved);
+      });
+    });
+    if (!ok) return null;
+    var PR = nx.params.payroll, F = nx.params.fed, R6 = function (a, rate) { return nxyRhu(a * Math.round(rate * 1000000), 1000000); };
+    var out = { people: people, nj: false, later: { max: [], med: [] } };
+    out.rows = people.map(function (i) {
+      var s = x.spouses[i], p = pays[i], S = nxyCents(s.salary), leave = 0;
+      var dc = nxyDcOwner(x) === i ? nxyCents(x.dcfsa && x.dcfsa.amount) : 0;
+      var ssw = Math.max(0, p.g - p.cafe), ssYear = S - nxyCents(s.healthPremiums) - nxyCents(s.healthFsa) - nxyCents(s.hsa) - dc;
+      var ssmed = R6(Math.min(ssw, Math.round(PR.ssBase * 100)), PR.ssRate) + R6(ssw, PR.medicareRate);
+      var overMax = ssYear > Math.round(PR.ssBase * 100);
+      if (s.workState === 'NY') {
+        leave = Math.min(R6(p.g, PR.nyDblRate), nxyRhu(Math.round(PR.nyDblAnnualMax * 100), p.N)) + Math.min(R6(p.g, PR.nyPflRate), Math.round(PR.nyPflMax * 100));
+        overMax = overMax || R6(S, PR.nyPflRate) > Math.round(PR.nyPflMax * 100);
+      } else if (s.workState === 'NJ') {
+        // TH3 (4): an even spread of the yearly amount (Take-home 2).
+        var ui = Math.min(S, Math.round(PR.njUiBase * 100)), dis = Math.min(S, Math.round(PR.njTdiFliBase * 100));
+        leave = nxyRhu(R6(ui, PR.njUiRate) + R6(ui, PR.njWfRate) + R6(dis, PR.njTdiRate) + R6(dis, PR.njFliRate), p.P);
+        out.nj = true;
+      }
+      if (overMax) out.later.max.push(i);
+      if (ssYear > Math.round(F.addlMedicareWithholdThreshold * 100)) out.later.med.push(i);
+      var pre = p.k + p.cafe;
+      return { pay: p.g, pretax: pre, ssmed: ssmed, leave: leave, tax: inc[i], take: p.g - pre - ssmed - leave - inc[i] };
+    });
+    return out;
+  }
+  // 20.8.14 TH1, TH3, TH5 (a): the take-home table of block r, or ''.
+  function nxTakeHomeHtml(nx, shown, r) {
+    var th = nxTakeHome(nx, shown, r);
+    if (!th) return '';
+    var x = nx.input, named = !isSeparate(x) && !isOnePerson(x), body = '';
+    var row = function (key, label, always, cls) {
+      var a = th.rows.map(function (q) { return q[key]; });
+      if (!always && a.every(function (c) { return c === 0; })) return;
+      body += '<tr data-nx-tk-row="' + key + '"' + (cls ? ' class="' + cls + '"' : '') + '><th scope="row">' + escapeHtml(label) + '</th>' +
+        a.map(function (c) { return '<td>' + fmtMoneyAllCents(c / 100) + '</td>'; }).join('') + '</tr>';
+    };
+    row('pay', 'Pay', true);
+    row('pretax', 'Taken out before tax');
+    row('ssmed', 'Social Security and Medicare');
+    row('leave', th.nj ? 'Disability, family leave and unemployment' : 'Disability and family leave');
+    row('tax', 'Income tax');
+    row('take', 'Take-home pay', true, 'sum');
+    var head = '<th scope="col">Each paycheck</th>' + (named ? th.people.map(function (i) { return '<th scope="col">' + nxWho(i) + '</th>'; }).join('')
+      : '<th scope="col"><span class="sr">Amount</span></th>');
+    var L = th.later, who = L.max.concat(L.med).filter(function (i, n, all) { return all.indexOf(i) === n; }), later = '';
+    if (who.length) {
+      var why = L.max.length && L.med.length ? 'a yearly maximum is reached or extra Medicare tax starts' : L.max.length ? 'a yearly maximum is reached' : 'extra Medicare tax starts';
+      var whom = !named ? '' : who.length === 2 ? ' for both of you' : who[0] === 0 ? ' for you' : ' for your spouse';
+      later = '<p class="nx-fine" data-nx-tk-later="' + r + '">Later paychecks in ' + nx.year + ' change' + whom + ' once ' + why + '.</p>';
+    }
+    return '<table class="nx-adds nx-tk" data-nx-tk="' + r + '"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>' + later;
   }
   // 20.8.12 A3: the notes the page keeps, N1 to N4, each only when its condition holds, as [id, text].
   function nxKeptNotes(input, nx) {
@@ -5720,7 +5811,7 @@
     var s = x.spouses[i], P = s.nextYear.paychecks, r = function (v) { return nxyRhu(nxyCents(v), P); };
     var d = nxyDcOwner(x) === i ? r(x.dcfsa && x.dcfsa.amount) : 0, k = r(s.k401), h = r(s.healthPremiums), f = r(s.healthFsa), hs = r(s.hsa);
     var g = nxyRhu(nxyCents(s.salary), P);
-    return { P: P, N: NXY_N[P], g: g, wFed: Math.max(0, g - k - h - f - hs - d), wNj: Math.max(0, g - k), cafe: h + f + hs + d };
+    return { P: P, N: NXY_N[P], g: g, k: k, wFed: Math.max(0, g - k - h - f - hs - d), wNj: Math.max(0, g - k), cafe: h + f + hs + d };
   }
   // 20.5.1's smallest reading per paycheck (cents) for tax k at the listed entries, with the change line moved by delta cents.
   function nxyPerCheck(x, i, k, pay, delta) {
@@ -5865,19 +5956,21 @@
     });
     if (fail) return cannot('');
     // 20.8.13 PP3 with the area applied: so far plus each remaining paycheck at the line value shown (RY6), or RY9's percent, in cents.
-    out.perPerson = {};
+    // 20.8.14 TH3 (5): the same remaining paycheck's amount, kept per person for the take-home table.
+    out.perPerson = {}; out.perCheck = {};
     shown.returns.forEach(function (rp, r) {
       W4_TAXES.forEach(function (k) {
-        var t = rp[k], c = [0, 0];
+        var t = rp[k], c = [0, 0], pc = [0, 0];
         if (!t || t.status === 'NOT_APPLICABLE') return;
         rp.people.forEach(function (i) {
           var f = t.people.filter(function (g) { return g.spouse === i; })[0] || {};
-          if (f.flat) { c[i] = soFar(i, 'ny') + out.m[i] * nxyRhu((f.flat.percentWrite || 0) * pays[i].wFed, 1000000); return; }
+          if (f.flat) { pc[i] = nxyRhu((f.flat.percentWrite || 0) * pays[i].wFed, 1000000); c[i] = soFar(i, 'ny') + out.m[i] * pc[i]; return; }
           if (w4Roles(x, i)[k] !== 'R' || !per[i] || per[i][k] === undefined) return;
           var moved = f.write !== null && f.write !== undefined ? f.write - listed(i, k) : 0;
-          c[i] = soFar(i, k) + nxyPerCheck(x, i, k, pays[i], moved) * out.m[i];
+          pc[i] = nxyPerCheck(x, i, k, pays[i], moved);
+          c[i] = soFar(i, k) + pc[i] * out.m[i];
         });
-        out.perPerson[r + '.' + k] = c;
+        out.perPerson[r + '.' + k] = c; out.perCheck[r + '.' + k] = pc;
       });
     });
     out.applied = true;
