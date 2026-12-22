@@ -360,3 +360,16 @@ This is a judgement, not a measurement: the chance that a household inside the c
 | 2025 and 2026 | Withholding helper | as the year's tax it starts from, for the arithmetic of the plan; the plan is only as good as the pay stub entries | It assumes each remaining paycheck withholds what the latest one did and does not simulate employer payroll; no outside tool checks it; 2026 penalty-free figures are provisional |
 
 What would raise 2026 New York: the 2026 IT-203-I, IT-201-I, tax tables, IT-196-I, IT-216-I, IT-270 and Y-203-I. When they are published, rerun the source audit for New York and the outside-tool comparison, and set `PARAMS[2026].ny.provisional` to false if everything matches.
+
+## Less common situations, label and box only (SS 13, page only)
+
+State in the repo on 2026-12-21. Rules: `docs/spec.md` 17.10; choice: `docs/decisions.md` SS 13. The engine and the reference are unchanged.
+
+| Check | Result | Source |
+|---|---|---|
+| Fold content | new test "per person only the heading, the label and the box, nothing else (SS 13)": the open fold's shown text is exactly the two headings, the two labels and the two boxes; single shows no heading and no spouse box | `tests/ui.test.js` |
+| Layout | Chrome, light and dark: the two boxes on one line at 1280 (labels of different length), the spouse's box below at 390 | `tests/ui.test.js` "Less common situations open with a credit at 1280 and 390" |
+| Old confirmations | a W3 or W4 note confirmed in the old wording (`format-1-extra-social-security.json`) still counts as confirmed and exports in the new wording; the two recorded "before" exports of that file now hold the new wording | `tests/ui.test.js` fixture tests, `tests/ui-fixtures/` |
+| Removed with the text | no whole test removed. Assertions removed from "Less common situations: ... exact texts": the group heading, "Most people leave this blank.", the "Fill this in only if" hint, the hint under each box and its year's maximum, the five notes. The plain-words tests (`tests/ui.test.js` "no form names, form numbers or boxes in any input label or hint", `tests/e2e.test.js` "input labels and hints use everyday words") no longer let "Add box 4 of every W-2 form" and "Form 843" through in this fold; they now allow no form word there | `tests/ui.test.js`, `tests/e2e.test.js` |
+
+Run state on 2026-12-21: `node tests/vectors.test.js` 13,924 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` passes with its 6 expected failures; `node tests/ui.test.js` 305 passed, 0 failed (304 before); `node tests/e2e.test.js` 183 passed, 0 failed (183 before).

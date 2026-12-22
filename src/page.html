@@ -345,12 +345,14 @@
   .count-group .claim-row .field { margin: 0; }
   .split-note { margin: 8px 0 0; }
   .sp-wh-head { margin: 4px 0 6px; font-weight: 700; }
-  /* Less common situations: the extra Social Security boxes and their notes. */
-  #ss-most, #ss-hint { margin: 0 0 8px; }
+  /* Less common situations: one label and box per person. Side by side, the rows are shared so labels of different length keep the boxes in line. */
   .ss-boxes .ss-who { margin-top: 8px; }
   .ss-boxes .field label { overflow-wrap: anywhere; }
-  .ss-notes { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 0.9rem; }
-  .ss-notes li + li { margin-top: 4px; }
+  @media (min-width: 720px) {
+    .ss-boxes > div { display: grid; grid-row: span 4; grid-template-rows: subgrid; padding-bottom: 12px; }
+    .ss-boxes > div > div, .ss-boxes .field { display: contents; }
+    .ss-boxes .field label { align-self: end; }
+  }
   #card-balance .ss-back, #card-balance .ss-split { margin-top: 2px; }
   .link-btn { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .w4-tag { display: inline-block; margin-left: 6px; font-size: 0.78rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
@@ -1076,61 +1078,28 @@
       '<div id="sp-wh-yonkers-field" hidden>' + moneyField('sp-wh-yonkers', '<span class="sr">Your spouse, </span>Yonkers income tax') + '</div>' +
       '<div id="sp-wh-nj-field">' + moneyField('sp-wh-nj', '<span class="sr">Your spouse, </span>New Jersey income tax') + '</div></div></div>';
   }
-  // Less common situations (docs/spec.md section 17.10). The year's maximum is filled in by syncSsFields.
+  // Less common situations (docs/spec.md section 17.10): per person only the label and the box (SS 13).
   var SS_TEXT = {
-    group: 'Social Security taken out by more than one employer',
-    most: 'Most people leave this blank.',
-    hint: 'Fill this in only if you had two or more employers this year, or think the wrong amount of Social Security was taken out of your pay.',
     label: ['Social Security taken out of your pay, all employers combined',
       'Social Security taken out of your spouse\'s pay, all employers combined'],
-    boxHint: function (max) {
-      return 'Add box 4 of every W-2 form, or the year-to-date Social Security on each employer\'s last pay stub. Count at most ' + max +
-        ' per employer. Before the year ends, enter what you expect by year end.';
-    },
-    notes: function (max) {
-      return [
-        'If two or more employers together took out more than ' + max + ' from one person, the extra comes back on your federal return. ' +
-          'Each person is counted separately.',
-        'If one employer alone took out more than ' + max + ', ask it to pay back the part above that. It does not come back on your tax return. ' +
-          'If the employer will not pay, claim it from the Internal Revenue Service with Form 843. Not counted here.',
-        'Only one employer and it took out too much? Ask it to pay you back. It does not come back on your tax return and is not counted here.',
-        'If too little was taken out, you do not owe the difference on your return. Your employer corrects it.',
-        'This changes only your federal refund or amount owed, not your taxes, take-home pay or any state amount. ' +
-          'Extra New Jersey and New York payroll amounts are not counted.'
-      ];
-    },
     notNumber: 'The Social Security amount is not a number, so it is left blank.',
     negative: 'Social Security taken out cannot be below zero, so it is counted as 0.',
     creditLine: 'Extra Social Security coming back'
   };
-  // The year's most Social Security one employer may take out (engine PARAMS payroll.ssMaxTax), as page money with cents.
-  function ssMaxText(year) {
-    var p = root.TaxEngine && root.TaxEngine.PARAMS && root.TaxEngine.PARAMS[year];
-    var m = p && p.payroll && typeof p.payroll.ssMaxTax === 'number' ? p.payroll.ssMaxTax : null;
-    return m === null ? 'the yearly maximum' : fmtMoneyAllCents(m);
-  }
-  function ssNotesHtml(year) {
-    return SS_TEXT.notes(ssMaxText(year)).map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join('');
-  }
   function ssHtml() {
-    var max = ssMaxText(DEFAULT_YEAR);
-    return '<p class="sp-wh-head" id="ss-group">' + SS_TEXT.group + '</p>' +
-      '<p class="hint ss-most" id="ss-most"><strong>' + SS_TEXT.most + '</strong></p>' +
-      '<p class="hint" id="ss-hint">' + SS_TEXT.hint + '</p>' +
-      '<div class="grid2 ss-boxes">' + [0, 1].map(function (i) {
-        var p = 's' + i + '-';
-        return '<div id="' + p + 'ssw-field"><p class="sp-wh-head ss-who" id="' + p + 'ssw-who" aria-hidden="true">' + PEOPLE[i] + '</p>' +
-          '<p class="hint" id="' + p + 'ssw-none" hidden></p><div id="' + p + 'ssw-box">' +
-          moneyField(p + 'ssw', SS_TEXT.label[i], escapeHtml(SS_TEXT.boxHint(max))) + '</div></div>';
-      }).join('') + '</div>' +
-      '<ul class="ss-notes" id="ss-notes">' + ssNotesHtml(DEFAULT_YEAR) + '</ul>';
+    return '<div class="grid2 ss-boxes">' + [0, 1].map(function (i) {
+      var p = 's' + i + '-';
+      return '<div id="' + p + 'ssw-field"><p class="sp-wh-head ss-who" id="' + p + 'ssw-who" aria-hidden="true">' + PEOPLE[i] + '</p>' +
+        '<p class="hint" id="' + p + 'ssw-none" hidden></p><div id="' + p + 'ssw-box">' +
+        moneyField(p + 'ssw', SS_TEXT.label[i]) + '</div></div>';
+    }).join('') + '</div>';
   }
   // Each person on the return who works gets a box; a hidden box keeps its entry but is never sent or checked.
   function ssShown(input, i) { return !(isOnePerson(input) && i === 1) && input.spouses[i].workState !== 'none'; }
   function syncSsFields(input) {
-    var one = isOnePerson(input), max = ssMaxText(input.year);
+    var one = isOnePerson(input);
     [0, 1].forEach(function (i) {
-      var p = 's' + i + '-', field = $(p + 'ssw-field'), box = $(p + 'ssw-box'), none = $(p + 'ssw-none'), who = $(p + 'ssw-who'), hint = $(p + 'ssw-hint');
+      var p = 's' + i + '-', field = $(p + 'ssw-field'), box = $(p + 'ssw-box'), none = $(p + 'ssw-none'), who = $(p + 'ssw-who');
       var onReturn = !(one && i === 1), shown = ssShown(input, i);
       if (field) field.hidden = !onReturn;
       if (box) box.hidden = !shown;
@@ -1139,10 +1108,7 @@
         none.textContent = (i === 0 ? 'You are' : 'Your spouse is') + ' marked Not working. Nothing to enter.';
       }
       if (who) who.hidden = one;
-      if (hint) hint.textContent = SS_TEXT.boxHint(max);
     });
-    var notes = $('ss-notes');
-    if (notes) setHtmlIfChanged(notes, 'ss-notes', ssNotesHtml(input.year));
   }
   // Adds spouses[i].socialSecurityWithheld for each shown box that holds an amount. Blank (or unreadable) sends nothing,
   // so with both boxes blank the input is exactly what it was before this section.
@@ -2650,7 +2616,7 @@
     list.forEach(function (c) {
       if (!c || typeof c !== 'object' || typeof c.kind !== 'string' || typeof c.text !== 'string') return;
       if (c.field !== null && c.field !== undefined && typeof c.field !== 'string') return;
-      (confirmedByYear[y] = confirmedByYear[y] || {})[confirmKey(c.kind, c.field, c.text)] = true;
+      (confirmedByYear[y] = confirmedByYear[y] || {})[confirmKey(c.kind, c.field, currentCheckText(c.kind, c.text))] = true;
     });
   }
   function snapshot() {
@@ -3221,7 +3187,7 @@
         obj.confirmed.forEach(function (c) {
           if (!isPlainObject(c) || typeof c.kind !== 'string' || typeof c.text !== 'string') return;
           var field = c.field === null || c.field === undefined ? null : typeof c.field === 'string' && own(FILE_FIELD_BY_PATH, c.field) ? FILE_FIELD_BY_PATH[c.field].id : undefined;
-          if (field !== undefined) r.confirmed[confirmKey(c.kind, field, c.text)] = true;
+          if (field !== undefined) r.confirmed[confirmKey(c.kind, field, currentCheckText(c.kind, c.text))] = true;
         });
         return;
       }
@@ -4716,9 +4682,16 @@
   function ssCheckText(m, more) {
     var them = m[1] === 'Spouse 2' ? 'your spouse' : 'you', their = m[1] === 'Spouse 2' ? 'your spouse\'s' : 'your';
     var head = 'The Social Security you entered for ' + them + ' (' + centsTextMoney(m[2]) + ') is ' + (more ? 'more than' : 'different from') + ' the ' +
-      centsTextMoney(m[3]) + ' the calculator works out from ' + their + ' salary. ';
-    return head + (more ? 'If ' + them + ' had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.'
-      : 'Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.');
+      centsTextMoney(m[3]) + ' the calculator works out from ' + their + ' salary, so ';
+    return head + (more ? 'if ' + them + ' had more than one job, enter the total pay from all jobs as the salary.'
+      : 'check that you added up what every employer took out.');
+  }
+  // A W3 or W4 note confirmed in its wording before SS 13 (docs/spec.md 17.10) reads as today's one sentence, so the confirmation carries over.
+  function currentCheckText(kind, text) {
+    if (kind !== 'ss-differs' && kind !== 'ss-more') return text;
+    var m = /^(The Social Security you entered for (?:you|your spouse) \(\$[\d,]+\.\d\d\) is (?:more than|different from) the \$[\d,]+\.\d\d the calculator works out from (?:your|your spouse's) salary)\. (?:If (you|your spouse) had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax\.|Check that you added box 4 of every W-2 form\. If an employer took out too little, you do not owe the rest on your return\.)$/.exec(text);
+    if (!m) return text;
+    return m[1] + ', so ' + (m[2] ? 'if ' + m[2] + ' had more than one job, enter the total pay from all jobs as the salary.' : 'check that you added up what every employer took out.');
   }
   function yonkersJobField() { return isChecked('s1-yonkers') && !isChecked('s0-yonkers') ? 's1-yonkers' : 's0-yonkers'; }
   var WARNING_REWRITES = [
