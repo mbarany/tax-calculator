@@ -1,6 +1,6 @@
 {
  "format-1-extra-social-security.json": {
-  "export": "{\n  \"app\": \"tax-calculator\",\n  \"format\": 1,\n  \"exported\": \"2026-12-14\",\n  \"years\": {\n    \"2025\": {\n      \"filing\": \"single\",\n      \"home\": \"NJ\",\n      \"you\": {\n        \"salary\": 100000,\n        \"socialSecurityWithheld\": 11780\n      },\n      \"withheld\": {\n        \"fed\": 12000,\n        \"ny\": 4500\n      },\n      \"spouse\": {\n        \"socialSecurityWithheld\": 9000\n      },\n      \"confirmed\": [\n        {\n          \"kind\": \"ss-more\",\n          \"field\": \"you.socialSecurityWithheld\",\n          \"text\": \"The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary. If you had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.\"\n        }\n      ]\n    },\n    \"2026\": {\n      \"filing\": \"joint\",\n      \"home\": \"NJ\",\n      \"you\": {\n        \"salary\": 220000,\n        \"socialSecurityWithheld\": 13640.55\n      },\n      \"spouse\": {\n        \"salary\": 60000,\n        \"socialSecurityWithheld\": 3720\n      },\n      \"withheld\": {\n        \"fed\": 45000,\n        \"ny\": 12000,\n        \"nj\": 3000\n      }\n    }\n  }\n}\n",
+  "export": "{\n  \"app\": \"tax-calculator\",\n  \"format\": 1,\n  \"exported\": \"2026-12-14\",\n  \"years\": {\n    \"2025\": {\n      \"filing\": \"single\",\n      \"home\": \"NJ\",\n      \"you\": {\n        \"salary\": 100000,\n        \"socialSecurityWithheld\": 11780\n      },\n      \"withheld\": {\n        \"fed\": 12000,\n        \"ny\": 4500\n      },\n      \"spouse\": {\n        \"socialSecurityWithheld\": 9000\n      },\n      \"confirmed\": [\n        {\n          \"kind\": \"ss-more\",\n          \"field\": \"you.socialSecurityWithheld\",\n          \"text\": \"The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary, so if you had more than one job, enter the total pay from all jobs as the salary.\"\n        }\n      ]\n    },\n    \"2026\": {\n      \"filing\": \"joint\",\n      \"home\": \"NJ\",\n      \"you\": {\n        \"salary\": 220000,\n        \"socialSecurityWithheld\": 13640.55\n      },\n      \"spouse\": {\n        \"salary\": 60000,\n        \"socialSecurityWithheld\": 3720\n      },\n      \"withheld\": {\n        \"fed\": 45000,\n        \"ny\": 12000,\n        \"nj\": 3000\n      }\n    }\n  }\n}\n",
   "years": {
    "2025": {
     "input": {
@@ -186,7 +186,7 @@
       "caution",
       "ss-more",
       "s0-ssw",
-      "The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary. If you had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax."
+      "The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary, so if you had more than one job, enter the total pay from all jobs as the salary."
      ]
     ]
    },

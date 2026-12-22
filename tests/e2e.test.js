@@ -2183,7 +2183,7 @@ function checkHsa(dom, input, eng, label) {
         f: { 's0-work': 'NY', 's0-salary': '190,000', 'wh-fed': '40,000' }, more: { 's0-ssw': '11,780' }, credit: 861.8, sent: [11780, undefined] },
       { name: 'case 20: 2025 single, salary $100,000 leaves out a job: the second check note on your box', year: 2025, status: 'single',
         f: { 's0-work': 'NY', 's0-salary': '100,000', 'wh-fed': '12,000' }, more: { 's0-ssw': '11,780' }, credit: 861.8, sent: [11780, undefined],
-        note: ['s0-ssw', 'The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary. If you had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.'] },
+        note: ['s0-ssw', 'The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary, so if you had more than one job, enter the total pay from all jobs as the salary.'] },
       { name: '2026 joint, both above the maximum, cents on yours: each part shown', year: 2026,
         f: { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '220,000', 's1-salary': '200,000', 'wh-fed': '60,000' }, more: { 's0-ssw': '13,640.55', 's1-ssw': '12,000' },
         credit: 2762.55, sent: [13640.55, 12000], split: 'You: $2,201.55. Your spouse: $561.00.' },
@@ -2601,8 +2601,7 @@ function checkHsa(dom, input, eng, label) {
     await test('input labels and hints use everyday words: no form names, numbers or boxes', async () => {
       await page.load();
       await page.evalJs("document.querySelectorAll('#inputs details').forEach(d => { d.open = true; }), true");
-      // Less common situations names W-2 box 4 and Form 843 on purpose (docs/spec.md section 17.10): its texts are checked word for word,
-      // and only those two phrases are let through there.
+      // Less common situations is checked on its own below: since SS 13 (docs/spec.md 17.10) it names no form at all.
       const text = (await page.evalJs(`[...document.querySelectorAll('#inputs label, #inputs .hint, #inputs legend, #inputs h2, #inputs h3, #inputs summary')]
         .filter(e => !e.closest('#sec-ss') && !e.closest('#nx-pay') && !e.closest('#nx-people')).map(e => (e.id ? '#' + e.id + ' ' : '') + e.textContent).join(' | ')`))
         // #nx-people: the routine's form boxes, page state that is never shown (20.8.12 AR1). The button's hint (21.5 L2) speaks of the forms' boxes; it sat inside "Your forms" until 20.8.10 K1 moved it above the result.
@@ -2612,11 +2611,8 @@ function checkHsa(dom, input, eng, label) {
         assert.ok(text.includes(t), 'missing label: ' + t);
       }
       for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!text.includes(word), `"${word}" in a visible input label or hint: ` + text.slice(Math.max(0, text.indexOf(word) - 200), text.indexOf(word) + 60));
-      let ss = await page.evalJs("document.getElementById('sec-ss').textContent.replace(/\\s+/g, ' ')");
-      for (const a of ['Add box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843']) {
-        assert.ok(ss.includes(a), 'spec text: ' + a); ss = ss.split(a).join(' ');
-      }
-      for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ss.includes(word), `"${word}" in Less common situations outside the spec texts`);
+      const ss = await page.evalJs("document.getElementById('sec-ss').textContent.replace(/\\s+/g, ' ')");
+      for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ss.includes(word), `"${word}" in Less common situations`);
     });
 
     console.log('Sections, checks and saved open state');

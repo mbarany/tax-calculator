@@ -2616,7 +2616,7 @@
     list.forEach(function (c) {
       if (!c || typeof c !== 'object' || typeof c.kind !== 'string' || typeof c.text !== 'string') return;
       if (c.field !== null && c.field !== undefined && typeof c.field !== 'string') return;
-      (confirmedByYear[y] = confirmedByYear[y] || {})[confirmKey(c.kind, c.field, c.text)] = true;
+      (confirmedByYear[y] = confirmedByYear[y] || {})[confirmKey(c.kind, c.field, currentCheckText(c.kind, c.text))] = true;
     });
   }
   function snapshot() {
@@ -3187,7 +3187,7 @@
         obj.confirmed.forEach(function (c) {
           if (!isPlainObject(c) || typeof c.kind !== 'string' || typeof c.text !== 'string') return;
           var field = c.field === null || c.field === undefined ? null : typeof c.field === 'string' && own(FILE_FIELD_BY_PATH, c.field) ? FILE_FIELD_BY_PATH[c.field].id : undefined;
-          if (field !== undefined) r.confirmed[confirmKey(c.kind, field, c.text)] = true;
+          if (field !== undefined) r.confirmed[confirmKey(c.kind, field, currentCheckText(c.kind, c.text))] = true;
         });
         return;
       }
@@ -4685,6 +4685,13 @@
       centsTextMoney(m[3]) + ' the calculator works out from ' + their + ' salary, so ';
     return head + (more ? 'if ' + them + ' had more than one job, enter the total pay from all jobs as the salary.'
       : 'check that you added up what every employer took out.');
+  }
+  // A W3 or W4 note confirmed in its wording before SS 13 (docs/spec.md 17.10) reads as today's one sentence, so the confirmation carries over.
+  function currentCheckText(kind, text) {
+    if (kind !== 'ss-differs' && kind !== 'ss-more') return text;
+    var m = /^(The Social Security you entered for (?:you|your spouse) \(\$[\d,]+\.\d\d\) is (?:more than|different from) the \$[\d,]+\.\d\d the calculator works out from (?:your|your spouse's) salary)\. (?:If (you|your spouse) had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax\.|Check that you added box 4 of every W-2 form\. If an employer took out too little, you do not owe the rest on your return\.)$/.exec(text);
+    if (!m) return text;
+    return m[1] + ', so ' + (m[2] ? 'if ' + m[2] + ' had more than one job, enter the total pay from all jobs as the salary.' : 'check that you added up what every employer took out.');
   }
   function yonkersJobField() { return isChecked('s1-yonkers') && !isChecked('s0-yonkers') ? 's1-yonkers' : 's0-yonkers'; }
   var WARNING_REWRITES = [

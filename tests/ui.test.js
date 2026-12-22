@@ -1898,15 +1898,11 @@ console.log('Plain-language inputs');
 test('no form names, form numbers or boxes in any input label or hint', () => {
   const p = loadPage();
   const formHtml = template.slice(template.indexOf('<form'), template.indexOf('</form>'));
-  // Less common situations is the one place where docs/spec.md section 17.10 names W-2 box 4 and Form 843 on purpose (the amount
-  // to enter is read from there). Its texts are checked word for word below; every other label and hint is checked as before.
+  // Less common situations once named W-2 box 4 and Form 843 on purpose; since SS 13 (docs/spec.md 17.10) it names no form at all.
   const sections = p.el('sections').innerHTML, ssStart = sections.indexOf('<details class="panel sec" id="sec-ss"'), ssEnd = sections.indexOf('</details>', ssStart);
   assert.ok(ssStart > 0 && ssEnd > ssStart, 'Less common situations found');
   const ssText = unescape(sections.slice(ssStart, ssEnd).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-  const allowed = ['Add box 4 of every W-2 form', 'claim it from the Internal Revenue Service with Form 843'];
-  let ssRest = ssText;
-  for (const a of allowed) { assert.ok(ssRest.includes(a), 'spec text: ' + a); ssRest = ssRest.split(a).join(' '); }
-  for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ssRest.includes(word), 'Less common situations has "' + word + '" outside the spec texts');
+  for (const word of ['W-2', '1099', 'box ', 'Form ']) assert.ok(!ssText.includes(word), 'Less common situations has "' + word + '"');
   let rest = sections.slice(0, ssStart) + sections.slice(ssEnd);
   // 20.8.12 AR1 (NP23): the forms fold is gone. The routine's form boxes are page state in one hidden block that is never shown,
   // so that block is left out here; it ends right before the hidden share box (AR3).
@@ -5662,15 +5658,6 @@ function ssPage(fields, opts = {}) {
   const run = p.recalc();
   return { p, run, html: run.html };
 }
-const SS_MAX = { 2025: '$10,918.20', 2026: '$11,439.00' };
-const SS_NOTES = max => [
-  'If two or more employers together took out more than ' + max + ' from one person, the extra comes back on your federal return. Each person is counted separately.',
-  'If one employer alone took out more than ' + max + ', ask it to pay back the part above that. It does not come back on your tax return. If the employer will not pay, claim it from the Internal Revenue Service with Form 843. Not counted here.',
-  'Only one employer and it took out too much? Ask it to pay you back. It does not come back on your tax return and is not counted here.',
-  'If too little was taken out, you do not owe the difference on your return. Your employer corrects it.',
-  'This changes only your federal refund or amount owed, not your taxes, take-home pay or any state amount. Extra New Jersey and New York payroll amounts are not counted.'
-];
-const ssBoxHint = max => 'Add box 4 of every W-2 form, or the year-to-date Social Security on each employer\'s last pay stub. Count at most ' + max + ' per employer. Before the year ends, enter what you expect by year end.';
 const ssCheck = (run, kind) => run.checks.filter(c => c.kind === kind && /^s[01]-ssw$/.test(c.field || ''));
 const centsOf = t => { const m = /^(-?)\$([\d,]+)(?:\.(\d\d))?$/.exec(t); assert.ok(m, 'not page money: ' + t); return (m[1] ? -1 : 1) * (Number(m[2].replace(/,/g, '')) * 100 + Number(m[3] || 0)); };
 const balanceCents = t => t.startsWith('$0, nothing') ? 0 : t.startsWith('Refund of ') ? -centsOf(t.slice(10)) : centsOf(t.replace(/^(You owe|Owes) /, ''));
@@ -5682,23 +5669,33 @@ test('Less common situations: on the Taxes already paid tab between Tax already 
   assert.strictEqual(p.el('sec-ss').open, false, 'folded on first visit');
   const sections = p.el('sections').innerHTML, part = section(sections, 'id="sec-ss"');
   assert.ok(/<summary[^]*Less common situations/.test(part), 'title');
-  const text = unescape(part.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
-  for (const t of ['Most people leave this blank.', 'Social Security taken out by more than one employer',
-    'Fill this in only if you had two or more employers this year, or think the wrong amount of Social Security was taken out of your pay.',
-    'Social Security taken out of your pay, all employers combined', 'Social Security taken out of your spouse\'s pay, all employers combined',
-    ssBoxHint(SS_MAX[2026])].concat(SS_NOTES(SS_MAX[2026]))) assert.ok(text.includes(t), 'missing: ' + t);
   assert.ok(/<label for="s0-ssw">/.test(part) && /<label for="s1-ssw">/.test(part), 'boxes are labelled');
-  assert.ok(/aria-describedby="s0-ssw-hint/.test(part) || /id="s0-ssw-hint"/.test(part), 'hint tied to the box');
   // Blank: nothing to fix, nothing to check, the section says Optional and Not entered.
   assert.strictEqual(run.checks.filter(c => SS_IDS_T.includes(c.field)).length, 0);
   assert.strictEqual(run.sections['sec-ss'].level, 'empty');
   assert.strictEqual(p.el('sec-ss-sum').textContent, 'Not entered');
   assert.ok(!('fed_excess_ss_credit' in run.result.values), 'no credit key without an entry');
   assert.ok(!/Extra Social Security coming back/.test(run.html), 'no credit line without an entry');
-  // The year's maximum follows the year picked.
-  p.set({ year: 2025 }); p.recalc();
-  assert.strictEqual(p.el('s0-ssw-hint').textContent, ssBoxHint(SS_MAX[2025]));
-  assert.ok(unescape(p.el('ss-notes').innerHTML).includes(SS_NOTES(SS_MAX[2025])[1]));
+});
+test('Less common situations: per person only the heading, the label and the box, nothing else (SS 13)', () => {
+  const ssBody = p => {
+    const part = section(p.el('sections').innerHTML, 'id="sec-ss"');
+    const body = part.slice(part.indexOf('<div class="grid2 ss-boxes">'));
+    assert.ok(body.length > 0 && part.indexOf('<div class="grid2 ss-boxes">') > part.indexOf('</summary>'), 'boxes right after the title');
+    // Text shown: tags dropped, hidden elements dropped.
+    const shown = body.replace(/<(p|div|span)[^>]*\shidden[^>]*>[^<]*<\/\1>/g, ' ');
+    return { body, text: unescape(shown.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim() };
+  };
+  const two = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '90,000' });
+  assert.strictEqual(ssBody(two.p).text, 'You Social Security taken out of your pay, all employers combined $ ' +
+    'Your spouse Social Security taken out of your spouse\'s pay, all employers combined $');
+  const b = ssBody(two.p).body;
+  assert.strictEqual((b.match(/<input /g) || []).length, 2, 'one box per person');
+  assert.ok(!/class="hint" id="s[01]-ssw-hint"|<ul|<li/.test(b), 'no hint under a box, no notes');
+  const all = two.p.el('sections').innerHTML;
+  for (const id of ['ss-group', 'ss-most', 'ss-hint', 'ss-notes', 's0-ssw-hint', 's1-ssw-hint']) assert.ok(!all.includes('id="' + id + '"'), id + ' removed');
+  const one = ssPage({ 's0-work': 'NY', 's0-salary': '100,000' }, { status: 'single' });
+  assert.ok(one.p.el('s0-ssw-who').hidden && one.p.el('s1-ssw-field').hidden, 'single: no heading, no spouse box');
 });
 const SS_IDS_T = ['s0-ssw', 's1-ssw'];
 test('Less common situations: one box per person on the return who works; hidden boxes keep their entry and are never sent', () => {
@@ -5804,9 +5801,9 @@ test('Less common situations: the four notes in plain words, each linked to its 
   assert.strictEqual(ui.plainWarning('Spouse 1 Social Security withheld is not a number; left blank.'), 'The Social Security amount is not a number, so it is left blank.');
   assert.strictEqual(ui.plainWarning('Spouse 2 Social Security withheld was negative; set to 0.'), 'Social Security taken out cannot be below zero, so it is counted as 0.');
   assert.strictEqual(ui.plainWarning('Spouse 2 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.'),
-    'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.');
+    'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary, so check that you added up what every employer took out.');
   assert.strictEqual(ui.plainWarning('Spouse 1 Social Security withheld ($11780.00) is more than the $6200.00 figured from the salary entered; the salary may leave out a job.'),
-    'The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary. If you had more than one job, enter the total pay from all jobs as the salary, because the salary also changes the income tax.');
+    'The Social Security you entered for you ($11,780.00) is more than the $6,200.00 the calculator works out from your salary, so if you had more than one job, enter the total pay from all jobs as the salary.');
   for (const [w, kind, field] of [['Spouse 1 Social Security withheld is not a number; left blank.', 'bad-entry', 's0-ssw'],
     ['Spouse 2 Social Security withheld was negative; set to 0.', 'bad-entry', 's1-ssw'],
     ['Spouse 2 Social Security withheld ($10500.00) differs from the $11439.00 figured from the salary entered; check box 4 of each W-2.', 'ss-differs', 's1-ssw'],
@@ -5827,7 +5824,7 @@ test('Less common situations: the four notes in plain words, each linked to its 
   const diff = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '200,000', 's1-ssw': '10,500' });
   const c3 = ssCheck(diff.run, 'ss-differs');
   assert.deepStrictEqual(plain(c3.map(c => [c.level, c.field, c.text])), [['caution', 's1-ssw',
-    'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary. Check that you added box 4 of every W-2 form. If an employer took out too little, you do not owe the rest on your return.']]);
+    'The Social Security you entered for your spouse ($10,500.00) is different from the $11,439.00 the calculator works out from your spouse\'s salary, so check that you added up what every employer took out.']]);
   // Bad entries: the page's own check, a "Needs a fix" item, on the box, no confirm box.
   for (const [typed, text] of [['abc', 'The Social Security amount is not a number, so it is left blank.'], ['-500', 'Social Security taken out cannot be below zero, so it is counted as 0.']]) {
     const bad = ssPage({ 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '100,000', 's1-salary': '90,000', 's0-ssw': typed });
@@ -6538,7 +6535,8 @@ async function ssLayoutCheck(W, scheme) {
         await evalJs(`document.getElementById('tab-${t}').click(), true`);
         out.push(Object.assign({ status, tab: t, split }, JSON.parse(await evalJs(LAYOUT_PROBE)),
           JSON.parse(await evalJs(`JSON.stringify({ open: document.getElementById('sec-ss').open, line: !!document.getElementById('ss-back'),
-            boxes: ['s0-ssw', 's1-ssw'].filter(id => document.getElementById(id).getClientRects().length).length })`))));
+            boxes: ['s0-ssw', 's1-ssw'].filter(id => document.getElementById(id).getClientRects().length).length,
+            rects: ['s0-ssw', 's1-ssw'].map(id => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.top, b.bottom].map(Math.round); }) })`))));
       }
     }
     return out;
@@ -7007,7 +7005,13 @@ async function areaCheck(scheme) {
             assert.ok(r.scrollWidth <= W, `${label}: page is ${r.scrollWidth}px wide; overflowing: ${r.bad.join(', ')}`);
             assert.deepStrictEqual(r.bad, [], `${label}: elements past the right edge`);
             assert.ok(r.open && r.line, label + ': section open and the credit line shown');
-            if (r.tab === 'paid') assert.strictEqual(r.boxes, 2, label + ': both boxes on screen');
+            if (r.tab === 'paid') {
+              assert.strictEqual(r.boxes, 2, label + ': both boxes on screen');
+              // SS 13: side by side the two boxes share one line whatever the label lengths; on a phone the spouse's box is below.
+              const [a, b] = r.rects;
+              if (W === 1280) assert.ok(a[1] === b[1] && b[0] > a[0], label + ': boxes in line ' + JSON.stringify(r.rects));
+              else assert.ok(a[0] === b[0] && b[1] > a[2], label + ': boxes stacked ' + JSON.stringify(r.rects));
+            }
           }
         }
       });
