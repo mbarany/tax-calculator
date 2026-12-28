@@ -29,6 +29,18 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-28: Scholarship credit and money to spend
+
+The owner asked for the new federal scholarship credit ($1,700 a person, $3,400 a couple) in the plan for next year so it changes the W-4 entries, and for the total money there is to spend, counting the health and dependent care accounts as spent in full.
+
+1. **One box per person, not one per couple.** The proposed regulation treats joint filers as separate taxpayers and allows $3,400 only when "each spouse has made qualified contributions". One household box would count one spouse's $3,400 gift twice over the limit.
+2. **Counted up to $1,700; the rest goes under Donations.** The part above the maximum may be deductible, the counted part never is. Two boxes keep that split visible.
+3. **Step 3 may hold the credit.** Step 4(c) goes down first. Only when it is 0 and too much is still taken out does Step 3 rise. The withholding regulation needs the gift made or a binding commitment, so the page says so by the entry. An exception to Near zero 2.
+4. **No New York deduction for the gift.** No official New York text on it was found. Leaving it out can only overstate New York tax.
+5. **Money to spend is a page total: take-home pay plus health FSA plus dependent care FSA, less all donations.** The owner's formula, word for word: "don't include 401k or any other deductions". So HSA, 401(k) and premiums are not added. The owner's last word on donations, the same day: "subtract all donations and make sure to have a tiny line of text for what is included/not included in the number". It is a sum of existing outputs, so no engine key was added.
+6. **The plan step may be taller.** Two rows were added in view, so the measured height limits went up (24.7 SP6). Boxes in view beat a folded box nobody finds.
+7. **Carryforward of unused credit is not computed.** It needs a prior return.
+
 ## 2026-12-22: Take-home pay per paycheck
 
 Owner, 2026-12-22: "in the details of next year, could you estimate the 'take home pay' for each person per paycheck". Rules: `docs/spec.md` 20.8.14 (TH1 to TH6, NP38 to NP40). Page only; no engine change.

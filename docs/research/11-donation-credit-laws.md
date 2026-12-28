@@ -39,6 +39,18 @@ Household: New Jersey residents, married filing jointly, working in New York as 
   - "the provisions of section 25F apply to taxable years ending after December 31, 2026."
   - A contribution to an organization that "is not included on the State SGO list of one or more covered States in which the SGO is located, does not give rise to the section 25F credit."
 
+**Rules used by the calculator** (read 2026-12-28 in the same bulletin, proposed § 1.25F-2, REG-117199-25, and preamble):
+- (a)(1): "A section 25F credit is allowed against the tax imposed for the taxable year by sections 1 and 55(a)." "A taxpayer may make a qualified contribution to any SGO on any State SGO list, regardless of the taxpayer's State of residence."
+- (a)(2): "married taxpayers who elect to file a joint return under section 6013(a) and § 1.6013-1(a) are treated as separate taxpayers." Preamble: "up to $3,400 on their joint tax return provided that each spouse has made qualified contributions of up to $1,700."
+- (c)(1): the lesser of the contributions "reduced (but not to below zero) by the sum of any State credits" or "$1,700."
+- (d): not more than the section 26(a) tax liability "as reduced by the sum of the nonrefundable personal credits allowable under sections 21, 22, 24, 25, 25A, 25B, 25C and 25E."
+- (e)(2): no carryforward "to any taxable year following the fifth taxable year."
+- (f): a contribution for which the credit is allowed "may not be taken into account as a charitable contribution for purposes of section 170. For this purpose, an amount is treated as allowed if it may be carried forward". "Any portion ... for which a credit under section 25F is not allowed may be deductible". Example 1: $2,000 given, $1,700 credit, $300 may be deductible.
+- (g): claimed on Form 8525 with the organization's donor number.
+- Reliance: "Taxpayers, organizations, and States may rely on these proposed regulations for qualified contributions made on or after January 1, 2027".
+- Withholding, 26 CFR 31.3402(m)-1(e)(1)(iii) (source V9): additional amounts count "if they relate to payments already made during the estimation year, to binding obligations to make payments ... during the year".
+- Update 2026-12-28: the IRS participating-states page ("as of Dec. 28, 2026") lists New York, not New Jersey. A non-official tracker reports New Jersey announced on December 21, 2026 that it will take part in 2027. Neither changes the rule: the donor's state does not matter.
+
 **Which states participate (2027).** IRS participating-states page, https://www.irs.gov/government-entities/federal-state-local-governments/federal-scholarship-tax-credit-fstc-participating-states ("Page Last Reviewed or Updated: 09-Dec-2026"):
 - "The following states have elected to participate under Section 25F for 2027:" The list has 32 states and includes **New York**. **New Jersey is not on the list.**
 - Earlier IRS release IR-2026-76 (June 8, 2026) listed 27 states; neither NY nor NJ was among them: https://www.irs.gov/newsroom/more-than-half-the-us-states-signed-up-to-participate-in-the-federal-scholarship-tax-credit-program-enacted-under-the-one-big-beautiful-bill

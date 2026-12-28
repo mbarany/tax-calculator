@@ -2305,6 +2305,40 @@ function ssSets() {
     ssLargeCases());
 }
 
+// ---------------------------------------------------------------- federal scholarship credit (docs/spec.md section 24)
+// sgx-cases: the cases of 24.8. sgx-low: tax near or below the credit, with and without child and care credits (24.3 order).
+// sgx-fuzz: random households of every status, home and year with gifts around 0, the maximum and odd cents.
+function sgSets() {
+  const R = rng(20441228), out = [];
+  const gift = (sp, v) => { if (v !== undefined) sp.scholarshipGift = v; return sp; };
+  const push = (set, label, year, status, home, sps, o) => out.push({ set, label, input: ssHousehold(year, status, home, sps, o) });
+  const c = (n, year, status, a, b, ga, gb, deps) => push('sgx-cases', `case ${n}`, year, status, 'NJ',
+    [gift(spouse(a ? 'NY' : 'none', a), ga), gift(spouse(b ? 'NY' : 'none', b), gb)], { dependents: deps || [] });
+  c(1, 2027, 'joint', 150000, 100000, 1700, 1700); c(2, 2027, 'joint', 150000, 100000, 3400, 0); c(3, 2027, 'joint', 250000, 0, 1700, 1700);
+  c(4, 2027, 'single', 100000, 0, 1000.5); c(5, 2027, 'single', 100000, 0, undefined, 1700); c(6, 2027, 'separate', 150000, 100000, 1700, 500);
+  c(7, 2027, 'single', 22000, 0, 1700); c(8, 2027, 'joint', 60000, 0, 1700, 1700, [kid(5), kid(7)]); c(9, 2026, 'joint', 150000, 100000, 1700, 0);
+  c(10, 2027, 'joint', 150000, 100000, -5, 0);
+  const draw = () => { const k = R(); return k < 0.15 ? undefined : k < 0.25 ? R.pick([0, null, '']) : k < 0.45 ? 1700 : k < 0.6 ? R.pick([1699, 1699.49, 1699.5, 1699.99, 1700.01, 1701, 3400])
+    : k < 0.9 ? R.odd(0, 1700) : k < 0.95 ? R.odd(1700, 20000) : R.pick([-5, 0.01, 0.49, 0.5, 1000.005, 1e6]); };
+  for (let i = 0; i < 1200; i++) {
+    const status = R.pick(SS_STATUSES), home = R.pick(SS_HOMES);
+    const sps = [gift(spouse(R.pick(['NY', 'NJ']), R.odd(12000, 75000)), draw()), gift(spouse('none', 0), draw())];
+    if (status === 'joint' || status === 'separate') if (R.chance(0.5)) sps[1] = gift(spouse(R.pick(['NY', 'NJ']), R.odd(5000, 50000)), draw());
+    const o = { dependents: Array.from({ length: R.int(0, 3) }, () => kid(R.int(0, 18))), childcare: R.chance(0.4) ? R.odd(0, 8000) : 0 };
+    if (status === 'separate') o.dependents.forEach((d, k) => { d.claimedBy = k % 2; });
+    push('sgx-low', `${status} ${home} low #${i}`, 2027, status, home, sps, o);
+  }
+  for (let i = 0; i < 2400; i++) {
+    const year = R.pick([2025, 2026, 2027, 2027, 2027, 2027]), status = R.pick(SS_STATUSES), home = R.pick(SS_HOMES);
+    // homeDraw knows 2025 and 2026; a 2027 household is a 2026 draw with the year changed.
+    const inp = homeDraw(R, year === 2027 ? 2026 : year, status, home);
+    inp.year = year;
+    inp.spouses.forEach(sp => gift(sp, draw()));
+    out.push({ set: 'sgx-fuzz', label: `${status} ${year} ${home} fuzz #${i}`, input: inp });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- tax year 2027 and the next-year plan (docs/spec.md section 18)
 // Sets nextyear-*, appended after every earlier set with their own seed, so the first 236,112 scenarios stay
 // byte-identical (spec 18.13 N10, checked against tests/diff/baseline-2025-2026.json). Two families:
@@ -3181,7 +3215,7 @@ function nnStep3(inp, G, call0) {
     // Step 8: K_r = 100 x (fed_ctc_nonrefundable + fed_actc); step 9: M_r = max(0, withheld - owed Additional Medicare)
     const v = nnValuesOf(inp, call0, r);
     const num = k => (v && typeof v[k] === 'number' ? v[k] : NaN);
-    o.K = 100 * (num('fed_ctc_nonrefundable') + num('fed_actc'));
+    o.K = 100 * (num('fed_ctc_nonrefundable') + num('fed_actc') + (v && v.fed_scholarship_credit || 0));   // 24.6
     o.M = Math.max(0, num('fed_addl_medicare_withheld') - num('fed_addl_medicare'));
     if (!Number.isInteger(o.K) || !Number.isInteger(o.M)) throw new Error(`nnStep3: credit or Additional Medicare values missing for return ${r} in call 0`);
     o.U = Math.max(o.A, o.K) / 100;
@@ -4240,6 +4274,8 @@ function generate(opts) {
   if (!opts || (opts.nyplan !== false && opts.nynew !== false)) all.push(...nyNewSets());
   // New York State tax as a fixed percent of pay (docs/spec.md section 22): appended last, own seed.
   if (!opts || (opts.nyplan !== false && opts.nyflat !== false)) all.push(...fpSets());
+  // Federal scholarship credit (docs/spec.md section 24): appended last, own seed. generate({ sg: false }) leaves them out.
+  if (!opts || opts.sg !== false) all.push(...sgSets());
   all.forEach((s, i) => { s.id = i; });
   return all;
 }

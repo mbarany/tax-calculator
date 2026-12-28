@@ -55,6 +55,7 @@
                 basePoints: 35, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15 },
         // R09 sec 10 line 21 (I2441-25: "Enter $5,000"): plan clamp (spec check 2), every status (R14 Table 7)
         dcfsaLimit: 5000,
+        scholarshipCreditMax: null,   // spec 24.1; R11 sec 1: 25F applies to "taxable years ending after December 31, 2026"
         // R09 sec 1a (RP24-40 sec .06; IRC 32(b)(1) statutory percentages), index = qualifying children 0..3.
         // R14 Table 8: rates, amounts and investment limit are the same for every status; phase-outs in byStatus.
         eic: { creditPct: [0.0765, 0.34, 0.40, 0.45], phaseoutPct: [0.0765, 0.1598, 0.2106, 0.2106],
@@ -629,6 +630,7 @@
         care: { expenseCap1: 3000, expenseCap2: 6000, childAgeLimit: 13,
                 basePoints: 50, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15 },
         dcfsaLimit: 7500,            // R09 sec 10 line 21 (I2441-26D: "Enter $7,500"): plan clamp, every status (R14 Table 7)
+        scholarshipCreditMax: null,  // spec 24.1; R11 sec 1: starts with 2027
         // R09 sec 1a (RP25-32 sec .06; IRC 32(b)(1) statutory percentages); R14 Table 8: same for every status
         eic: { creditPct: [0.0765, 0.34, 0.40, 0.45], phaseoutPct: [0.0765, 0.1598, 0.2106, 0.2106],
                maxCredit: [664, 4427, 7316, 8231], earnedAmount: [8680, 13020, 18290, 18290],
@@ -992,6 +994,7 @@
         care: { expenseCap1: 3000, expenseCap2: 6000, childAgeLimit: 13,
                 basePoints: 50, s1Start: 15000, s1Width: 2000, s1MaxPoints: 15 },
         dcfsaLimit: 7500,                                                   // R34 Y11 sec. 70404
+        scholarshipCreditMax: 1700,                                         // R11 sec 1 IRC25F (b)(1); IRB2026-48 1.25F-2(c)(1)(ii)
         // R34 Y48 32(b)(1) (percentages); Y1 3.06 (amounts, investment limit); band carried over (item 3)
         eic: { creditPct: [0.0765, 0.34, 0.40, 0.45], phaseoutPct: [0.0765, 0.1598, 0.2106, 0.2106],
                maxCredit: [685, 4573, 7552, 8496], earnedAmount: [8960, 13450, 18880, 18880],
@@ -2354,7 +2357,26 @@
       warn('Head of household needs a qualifying person, but no dependents are entered; computed as head of household anyway.');
     }
     localWithholdingChecks(h, warn);
+    scholarshipChecks(h, input, num, warn);
     return h;
+  }
+
+  // Spec 24.2: the gift each person makes for the federal scholarship credit, as counted (SG1, SG2).
+  function scholarshipChecks(h, input, num, warn) {
+    var max = h.P.fed.scholarshipCreditMax;
+    h.scholarshipAny = false;
+    h.spouses.forEach(function (s, i) {
+      var tag = spouseTag(i), gift = num(input.spouses && input.spouses[i] && input.spouses[i].scholarshipGift, tag + ' scholarship gift');
+      s.scholarship = 0;
+      if (!(gift > 0)) return;
+      h.scholarshipAny = true;
+      if (max === null) { warn(tag + ' scholarship gift is not counted: the federal scholarship credit starts in 2027.'); return; }
+      if (gift > max) {
+        warn(tag + ' scholarship gift above $' + withThousands(max) + '; only $' + withThousands(max) + ' counts for the federal scholarship credit.');
+        gift = max;
+      }
+      s.scholarship = cents(gift);   // spec 24.2: exact cents
+    });
   }
 
   // Draft spec sections 2 and 3 checks 13 to 15, Allocation, default claimants: splits household amounts over the
@@ -2459,6 +2481,7 @@
     R.deps = separate ? h.deps.filter(function (d) { return d.claimedBy === me; }) : h.deps;
     R.holdsChildcare = separate ? h.childcareSpouse === me : true;
     R.dcfsa = R.sp.reduce(function (a, s) { return a + s.dcfsa; }, 0);
+    R.scholarshipGifts = roundHalfUp(R.sp.reduce(function (a, s) { return a + s.scholarship; }, 0));   // spec 24.3 G_r
 
     // ---- Form 2441 Part III: dependent care benefits (R09 sec 10; draft spec section 6) ----
     function under13(d) { return d.age < F.care.childAgeLimit; }
@@ -2989,11 +3012,13 @@
     Nn[15] = max0(Nn[13] - Nn[14]); Nn[16] = Math.min(Nn[12], Nn[15]); Nn[17] = roundHalfUp(Nn[16] * F.niitRate);
     d.form8960 = Nn;
 
-    var line22 = max0(line18 - careAllowed - ctcUsed);
+    // Spec 24.3 (IRB2026-48 1.25F-2(d)): after the care and child credits, against line 18 (regular tax and AMT) only.
+    var scholarship = Math.min(R.scholarshipGifts, max0(line18 - careAllowed - ctcUsed));
+    var line22 = max0(line18 - careAllowed - ctcUsed - scholarship);
     var total = line22 + Nn[17] + W[7] - actc - R.fedEic;
     d.line18 = line18; d.line22 = line22;
     return {
-      d: d, ti: ti, line16: line16, amt: amt, careAllowed: careAllowed, ctcUsed: ctcUsed, actc: actc,
+      d: d, ti: ti, line16: line16, amt: amt, careAllowed: careAllowed, ctcUsed: ctcUsed, actc: actc, scholarship: scholarship,
       niit: Nn[17], addl: W[7], addlWithheld: W.withheld, total: total, itemizes: itemizes,
       stdSide: stdSide, itemized: itemized, salt: A[7], amtLimitationWarning: amtLimitationWarning
     };
@@ -3024,6 +3049,7 @@
     v.fed_amt = fed.amt;
     v.fed_care_credit = fed.careAllowed;
     v.fed_ctc_nonrefundable = fed.ctcUsed;
+    if (h.scholarshipAny) v.fed_scholarship_credit = fed.scholarship;   // spec 24.4: only when someone gave an entry
     v.fed_actc = fed.actc;
     v.fed_eitc = R.fedEic;
     v.fed_niit = fed.niit;

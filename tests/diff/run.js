@@ -336,7 +336,9 @@ const ORDER = [
   'fed_std_deduction', 'fed_salt_deduction', 'fed_charity_deduction', 'fed_itemized_total', 'fed_itemizes',
   'fed_taxable_income',
   // federal tax
-  'fed_regular_tax', 'fed_amt', 'fed_care_credit', 'fed_ctc_nonrefundable', 'fed_actc', 'fed_niit',
+  'fed_regular_tax', 'fed_amt', 'fed_care_credit', 'fed_ctc_nonrefundable',
+  // scholarship credit (docs/spec.md 24.4): present only when someone on the returns gave an entry
+  'fed_scholarship_credit', 'fed_actc', 'fed_niit',
   'fed_addl_medicare', 'fed_total_tax', 'fed_withheld',
   // extra Social Security credit (docs/spec.md section 17.6): present only when someone on the returns entered the box
   'fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b', 'fed_balance',
@@ -349,7 +351,7 @@ const NULLABLE = new Set(['ny_income_pct', 'nj_nr_income_pct']);
 const BOOL_KEYS = new Set(['fed_itemizes', 'ny_itemizes', 'nj_uses_property_deduction']);
 // spec 17.6: the three keys exist only when used; values in cents (spec 17.5); fed_balance carries cents only then.
 const SS_KEYS = ['fed_excess_ss_credit', 'fed_excess_ss_credit_a', 'fed_excess_ss_credit_b'];
-const OPTIONAL_KEYS = new Set(SS_KEYS);
+const OPTIONAL_KEYS = new Set([...SS_KEYS, 'fed_scholarship_credit']);
 const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 // Below 2^50 cents, Math.round(v * 100) recovers the whole cents c of v = Number(c) / 100 exactly (rounding error of
 // v * 100 under half a cent); past that a double no longer shows whether it came from whole cents.
@@ -391,6 +393,8 @@ const newWarnings = x => (Array.isArray(x.warnings) ? x.warnings.filter(w => NEW
 // spec 17.3 W1 to W4: exact strings fixed by the spec, so compared byte for byte (sorted: order is not part of the contract)
 const SS_WARNING = /^Spouse [12] Social Security withheld /;
 const ssWarnings = x => (Array.isArray(x.warnings) ? x.warnings.map(String).filter(w => SS_WARNING.test(w)).sort() : []);
+// spec 24.2 SG1 and SG2: exact strings, compared sorted. The negative entry's warning is section 3's, whose words each build keeps
+const sgWarnings = x => (Array.isArray(x.warnings) ? x.warnings.map(String).filter(w => /^Spouse [12] scholarship gift (is not counted|above )/.test(w)).sort() : []);
 // Loop rule L1 to L8 (research 27, draft ruling 12) says when to add "the did-not-converge warning" but not its words,
 // so each implementation keeps its own wording; the per-household comparison is whether it is present.
 const NOT_CONVERGED = { engine: 'Federal / state interaction did not converge.',
@@ -419,6 +423,7 @@ function diffKeys(inp, e, r) {
   if (JSON.stringify(newWarnings(e)) !== JSON.stringify(newWarnings(r))) diffs.push('warnings(new)');
   if (notConverged(e, 'engine') !== notConverged(r, 'reference')) diffs.push('warnings(did-not-converge)');
   if (JSON.stringify(ssWarnings(e)) !== JSON.stringify(ssWarnings(r))) diffs.push('warnings(social security)');
+  if (JSON.stringify(sgWarnings(e)) !== JSON.stringify(sgWarnings(r))) diffs.push('warnings(scholarship)');
   diffs.push(...planDiffs(e, r));
   diffs.push(...npDiffs(e, r));
   return diffs.sort((a, b) => orderIdx(a) - orderIdx(b) || (a.startsWith('returns') ? 1 : 0) - (b.startsWith('returns') ? 1 : 0));
@@ -601,6 +606,7 @@ function main() {
       else if (k === 'warnings(new)') o[k] = newWarnings(x);
       else if (k === 'warnings(did-not-converge)') o[k] = notConverged(x, side);
       else if (k === 'warnings(social security)') o[k] = ssWarnings(x);
+      else if (k === 'warnings(scholarship)') o[k] = sgWarnings(x);
       else if (OPTIONAL_KEYS.has(k) && !hasOwn(x.values, k)) o[k] = '(no key)';
       else if (isPlanKey(k)) o[k] = planGet(x, k);
       else if (isNpKey(k)) o[k] = npGet(x, k);
@@ -863,6 +869,7 @@ function main() {
   L.push('## Withholding helper invariants (docs/spec.md section 16.11; engine and reference)', '');
   L.push(...PI.md, '');
   L.push(...ssSection(scen, eng, ref, mism));
+  L.push(...sgSection(scen, eng, ref, mism));
   L.push(...nextSection(scen, eng, ref, mism));
   L.push('## Next-year invariants (docs/spec.md section 18.13; engine and reference)', '');
   L.push('N1 is section 16.11 on every next-year household with a stub (the helper invariants above include them) plus full agreement on every key; N8 and N9 are page tests. N2 to N7 below run on the page-shaped sets (nextyear-plan-* except nextyear-plan-bad), on READY returns; "active" as section 16.4 defines it: a job, and frequency, checksLeft and payPerCheck all usable.', '');
@@ -1166,7 +1173,7 @@ function runInvariants(scen, eng) {
   scen.forEach((s, i) => {
     // ssx-* households carry Yonkers jobs at a New Jersey home; they have their own invariants (section 17.7)
     if (!ok[i] || statusOf(s.input) !== 'joint' || homeOf(s.input) !== 'NJ' || isHomeSet(s.set) || isSsSet(s.set) || !d0(eng[i])) return;
-    if (isNextSet(s.set) && spousesOf(s.input).some(sp => sp && sp.workInYonkers)) return;     // Yonkers earnings tax: home invariants' ground
+    if ((isNextSet(s.set) || s.set.startsWith('sgx-')) && spousesOf(s.input).some(sp => sp && sp.workInYonkers)) return;     // Yonkers earnings tax: home invariants' ground
     const v = eng[i].values, d = eng[i].detail;
     // 1. total_tax = sum of parts
     const parts = v.fed_total_tax + v.payroll_total + v.ny_tax + v.nj_total_tax;
@@ -2480,6 +2487,26 @@ function ssLine(scen, eng, ref, mismSet) {
   const n = ks.reduce((a, k) => a + G[k].n, 0), ag = ks.reduce((a, k) => a + G[k].agree, 0);
   console.log(`extra Social Security sets agree ${ag}/${n}; earlier scenarios agree ${preAgree}/${pre}`);
   return `Extra Social Security (sets ssx-*, docs/spec.md section 17): ${ag} of ${n} agree on every key. Per set (agree/total, credit above 0 in the engine): ${ks.map(k => `${k} ${G[k].agree}/${G[k].n}, credit ${G[k].credit}`).join('; ') || 'none'}. Scenarios from before the Social Security box was added (inputs byte-identical to the previous run): ${preAgree} of ${pre} agree.`;
+}
+// Scholarship credit sets (docs/spec.md section 24): agreement per set, and how many households use the credit.
+function sgSection(scen, eng, ref, mism) {
+  const bad = new Set(mism.map(m => m.id)), G = {};
+  scen.forEach((s, i) => {
+    if (!s.set.startsWith('sgx-')) return;
+    const o = G[`${s.set} ${statusGroup(s.input)} ${s.input.year}`] = G[`${s.set} ${statusGroup(s.input)} ${s.input.year}`] || { n: 0, agree: 0, credit: 0, warn: 0 };
+    o.n++;
+    if (eng[i].error || ref[i].error) return;
+    if (!bad.has(s.id)) o.agree++;
+    if (eng[i].values.fed_scholarship_credit > 0) o.credit++;
+    if (sgWarnings(eng[i]).length) o.warn++;
+  });
+  const ks = Object.keys(G).sort();
+  if (!ks.length) return [];
+  console.log(`scholarship credit sets agree ${ks.reduce((a, k) => a + G[k].agree, 0)}/${ks.reduce((a, k) => a + G[k].n, 0)}`);
+  return ['## Federal scholarship credit (sets sgx-*, engine vs reference)', '',
+    'Every key is compared, `fed_scholarship_credit` included (per return for separate; on one side only is a mismatch), and the SG1 and SG2 warnings as exact strings. Own seed, appended last.', '',
+    '| Set, status, year | Scenarios | Full agreement | Credit above 0 | Warning given |', '|---|---|---|---|---|',
+    ...ks.map(k => `| ${k} | ${G[k].n} | ${G[k].agree} | ${G[k].credit} | ${G[k].warn} |`), ''];
 }
 function ssSection(scen, eng, ref, mism) {
   const L = ['## Extra Social Security (sets ssx-*, engine vs reference)', ''];

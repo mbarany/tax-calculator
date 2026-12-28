@@ -435,7 +435,7 @@
   .nx-direct { display: block; color: var(--muted); font-size: 0.82rem; white-space: normal; }   /* 20.8.12 A3: the dated line wraps at 360px */
   .nx-back { color: var(--good); } .nx-owe { color: var(--bad); }
   /* 20.8.11 Preview 3: the plan step in one screen */
-  .nx-inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 20px; margin-top: 8px; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+  .nx-inputs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 20px; margin-top: 8px; padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
   @media (min-width: 940px) { .nx-inputs.nx-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nx-inputs .nx-both { grid-column: 1 / -1; } }
   .nx-name.nx-bar { margin: 0 0 4px; }
   .nx-rows { display: grid; grid-template-columns: auto auto auto auto; justify-content: start; align-items: center; gap: 2px 7px; font-size: 0.9rem; }
@@ -503,6 +503,7 @@
   .nx-details { margin-top: 6px; }
   .nx-inner { margin: 8px 0 4px; }
   .kicker { margin: 0 0 4px; color: var(--muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .nx-spend-h { margin-top: 14px; }
   .nx-adds { width: 100%; max-width: 560px; font-size: 0.9rem; border-collapse: collapse; }
   .nx-adds th { text-align: left; font-weight: 400; color: var(--muted); padding: 2px 0; }
   .nx-adds td { text-align: right; padding: 2px 0 2px 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -776,6 +777,7 @@
   // "Other amounts that change in <Y + 1>". A box holds the <Y + 1> amount only when it differs from its default (this year's entry).
   var NXA_KINDS = [
     { key: 'don', person: false, title: 'Donations you expect to give in ' },
+    { key: 'sgo', person: true, title: 'Scholarship gift in ' },   // spec 24.7
     { key: 'k401', person: true, title: '401(k) contributions in ' },
     { key: 'hfsa', person: true, title: 'Health FSA in ' },
     { key: 'dcfsa', person: false, title: 'Dependent care FSA in ' },
@@ -1215,12 +1217,12 @@
   // 22.8 P2 are kept hidden, saved and exported, never shown or sent (OS13).
   function nxPayPersonHtml(i) {
     var p = 's' + i + '-pp-', whose = i === 0 ? 'your' : 'your spouse\'s';
-    var gov = function (key, name, form, inner) {
+    var gov = function (key, name, form, inner, after) {
       return '<div class="nx-gov" id="' + p + key + '"><h4 id="' + p + key + '-h">' + name + (form ? ' <span class="nx-form-tag">' + form + '</span>' : '') + '</h4>' + (inner || '') +
-        '<dl class="kv" id="' + p + key + '-rows"></dl></div>';
+        '<dl class="kv" id="' + p + key + '-rows"></dl>' + (after || '') + '</div>';
     };
     return '<div class="nx-pp" id="' + p + 'block"><h3 class="nx-bar" id="' + p + 'who">' + nxWho(i) + '</h3><div class="nx-govs">' +
-      gov('fed', 'Federal', 'Form W-4') +
+      gov('fed', 'Federal', 'Form W-4', '', '<p class="hint nx-sgo-step3" id="' + p + 'sgo" hidden></p>') +
       gov('ny', 'New York State', '', nxSegHtml(p + 'how', 'How ' + whose + ' payroll takes out New York State tax', [['tables', 'New York\'s tables'], ['flat', 'A fixed percent of pay']]) +
         nxSegHtml(p + 'itst', 'Filing status', [['single', 'Single or head of household'], ['married', 'Married'], ['higherSingle', 'Married, single rate']], true)) +
       gov('nyc', 'New York City', 'Form IT-2104') + gov('yk', 'Yonkers', 'Form IT-2104') + gov('nj', 'New Jersey', 'Form NJ-W4') +
@@ -1234,7 +1236,9 @@
     return '<div id="nx-head" class="nx-head"></div>' +
       '<div id="nx-ask" class="nx-inputs" role="group" aria-label="What you expect next year">' + nxPersonColHtml(0) + nxPersonColHtml(1) +
         '<div class="nx-both" id="nx-both"><h3 class="nx-name nx-bar" id="nx-both-name">Both of you</h3><div class="nx-rows">' +
-        nxRowHtml(nxaId('don', null), 'Donations', 'a year', '') + nxRowHtml(nxaId('dcfsa', null), 'Dependent care FSA', 'a year', '') + '</div></div>' +
+        nxRowHtml(nxaId('don', null), 'Donations', 'a year', '') + nxRowHtml(nxaId('dcfsa', null), 'Dependent care FSA', 'a year', '') +
+        nxRowHtml(nxaId('sgo', 0), 'Your scholarship gift', 'a year', '') + nxRowHtml(nxaId('sgo', 1), 'Spouse\'s scholarship gift', 'a year', '') +
+        '</div><p class="nx-fine" id="nx-sgo-note" hidden></p></div>' +
         '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">saved</option><option value="auto">auto</option><option value="new">new</option>' +
         '<option value="current">current</option></select></div>' +
       w4KeptHtml() +
@@ -1696,7 +1700,7 @@
     w4People(X).forEach(function (i) { var h = nxHpp(X, i); if (h.c !== null && h.P) x.spouses[i].healthPremiums = h.V / 100; });   // I9, OS3b
     return x;
   }
-  var NXA_SPOUSE_KEY = { k401: 'k401', hfsa: 'healthFsa', hsa: 'hsa' };
+  var NXA_SPOUSE_KEY = { k401: 'k401', hfsa: 'healthFsa', hsa: 'hsa', sgo: 'scholarshipGift' };
   // Spec 20.8.9: one amount for the plan year. on: shown and sent; cur: this year's as X sends it; max: the <Y + 1> limit from
   // PARAMS[Y + 1] by the engine's rule (null for donations); top: max, or max(max, cur) for an amount the engine uses as entered
   // (A2); def: cur, held to max when the engine clamps it; typed: the box's amount (null: blank or not an amount); value: what X'
@@ -1706,6 +1710,11 @@
     var P1 = w4NextParams(X), people = w4People(X), s = i === null ? null : X.spouses[i], cur, max = null, on;
     var dcOwner = isOnePerson(X) ? 0 : X.dcfsa && X.dcfsa.spouse === 1 ? 1 : 0;
     if (key === 'don') { cur = num(X.donations); on = !!P1 && people.length > 0; }
+    // 24.7 SP1: shown with donations from the first year the credit exists, also for a spouse who does not work.
+    else if (key === 'sgo') {
+      cur = 0; max = P1 ? P1.fed.scholarshipCreditMax : null;
+      on = typeof max === 'number' && people.length > 0 && (i === 0 || !isOnePerson(X));
+    }
     // 20.8.11 OS3d: shown with donations; owner is this year's person when in the plan, else the plan's one working person.
     else if (key === 'dcfsa') { cur = num(X.dcfsa && X.dcfsa.amount); on = !!P1 && people.length > 0; if (P1) max = P1.fed.dcfsaLimit; }
     else {
@@ -1733,6 +1742,7 @@
       x.dcfsa = x.dcfsa || { spouse: 0 }; x.dcfsa.amount = s.value;
       if (!s.ownerIn) x.dcfsa.spouse = s.owner;     // OS3d (3)
     }
+    else if (s.key === 'sgo' && !(s.value > 0)) return;   // SP1: sent only when above 0
     else x.spouses[s.i][NXA_SPOUSE_KEY[s.key]] = s.value;
   }
   // The second calculation (spec 18.3): only its nextYearPlan is read. available false: no plan year, or the calculation threw (P5).
@@ -1745,7 +1755,7 @@
     var params = w4NextParams(X);
     // 20.8.8 S28b: the values of each next-year return, for the shown tax.
     var values = Array.isArray(res.returns) ? res.returns.map(function (rr) { return rr.values || {}; }) : [res.values || {}];
-    return { year: year, available: true, input: x, plan: plan, params: params, values: values, step3: nxStep3Plan(x, res, params), state: nxStatePlan(x, res, params), probes: {},
+    return { year: year, available: true, input: x, plan: plan, params: params, values: values, household: res.values || {}, step3: nxStep3Plan(x, res, params), state: nxStatePlan(x, res, params), probes: {},
       flatHint: plan ? nxFlatHintRun(x, plan) : [] };
   }
   // 21.3.1 step 1: the dependents on return r of X' (every one, but for separate those claimed on r). Separate: a dependent with no
@@ -1794,7 +1804,8 @@
     out.byReturn = (separate ? [0, 1] : [0]).map(function (r) {
       var v = (separate ? res.returns && res.returns[r] && res.returns[r].values : res.values) || {}, n = function (k) { return Number(v[k]) || 0; };
       var c = carriers.filter(function (i) { return !separate || i === r; })[0];
-      return { r: r, carrier: c === undefined ? null : c, K: 100 * (n('fed_ctc_nonrefundable') + n('fed_actc')),
+      // 24.6: K also counts the scholarship credit.
+      return { r: r, carrier: c === undefined ? null : c, K: 100 * (n('fed_ctc_nonrefundable') + n('fed_actc') + n('fed_scholarship_credit')),
         M: Math.max(0, n('fed_addl_medicare_withheld') - n('fed_addl_medicare')) };
     });
     return out;
@@ -2239,6 +2250,7 @@
     var both = $('nx-both'), bothName = $('nx-both-name');
     if (bothName) bothName.hidden = people.length < 2;
     syncNxaFields(input, Y, Y1);
+    syncSgoNote(input);
     if (both) both.hidden = !on;
   }
   // OS3b: the 401(k), health FSA, HSA, donations and dependent care FSA boxes, each from nxaState.
@@ -2250,11 +2262,20 @@
       var D = Math.round(s.def * 100);
       nxShowDefault(s.id, formatMoneyInput(s.def));
       nxSetTag(s.id, D, Math.round(s.value * 100), Y);
+      if (s.key === 'sgo' && !(s.value > 0)) setText(s.id + '-tag', '');
       setText(s.id + '-note', s.max === null ? '' : 'max ' + fmtMoney(s.max));
       var over = nxaOver(s, Y1), overEl = $(s.id + '-over');
       setText(s.id + '-over', over);
       if (overEl) overEl.hidden = !over;
     });
+  }
+  // 24.7 SP2: what makes the scholarship donation count, only while one is entered.
+  function syncSgoNote(input) {
+    var on = nxaList(input).filter(function (s) { return s.key === 'sgo' && s.on; }), el = $('nx-sgo-note');
+    if (!el) return;
+    el.hidden = !on.some(function (s) { return s.value > 0; });
+    setText('nx-sgo-note', el.hidden ? '' : 'For the federal scholarship credit. Counts only if the organization is on the IRS list of approved scholarship organizations when you give. ' +
+      (on.length === 2 ? 'Each of you must make your own gift. ' : '') + 'Put anything above ' + fmtMoney(on[0].max) + ' under Donations, and do not enter the same dollars twice.');
   }
   // OS3c: one plain line for an amount above its max, A5's words.
   function nxaOver(s, Y1) {
@@ -2931,6 +2952,9 @@
       { w4: true, path: 'nextYear.dcfsa.amount', id: 'nxa-dcfsa', type: 'money', label: 'Dependent care FSA next year' },
       { w4: true, path: 'you.nextYear.hsa', id: 's0-nxa-hsa', type: 'money', label: 'Your HSA from paycheck next year' },
       { w4: true, path: 'spouse.nextYear.hsa', id: 's1-nxa-hsa', type: 'money', label: 'Your spouse\'s HSA from paycheck next year' }],
+    // Added with the scholarship credit (docs/spec.md 24.7 SP5, still format 1). Empty means none.
+    [{ w4: true, path: 'you.nextYear.scholarshipGift', id: 's0-nxa-sgo', type: 'money', label: 'Your scholarship gift next year' },
+      { w4: true, path: 'spouse.nextYear.scholarshipGift', id: 's1-nxa-sgo', type: 'money', label: 'Your spouse\'s scholarship gift next year' }],
     // Added with the fixed percent for New York State tax (docs/spec.md 22.8 P11, still format 1: fields are only added).
     nxFlatFileFields('you', 0), nxFlatFileFields('spouse', 1),
     // Added with the one-screen plan (docs/spec.md 20.8.11 OS3b, still format 1): the typed health plans figure per paycheck, only while typed.
@@ -3837,10 +3861,26 @@
       taxRow('nj', 'New Jersey income tax', w, { amount: w.cell('nj_total_tax'), inner: nj, share: shareOf(v, 'nj_total_tax') }) +
       breakdownEnd(v, input, w, rw) + '</section>';
   }
+  // Spec 25, the owner's formula: take-home pay plus the health FSA and the dependent care FSA, less all donations.
+  function spendHtml(v, x, id) {
+    var PS = root.TaxEngine && root.TaxEngine.PARAMS, F = PS && PS[x.year] && PS[x.year].fed || {}, pos = function (a) { return Math.max(0, num(a)); };
+    var s = x.spouses[!isOnePerson(x) && x.dcfsa && x.dcfsa.spouse === 1 ? 1 : 0], pay = s.workState === 'NY' || s.workState === 'NJ' ? pos(s.salary) : 0;
+    // MS3: at most the year's limit, and only as far as the pay reaches after the 401(k) (section 3 check 7 cuts the 401(k) last).
+    var dc = Math.min(x.dcfsa ? pos(x.dcfsa.amount) : 0, typeof F.dcfsaLimit === 'number' ? F.dcfsaLimit : Infinity, Math.max(0, pay - pos(s.k401)));
+    var take = num(v.take_home), hfsa = num(v.health_fsa_total), dcfsa = Math.round(dc), invest = ['interest', 'ordDividends', 'stGains', 'ltGains'].some(function (k) { return num(x[k]) > 0; });
+    var don = Math.round(pos(x.donations)), max = F.scholarshipCreditMax, gift = typeof max !== 'number' ? 0 : Math.round((isOnePerson(x) ? [0] : [0, 1]).reduce(function (a, i) { return a + Math.min(pos(x.spouses[i].scholarshipGift), max); }, 0));
+    var row = function (key, label, amt, always, cls) {
+      return amt === 0 && !always ? '' : '<tr data-spend-row="' + key + '"' + (cls ? ' class="' + cls + '"' : '') + '><th scope="row">' + label + '</th><td>' + escapeHtml(fmtMoney(amt)) + '</td></tr>';
+    };
+    return '<table class="nx-adds spend" id="' + id + '"><tbody>' + row('take', invest ? 'Take-home, with investment income' : 'Take-home pay', take, true) + row('hfsa', 'Health FSA', hfsa) +
+      row('dcfsa', 'Dependent care FSA', dcfsa) + row('don', 'Donations', -don) + row('gift', !isOnePerson(x) ? 'Scholarship gifts' : 'Scholarship gift', -gift) + row('total', 'Money to spend, a year', take + hfsa + dcfsa - don - gift, true, 'sum') + '</tbody></table>' +
+      '<p class="nx-fine" id="' + id + '-what">Counted: pay and investment income after all taxes, health FSA and dependent care FSA, less donations. Not counted: 401(k), HSA and health premiums.</p>';
+  }
   function breakdownEnd(v, input, w, rw) {
     var note = isNyHome(input) ? nyHomeNoteText(input.year, lastWarnings) : localNoteText(lastWarnings);
     return '<div class="tax-total"><span>Total tax</span><span data-sum="total_tax">' + escapeHtml(fmtMoney(v.total_tax)) + '</span></div>' +
       '<p class="hint" id="gross-line">On total income of ' + w.cell('gross_income') + '</p>' +
+      '<h3 id="spend-h">Money to spend</h3>' + spendHtml(v, input, 'spend') +
       (note ? '<p class="hint" id="law-note">' + escapeHtml(note) + '</p>' : '') +
       (separateNow() ? '<details class="more-numbers" id="each-return" data-open-key="each-return"' + (openDetails['each-return'] ? ' open' : '') +
         '><summary>Each return</summary>' + returnsTable(input, w, rw, anyWithholding(input) || ssCreditShown(v), 'returns-full') + '</details>' : '');
@@ -5587,6 +5627,7 @@
       else row('Standard deduction' + withDon, -n('fed_std_deduction'));
       row('Federal tax before credits', n('fed_regular_tax') + n('fed_amt'));
       row('For your dependents', -(n('fed_ctc_nonrefundable') + n('fed_actc')));
+      row('Scholarship credit', -n('fed_scholarship_credit'));
       row('Other federal credits', -(n('fed_care_credit') + n('fed_eitc')));
       row('Investment income and extra Medicare tax', n('fed_niit') + n('fed_addl_medicare'));
       row('Federal tax', n('fed_total_tax'), true, 'sum');
@@ -5603,7 +5644,7 @@
     });
     // TH5 (b): once, after the last take-home table.
     if (lastTk >= 0) blocks[lastTk] += '<p class="nx-fine" id="nx-tk-after">Amounts your employer takes out after tax, such as Roth contributions or insurance paid after tax, are not counted.</p>';
-    blocks = blocks.join('');
+    blocks = blocks.join('') + (nx.household ? '<p class="kicker nx-spend-h" id="nx-spend-h">Money to spend in ' + Y1 + '</p>' + spendHtml(nx.household, x, 'nx-spend') : '');
     var notes = nxShownReady ? nxKeptNotes(input, shown || nx) : [];
     return '<p class="kicker" id="nx-adds-h">How the ' + Y1 + ' tax adds up</p>' + blocks +
       notes.map(function (t, n) { return '<p class="nx-fine nx-note-line" data-nx-note="' + t[0] + '">' + escapeHtml(t[1]) + '</p>'; }).join('') +
@@ -6093,6 +6134,13 @@
     });
     return out;
   }
+  // 24.7 SP4: the dollars of person i's Step 3 that are the scholarship credit: what is above the printed amount and the child credits.
+  function nxSgoInStep3(nx, i) {
+    var plan = nx && nx.step3, b = plan && plan.byPerson[i], R = plan && plan.byReturn.filter(function (q) { return q.carrier === i; })[0];
+    var credit = R ? 100 * num((nx.values[R.r] || {}).fed_scholarship_credit) : 0;
+    if (!b || !b.carry || !(credit > 0)) return 0;
+    return Math.max(0, Math.round((w4Money(val('s' + i + '-nx-w4-step3')) || 0) * 100) - Math.max(b.amount, R.K - credit)) / 100;
+  }
   function setChecked(id, on) { var el = $(id); if (el) el.checked = !!on; }
   function syncNxPayroll(input, nx) {
     var sec = $('nx-pay'), ok = !!(nx && nx.available && nx.plan), people = w4People(input), worked = nxNewMode(), home = inputHome(input);
@@ -6117,6 +6165,9 @@
         if (g) g.hidden = !show[k];
         if (dl) setHtmlIfChanged(dl, p + k + '-rows', nxShownReady ? nxKv(groups[k]) : '');
       });
+      var sgo = $(p + 'sgo'), sgoAmt = worked && nxShownReady && show.fed ? nxSgoInStep3(nx, i) : 0;
+      if (sgo) sgo.hidden = !(sgoAmt > 0);
+      setText(p + 'sgo', sgoAmt > 0 ? 'The dependents amount (Step 3) counts ' + fmtMoney(sgoAmt) + ' of your scholarship credit. Hand in this form only after you have given the money or made a binding commitment to give it.' : '');
       var itst = $(p + 'itst'), showSt = isSeparate(input) && s.workState === 'NY' && !(flat && home !== 'NYC' && home !== 'Yonkers');
       if (itst) itst.hidden = !showSt;
       ['single', 'married', 'higherSingle'].forEach(function (v) { setChecked(p + 'itst-' + v, val('s' + i + '-nx-it-status') === v); });

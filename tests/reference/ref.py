@@ -58,6 +58,7 @@ PARAMS = {
         "std": D(31500),                         # 01 s2 (RP25-32 sec 3.01)
         "ctc": D(2200),                           # 01 s3
         "actc_per_child": D(1700), "actc_part2b": D(5100),   # 01 s3
+        "scholarship_credit_max": None,           # 11 s1 "taxable years ending after December 31, 2026"
         "ny_pease_threshold": D(408850),          # 03 s5
         "nonitemizer_charity_max": D(0),          # 05 F2: no 170(p) in 2025
         "charity_floor": D(0),                    # 05 F3: no floor in 2025
@@ -111,6 +112,7 @@ PARAMS = {
         "std": D(32200),                          # 01 s2 (RP25-32 4.14)
         "ctc": D(2200),                           # 01 s3
         "actc_per_child": D(1700), "actc_part2b": D(5100),   # 01 s3
+        "scholarship_credit_max": None,           # 11 s1 "taxable years ending after December 31, 2026"
         "ny_pease_threshold": D(408850),          # 03 s5 (2026 unpublished -> provisional, 05 Amb.6)
         "nonitemizer_charity_max": D(2000),       # 05 F2 (170(p) MFJ)
         "charity_floor": D("0.005"),              # 05 F3 (170(b)(1)(I))
@@ -164,6 +166,7 @@ PARAMS = {
         "ctc": D(2300),                           # 18.10.1 Y1 3.05
         "actc_per_child": D(1800),                # 18.10.1 Y1 3.05
         "actc_part2b": D(5400),                   # 18.10.1 worked out from law: 3 x 1,800
+        "scholarship_credit_max": D(1700),        # 24.1, 11 s1 IRC 25F(b)(1); not indexed
         "ny_pease_threshold": D(408850),          # 18.10.4 itemized.peaseThreshold as 2026 (item 6)
         "nonitemizer_charity_max": D(2000),       # 18.10.2 Y11 sec. 70424
         "charity_floor": D("0.005"),              # 18.10.1 charityFloorRate, Y11 sec. 70425
@@ -1398,7 +1401,7 @@ def _fmt_money(x):
 
 SPOUSE_TAGS = ("Spouse 1", "Spouse 2")
 ZERO_PERSON = {"ws": "none", "yk": False, "salary": ZERO, "k401": ZERO, "health": ZERO, "hfsa": ZERO, "dcf": ZERO, "hsa": ZERO,
-               "box1": ZERO, "fica": ZERO, "njw": ZERO,
+               "gift": ZERO, "box1": ZERO, "fica": ZERO, "njw": ZERO,
                "withheld": {"fed": None, "ny": None, "nj": None, "nyc": None, "yonkers": None}}
 # spec section 11: household value = returns[0] + returns[1] for every whole-dollar key except these
 SEPARATE_SPECIAL = ("gross_income", "total_tax", "take_home", "effective_rate", "donation_savings",
@@ -1541,7 +1544,7 @@ def _prepare(inp, year, status, warnings, home="NJ"):
         # 09 s4 / spec: Wage definitions: NJ UI/WF/TDI/FLI and NY PFL use gross salary (401(k), section 125
         # and dependent care reductions all count as wages); NY DBL hits its weekly cap. HSA: 12 s5, s6.
         sp.append({"ws": ws, "yk": pre[i]["yk"], "salary": salary, "k401": k401, "health": health, "hfsa": hfsa, "dcf": dcf, "hsa": hsa,
-                   "box1": box1, "fica": fica, "njw": njw, "withheld": withheld})
+                   "gift": ZERO, "box1": box1, "fica": fica, "njw": njw, "withheld": withheld})
     dcfsa = dcfsa_req
     # spec: Validation and clamps check 9: one warning, numbers unchanged (draft check 9: one-person wording)
     if sp[0]["hfsa"] + sp[1]["hfsa"] > 0 and sp[0]["hsa"] + sp[1]["hsa"] > 0:
@@ -1589,9 +1592,31 @@ def _prepare(inp, year, status, warnings, home="NJ"):
     if home in NY_HOMES and any(any(entered(i, "nj") for i in g) and not any(sp[i]["ws"] == "NJ" for i in g)
                                 for g in groups):
         warnings.append("New Jersey tax withheld, but nobody on this return works in New Jersey; it is all refunded.")
-    return {"sp": sp, "dcfsa": dcfsa, "dcfsa_sp": dcfsa_sp, "deps": deps, "childcare": childcare,
+    gift_entered = _scholarship_gifts(raw_sp[:1] if one else raw_sp, sp, p["scholarship_credit_max"], warnings)
+    return {"sp": sp, "gift_entered": gift_entered, "dcfsa": dcfsa, "dcfsa_sp": dcfsa_sp, "deps": deps, "childcare": childcare,
             "interest": interest, "orddiv": orddiv, "qualdiv": qualdiv, "stg": stg, "ltg": ltg,
             "donations": donations, "proptax": proptax, "mortgage": mortgage}
+
+
+def _scholarship_gifts(raw_sp, sp, maximum, warnings):
+    """spec 24.2: sets each person's counted gift g_i (cents) in sp. True when anyone's cleaned gift is above 0."""
+    entered = False
+    for i, s in enumerate(raw_sp):
+        name = SPOUSE_TAGS[i] + " scholarship gift"
+        raw = s.get("scholarshipGift")
+        gift = _money(None if raw == "" else raw, name, warnings)       # spec 24.2: missing, null and "" are 0
+        if gift <= 0:
+            continue
+        entered = True
+        if maximum is None:                                                                           # SG1
+            warnings.append("%s is not counted: the federal scholarship credit starts in 2027." % name)
+            continue
+        if gift > maximum:                                                                            # SG2
+            warnings.append("%s above $%s; only $%s counts for the federal scholarship credit."
+                            % (name, _fmt_money(maximum), _fmt_money(maximum)))
+            gift = maximum
+        sp[i]["gift"] = rhu(gift, 2)
+    return entered
 
 
 class Return:
@@ -1611,6 +1636,8 @@ class Return:
         self.stg, self.ltg = inv["stg"], inv["ltg"]
         self.donations, self.proptax, self.mortgage = inv["donations"], inv["proptax"], inv["mortgage"]
         self.nj_proptax = other["nj_proptax"]
+        self.gift_entered = other["gift_entered"]               # spec 24.4: household-wide, even when this return has none
+        self.gifts = rhu(sum(s["gift"] for s in sp))            # spec 24.3 G_r
         dcfsa, dcfsa_sp = other["dcfsa"], other["dcfsa_sp"]
         self.dcfsa, self.dcfsa_sp = dcfsa, dcfsa_sp
         interest, orddiv, qualdiv, stg, ltg = self.interest, self.orddiv, self.qualdiv, self.stg, self.ltg
@@ -2075,6 +2102,8 @@ class Return:
                     l21 = sch8812_line21(self.pay, self.fed_addl, self.fed_addl_wh)
                     l25 = max(ZERO, l21 - self.fed_eic)
                     actc = min(l17, max(l20, l25))
+        # spec 24.3: scholarship credit (11 s1, 1.25F-2(d)), taken after the care and child credits
+        scholarship = min(self.gifts, max(ZERO, l18 - care - ctc_nr))
         # Form 8960 (threshold by status, 14 S17, Table 10)
         nii = self.l2b + self.l3b + self.l7
         l9b = ZERO
@@ -2092,10 +2121,10 @@ class Return:
             l9b = max(ZERO, rhu(allocable))
         l12n = max(ZERO, nii - l9b)
         niit = rhu(min(l12n, max(ZERO, agi - F["niit_threshold"])) * C["niit_rate"])
-        total = max(ZERO, tax16 + amt - care - ctc_nr) + niit + self.fed_addl - actc - self.fed_eic
+        total = max(ZERO, tax16 + amt - care - ctc_nr - scholarship) + niit + self.fed_addl - actc - self.fed_eic
         sa = dch["sa"]
         f.update({"salt": l5e, "dch": dch, "ti": ti, "tax16": tax16, "amt": amt, "care": care,
-                  "ctc_nr": ctc_nr, "actc": actc, "niit": niit, "total": total,
+                  "ctc_nr": ctc_nr, "scholarship": scholarship, "actc": actc, "niit": niit, "total": total,
                   "amti": f6251["amti"], "line2a": line2a, "line3": -R, "amt_limit_warn": warn_r, "l9b": l9b,
                   "charity": sa["charity"] if dch["itemize"] else dch["nonitem"]})
         return f
@@ -2137,6 +2166,8 @@ class Return:
         v["fed_amt"] = FED["amt"]
         v["fed_care_credit"] = FED["care"]
         v["fed_ctc_nonrefundable"] = FED["ctc_nr"]
+        if self.gift_entered:
+            v["fed_scholarship_credit"] = FED["scholarship"]
         v["fed_actc"] = FED["actc"]
         v["fed_eitc"] = fed_eic
         v["fed_niit"] = FED["niit"]
@@ -2336,6 +2367,7 @@ def _compute_one(year, status, opts, H, warnings, home="NJ", limit=None):
         return f
 
     other = {"nj_proptax": H["proptax"], "dcfsa": H["dcfsa"], "dcfsa_sp": H["dcfsa_sp"], "home": home,
+             "gift_entered": H["gift_entered"],
              "forfeited": forfeited, "part3_expenses": care_exp,
              # Form 2441 Part III lines 18/19: joint = each spouse's box 1; one-person = the filer's own twice
              "part3_earned": (lambda e: (e[0], e[0])) if one else (lambda e: (e[0], e[1])),
@@ -2460,7 +2492,8 @@ def _compute_separate(year, opts, H, inp, warnings, home="NJ", limit=None):
                                             "donations")}
         inv["childcare"] = H["childcare"] if r == ccs else ZERO
         fz = A["forfeited"]
-        other = {"nj_proptax": H["proptax"] / 2, "home": home,   # 15 S1 line 40a: one-half, whoever paid [OPEN 12]
+        other = {"gift_entered": H["gift_entered"],
+                 "nj_proptax": H["proptax"] / 2, "home": home,   # 15 S1 line 40a: one-half, whoever paid [OPEN 12]
                  "dcfsa": H["dcfsa"] if on_fsa else ZERO, "dcfsa_sp": dcfsa_sp if on_fsa else None,
                  "forfeited": (lambda b, fz=fz: fz), "part3_expenses": expenses,
                  "part3_earned": (lambda e, r=r: (rhu(sp[r]["box1"]), rhu(sp[1 - r]["box1"]))),

@@ -3761,7 +3761,7 @@ test('fixtures: format-1-plan-next-year.json uses every plan for next year field
   // The fixed percent for New York State tax (22.8 P11) has its own fixture, format-1-ny-flat.json.
   // The health plans figure per paycheck belongs to 20.8.11 OS3b, added after every other field (checked under amounts below).
   const plan = plain(loadPage().ui.FILE_FIELDS).map(f => f.path).filter(n => /^you\.nextYear\./.test(n) && n !== 'you.nextYear.checksBeforeChange' && n !== 'you.nextYear.formsMode' &&
-    !NXA_PATHS.includes(n) && !/\.nyFlat\./.test(n) && n !== 'you.nextYear.healthPerPaycheck' && !/^you\.nextYear\.(paychecksLeft|takenOutSoFar\.)/.test(n));
+    !NXA_PATHS.includes(n) && !/\.nyFlat\./.test(n) && n !== 'you.nextYear.healthPerPaycheck' && n !== 'you.nextYear.scholarshipGift' && !/^you\.nextYear\.(paychecksLeft|takenOutSoFar\.)/.test(n));
   // 20.8.12 RY12's fields come last and are checked by NP33 (no input fixture changes for them).
   assert.strictEqual(plan.length, 21);
   for (const n of plan) assert.ok(used.has(n), 'fixture uses ' + n);
@@ -3833,7 +3833,11 @@ test('every existing export fixture gives what the page gave before the plan for
       const works = st => run.input.spouses.some((sp, i) => sp.workState === st && (i === 0 || !['single', 'hoh'].includes(run.input.filingStatus)));
       const notes = [...(parts['res-full'] || '').matchAll(/data-payroll-note="(ny|nj)"/g)].map(m => m[1]);
       assert.deepStrictEqual(notes, ['ny', 'nj'].filter(k => works(k.toUpperCase())), `${f} ${y}: PN1 and PN2 by work state`);
-      for (const id of Object.keys(w.html)) if (id !== 'w4-plan') assert.strictEqual(sha(id === 'all-numbers' ? unfold(parts[id] || '') : id === 'res-full' ? pn(parts[id] || '') : parts[id] || ''), w.html[id], `${f} ${y}: ${id} unchanged`);
+      // Section 25: the breakdown gains the money to spend table; the part is the recorded one once it is taken off, and it is there once.
+      let spends = 0;
+      const sp = h => h.replace(/<h3 id="spend-h">Money to spend<\/h3><table class="nx-adds spend" id="spend">.*?<\/table><p class="nx-fine" id="spend-what">[^<]*<\/p>/g, () => { spends++; return ''; });
+      for (const id of Object.keys(w.html)) if (id !== 'w4-plan') assert.strictEqual(sha(id === 'all-numbers' ? unfold(parts[id] || '') : id === 'res-full' ? sp(pn(parts[id] || '')) : parts[id] || ''), w.html[id], `${f} ${y}: ${id} unchanged`);
+      assert.strictEqual(spends, 1, `${f} ${y}: money to spend shown once`);
       assert.deepStrictEqual(plain(run.checks.filter(c => c.source !== 'plan').map(c => [c.level, c.kind, c.field, c.text])), w.checks.filter(c => !isStubCheck(c)), `${f} ${y}: checks`);
     }
   }
@@ -4203,14 +4207,91 @@ test('fixtures: format-1-plan-amounts.json uses every amount of 20.8.9 and gives
   const walk = (o, prefix) => { for (const [k, v] of Object.entries(o)) { const n = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object') walk(v, n); else used.add(n); } };
   for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-plan-amounts.json'), 'utf8')).years)) walk(y, '');
   const fields = plain(loadPage().ui.FILE_FIELDS), all = fields.map(f => f.path);
-  const HPP = ['you.nextYear.healthPerPaycheck', 'spouse.nextYear.healthPerPaycheck'], paths = all.filter(n => !/\.nyFlat\./.test(n) && !HPP.includes(n));
+  const HPP = ['you.nextYear.healthPerPaycheck', 'spouse.nextYear.healthPerPaycheck'], SGO = ['you.nextYear.scholarshipGift', 'spouse.nextYear.scholarshipGift'], paths = all.filter(n => !/\.nyFlat\./.test(n) && !HPP.includes(n) && !SGO.includes(n));
+  assert.deepStrictEqual(all.slice(paths.length, paths.length + 2), SGO, 'the scholarship donations (24.7 SP5) come right after them');
   // Only the fixed-percent fields (22.8 P11, its own fixture) and then the health plans figure per paycheck (20.8.11 OS3b) come after them.
   assert.deepStrictEqual(paths.slice(-NXA_PATHS.length), NXA_PATHS, 'added last before the fixed-percent fields, in this order');
-  assert.deepStrictEqual(all.slice(paths.length, -HPP.length), all.filter(n => /\.nyFlat\./.test(n)), 'the fixed-percent fields come after them');
+  assert.deepStrictEqual(all.slice(paths.length + SGO.length, -HPP.length), all.filter(n => /\.nyFlat\./.test(n)), 'the fixed-percent fields come after them');
   // OS3b: two money fields, the typed figure per paycheck from the health plans box, added last; nothing renamed or removed.
   assert.deepStrictEqual(fields.slice(-HPP.length).map(f => [f.path, f.type]), [[HPP[0], 'money'], [HPP[1], 'money']]);
   // The spouse's HSA is the same field as yours under spouse.; the fixture's couple has health FSAs, so its HSA is on the single filer.
   for (const n of NXA_PATHS) assert.ok(used.has(n) || used.has(n.replace(/^spouse\./, 'you.')), 'fixture uses ' + n);
+});
+
+// docs/spec.md section 24 (24.6, 24.7) and section 25.
+const spendRows = html => [...html.matchAll(/data-spend-row="(\w+)"[^>]*><th scope="row">([^<]*)<\/th><td>([^<]*)</g)].map(m => [m[1], unescape(m[2]), Number(m[3].replace(/[^\d]/g, '')) * (/^[-\u2212(]/.test(m[3]) ? -1 : 1)]);
+const thisYear = html => { const i = html.indexOf('id="spend"'); return i < 0 ? '' : html.slice(i, html.indexOf('</table>', i)); };
+const SGO_COUPLE = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's1-salary': '90,000', 'wh-fed': '24,000', 'wh-ny': '7,500', 'wh-nj': '2,500', 's0-nx-paychecks': '26', 's1-nx-paychecks': '24', 's0-nx-other': 'no' };
+test('scholarship credit SP1 to SP3, SP5: two boxes, only next year, the 1,700 limit, the note, federal tax and the W-4 extra fall, saved and exported', () => {
+  const r = nextPage(SGO_COUPLE), p = r.p, plan0 = plain(p.ui.w4NextNow()), before = plain(p.recalc().input);
+  const box4c = (q, i) => Number(q.el('s' + i + '-nx-w4-step4c').value.replace(/,/g, '') || 0), yearly = q => box4c(q, 0) * 26 + box4c(q, 1) * 24, before4c = yearly(p);
+  assert.deepStrictEqual([p.el('s0-nxa-sgo-row').hidden, p.el('s1-nxa-sgo-row').hidden, p.el('s0-nxa-sgo').value, p.el('s0-nxa-sgo-tag').textContent, p.el('s0-nxa-sgo-note').textContent, p.el('nx-sgo-note').hidden],
+    [false, false, '0', '', 'max $1,700', true]);
+  assert.ok(!JSON.stringify(plan0.input).includes('scholarshipGift'), 'nothing sent while blank');
+  p.type('s0-nxa-sgo', '1,700'); p.type('s1-nxa-sgo', '3,400');
+  const run = p.recalc(), nx = plain(p.ui.w4NextNow());
+  assert.deepStrictEqual(plain(run.input), before, 'this year is unchanged');
+  assert.deepStrictEqual(nx.input.spouses.map(s => s.scholarshipGift), [1700, 1700]);
+  assert.strictEqual(nx.values[0].fed_scholarship_credit, 3400);
+  assert.strictEqual(plan0.values[0].fed_total_tax - nx.values[0].fed_total_tax, 3400);
+  assert.deepStrictEqual([p.el('s0-nxa-sgo-tag').textContent, p.el('s1-nxa-sgo-over').textContent], ['new', 'Up to $1,700 in 2027, so $1,700 is used.']);
+  assert.ok(!p.el('nx-sgo-note').hidden && /Each of you must make your own gift/.test(p.el('nx-sgo-note').textContent) && /above \$1,700 under Donations/.test(p.el('nx-sgo-note').textContent));
+  assert.ok(/Scholarship credit<\/th><td>[^<]*3,400</.test(p.el('nx-adds').innerHTML), 'SP3 row');
+  const after = yearly(p);
+  assert.ok(before4c - after > 3300 && before4c - after < 3500, `Step 4(c) takes about $3,400 a year less: ${before4c} to ${after}`);
+  const text = p.ui.exportText(2026, '2026-12-28'), y = JSON.parse(text).years['2026'];
+  assert.deepStrictEqual([y.you.nextYear.scholarshipGift, y.spouse.nextYear.scholarshipGift], [1700, 3400]);
+  const t = loadPage(null, { storage: memoryStorage() }), imp = t.ui.planImport(text);
+  assert.deepStrictEqual([imp.error, plain(imp.notes)], [undefined, []]);
+  t.ui.applyImport(imp, {}); t.ui.switchYear(2026); t.recalc();
+  assert.deepStrictEqual(plain(t.ui.w4NextNow().input), nx.input);
+  assert.strictEqual(t.ui.exportText(2026, '2026-12-28'), text);
+});
+test('scholarship credit SP1: a spouse who does not work still has a box; single and head of household have one; separate sends each its own', () => {
+  const p = nextPage(Object.assign({}, SGO_COUPLE, { 's1-work': 'none', 's1-salary': '' })).p;
+  p.type('s1-nxa-sgo', '1,700'); p.recalc();
+  assert.deepStrictEqual([p.el('s1-nxa-sgo-row').hidden, p.ui.w4NextNow().values[0].fed_scholarship_credit], [false, 1700]);
+  for (const status of ['single', 'hoh']) { const q = nextPage(SGO_COUPLE, { status }).p; assert.deepStrictEqual([q.el('s0-nxa-sgo-row').hidden, q.el('s1-nxa-sgo-row').hidden], [false, true], status); }
+  const s = nextPage(SGO_COUPLE, { status: 'separate' }).p;
+  s.type('s1-nxa-sgo', '900'); s.recalc();
+  assert.deepStrictEqual(plain(s.ui.w4NextNow().values).map(v => v.fed_scholarship_credit), [0, 900]);
+});
+test('scholarship credit 24.6 and SP4: with no extra left to lower, Step 3 rises by the credit, never leaves tax to pay, and the condition is shown', () => {
+  const one = { 's0-work': 'NJ', 's0-salary': '100,000', 'wh-fed': '13,000', 'wh-nj': '3,000', 's0-nx-paychecks': '26' }, p = nextPage(one, { status: 'single' }).p;
+  const step3 = () => Number(p.el('s0-nx-w4-step3').value.replace(/,/g, '') || 0), bal = () => p.ui.w4NextNow().plan.returns[0].fed.balanceAfter;
+  assert.deepStrictEqual([step3(), p.el('s0-pp-sgo').hidden], [0, true]);
+  p.type('s0-nxa-sgo', '1,700'); p.recalc();
+  assert.ok(step3() > 1500 && step3() <= 1700, 'Step 3 ' + step3());
+  assert.ok(bal() <= 0 && bal() > -60, 'nothing owed, little back: ' + bal());
+  assert.strictEqual(p.el('s0-pp-sgo').hidden, false);
+  assert.strictEqual(p.el('s0-pp-sgo').textContent, 'The dependents amount (Step 3) counts $' + step3().toLocaleString('en-US') + ' of your scholarship credit. Hand in this form only after you have given the money or made a binding commitment to give it.');
+  p.type('s0-nxa-sgo', '0'); p.recalc();
+  assert.deepStrictEqual([step3(), p.el('s0-pp-sgo').hidden, p.el('nx-sgo-note').hidden], [0, true, true]);
+});
+test('money to spend (section 25): take-home plus health FSA plus dependent care FSA, less all donations, and nothing else; this year and next', () => {
+  const p = nextPage(Object.assign({}, SGO_COUPLE, { 's0-k401': '20,000', 's0-health': '3,000', 's0-healthfsa': '3,000', 's1-hsa': '1,000', 'dcfsa-amount': '5,000', 'dep-u6': '1', 'childcare': '9,000' })).p;
+  let run = p.recalc(), v = run.result.values;
+  const inp = plain(run.input);
+  assert.deepStrictEqual([inp.spouses[0].healthPremiums, inp.spouses[1].hsa, inp.dcfsa.amount], [3000, 1000, 5000], 'the fields reached the calculation');
+  assert.deepStrictEqual(spendRows(thisYear(run.html)), [['take', 'Take-home pay', v.take_home], ['hfsa', 'Health FSA', 3000], ['dcfsa', 'Dependent care FSA', 5000], ['total', 'Money to spend, a year', v.take_home + 8000]]);
+  assert.strictEqual(v.take_home + 8000, v.gross_income - v.total_tax - 24000, 'the 401(k), premiums and HSA stay out');
+  const next = () => spendRows(p.el('nx-adds').innerHTML), t0 = next().slice(-1)[0][2];
+  p.type('s0-nxa-sgo', '1,700'); p.recalc();
+  assert.deepStrictEqual(next().map(q => q[0]), ['take', 'hfsa', 'dcfsa', 'gift', 'total']);
+  assert.strictEqual(next().filter(q => q[0] === 'gift')[0][2], -1700);
+  assert.strictEqual(next().slice(-1)[0][2], t0, 'the credit in take-home and the donation cancel out');
+  p.type('nxa-don', '500'); p.recalc();
+  assert.deepStrictEqual(next().slice(3, 5), [['don', 'Donations', -500], ['gift', 'Scholarship gifts', -1700]], 'every donation is subtracted');
+  assert.strictEqual(next().slice(-1)[0][2], p.ui.w4NextNow().household.take_home + 8000 - 2200);
+  p.type('donations', '4,000'); run = p.recalc();
+  assert.strictEqual(spendRows(thisYear(run.html)).slice(-1)[0][2], run.result.values.take_home + 8000 - 4000, 'this year too');
+  const what = 'Counted: pay and investment income after all taxes, health FSA and dependent care FSA, less donations. Not counted: 401(k), HSA and health premiums.';
+  assert.ok(run.html.includes('id="spend-what">' + what + '<') && p.el('nx-adds').innerHTML.includes('id="nx-spend-what">' + what + '<'), 'the line under each table');
+  // Pre-tax amounts above the pay: only what the calculation kept is counted.
+  const c = nextPage({ 's0-work': 'NJ', 's0-salary': '10,000', 's0-k401': '9,500', 's0-health': '3,000', 'dcfsa-amount': '1,000', 'interest': '500', 's0-nx-paychecks': '26' }, { status: 'single' }).p;
+  run = c.recalc(); v = run.result.values;
+  assert.deepStrictEqual(spendRows(thisYear(run.html)), [['take', 'Take-home, with investment income', v.take_home], ['dcfsa', 'Dependent care FSA', 500], ['total', 'Money to spend, a year', v.take_home + 500]]);
+  assert.strictEqual(v.take_home, v.gross_income - v.total_tax - 10000);
 });
 
 // docs/spec.md 20.8.12 A3: the notes in "Details" as shown, as [id, text] in order.
@@ -5484,7 +5565,7 @@ test('NP11 (20.8.11 OS1): nothing optional, no slider, no button and no form box
     assert.ok(!/type="range"|id="nx-go"|data-nx-go|data-nx-step|Work it out for me/.test(view), label + ': no slider, no button');
     assert.ok(!/optional|provisional/i.test(ospWords(view)), label + ': no "optional" or "provisional" in view');
     const inView = [...view.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)].map(m => m[1]).filter(id => !/type="hidden"/.test(view.slice(view.indexOf('id="' + id + '"') - 120, view.indexOf('id="' + id + '"'))));
-    const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa)$|^nxa-(don|dcfsa)$|^s[01]-pp-(how|itst|oq)-\w+$/;
+    const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa|sgo)$|^nxa-(don|dcfsa)$|^s[01]-pp-(how|itst|oq)-\w+$/;
     assert.deepStrictEqual(inView.filter(id => !allowed.test(id) && !/^s[01]-nx-(flat|flat-pct|flat-wh)$|^nx-mode$|^s[01]-ps-|^w4-p[01]$/.test(id)), [], label + ': only the OS2 boxes and OS6 controls are inputs in view');
     assert.ok(!/class="hint"/.test(panelHtml(p, 'next').split('id="nx-details"')[0]), label + ': no helper text under a box');
   }
@@ -6971,7 +7052,7 @@ async function dcRowCheck() {
 // docs/spec.md 20.8.11 OS17 and NP19 (rewritten from 20.8.10 K8, which it supersedes): the audit household typed in as a person would,
 // no button, the other-state answers left blank, "Details" closed; measured from the top of the heading to the bottom of the "Details" line.
 const PLAN_STEP_BEFORE = { 1280: { step: 3707, big: 2600, doc: 4013 }, 390: { step: 5119, big: 3707, doc: 5524 } };   // measured on the page before 20.8.10
-const PLAN_STEP_LIMITS = { 1280: { step: 940, big: 380 }, 390: { step: 2000, big: 885 } };   // OS17: measured 892/363 and 1,903/845 on 2026-12-18 (One-screen plan 25), plus about 5%
+const PLAN_STEP_LIMITS = { 1280: { step: 968, big: 408 }, 390: { step: 2126, big: 1011 } };   // 922/389 and 2,025/963 on 2026-12-28 with the two scholarship rows (24.7), plus about 5%. Before, OS17: measured 892/363 and 1,903/845 on 2026-12-18 (One-screen plan 25), plus about 5%
 async function planStepCheck() {
   const s = cdpSession(CHROME);
   const timer = setTimeout(() => s.close(), 90000);
@@ -7024,7 +7105,7 @@ async function planStepCheck() {
 
 // NP28 (20.8.12): the audit household (RY-B) with "Details" and the new "Advanced" open and filled. Nothing leaves the step or the
 // page, no two text boxes of the area's two columns touch, and the step with both open stays under the measured height.
-const AREA_OPEN_LIMITS = { 1280: 1908, 390: 3534 };   // NP28: measured 1,817 and 3,366 on 2026-12-22 with the take-home table of 20.8.14 (1,596 and 3,042 before it), plus about 5%
+const AREA_OPEN_LIMITS = { 1280: 2055, 390: 3824 };   // 1,957 and 3,642 on 2026-12-28 with the scholarship rows and the money to spend table (24.7, 25), plus 5%. Before, NP28: measured 1,817 and 3,366 on 2026-12-22 with the take-home table of 20.8.14 (1,596 and 3,042 before it), plus about 5%
 const AREA_PROBE = `(async () => { ${PAGE_HELPERS}
   set('year', '2026');
   for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NY'], ['s0-salary', '115,000'], ['s1-salary', '105,000'], ['wh-fed', '14,000'], ['wh-ny', '5,200']]) set(id, v);
@@ -7225,7 +7306,7 @@ async function areaCheck(scheme) {
           assert.ok(m.waitLine, `${label}: the other-state answers are blank, so OS9a's line shows under the answer`);
           assert.ok(!m.optional, `${label}: no visible "optional" or "provisional" (NP11)`);
           assert.strictEqual(m.sliders, 0, `${label}: no slider in the step (NP11)`);
-          const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa)$|^nxa-(don|dcfsa)$|^$/;
+          const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa|sgo)$|^nxa-(don|dcfsa)$|^$/;
           assert.deepStrictEqual(m.inputs.filter(id => !allowed.test(id) && !/summary|details/.test(id)), [], `${label}: only the OS2 boxes and OS6 controls are inputs in view (NP11)`);
           if (W === 360) continue;
           assert.ok(m.step <= PLAN_STEP_LIMITS[W].step, `${label}: the step is ${m.step}px (OS17 limit ${PLAN_STEP_LIMITS[W].step}; before 20.8.10 ${PLAN_STEP_BEFORE[W].step})`);

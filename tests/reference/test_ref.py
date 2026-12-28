@@ -6293,6 +6293,128 @@ for _y in sorted(ref.PARAMS):
           int(D(str(_p["ny_pfl_max"])) * 100), _pc_cents(_p["ny_pfl_rate"], _PC2_AWW[_y] * 52))
     check("PC2 %d nyDblAnnualMax = 52 x 0.60" % _y, int(D(str(ref.COMMON["ny_dbl_max"])) * 100), 52 * 60)
 
+# ---------------- spec section 24: federal scholarship credit. Expected credits are the ones stated in 24.8. ----------------
+SCH_KEY = "fed_scholarship_credit"
+SCH_MOVES = {SCH_KEY, "fed_total_tax", "total_tax", "take_home", "effective_rate", "fed_withheld", "fed_balance"}
+SCH_ONLY_2027 = "%s scholarship gift is not counted: the federal scholarship credit starts in 2027."
+SCH_ABOVE = "%s scholarship gift above $1,700; only $1,700 counts for the federal scholarship credit."
+
+
+def sch_in(status, spouses, gifts, deps=(), year=2027, **kw):
+    """spouses: (workState, salary) pairs; gifts: one per spouse, None = key absent."""
+    sps = [dict({"workState": w, "salary": x}, **({} if g is None else {"scholarshipGift": g}))
+           for (w, x), g in zip(spouses, gifts)]
+    return dict({"year": year, "filingStatus": status, "home": "NJ", "spouses": sps,
+                 "dependents": [{"age": a} for a in deps]}, **kw)
+
+
+def sch_strip(inp):
+    out = copy.deepcopy(inp)
+    for x in out["spouses"]:
+        x.pop("scholarshipGift", None)
+    return out
+
+
+def sch_bytes(r):
+    return json.dumps(r, default=str)
+
+
+def sch_places(r):
+    return [r["values"]] + [x["values"] for x in r.get("returns", [])]
+
+
+def sch_case(name, inp, credits, warn=()):
+    """credits: household, then one per return for separate. Checks the credit, the added warnings and invariants 3, 4."""
+    r, r0 = ref.compute(copy.deepcopy(inp)), ref.compute(sch_strip(inp))
+    checkeq("SCH %s credit" % name, [v.get(SCH_KEY) for v in sch_places(r)], list(credits))
+    checkeq("SCH %s warnings added" % name, [w for w in r["warnings"] if w not in r0["warnings"]], list(warn))
+    checkeq("SCH %s warnings kept" % name, [w for w in r["warnings"] if w in r0["warnings"]], r0["warnings"])
+    check("SCH %s same itemize choice" % name,
+          [v["fed_itemizes"] for v in sch_places(r)] == [v["fed_itemizes"] for v in sch_places(r0)], True)
+    for n, (v, v0, c) in enumerate(zip(sch_places(r), sch_places(r0), credits)):
+        check("SCH %s place %d fed_total_tax falls by the credit" % (name, n), v0["fed_total_tax"] - v["fed_total_tax"], c)
+        check("SCH %s place %d total_tax falls by the credit" % (name, n), v0["total_tax"] - v["total_tax"], c)
+        check("SCH %s place %d take_home rises by the credit" % (name, n), v["take_home"] - v0["take_home"], c)
+        moves = SCH_MOVES if c else {SCH_KEY}
+        checkeq("SCH %s place %d nothing else moves" % (name, n), {k: x for k, x in v.items() if k not in moves},
+                {k: x for k, x in v0.items() if k not in moves})
+    return r, r0
+
+
+for _y, _m in ((2025, None), (2026, None), (2027, 1700)):
+    checkeq("SCH 24.1 maximum %d" % _y, ref.PARAMS[_y]["scholarship_credit_max"], _m)
+SCH_PAIR = [("NY", 150000), ("NY", 100000)]
+sch_case("case 1", sch_in("joint", SCH_PAIR, (1700, 1700)), [3400])
+sch_case("case 2", sch_in("joint", SCH_PAIR, (3400, 0)), [1700], [SCH_ABOVE % "Spouse 1"])
+sch_case("case 3", sch_in("joint", [("NY", 250000), ("none", 0)], (1700, 1700)), [3400])
+sch_case("case 4", sch_in("single", [("NY", 100000)], (1000.50,)), [1001])
+_i = sch_in("single", [("NY", 100000), ("NY", 50000)], (None, 1700))
+check("SCH case 5 the other spouse's gift is not read", sch_bytes(ref.compute(_i)) == sch_bytes(ref.compute(sch_strip(_i))), True)
+sch_case("case 6", sch_in("separate", SCH_PAIR, (1700, 500)), [2200, 1700, 500])
+_r = ref.compute(sch_in("single", [("NY", 22000)], (1700,)))["values"]
+check("SCH case 7 the tax is above 0 and below the gift", 0 < _r["fed_regular_tax"] < 1700, True)
+check("SCH case 7 credit = regular tax", _r[SCH_KEY], _r["fed_regular_tax"])
+check("SCH case 7 fed_total_tax", _r["fed_total_tax"], 0)
+_r, _ = sch_case("case 8", sch_in("joint", [("NY", 60000), ("none", 0)], (1700, 1700), deps=(5, 8)), [0])
+check("SCH case 8 the child credit uses all the tax", _r["values"]["fed_ctc_nonrefundable"], _r["values"]["fed_regular_tax"])
+sch_case("case 9", sch_in("joint", SCH_PAIR, (1700, None), year=2026), [0], [SCH_ONLY_2027 % "Spouse 1"])
+_i = sch_in("joint", SCH_PAIR, (-5, None))
+_r, _r0 = ref.compute(_i), ref.compute(sch_strip(_i))
+checkeq("SCH case 10 negative warning", sorted(_r["warnings"]),
+        sorted(_r0["warnings"] + ["Spouse 1 scholarship gift was negative; set to 0"]))
+checkeq("SCH case 10 values, no key", _r["values"], _r0["values"])
+
+# 24.2 to 24.4 edges: each limit is per person, cents add up before the one rounding, the key is on both separate returns
+sch_case("both above", sch_in("joint", SCH_PAIR, (1700.01, 5000)), [3400], [SCH_ABOVE % "Spouse 1", SCH_ABOVE % "Spouse 2"])
+sch_case("at the maximum", sch_in("single", [("NY", 100000)], (1700,)), [1700])
+sch_case("cents of two people round once", sch_in("joint", SCH_PAIR, (100.30, 100.30)), [201])
+sch_case("separate, only Spouse 2 gives", sch_in("separate", SCH_PAIR, (None, 900)), [900, 0, 900])
+sch_case("below half a dollar still shows the key", sch_in("single", [("NY", 100000)], (0.40,)), [0])
+sch_case("hoh, child credit first", sch_in("hoh", [("NY", 100000)], (1700,), deps=(5,)), [1700])
+sch_case("with a donation, which the rerun keeps apart", sch_in("joint", SCH_PAIR, (1700, 1700), donations=30000,
+                                                                 propertyTax=15000, mortgageInterest=20000), [3400])
+# separate: Spouse 2's own return owes nothing, and the credit never moves to Spouse 1's, which owes a lot
+_r = ref.compute(sch_in("separate", [("NY", 300000), ("none", 0)], (None, 1700), interest=1000000,
+                        allocation={"investmentShareA": 1}))
+checkeq("SCH no tax on the giver's return, no credit", [v[SCH_KEY] for v in sch_places(_r)], [0, 0, 0])
+
+# Invariants 1, 2 and 5, over statuses, homes and years
+for _st in ("joint", "single", "hoh", "separate"):
+    for _hm in ("NJ", "NY", "NYC", "Yonkers"):
+        _kw = {"deps": (4, 15), "home": _hm, "interest": 3000, "donations": 4000, "propertyTax": 9000}
+        _tag = "%s %s" % (_st, _hm)
+        for _yr in (2025, 2026, 2027):
+            _base = sch_bytes(ref.compute(sch_in(_st, SCH_PAIR, (None, None), year=_yr, **_kw)))
+            for _g in ((0, 0), (0.0, None), (None, 0), ("", ""), ("", 0)):
+                check("SCH inv 1 %s %d %s" % (_tag, _yr, _g),
+                      sch_bytes(ref.compute(sch_in(_st, SCH_PAIR, _g, year=_yr, **_kw))) == _base, True)
+            _nul = sch_in(_st, SCH_PAIR, (None, None), year=_yr, **_kw)       # sch_in leaves the key out for None
+            for _x in _nul["spouses"]:
+                _x["scholarshipGift"] = None
+            check("SCH inv 1 %s %d null" % (_tag, _yr), sch_bytes(ref.compute(_nul)) == _base, True)
+        _two = _st in ("joint", "separate")
+        for _yr in (2025, 2026):                                         # above the maximum: still only SG1
+            sch_case("inv 2 %s %d" % (_tag, _yr), sch_in(_st, SCH_PAIR, (5000, 800), year=_yr, **_kw),
+                     [0, 0, 0] if _st == "separate" else [0],
+                     [SCH_ONLY_2027 % t for t in ("Spouse 1", "Spouse 2")[:2 if _two else 1]])
+        sch_case("inv 3 %s" % _tag, sch_in(_st, SCH_PAIR, (1200, 800), **_kw),
+                 {"separate": [2000, 1200, 800], "joint": [2000]}.get(_st, [1200]))
+    if _st == "joint":
+        for _pr, _g in ((SCH_PAIR, (1700, 300.25)), ([("NY", 250000), ("none", 0)], (None, 1700)),
+                        ([("NJ", 90000), ("NY", 120000)], (2500, 40)), ([("NY", 36000), ("none", 0)], (1700, 1))):
+            _a, _b = (ref.compute(sch_in("joint", _p, _q))["values"] for _p, _q in ((_pr, _g), (_pr[::-1], _g[::-1])))
+            _hh = [k for k in _a if not k.endswith(("_a", "_b"))]
+            checkeq("SCH inv 5 swap %s %s" % (_pr, _g), {k: _a[k] for k in _hh}, {k: _b[k] for k in _hh})
+
+# 24.3: the credit is part of the tax the separate pair rule compares. Without the gift both take the standard deduction;
+# there Spouse 2 owes less than the gift, so part of the credit would be lost, and itemizing becomes cheaper.
+_i = sch_in("separate", [("NY", 150000), ("NY", 17500)], (None, 1700), mortgageInterest=11750,
+            allocation={"mortgageShareA": 1})
+_r, _r0 = ref.compute(_i), ref.compute(sch_strip(_i))
+checkeq("SCH pair rule choices", [_r0["detail"]["pairChoice"]["federal"], _r["detail"]["pairChoice"]["federal"]], ["standard", "itemize"])
+_std = _r0["values"]["fed_total_tax"] - min(1700, _r0["returns"][1]["values"]["fed_regular_tax"])
+check("SCH pair rule picks the lower tax after the credit", _r["values"]["fed_total_tax"] < _std < _r0["values"]["fed_total_tax"], True)
+
 print("PASS %d  FAIL %d  XFAIL %d  XPASS %d" % (len(PASS), len(FAIL), len(XFAIL), len(XPASS)))
 for f in FAIL:
     print("FAIL  " + f)
