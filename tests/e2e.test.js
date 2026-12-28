@@ -892,7 +892,8 @@ async function openPage(s) {
   }
   // Open every collapsed results section, as a user would, so each number is on screen.
   async function openAll() {
-    await evalJs("document.querySelectorAll('details[data-open-key]:not([open]) > summary').forEach(s => s.click()), true");
+    // The result folds of the plan (#nx-adds) hold no boxes; opened here they would be remembered as open (spec 26 DB8).
+    await evalJs("document.querySelectorAll('details[data-open-key]:not([open]) > summary').forEach(s => { if (!s.closest('#nx-adds')) s.click(); }), true");
   }
   // Each tab shows its own results: visit every tab, then go back to the one the user was on.
   // A key counts as hidden only if no tab shows it on screen.
@@ -1384,11 +1385,11 @@ function checkHsa(dom, input, eng, label) {
     const nxdWait = () => new Promise(r => setTimeout(r, 450));   // past the 300 ms delay after the last keystroke (OS10)
     // "Details" and "Advanced", opened or closed by their summaries as a person would (inner folds first when closing).
     const nxdOpenAdv = async () => {
-      await page.evalJs("(() => { for (const id of ['nx-details']) { const d = document.getElementById(id); if (!d.open) d.querySelector('summary').click(); } return true; })()");
+      await page.evalJs("(() => { for (const id of ['nx-money']) { const d = document.getElementById(id); if (d && !d.open) d.querySelector('summary').click(); } return true; })()");
       await page.settle();
     };
     const nxdCloseAll = async () => {
-      await page.evalJs("(() => { for (const id of ['nx-rest', 'nx-details']) { const d = document.getElementById(id); if (d && d.open) d.querySelector('summary').click(); } return true; })()");
+      await page.evalJs("(() => { for (const id of ['nx-rest', 'nx-m-pay', 'nx-money']) { const d = document.getElementById(id); if (d && d.open) d.querySelector('summary').click(); } return true; })()");
       await page.settle();
     };
     // Is the element on screen as the folds are: laid out, and not inside a closed fold.
@@ -1541,7 +1542,7 @@ function checkHsa(dom, input, eng, label) {
         await page.click('#tab-next'); await page.settle();
         // page.fill opened every fold; close them as a user would before answering the questions.
         await nxdCloseAll();
-        assert.strictEqual(await page.evalJs("JSON.stringify(['nx-details', 'nx-rest'].map(id => document.getElementById(id).open))"), '[false,false]', 'folds closed');
+        assert.strictEqual(await page.evalJs("JSON.stringify(['nx-money', 'nx-m-pay', 'nx-rest'].map(id => !!(document.getElementById(id) || {}).open))"), '[false,false,false]', 'folds closed');
         assert.strictEqual(await nxdMode(), 'auto', 'worked out by the page by default');
         for (const [id, v] of Object.entries(sc.next)) await page.type(id, v);
         await page.blur(); await page.settle();
@@ -1551,7 +1552,7 @@ function checkHsa(dom, input, eng, label) {
           assert.strictEqual(await page.evalJs("document.getElementById('s0-nx-pay-tag').textContent"), sc.tag, 'the pay tag');
           assert.strictEqual(sc.tag, nxdTag(typedMoney(sc.f['s0-salary']) * 100, typedMoney(sc.pay) * 100, sc.year));
           await page.blur(); await page.settle();
-          assert.strictEqual(await page.evalJs("document.getElementById('nx-rest').open || document.getElementById('nx-details').open"), false, 'no fold opens when the pay moves');
+          assert.strictEqual(await page.evalJs("!!document.querySelector('#nx-money[open], #nx-m-pay[open], #nx-m-give[open], #nx-rest[open]')"), false, 'no fold opens when the pay moves');
         }
         const nx = await nxdNow();
         const sent = await page.pageInput();
@@ -1630,7 +1631,7 @@ function checkHsa(dom, input, eng, label) {
         // A letter box the routine leaves empty on purpose (21.3.4 step 22) is checked against stateWant below.
         for (const id of sc.tagged || []) if (!/-nj-rate$/.test(id)) assert.notStrictEqual(await page.evalJs(`document.getElementById(${JSON.stringify(id)}).value`), '', id + ' filled by the page');
         assert.strictEqual(await page.evalJs("!document.getElementById('nx-replace-dialog') && !document.getElementById('nx-forms') && !document.getElementById('nx-attn')"), true, 'no question, no form boxes, no attention line (20.8.12 Part A)');
-        assert.strictEqual(await page.evalJs("document.getElementById('nx-rest').open || document.getElementById('nx-details').open"), false, 'no fold opens by itself (OS11)');
+        assert.strictEqual(await page.evalJs("!!document.querySelector('#nx-money[open], #nx-m-pay[open], #nx-m-give[open], #nx-rest[open]')"), false, 'no fold opens by itself (OS11)');
         if (sc.pick) {
           // R10 with AR7's words: the page asks for the status; the person picks it on the control in the payroll block, which keeps the
           // pick and runs the routine again (21.4 B1, OS8: the separate IT-2104 status is in the routine key).
@@ -1835,7 +1836,7 @@ function checkHsa(dom, input, eng, label) {
         await page.load({ keep: true }); await page.settle();
         assert.deepStrictEqual((await nxdNow()).input, nx.input, 'restored after reload');
         assert.deepStrictEqual([await page.evalJs("document.getElementById('s0-pp-how-flat').checked"), await page.evalJs("document.getElementById('s0-nx-flat').checked"),
-          await page.evalJs("document.getElementById('nx-rest').open || document.getElementById('nx-details').open")], [true, true, false]);
+          await page.evalJs("!!document.querySelector('#nx-money[open], #nx-m-pay[open], #nx-m-give[open], #nx-rest[open]')")], [true, true, false]);
         assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
         assert.deepStrictEqual(page.requests.filter(u => !/^(file:|data:|about:)/.test(u)), [], 'no network requests');
       });
@@ -1851,7 +1852,7 @@ function checkHsa(dom, input, eng, label) {
       await page.type('s0-nx-paychecks', '26'); await page.type('s1-nx-paychecks', '24');
       await nxdWait();
       assert.strictEqual(await nxdMode(), 'auto');
-      assert.strictEqual(await page.evalJs("document.getElementById('nx-details').open"), false, '"Details" closed');
+      assert.strictEqual(await page.evalJs("!!document.querySelector('#nx-money[open], #nx-m-pay[open], #nx-m-give[open], #nx-rest[open]')"), false, 'the sections closed');
       const a = await nxdCheck('answers blank');
       assert.deepStrictEqual([...a.waiting], ['0.nj'], 'New Jersey waits on the question');
       assert.strictEqual(a.want.cells['0.nj.after'], 'not counted yet');
@@ -1991,9 +1992,8 @@ function checkHsa(dom, input, eng, label) {
       assert.strictEqual(fullPay[0].fed.find(r => r[2] === 's0-nx-w4-step4c')[1], '$1', 'RY-D: the full-year plan');
       const x = full.nx.input, sent = await page.pageInput();
       // The area, opened as a person would.
-      await page.click('#nx-details > summary'); await page.settle();
       await page.click('#nx-rest > summary'); await page.settle();
-      assert.strictEqual(await page.evalJs("document.querySelector('#nx-rest > summary').textContent"), 'Already partway through 2027?optional');
+      assert.strictEqual(await page.evalJs("document.querySelector('#nx-rest > summary').textContent"), 'Already partway through 2027?');
       await page.type('s0-nxy-left', '10'); await page.type('s0-nxy-fed', '10,400'); await page.type('s0-nxy-ny', '4,300');
       await page.blur(); await nxdWait(); await page.settle();
       assert.strictEqual(await page.evalJs("document.querySelector('#nx-rest > summary').textContent"), 'Already partway through 2027?in use');
@@ -2060,8 +2060,8 @@ function checkHsa(dom, input, eng, label) {
       await page.type('s0-nx-paychecks', '26'); await page.type('s1-nx-paychecks', '26'); await page.blur(); await page.settle();
       await nxdAnswerOther('s0-nx-other', 'no'); await nxdWait(); await page.settle();
       const { nx, call } = await nxdCheck('joint');
-      assert.strictEqual(await nxdInView('nx-adds'), false, '"Details" closed: the table is not in view');
-      await page.click('#nx-details > summary'); await page.settle();
+      assert.deepStrictEqual([await nxdInView('nx-money-bar'), await nxdInView('nx-money')], [false, true], 'the section closed: the bar is not in view');
+      await page.click('#nx-money > summary'); await page.settle();
       const dom = JSON.parse(await page.evalJs(`JSON.stringify((() => { const t = document.querySelector('#nx-adds table.nx-pp');
         return { heads: t ? [...t.querySelectorAll('thead th')].map(e => e.textContent) : null,
           rows: t ? Object.fromEntries([...t.querySelectorAll('tbody tr')].map(r => [r.getAttribute('data-nx-pp-row'), [...r.children].map(c => c.textContent)])) : null,
@@ -2718,9 +2718,9 @@ function checkHsa(dom, input, eng, label) {
     await test('every collapsible keeps its open or closed state across a reload; Clear leaves them as they were', async () => {
       // docs/spec.md 23.1 and NP7: the two folds of "Compare with <Y>" keep their state only while the page is open and are never saved.
       // 20.8.11 OS12: "Details" on the plan step and every fold inside it start closed on each load and are never saved; checked below.
-      const planFolds = () => page.evalJs(`JSON.stringify([...document.querySelectorAll('#nx-details, #nx-details details')].map(d => d.getAttribute('data-open-key') || d.id))`).then(JSON.parse);
+      const planFolds = () => page.evalJs(`JSON.stringify([...document.querySelectorAll('#nx-units details')].map(d => d.getAttribute('data-open-key') || d.id))`).then(JSON.parse);
       const savedOpenState = async () => { const o = await openState(), skip = await planFolds(); delete o.cy; delete o['cy-details']; for (const k of skip) delete o[k]; return o; };
-      const planOpen = () => page.evalJs(`JSON.stringify([...document.querySelectorAll('#nx-details, #nx-details details')].filter(d => d.open).map(d => d.id))`).then(JSON.parse);
+      const planOpen = () => page.evalJs(`JSON.stringify([...document.querySelectorAll('#nx-units details')].filter(d => d.open).map(d => d.id))`).then(JSON.parse);
       const sc = SCENARIOS.find(x => x.year === 2026 && /full withholding/.test(x.name));
       await page.load();
       await page.fill(Object.assign({}, sc, { f: Object.assign({}, sc.f, { 'donations': '3,000' }) }));
@@ -2739,8 +2739,8 @@ function checkHsa(dom, input, eng, label) {
       await page.settle();
       assert.deepStrictEqual(await savedOpenState(), want, 'states set');
       await page.click('#tab-next');
-      if (!(await planOpen()).includes('nx-details')) { await page.click('#nx-details > summary'); await page.settle(); }
-      assert.ok((await planOpen()).includes('nx-details'), 'Details opened');
+      if (!(await planOpen()).includes('nx-money')) { await page.click('#nx-money > summary'); await page.settle(); }
+      assert.ok((await planOpen()).includes('nx-money'), 'the first section opened');
       await page.load({ keep: true });
       assert.deepStrictEqual(await savedOpenState(), want, 'states after reload');
       assert.deepStrictEqual(await planOpen(), await page.evalJs("!!document.getElementById('nx-m-mine')") ? ['nx-m-mine'] : [], 'Details starts closed after a reload, inside it only the first row open (OS12, spec 26 DB8)');
@@ -2970,7 +2970,7 @@ function checkHsa(dom, input, eng, label) {
       await page.load();
       const dom = await page.read();
       assert.deepStrictEqual(dom.defaultOpen, ['nx-m-mine'], 'only the first row inside the closed "Details" (spec 26 DB8)');
-      assert.strictEqual(await page.evalJs("document.getElementById('nx-details').open"), false);
+      assert.strictEqual(await page.evalJs("!!document.querySelector('#nx-money[open], #nx-m-pay[open], #nx-m-give[open], #nx-rest[open]')"), false);
       const open = JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#inputs details[open]')].map(d => d.id))"));
       assert.deepStrictEqual(open, ['sec-about', 'sec-jobs', 'sec-deps', 'sec-donations', 'nx-m-mine'], 'input sections open on first visit');
     });
@@ -2989,7 +2989,7 @@ function checkHsa(dom, input, eng, label) {
       const after = { form: await page.formState(), dom: await page.read(), input: await page.pageInput() };
       assert.deepStrictEqual(after.input, before.input, 'engine input after reload');
       // 20.8.11 OS12: the plan step's "Details" and the folds inside it are never saved and start closed on every load.
-      const PLAN_FOLDS = ['nx-details', 'nx-rest', 'nx-m-pay', 'nx-m-mine', 'nx-m-fed', 'nx-m-state', 'nx-m-payroll', 'nx-m-aside'];
+      const PLAN_FOLDS = ['nx-money', 'nx-rest', 'nx-m-pay', 'nx-m-give', 'nx-m-mine', 'nx-m-fed', 'nx-m-state', 'nx-m-payroll', 'nx-m-aside'];
       assert.deepStrictEqual(after.form.open.filter(k => PLAN_FOLDS.includes(k) && k !== 'nx-m-mine'), [], 'plan folds closed after reload');
       after.form.open = after.form.open.filter(k => !PLAN_FOLDS.includes(k));   // the first row is open on every load (spec 26 DB8)
       before.form.open = before.form.open.filter(k => !PLAN_FOLDS.includes(k));

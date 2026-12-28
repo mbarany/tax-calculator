@@ -39,7 +39,8 @@ How to read the rules:
 23. Compare with this year: what your forms probably looked like (a closed section in the plan's result, page only: per tax, the Form W-4, IT-2104 and NJ-W4 setups that would have taken out this year's "Tax already taken out" amount, worked out with the section 19 functions and this year's tables, set beside the plan's <Y + 1> entries; rules CY1 to CY29, page tests NP7 to NP10, worked cases 31 to 35)
 24. Federal scholarship credit (a per-person gift that lowers federal tax from 2027: input, checks, credit, outputs, Form W-4, page, cases)
 25. Money to spend (a page total: take-home pay plus the health FSA and dependent care FSA, less donations)
-26. "Details" as one bar: where the money goes (the layout of the plan's "Details", page only)
+26. Where the money goes: three sections under the payroll list (the layout of what was the plan's "Details", page only)
+27. Your giving (donations and scholarship gifts as a share of the after-tax income, page only)
 
 ## 1. Scope and what is not covered
 
@@ -4681,20 +4682,35 @@ Money to spend = `take_home` + health FSA + dependent care FSA - donations - sch
 | MS3 | Amounts are the ones the calculation used. Health FSA is `health_fsa_total`. The dependent care FSA (at most `PARAMS[year].fed.dcfsaLimit`) is kept only as far as its person's pay reaches after the 401(k): the reverse of the cutting order of section 3 check 7 |
 | MS4 | One small line under the table, always: "Counted: pay and investment income after all taxes, health FSA and dependent care FSA, less donations. Not counted: 401(k), HSA and health premiums." |
 
-## 26. "Details" as one bar: where the money goes
+## 26. Where the money goes: three sections under the payroll list
+
+Changed 2026-12-28 (Three sections), the same day: the outer "Details" is gone. The owner: "Rather than put each section into details, move each section into their own collapsible unit." Under "What to enter in your payroll" stand three folds: "Where your $<`gross_income`> goes in <Y + 1>" (DB1 to DB3, then DB7's notes), "Your pay, line by line" (DB4) and "Already partway through <Y + 1>?" (DB6). Where this file says "Details" for these parts, read these sections.
 
 Added 2026-12-28 (Details bar). The owner picked option C of three mocks ("go with option C") and dropped its notes ("remove the "good to know" section as it doesn't really provide any value"). Page only: no engine change, no new input or output key, nothing new sent, saved or exported. It replaces the layout of "Details" in 20.8.11 OS12, 20.8.12 A3 and PL1, 20.8.13 PP1, 20.8.14 TH1 and TH5, and 25 MS2; the amounts keep the rules of those sections. H is the next-year call's household values, X' its input.
 
 | # | Rule |
 |---|---|
-| DB1 | **Heading and bar.** "Where your $<`gross_income`> goes in <Y + 1>", then one bar with a piece for each row of DB2 above 0, in that order, as wide as its share. Rows below 0 (a refund larger than the tax) have no piece. Each piece is a button that opens its row and closes the others, with the row's name and amount as its label |
+| DB1 | **Heading and bar.** The fold "Where your $<`gross_income`> goes in <Y + 1>", with the money to spend of section 25 in view while closed; inside, one bar with a piece for each row of DB2 above 0, in that order, as wide as its share. Rows below 0 (a refund larger than the tax) have no piece. Each piece is a button that opens its row and closes the others, with the row's name and amount as its label |
 | DB2 | **Rows**, each a fold showing its color, name, amount and share of `gross_income` to one decimal: (1) "Take-home and FSAs" ("Take-home" with no FSA): `take_home` + health FSA + dependent care FSA of section 25, before donations. (2) "Federal tax": `fed_total_tax`. (3) "State taxes" ("State and city taxes" with a New York City or Yonkers amount): `ny_tax` + `nyc_tax` + `yonkers_tax` + `nj_total_tax`. (4) "Paycheck taxes": `payroll_total`. (5) The amounts set aside, named by what there is ("401(k), health premiums and HSA"): what is left of `gross_income`. (1) always shows; the others when not 0. The five add up to `gross_income` exactly |
 | DB3 | **Inside a row.** (1) the table and small line of section 25. (2) per return, OS12 (a)'s federal lines from "Pay after deductions taken out before tax" to "Federal tax". (3) per return, each state or city tax of the plan or not 0; New Jersey reads "New Jersey tax, after the credit for New York tax" when `nj_coj_credit` is above 0, New York State likewise when `ny_resident_credit` is above 0. (4) Social Security and Medicare; disability, family leave and, with a New Jersey worker, unemployment. (5) 401(k): each person's amount, at most the pay; HSA: `hsa_total`; health premiums: the rest (with no premiums entered, the rest goes to the 401(k), or else the HSA). Married filing separately names each return above its lines in (2) and (3) |
-| DB4 | **"Your pay, line by line"**, a fold under the rows, its take-home per paycheck in view while closed. A switch "Each paycheck" / "Whole year" picks TH3's table or PP2's; "Each paycheck" first. With only one of the two there is no switch; with neither, no fold. Amounts taken out are shown with a minus. PP2's extra Medicare line stays |
+| DB4 | **"Your pay, line by line"**, the second section, its take-home per paycheck in view while closed. A switch "Each paycheck" / "Whole year" picks TH3's table or PP2's; "Each paycheck" first. With only one of the two there is no switch; with neither, no fold. Amounts taken out are shown with a minus. PP2's extra Medicare line stays |
 | DB5 | **Whole dollars per paycheck.** TH3 is worked out in cents as before and shown in whole dollars that add up: pay and take-home are rounded half up; each line between is rounded down, and the dollars left go to the largest cents first (the upper line on a tie) |
-| DB6 | **Partway through the year** (RY1) is the last fold: "Already partway through <Y + 1>?" with "optional", "in use" or "not finished" at the right |
-| DB7 | **Notes.** Gone: N1, N2's second sentence, TH5 (a) and (b), PP1's muted line, PL1's line, and the sentence that some <Y + 1> figures are not published. Kept, as plain lines above DB6 and only for the households they concern: N2's first sentence (why too much is taken out), N3 (the percent to enter with one decimal) and N4 (New York must get a copy of the form) |
-| DB8 | **Open and closed.** "Details" starts closed. Inside it row (1) starts open and the rest closed, on every load; kept while the page is open, never saved |
-| DB9 | **Height.** NP28's limits ("Details" and DB6's fold open) are 1,677 and 3,185 px at 1280 and 390 wide: measured 1,597 and 3,033 on 2026-12-28 (1,957 and 3,642 before this section), plus about 5% |
+| DB6 | **Partway through the year** (RY1) is the third section: "Already partway through <Y + 1>?", with "in use" or "not finished" at the right once something is typed |
+| DB7 | **Notes.** Gone: N1, N2's second sentence, TH5 (a) and (b), PP1's muted line, PL1's line, and the sentence that some <Y + 1> figures are not published. Kept, as plain lines at the end of the first section and only for the households they concern: N2's first sentence (why too much is taken out), N3 (the percent to enter with one decimal) and N4 (New York must get a copy of the form) |
+| DB8 | **Open and closed.** The three sections start closed on every load. Inside the first one its row (1) is open and the rest closed. Kept while the page is open, never saved |
+| DB9 | **Height.** Measured on 2026-12-28, limits about 5% above. All three sections closed (OS17's step): 1,047 px at 1280 wide and 2,156 at 390, limits 1,100 and 2,264 (922 and 2,025 with the one closed "Details"). All three open (NP28): 1,826 and 3,274, limits 1,917 and 3,438 |
 
 **Page tests.** DBT1: the rows add up to `gross_income` and every inner table to its row, for each status and home, with investment income, a refund larger than the tax, pre-tax amounts above the pay, and all three set-aside amounts. DBT2: DB5's dollars add up and are within a dollar of the cents. DBT3: the notes of DB7. DBT4, headless Chrome: a piece opens its row, the switch, nothing outside the step at 1280, 390 and 360, light and dark.
+
+## 27. Your giving
+
+Added 2026-12-28. The owner: "what percentage-wise am I giving to donations after taxes, including the scholarship gifts? So that would be total take-home plus health FSA plus dependent care FSA plus 401(k)s [...] Subtracting all of the estimated tax on the 401(k)". Page only; next year only.
+
+| # | Rule |
+|---|---|
+| GV1 | After-tax income = `take_home` + health FSA + dependent care FSA (section 25) + K - T. K: the 401(k) amounts, each at most its person's pay (DB3 (5)). T, the estimated tax on the 401(k): `total_tax` of the same next-year input with every `k401` 0 (and no `nextYear`), less `total_tax` of the shown call; a full calculation, so brackets, credits and state taxes are counted; 0 with no 401(k) |
+| GV2 | Given = `donations` as entered + scholarship gifts counted for the credit (24.2). It is the full amount given, not less the tax it saves; the tax it saves is in `take_home`. Share = given / after-tax income, to one decimal |
+| GV3 | A section "Your giving" after "Your pay, line by line", with the share in view while closed; closed on every load (DB8). Rows: section 25's take-home and FSA rows, "401(k)", "Estimated tax on the 401(k)" (negative), "After-tax income"; "Donations", "Scholarship gifts", "Total given"; "Share of your after-tax income". Rows at 0 are left out. One small line says what the estimated tax is and that the HSA and health premiums are not counted |
+| GV4 | No section when nothing is given, or when the after-tax income is not above 0 |
+
+**Page tests.** GVT1: every row and the share against a direct engine call, for joint, separate and single, with and without a 401(k); no section with nothing given.

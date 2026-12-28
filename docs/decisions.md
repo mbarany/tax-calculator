@@ -29,6 +29,22 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-28: Your giving
+
+The owner asked what share of the after-tax income goes to donations and scholarship gifts, counting the 401(k) less the tax it would have cost. Rules: `docs/spec.md` section 27.
+
+1. **The tax on the 401(k) is a second full calculation, not a rate.** With nothing in the 401(k) the whole of next year is worked out again. A top bracket rate would miss brackets crossed, credits that shrink and the state taxes.
+2. **The full gift is compared, not the gift less the tax it saves.** That is the owner's formula; the saving already raises the take-home.
+3. **HSA and health premiums stay out**, as the owner listed only the FSAs and the 401(k). The small line says so.
+
+## 2026-12-28: Three sections
+
+The owner, after seeing the bar inside "Details": "Rather than put each section into details, move each section into their own collapsible unit." Rules: `docs/spec.md` section 26.
+
+1. **All three start closed.** The step was asked to fit on one screen, and each closed section already shows its main number: the money to spend and the take-home per paycheck.
+2. **No "optional" tag on "Already partway through <Y + 1>?".** The section is now in view, and the owner said earlier "I don't want anything optional". The tag shows only "in use" or "not finished".
+3. **This household's notes sit at the end of the first section**, so nothing stands between the three.
+
 ## 2026-12-28: Details bar
 
 The owner found the open "Details" of the plan hard to read and chose option C of three mocks (folding rows, cards, one bar): "go with option C . remove the "good to know" section as it doesn't really provide any value". Rules: `docs/spec.md` section 26.
