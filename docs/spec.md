@@ -39,6 +39,7 @@ How to read the rules:
 23. Compare with this year: what your forms probably looked like (a closed section in the plan's result, page only: per tax, the Form W-4, IT-2104 and NJ-W4 setups that would have taken out this year's "Tax already taken out" amount, worked out with the section 19 functions and this year's tables, set beside the plan's <Y + 1> entries; rules CY1 to CY29, page tests NP7 to NP10, worked cases 31 to 35)
 24. Federal scholarship credit (a per-person gift that lowers federal tax from 2027: input, checks, credit, outputs, Form W-4, page, cases)
 25. Money to spend (a page total: take-home pay plus the health FSA and dependent care FSA, less donations)
+26. "Details" as one bar: where the money goes (the layout of the plan's "Details", page only)
 
 ## 1. Scope and what is not covered
 
@@ -3537,6 +3538,8 @@ Data checks (section 13 PC1 and PC2 for `tests/vectors.test.js` and `tests/refer
 
 #### 20.8.13 Per person on a joint return (Per person 1 to 3)
 
+Layout, signs and notes since 2026-12-28: section 26.
+
 Added 2026-12-21. The owner: "In the details of the next year's calculations, can you do the breakdown of taxes per person?" "Per person n" names the entry "2026-12-21: Per person n" in `docs/decisions.md`. Page only: no engine change, no new input or output key, nothing new sent, saved or exported (format 1, `STORAGE_VERSION` 3). Every number is a per-person value the shown next-year call already returns, or exact integer arithmetic on such values and on the section 19 paycheck functions the page already calls for RY4; no household figure is divided by a ratio. PL1 to PL3 hold for every block this section does not change.
 
 | # | Rule |
@@ -3555,6 +3558,8 @@ Measured heights (NP28, RY13): the audit household is joint, so its open "Detail
 - **NP37. Layout.** PP4 in headless Chrome, light and dark; the step's height with "Details" closed unchanged (OS17).
 
 #### 20.8.14 Take-home pay per paycheck (Take-home 1 to 4)
+
+Layout, signs and notes since 2026-12-28: section 26.
 
 Added 2026-12-22. The owner: "in the details of next year, could you estimate the 'take home pay' for each person per paycheck". "Take-home n" names the entry "2026-12-22: Take-home n" in `docs/decisions.md`. Page only: no engine change, no new input or output key, nothing new sent, saved or exported (format 1, `STORAGE_VERSION` 3). The figure is a typical <Y + 1> paycheck with the payroll entries the page lists, before any yearly maximum is reached. Every number is an input of the shown next-year call (X'), a `PARAMS[Y + 1]` value, a per-person value the plan already has, or exact integer arithmetic on the section 19 paycheck functions the page already calls (RY4, PP3); no rate is the page's own. roundHalfUp(n, d) is 19.2's; a rate r is used as the integer R = r x 1,000,000 (as section 13's payroll checks), so r x a cents is roundHalfUp(R x a, 1,000,000).
 
@@ -4672,6 +4677,24 @@ Money to spend = `take_home` + health FSA + dependent care FSA - donations - sch
 | # | Rule |
 |---|---|
 | MS1 | Rows: "Take-home pay" ("Take-home, with investment income" when there is any), "Health FSA" and "Dependent care FSA" (each only when above 0), "Donations" and "Scholarship gifts" ("Scholarship gift" for one person; each negative, only when above 0), "Money to spend, a year". Whole dollars; the total is the sum of the rows shown |
-| MS2 | This year: in "Where the tax goes", after the total tax. Next year: in "Details", once for the household, after the take-home tables, from the next-year call. Married filing separately: household amounts |
+| MS2 | This year: in "Where the tax goes", after the total tax. Next year: in "Details", once for the household, inside the first row of section 26, from the next-year call. Married filing separately: household amounts |
 | MS3 | Amounts are the ones the calculation used. Health FSA is `health_fsa_total`. The dependent care FSA (at most `PARAMS[year].fed.dcfsaLimit`) is kept only as far as its person's pay reaches after the 401(k): the reverse of the cutting order of section 3 check 7 |
 | MS4 | One small line under the table, always: "Counted: pay and investment income after all taxes, health FSA and dependent care FSA, less donations. Not counted: 401(k), HSA and health premiums." |
+
+## 26. "Details" as one bar: where the money goes
+
+Added 2026-12-28 (Details bar). The owner picked option C of three mocks ("go with option C") and dropped its notes ("remove the "good to know" section as it doesn't really provide any value"). Page only: no engine change, no new input or output key, nothing new sent, saved or exported. It replaces the layout of "Details" in 20.8.11 OS12, 20.8.12 A3 and PL1, 20.8.13 PP1, 20.8.14 TH1 and TH5, and 25 MS2; the amounts keep the rules of those sections. H is the next-year call's household values, X' its input.
+
+| # | Rule |
+|---|---|
+| DB1 | **Heading and bar.** "Where your $<`gross_income`> goes in <Y + 1>", then one bar with a piece for each row of DB2 above 0, in that order, as wide as its share. Rows below 0 (a refund larger than the tax) have no piece. Each piece is a button that opens its row and closes the others, with the row's name and amount as its label |
+| DB2 | **Rows**, each a fold showing its color, name, amount and share of `gross_income` to one decimal: (1) "Take-home and FSAs" ("Take-home" with no FSA): `take_home` + health FSA + dependent care FSA of section 25, before donations. (2) "Federal tax": `fed_total_tax`. (3) "State taxes" ("State and city taxes" with a New York City or Yonkers amount): `ny_tax` + `nyc_tax` + `yonkers_tax` + `nj_total_tax`. (4) "Paycheck taxes": `payroll_total`. (5) The amounts set aside, named by what there is ("401(k), health premiums and HSA"): what is left of `gross_income`. (1) always shows; the others when not 0. The five add up to `gross_income` exactly |
+| DB3 | **Inside a row.** (1) the table and small line of section 25. (2) per return, OS12 (a)'s federal lines from "Pay after deductions taken out before tax" to "Federal tax". (3) per return, each state or city tax of the plan or not 0; New Jersey reads "New Jersey tax, after the credit for New York tax" when `nj_coj_credit` is above 0, New York State likewise when `ny_resident_credit` is above 0. (4) Social Security and Medicare; disability, family leave and, with a New Jersey worker, unemployment. (5) 401(k): each person's amount, at most the pay; HSA: `hsa_total`; health premiums: the rest (with no premiums entered, the rest goes to the 401(k), or else the HSA). Married filing separately names each return above its lines in (2) and (3) |
+| DB4 | **"Your pay, line by line"**, a fold under the rows, its take-home per paycheck in view while closed. A switch "Each paycheck" / "Whole year" picks TH3's table or PP2's; "Each paycheck" first. With only one of the two there is no switch; with neither, no fold. Amounts taken out are shown with a minus. PP2's extra Medicare line stays |
+| DB5 | **Whole dollars per paycheck.** TH3 is worked out in cents as before and shown in whole dollars that add up: pay and take-home are rounded half up; each line between is rounded down, and the dollars left go to the largest cents first (the upper line on a tie) |
+| DB6 | **Partway through the year** (RY1) is the last fold: "Already partway through <Y + 1>?" with "optional", "in use" or "not finished" at the right |
+| DB7 | **Notes.** Gone: N1, N2's second sentence, TH5 (a) and (b), PP1's muted line, PL1's line, and the sentence that some <Y + 1> figures are not published. Kept, as plain lines above DB6 and only for the households they concern: N2's first sentence (why too much is taken out), N3 (the percent to enter with one decimal) and N4 (New York must get a copy of the form) |
+| DB8 | **Open and closed.** "Details" starts closed. Inside it row (1) starts open and the rest closed, on every load; kept while the page is open, never saved |
+| DB9 | **Height.** NP28's limits ("Details" and DB6's fold open) are 1,677 and 3,185 px at 1280 and 390 wide: measured 1,597 and 3,033 on 2026-12-28 (1,957 and 3,642 before this section), plus about 5% |
+
+**Page tests.** DBT1: the rows add up to `gross_income` and every inner table to its row, for each status and home, with investment income, a refund larger than the tax, pre-tax amounts above the pay, and all three set-aside amounts. DBT2: DB5's dollars add up and are within a dollar of the cents. DBT3: the notes of DB7. DBT4, headless Chrome: a piece opens its row, the switch, nothing outside the step at 1280, 390 and 360, light and dark.

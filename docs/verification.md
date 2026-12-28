@@ -400,3 +400,17 @@ State in the repo on 2026-12-28. Rules: `docs/spec.md` sections 24 and 25; choic
 | Not checked | outside tools (`tests/oracles/`): none was run for this credit. The rules are proposed regulations, which taxpayers may rely on until final ones are published. The 2027 Form 8525 is not published | |
 
 Run state on 2026-12-28: `node tests/vectors.test.js` 14,557 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 10,163 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 314 passed, 0 failed (310 before); `node tests/e2e.test.js` 183 passed, 0 failed.
+
+## Details bar (page only)
+
+State in the repo on 2026-12-28. Rules: `docs/spec.md` section 26; choices: `docs/decisions.md` Details bar. The engine and the reference are unchanged.
+
+| Check | Result | Source |
+|---|---|---|
+| Amounts | nine households (every status, New Jersey, New York, New York City and Yonkers homes, a refund larger than the tax, pre-tax amounts above the pay, investments): the rows add up to the whole income and every inner table to its row | `tests/ui.test.js` DBT1; one couple typed into the real page, `tests/e2e.test.js` "per person on a joint return" |
+| Whole dollars per paycheck | the exact cents still equal the recomputation of 20.8.14; the dollars shown add up and are within a dollar of the cents | `tests/ui.test.js` NP38, DBT2 |
+| Notes | the removed notes never show; N2 to N4 by their conditions | `tests/ui.test.js` NP27, DBT3 |
+| Use and layout | headless Chrome, light and dark, 1280, 390 and 360 with $1,250,000 pay: a piece opens its row and closes the others, the switch, nothing outside the step, amounts on one line | `tests/ui.test.js` NP37, NP40, DBT4 |
+| Bar colors | adjacent pieces tell apart with color blindness and have 3:1 contrast, light and dark; each row also has its name and amount | palette check run by hand on 2026-12-28 |
+
+Run state on 2026-12-28: `node tests/vectors.test.js` 14,557 passed, 0 failed, 3 documented disputes; `node tests/ui.test.js` 316 tests and `node tests/e2e.test.js` 183 tests, all passing (the last four after a change to the tests only, rerun by themselves).

@@ -1685,9 +1685,7 @@ function checkHsa(dom, input, eng, label) {
         // 20.8.12 A3: the notes in "Details" are N1 to N4 by their conditions; the texts of the removed notes are gone.
         const notes = await nxdNotes(), keys = notes.map(n => n[0]);
         assert.deepStrictEqual(keys, [...keys].sort(), 'notes in order');
-        const two = Object.keys(await nxdReadPayroll()).length === 2;   // two people in w4People
-        assert.strictEqual(keys.includes('N1'), two, 'N1 exactly with two people');
-        if (two) assert.deepStrictEqual(notes.find(n => n[0] === 'N1'), ['N1', 'Enter these in both of your payrolls: they are worked out together.']);
+        assert.ok(!keys.includes('N1'), 'N1 is gone (spec 26 DB7)');
         assert.deepStrictEqual(notes.filter(n => n[0] === 'N4'), sc.n4 ? [['N4', 'This form claims more than 14 allowances, so your employer must send a copy to New York State, which may ask you to show you are entitled to them.']] : [], 'N4 above 14 allowances');
         const stepText = await page.evalJs("document.getElementById('sec-w4').textContent.replace(/\\s+/g, ' ')");
         for (const t of sc.gone || []) assert.ok(!stepText.includes(t), 'removed text still shown: ' + t);
@@ -1995,10 +1993,10 @@ function checkHsa(dom, input, eng, label) {
       // The area, opened as a person would.
       await page.click('#nx-details > summary'); await page.settle();
       await page.click('#nx-rest > summary'); await page.settle();
-      assert.strictEqual(await page.evalJs("document.getElementById('nx-rest-sum').textContent"), 'Advanced: partway through 2027');
+      assert.strictEqual(await page.evalJs("document.querySelector('#nx-rest > summary').textContent"), 'Already partway through 2027?optional');
       await page.type('s0-nxy-left', '10'); await page.type('s0-nxy-fed', '10,400'); await page.type('s0-nxy-ny', '4,300');
       await page.blur(); await nxdWait(); await page.settle();
-      assert.strictEqual(await page.evalJs("document.getElementById('nx-rest-sum').textContent"), 'Advanced: partway through 2027 (in use)');
+      assert.strictEqual(await page.evalJs("document.querySelector('#nx-rest > summary').textContent"), 'Already partway through 2027?in use');
       // Nothing sent changes: X and X' (RY11, RY5).
       assert.deepStrictEqual(await page.pageInput(), sent, 'X unchanged');
       assert.deepStrictEqual((await nxdNow()).input, x, 'X\' unchanged');
@@ -2068,17 +2066,20 @@ function checkHsa(dom, input, eng, label) {
         return { heads: t ? [...t.querySelectorAll('thead th')].map(e => e.textContent) : null,
           rows: t ? Object.fromEntries([...t.querySelectorAll('tbody tr')].map(r => [r.getAttribute('data-nx-pp-row'), [...r.children].map(c => c.textContent)])) : null,
           cells: Object.fromEntries([...document.querySelectorAll('#nx-sum [data-nx-cell]')].map(e => [e.getAttribute('data-nx-cell'), e.textContent])),
-          line: !!document.querySelector('#nx-adds [data-nx-payroll]'), note: (document.querySelector('#nx-adds [data-nx-pp-note]') || {}).textContent }; })())`));
+          money: Object.fromEntries([...document.querySelectorAll('#nx-adds [data-nx-money]')].map(e => [e.getAttribute('data-nx-money'), e.textContent])) }; })())`));
       const v = call.values, x = nx.input, sx = ['_a', '_b'], I = Engine._internal;
       assert.deepStrictEqual(dom.heads, ['Amount', 'You', 'Spouse']);
+      const minus = n => money(n ? -n : 0);   // spec 26 DB4
       const want = { pay: ['Pay', money(140000), money(90000)] };
-      want.pretax = ['Taken out before tax', ...[0, 1].map(i => money(Math.round(x.spouses[i].salary) - v['fed_wages' + sx[i]]))];
-      want.ssmed = ['Social Security and Medicare', ...[0, 1].map(i => money(v['ss' + sx[i]] + v['medicare' + sx[i]]))];
+      want.pretax = ['Taken out before tax', ...[0, 1].map(i => minus(Math.round(x.spouses[i].salary) - v['fed_wages' + sx[i]]))];
+      want.ssmed = ['Social Security and Medicare', ...[0, 1].map(i => minus(v['ss' + sx[i]] + v['medicare' + sx[i]]))];
       const leave = i => ['ny_sdi', 'ny_pfl', 'nj_ui', 'nj_tdi', 'nj_fli'].reduce((a, k) => a + v[k + sx[i]], 0);
-      want.leave = ['Disability, family leave and unemployment', money(leave(0)), money(leave(1))];
+      want.leave = ['Disability, family leave and unemployment', minus(leave(0)), minus(leave(1))];
       for (const k of ['pay', 'pretax', 'ssmed', 'leave']) assert.deepStrictEqual(dom.rows[k], want[k], k);
-      assert.strictEqual(dom.line, false, 'the payroll line gives way to the table');
-      assert.strictEqual(dom.note, 'Income tax on a joint return is worked out for both of you together, so it has no amount per person.');
+      // Spec 26 DB2: the rows of the bar from the engine's values; they add up to the whole income.
+      const mine = v.take_home + v.health_fsa_total, asideAmt = 10000 + 5000 + 2600 + 2000;
+      assert.deepStrictEqual(dom.money, { mine: money(mine), fed: money(v.fed_total_tax), state: money(v.ny_tax + v.nj_total_tax), payroll: money(v.payroll_total), aside: money(asideAmt) });
+      assert.strictEqual(mine + v.total_tax + asideAmt, v.gross_income, 'the rows add up');
       // Income tax: each person's yearly amount from the section 19 functions at the listed entries (20.5.1), rounded to add up to the cell.
       const rhu = (a, b) => Math.floor((2 * a + b) / (2 * b)), c = d => Math.round((Number(d) || 0) * 100);
       const bases = i => { const s = x.spouses[i], P = s.nextYear.paychecks, g = rhu(c(s.salary), P), k4 = rhu(c(s.k401), P);
@@ -2093,7 +2094,7 @@ function checkHsa(dom, input, eng, label) {
       for (const k of ['fed', 'ny', 'nj']) {
         const K = Number(dom.cells['0.' + k + '.taken'].replace(/[$,]/g, '')) - (k === 'fed' ? v.fed_addl_medicare_withheld : 0), cents = [yearly(0, k), yearly(1, k)];
         assert.strictEqual(Math.floor((cents[0] + cents[1] + 50) / 100), K, k + ': the engine\'s own functions give the cell');
-        const row = dom.rows['tax-' + k], got = row.slice(1).map(s => Number(s.replace(/[$,]/g, '')));
+        const row = dom.rows['tax-' + k], got = row.slice(1).map(s => -Number(s.replace(/[$,]/g, '')) || 0);
         assert.strictEqual(row[0], names[k]);
         assert.strictEqual(got[0] + got[1], K, k + ': the two add up to the cell');
         [0, 1].forEach(i => assert.ok([Math.floor(cents[i] / 100), Math.ceil(cents[i] / 100)].includes(got[i]), k + ' person ' + i + ': ' + got[i] + ' from ' + cents[i]));
@@ -2102,18 +2103,23 @@ function checkHsa(dom, input, eng, label) {
         for (const W of [1280, 390]) {
           await page.call('Emulation.setDeviceMetricsOverride', { width: W, height: 900, deviceScaleFactor: 1, mobile: W < 768 });
           await page.settle();
-          const m = await nxdLayout(W, '#nx-adds table.nx-pp td, #nx-adds table.nx-pp tbody th, #nx-adds table.nx-tk td, #nx-adds table.nx-tk th');
-          assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px: ${JSON.stringify(m)}`);
+          // Spec 26 DB4: the fold opened once, then each side of the switch.
+          if (!(await nxdInView('nx-m-pay')) || !(await page.evalJs("document.getElementById('nx-m-pay').open"))) await page.click('#nx-m-pay > summary');
+          for (const [view, table] of [['c', 'nx-tk'], ['y', 'nx-pp']]) {
+            await page.click(`[data-nx-view="${view}"]`); await page.settle();
+            const m = await nxdLayout(W, `#nx-adds table.${table} td, #nx-adds table.${table} tbody th, #nx-adds .nx-mrow > summary`);
+            assert.ok(m.W === W && m.sw <= W && !m.bad.length && !m.cut.length, `${W}px ${view}: ${JSON.stringify(m)}`);
+          }
         }
       } finally { await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); }
       // docs/spec.md 20.8.14: the take-home table, each line recomputed here from X', PARAMS[2027] and the section 19 functions (TH3).
       const tk = JSON.parse(await page.evalJs(`JSON.stringify((() => { const t = document.querySelector('#nx-adds table.nx-tk');
         return t ? { heads: [...t.querySelectorAll('thead th')].map(e => e.textContent),
           rows: Object.fromEntries([...t.querySelectorAll('tbody tr')].map(r => [r.getAttribute('data-nx-tk-row'), [...r.children].map(c => c.textContent)])),
-          later: (document.querySelector('#nx-adds [data-nx-tk-later]') || {}).textContent, after: (document.getElementById('nx-tk-after') || {}).textContent } : null; })())`));
+          cents: Object.fromEntries([...t.querySelectorAll('tbody tr')].map(r => [r.getAttribute('data-nx-tk-row'), [...r.querySelectorAll('td')].map(c => Number(c.getAttribute('data-cents')))])) } : null; })())`));
       assert.ok(tk, 'the take-home table shows');
       assert.deepStrictEqual(tk.heads, ['Each paycheck', 'You', 'Spouse']);
-      const PR = Engine.PARAMS[2027].payroll, R6 = (a, rate) => rhu(a * Math.round(rate * 1e6), 1e6), cents2 = n => '$' + (n / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      const PR = Engine.PARAMS[2027].payroll, R6 = (a, rate) => rhu(a * Math.round(rate * 1e6), 1e6);
       const per = i => { const s = x.spouses[i], P = s.nextYear.paychecks, b = bases(i), g = rhu(c(s.salary), P), pre = g - b.wFed, w = g - b.cafe;
         const ssmed = R6(Math.min(w, PR.ssBase * 100), PR.ssRate) + R6(w, PR.medicareRate);
         const leave = i === 0 ? Math.min(R6(g, PR.nyDblRate), rhu(c(PR.nyDblAnnualMax), 26)) + Math.min(R6(g, PR.nyPflRate), c(PR.nyPflMax))
@@ -2123,13 +2129,17 @@ function checkHsa(dom, input, eng, label) {
         return { pay: g, pretax: pre, ssmed, leave, tax, take: g - pre - ssmed - leave - tax }; };
       const tw = [per(0), per(1)];
       const tlabels = { pay: 'Pay', pretax: 'Taken out before tax', ssmed: 'Social Security and Medicare', leave: 'Disability, family leave and unemployment', tax: 'Income tax', take: 'Take-home pay' };
-      for (const k of Object.keys(tlabels)) assert.deepStrictEqual(tk.rows[k], [tlabels[k], cents2(tw[0][k]), cents2(tw[1][k])], 'take-home ' + k);
-      assert.strictEqual(tk.later, 'Later paychecks in 2027 change for you once a yearly maximum is reached.', 'TH5 (a): paid family leave reaches its maximum for the $140,000 New York job');
-      assert.strictEqual(tk.after, 'Amounts your employer takes out after tax, such as Roth contributions or insurance paid after tax, are not counted.');
-      // Single: the line as before, no table.
+      for (const k of Object.keys(tlabels)) { assert.deepStrictEqual(tk.cents[k], [tw[0][k], tw[1][k]], 'take-home ' + k); assert.strictEqual(tk.rows[k][0], tlabels[k]); }
+      // Spec 26 DB5: the dollars shown add up, pay and take-home rounded.
+      const shownD = k => tk.rows[k].slice(1).map(s => Number(s.replace(/[$,]/g, '')));
+      for (const i of [0, 1]) {
+        assert.strictEqual(Object.keys(tlabels).filter(k => k !== 'take').reduce((a, k) => a + shownD(k)[i], 0), shownD('take')[i], 'the dollars add up');
+        for (const k of ['pay', 'take']) assert.strictEqual(shownD(k)[i], Math.floor((tw[i][k] + 50) / 100), k);
+      }
+      // Single: no yearly table and no switch; the contributions are a line of "Paycheck taxes" (spec 26 DB3).
       await page.click('#fs-single'); await page.settle(); await nxdWait(); await page.settle();
-      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([!!document.querySelector('#nx-adds table.nx-pp'), (document.querySelector('#nx-adds [data-nx-payroll]') || {}).textContent || null])")),
-        [false, 'Also taken out of pay for disability and family leave: ' + money((await nxdNow()).values[0].ny_sdi_a + (await nxdNow()).values[0].ny_pfl_a)], 'single: the line, no table');
+      assert.deepStrictEqual(JSON.parse(await page.evalJs("JSON.stringify([!!document.querySelector('#nx-adds table.nx-pp, #nx-adds [data-nx-view]'), document.querySelector('#nx-m-payroll tbody tr:nth-child(2)').textContent])")),
+        [false, 'Disability and family leave' + money((await nxdNow()).values[0].ny_sdi_a + (await nxdNow()).values[0].ny_pfl_a)], 'single: the line, no table');
       assert.deepStrictEqual(page.problems.slice(before), [], 'console errors or exceptions');
     });
 
@@ -2733,7 +2743,7 @@ function checkHsa(dom, input, eng, label) {
       assert.ok((await planOpen()).includes('nx-details'), 'Details opened');
       await page.load({ keep: true });
       assert.deepStrictEqual(await savedOpenState(), want, 'states after reload');
-      assert.deepStrictEqual(await planOpen(), [], 'Details and its folds start closed after a reload (OS12)');
+      assert.deepStrictEqual(await planOpen(), await page.evalJs("!!document.getElementById('nx-m-mine')") ? ['nx-m-mine'] : [], 'Details starts closed after a reload, inside it only the first row open (OS12, spec 26 DB8)');
       await page.clearViaMenu();
       await page.settle();
       const after = await savedOpenState();
@@ -2947,22 +2957,22 @@ function checkHsa(dom, input, eng, label) {
         assert.ok(text.includes('What this does not cover'), 'page rendered');
         assert.ok(!/provisional/i.test(text), `${year}: provisional text on the page: ` + text.slice(Math.max(0, text.search(/provisional/i) - 160), text.search(/provisional/i) + 40));
         assert.strictEqual(await page.evalJs("document.getElementById('nx-title').textContent"), 'Plan for ' + (year + 1), `${year}: the heading alone`);
-        // 20.8.12 Part A: the "Not yet published" list left with "Advanced"; the muted sentence (b) of "Details" (OS4) stays.
+        // 20.8.12 Part A: the "Not yet published" list left with "Advanced"; the muted sentence (b) of "Details" went with spec 26.
         assert.ok(!text.includes('Not yet published'), `${year}: no "Not yet published" list`);
         const items = Engine.PARAMS[year + 1].provisionalItems || [];
-        assert.strictEqual(await page.evalJs("(document.getElementById('nx-provisional-line') || {}).textContent || null"),
-          items.length ? 'Some ' + (year + 1) + ' figures are not published yet; the page uses the ' + year + ' ones for those.' : null, `${year}: the line in "Details"`);
+        assert.ok(!text.includes('not published yet'), `${year}: no line in "Details" either (spec 26 DB7)`);
         assert.strictEqual(year === 2026, items.length > 0, `${year}: only the plan for 2027 has provisional items`);
       }
     });
 
     console.log('Saved state');
-    await test('default view: every results section starts collapsed', async () => {
+    await test('default view: every results section starts collapsed, but for the first row inside the closed "Details"', async () => {
       await page.load();
       const dom = await page.read();
-      assert.deepStrictEqual(dom.defaultOpen, []);
+      assert.deepStrictEqual(dom.defaultOpen, ['nx-m-mine'], 'only the first row inside the closed "Details" (spec 26 DB8)');
+      assert.strictEqual(await page.evalJs("document.getElementById('nx-details').open"), false);
       const open = JSON.parse(await page.evalJs("JSON.stringify([...document.querySelectorAll('#inputs details[open]')].map(d => d.id))"));
-      assert.deepStrictEqual(open, ['sec-about', 'sec-jobs', 'sec-deps', 'sec-donations'], 'input sections open on first visit');
+      assert.deepStrictEqual(open, ['sec-about', 'sec-jobs', 'sec-deps', 'sec-donations', 'nx-m-mine'], 'input sections open on first visit');
     });
 
     await test('reload restores every field, count, open section and result exactly', async () => {
@@ -2979,8 +2989,9 @@ function checkHsa(dom, input, eng, label) {
       const after = { form: await page.formState(), dom: await page.read(), input: await page.pageInput() };
       assert.deepStrictEqual(after.input, before.input, 'engine input after reload');
       // 20.8.11 OS12: the plan step's "Details" and the folds inside it are never saved and start closed on every load.
-      const PLAN_FOLDS = ['nx-details', 'nx-rest'];
-      assert.deepStrictEqual(after.form.open.filter(k => PLAN_FOLDS.includes(k)), [], 'plan folds closed after reload');
+      const PLAN_FOLDS = ['nx-details', 'nx-rest', 'nx-m-pay', 'nx-m-mine', 'nx-m-fed', 'nx-m-state', 'nx-m-payroll', 'nx-m-aside'];
+      assert.deepStrictEqual(after.form.open.filter(k => PLAN_FOLDS.includes(k) && k !== 'nx-m-mine'), [], 'plan folds closed after reload');
+      after.form.open = after.form.open.filter(k => !PLAN_FOLDS.includes(k));   // the first row is open on every load (spec 26 DB8)
       before.form.open = before.form.open.filter(k => !PLAN_FOLDS.includes(k));
       assert.deepStrictEqual(after.form, before.form, 'fields, year and open sections after reload');
       assert.deepStrictEqual(after.dom.keys, before.dom.keys, 'results after reload');
@@ -3140,14 +3151,16 @@ function checkHsa(dom, input, eng, label) {
         await page.fill({ year: clear, f: fc });
         await page.click('#tab-family');
         await page.settle();
-        const tabBefore = (await tabState()).selected, openBefore = (await page.formState()).open;
+        // The bar of spec 26 is there only while there is a plan, so its rows go with Clear.
+        const openNow = async () => (await page.formState()).open.filter(k => !/^nx-m-/.test(k));
+        const tabBefore = (await tabState()).selected, openBefore = await openNow();
         await page.clearViaMenu();
         await page.settle();
         assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: clear, f: {} }), `${clear} emptied`);
         const store = JSON.parse(await saved());
         assert.deepStrictEqual([Object.keys(store.years), store.year, store.tab], [[String(keep)], clear, 'family'], 'storage after Clear');
         assert.strictEqual(store.years[keep]['s0-salary'], '88,000');
-        assert.deepStrictEqual([(await tabState()).selected, (await page.formState()).open], [tabBefore, openBefore], 'tab and open sections kept');
+        assert.deepStrictEqual([(await tabState()).selected, await openNow()], [tabBefore, openBefore], 'tab and open sections kept');
         await page.load({ keep: true });
         assert.deepStrictEqual(await page.pageInput(), intendedInput({ year: clear, f: {} }), `${clear} stays empty after reload`);
         await page.chooseYear(keep);
