@@ -41,6 +41,8 @@ How to read the rules:
 25. Money to spend (a page total: take-home pay plus the health FSA and dependent care FSA, less donations)
 26. Where the money goes: three sections under the payroll list (the layout of what was the plan's "Details", page only)
 27. Your giving (donations and scholarship gifts as a share of the after-tax income, page only)
+28. Next year's investment income (page only)
+29. Next year's children, dependents and childcare (page only)
 
 ## 1. Scope and what is not covered
 
@@ -4717,3 +4719,32 @@ Added 2026-12-28. The owner: "what percentage-wise am I giving to donations afte
 | GV4 | No section when nothing is given, or when the after-tax income is not above 0 |
 
 **Page tests.** GVT1: every row and the share against a direct engine call, for joint, separate and single, with and without a 401(k); no section with nothing given.
+
+## 28. Next year's investment income
+
+Added 2026-12-28. The owner: "Can we add the investment income boxes to the next year rather than guessing from the previous year?" Page only; it extends 20.8.9 and 20.3 rule I9. Before, 18.4 I5 copied the five amounts unseen.
+
+| # | Rule |
+|---|---|
+| IV1 | Five household amounts more in 20.8.9, under the small heading "Investment income in <Y + 1>" at the end of the household group: "Interest", "Dividends", "Qualified dividends", "Short-term profits", "Long-term profits". Shown whenever Donations is |
+| IV2 | Default D: this year's entry (`interest`, `ordDividends`, `qualDividends`, `stGains`, `ltGains`). No limit. Tag, saving and an emptied box as OS3 and OS3a. V replaces the copy in X' (I9). Filing separately, this year's `investmentShareA` splits them |
+| IV3 | "Qualified dividends" is part of the dividends, so D and V are held to the V of "Dividends". The box shows no max. Its tag compares with this year's entry, so it changes when lower dividends pull it down. A typed amount above: "More than your dividends, so $X is used." |
+| IV4 | This year's input and result never change |
+| IV6 | **Height.** The rows make the step taller. Limits (measured on 2026-12-28 plus about 5%), 1280 and 390 px wide: with section 29's rows too: OS17 step 1,274 and 2,590 (1,217 and 2,455), big answer 582 and 1,313 (558 and 1,238); NP28 2,092 and 3,764 (1,996 and 3,573). They replace DB9's |
+| IV5 | Saved per year and exported as `nextYear.interest`, `nextYear.ordDividends`, `nextYear.qualDividends`, `nextYear.stGains`, `nextYear.ltGains`, only while different from D. Format stays 1 |
+
+**Page tests.** IVT1: untouched, X' as before; each typed amount in X' and in the result, this year unchanged; the qualified part held to the dividends; separate, single; saved, exported and read back.
+
+## 29. Next year's children, dependents and childcare
+
+Added 2026-12-28. The owner: "For children and dependents, can we ask a minimal amount of questions in terms of the changes and in terms of childcare costs let's add one input box. Everything else seems like it either won't change or marginally affects the taxes, so let's skip." Page only; it extends 20.3 rule I9. Before, 18.4 I5 copied the dependents with this year's ages. Still copied unseen: filing status, home, jobs' states, property tax, mortgage interest, HSA coverage, the 55-or-older box and the shares of filing separately.
+
+| # | Rule |
+|---|---|
+| KD1 | Heading "Children and dependents in <Y + 1>", between the scholarship note and section 28, hidden when nothing under it shows. First "Childcare, a year": an amount of 20.8.9 with `childcare` as default, no limit; shown with Donations when this year's is above 0, something is typed, a dependent is under `PARAMS[Y + 1].fed.care.childAgeLimit`, or a new baby is counted |
+| KD2 | Then one question, "Any of these in <Y + 1>?" (the owner: "can we consolidate those questions"), with a button per change: "New baby"; "A child turns 4" (New York homes) or "A child turns 6" (New Jersey home); "A child turns 13"; "A child turns 17"; "No longer a dependent". A tap counts one more, up to n, then none again; n is the dependents it can count: the page's group before that age; for the last, everyone 17 or older; 3 for babies. Counted 1 with n above 1: the name and "(1 of <n>)"; above 1: "2 turn 17", "2 new babies". **A button shows only when it matters**: `total_tax` of X' with its count 0 differs by $100 or more from that with its count n (1 for babies), the other counts as they are; or it is counted already. So "A child turns 13" shows only with childcare that counts, and none shows where income leaves no credit |
+| KD3 | Applied to X' oldest first, so nobody moves twice: no longer dependents (students 22 or 23, then 17 or 18 not in college, then college 17 to 21, then other dependents) leave; the others take the age of the page's next group (17, 14, 9, or 4), not a student, keeping `claimedBy`; babies are added at the end at the "Under 6" age, with no `claimedBy` (section 2's default claimant). Form W-4 Step 3 and the state form entries follow, as they are built from X' |
+| KD4 | A saved or imported count above n: n is used, and the entry is kept. The counts are hidden inputs; anything but a whole number is 0. The question is hidden when it has no button. While typing waits (OS10) nothing is worked out: the buttons stay as they were until the pause ends |
+| KD5 | Saved per year and exported as `nextYear.childcare` and `nextYear.family.turning4`, `.turning6`, `.turning13`, `.turning17`, `.noLongerDependents`, `.newBabies`. Format stays 1. This year's input and result never change |
+
+**Page tests.** KDT1: which questions show, by home, childcare and income; every answer together, joint and separate, against a direct engine call; a child turning 17 costs $1,800 of 2027 federal credit; the taps, the limits, save and read back.

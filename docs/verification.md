@@ -434,3 +434,15 @@ State in the repo on 2026-12-28. Rules: `docs/spec.md` 26 DB10 and DB11, 27 GV5.
 | Icons and arrows | at the left and right edges at 1280, 390 and 360, light and dark | `tests/ui.test.js` NP37 |
 
 Run state on 2026-12-28: `node tests/ui.test.js` 318 passed, 0 failed; `node tests/e2e.test.js` 183 passed, 0 failed (two spacing rules added after, with the layout tests rerun).
+
+## Next year's investment income, children and childcare (page only)
+
+State in the repo on 2026-12-28. Rules: `docs/spec.md` sections 28 and 29. The engine and the reference are unchanged.
+
+| Check | Result | Source |
+|---|---|---|
+| Investment income | untouched, the next-year input as before; each amount's tax equals a direct engine call; the qualified part held to the dividends; joint, separate and single | `tests/ui.test.js` IVT1 |
+| Family changes and childcare | which buttons show, by home, childcare and income, against the engine's tax both ways with the $100 floor; every change together, joint and separate, against a direct engine call; a child turning 17 costs $1,800 of federal credit; nothing worked out while typing | `tests/ui.test.js` KDT1, NP13 |
+| Old files | every export fixture gives the same bytes, inputs and results | `tests/ui.test.js` fixture tests |
+
+Run state on 2026-12-28: `node tests/ui.test.js` 320 passed, 0 failed; `node tests/e2e.test.js` 183 passed, 0 failed.

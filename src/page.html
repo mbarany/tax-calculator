@@ -446,6 +446,10 @@
   .nx-row .nx-l i { font-style: normal; color: var(--muted); }
   .nx-note { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
   .nx-grp { grid-column: 1 / -1; margin: 5px 0 0; font-size: 0.85rem; font-weight: 650; }
+  .nx-ask1 { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; margin-top: 4px; font-size: 0.9rem; }
+  .nx-pick { padding: 3px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 0.82rem; cursor: pointer; }
+  .nx-pick[aria-pressed=true] { border-color: var(--accent); background: var(--band-bg); font-weight: 650; }
+  .nx-pick[hidden], .nx-ask1[hidden] { display: none; }
   .nx-row-msg, .nx-over { grid-column: 1 / -1; margin: 0; }
   .nx-row-msg:not(:has(.msg)) { display: none; }
   .nx-over { color: var(--warn); font-size: 0.82rem; }
@@ -803,8 +807,19 @@
   // and this year's tax for that person ('flat-wh'), inside a closed fold in the person's forms.
   var NX_FLAT_IDS = ['s0-nx-flat', 's1-nx-flat'];
   CHECK_IDS = CHECK_IDS.concat(NX_FLAT_IDS);
-  var W4_TEXT_IDS = W4_WHOLE_IDS.concat(['w4-share'], NX_TEXT_IDS, NXY_LEFT_IDS);
-  var W4_IDS = W4_FREQ_IDS.concat(W4_WHOLE_IDS, W4_MONEY_IDS, ['w4-share'], NX_IDS, NX_FLAT_IDS, NXY_LEFT_IDS, NXY_MONEY_IDS);
+  // Spec 29: what changes in the family next year, each a count. from: the page's group ages it takes from, in order (DEP_GROUPS);
+  // to: the group age they move to (null: they leave); ny: asked only at a New York (true) or New Jersey (false) home.
+  // In the order they are applied, oldest first, so nobody moves twice.
+  var NXK_KINDS = [
+    { id: 'nxk-gone', one: 'No longer a dependent', some: 'no longer dependents', from: [22, 17, 20, 30], to: null },
+    { id: 'nxk-17', one: 'A child turns 17', some: 'turn 17', from: [14], to: 17 },
+    { id: 'nxk-13', one: 'A child turns 13', some: 'turn 13', from: [9], to: 14 },
+    { id: 'nxk-6', one: 'A child turns 6', some: 'turn 6', from: [3], to: 9, ny: false },
+    { id: 'nxk-4', one: 'A child turns 4', some: 'turn 4', from: [3], to: 4, ny: true },
+    { id: 'nxk-baby', one: 'New baby', some: 'new babies', from: null, to: 3 }
+  ], NXK_IDS = NXK_KINDS.map(function (k) { return k.id; }), NXK_MAX_BABIES = 3, NXK_MIN_TAX = 100;
+  var W4_TEXT_IDS = W4_WHOLE_IDS.concat(['w4-share'], NX_TEXT_IDS, NXY_LEFT_IDS, NXK_IDS);
+  var W4_IDS = W4_FREQ_IDS.concat(W4_WHOLE_IDS, W4_MONEY_IDS, ['w4-share'], NX_IDS, NX_FLAT_IDS, NXY_LEFT_IDS, NXY_MONEY_IDS, NXK_IDS);
   // Plan for next year, the amounts besides pay (spec 20.8.9): donations under Question 1, then the four pre-tax amounts in the fold
   // "Other amounts that change in <Y + 1>". A box holds the <Y + 1> amount only when it differs from its default (this year's entry).
   var NXA_KINDS = [
@@ -813,7 +828,14 @@
     { key: 'k401', person: true, title: '401(k) contributions in ' },
     { key: 'hfsa', person: true, title: 'Health FSA in ' },
     { key: 'dcfsa', person: false, title: 'Dependent care FSA in ' },
-    { key: 'hsa', person: true, title: 'HSA from paycheck in ' }
+    { key: 'hsa', person: true, title: 'HSA from paycheck in ' },
+    // spec 28: the household's investment income; input: the engine's key.
+    { key: 'int', person: false, title: 'Interest in ', input: 'interest' },
+    { key: 'odiv', person: false, title: 'Dividends in ', input: 'ordDividends' },
+    { key: 'qdiv', person: false, title: 'Qualified dividends in ', input: 'qualDividends' },
+    { key: 'stg', person: false, title: 'Short-term profits from sales in ', input: 'stGains' },
+    { key: 'ltg', person: false, title: 'Long-term profits from sales in ', input: 'ltGains' },
+    { key: 'care', person: false, title: 'Childcare in ', input: 'childcare' }   // spec 29
   ];
   var NXA_BY_KEY = {}, NXA_IDS = [];
   NXA_KINDS.forEach(function (k) { NXA_BY_KEY[k.key] = k; (k.person ? [0, 1] : [null]).forEach(function (i) { NXA_IDS.push(nxaId(k.key, i)); }); });
@@ -1182,6 +1204,20 @@
       (kind === 'whole' || kind === 'plain' ? '<span></span><span class="nx-note"></span>' : '<span class="nx-chg" id="' + id + '-tag"></span><span class="nx-note" id="' + id + '-note"></span>' +
         '<p class="nx-over" id="' + id + '-over" hidden></p>') + '<div class="nx-row-msg">' + fieldMsg(id) + '</div></div>';
   }
+  // Spec 29 KD2: one question with a button per change that matters; the counts are in hidden inputs.
+  function nxkHtml() {
+    return '<div class="nx-ask1" id="nxk-row" role="group" aria-labelledby="nxk-q" hidden><span id="nxk-q"></span>' + NXK_KINDS.slice().reverse().map(function (k) {
+      return '<button type="button" class="nx-pick" id="' + k.id + '-b" data-nxk="' + k.id + '" aria-pressed="false" hidden></button><input type="hidden" id="' + k.id + '" value="">';
+    }).join('') + '</div>';
+  }
+  // A tap counts one more, up to how many it can be, then none again.
+  function nxkTap(id) {
+    var c = nxkCounts(gatherInput())[id];
+    if (!c || !(c.max > 0)) return;
+    setField(id, c.value >= c.max ? '' : String(c.value + 1));
+    recalc();
+    saveState();
+  }
   function nxPersonColHtml(i) {
     var p = 's' + i + '-nx-', who = i === 0 ? 'You' : 'Your spouse';
     return '<div class="nx-col" id="' + p + 'col"><h3 class="nx-name nx-bar" id="' + p + 'name">' + nxWho(i) + '</h3><div class="nx-rows">' +
@@ -1270,7 +1306,12 @@
         '<div class="nx-both" id="nx-both"><h3 class="nx-name nx-bar" id="nx-both-name">Both of you</h3><div class="nx-rows">' +
         nxRowHtml(nxaId('don', null), 'Donations', 'a year', '') + nxRowHtml(nxaId('dcfsa', null), 'Dependent care FSA', 'a year', '') +
         nxRowHtml(nxaId('sgo', 0), 'Your scholarship gift', 'a year', '') + nxRowHtml(nxaId('sgo', 1), 'Spouse\'s scholarship gift', 'a year', '') +
-        '</div><p class="nx-fine" id="nx-sgo-note" hidden></p></div>' +
+        '</div><p class="nx-fine" id="nx-sgo-note" hidden></p><h4 class="nx-grp" id="nx-fam-grp" hidden></h4><div class="nx-rows">' +
+        nxRowHtml(nxaId('care', null), 'Childcare', 'a year', '') +
+        '</div>' + nxkHtml() + '<h4 class="nx-grp" id="nx-inv-grp"></h4><div class="nx-rows">' +
+        nxRowHtml(nxaId('int', null), 'Interest', 'a year', '') + nxRowHtml(nxaId('odiv', null), 'Dividends', 'a year', '') +
+        nxRowHtml(nxaId('qdiv', null), 'Qualified dividends', 'part of dividends', '') + nxRowHtml(nxaId('stg', null), 'Short-term profits', 'a year', '', null, 'from sales of things held one year or less') +
+        nxRowHtml(nxaId('ltg', null), 'Long-term profits', 'a year', '', null, 'from sales of things held over one year') + '</div></div>' +
         '<select id="nx-mode" hidden aria-hidden="true" tabindex="-1"><option value="">saved</option><option value="auto">auto</option><option value="new">new</option>' +
         '<option value="current">current</option></select></div>' +
       w4KeptHtml() +
@@ -1624,6 +1665,7 @@
   // Whether one helper box is on screen now; hidden boxes keep their entries but are never sent or checked.
   function w4FieldShown(input, id) {
     if (id === 'w4-share') return false;   // 20.8.12 AR3: kept, never shown
+    if (NXK_IDS.indexOf(id) >= 0) return nxkList(input).some(function (q) { return q.id === id && q.on; });
     var y = /^s([01])-nxy-(\w+)$/.exec(id);
     if (y) return nxyShown(input, Number(y[1]), y[2]);
     var n = /^s([01])-nx-(.+)$/.exec(id);
@@ -1731,7 +1773,58 @@
     (isOnePerson(X) ? [0] : [0, 1]).forEach(function (i) { x.spouses[i].nextYear = nxPersonInput(X, i); });       // I8
     nxaList(X).forEach(function (s) { if (s.on) nxaSet(x, s); });                                                  // I9
     w4People(X).forEach(function (i) { var h = nxHpp(X, i); if (h.c !== null && h.P) x.spouses[i].healthPremiums = h.V / 100; });   // I9, OS3b
+    var kids = nxkCounts(X);
+    if (NXK_IDS.some(function (id) { return kids[id].value > 0; })) nxkApply(x, kids, null, 0);   // 29 KD3
     return x;
+  }
+  // Spec 29: per question how many it can be (max) and the count used.
+  function nxkCounts(X) {
+    var out = {}, ny = isNyHome(X), any = !!w4NextParams(X) && w4People(X).length > 0;
+    NXK_KINDS.forEach(function (k) {
+      var max = !any || (k.ny !== undefined && k.ny !== ny) ? 0 : !k.from ? NXK_MAX_BABIES
+        : (X.dependents || []).filter(function (d) { return k.from.indexOf(d.age) >= 0; }).length;
+      out[k.id] = { max: max, value: Math.min(w4Whole(val(k.id)) || 0, max) };
+    });
+    return out;
+  }
+  // Moves the counted dependents of x to next year's age group; only, n: that question's count in place of the one typed.
+  function nxkApply(x, counts, only, n) {
+    var deps = x.dependents = x.dependents || [];
+    NXK_KINDS.forEach(function (k) {
+      var left = k.id === only ? n : counts[k.id].value;
+      if (!k.from) { for (; left > 0; left--) deps.push({ age: k.to, student: false }); return; }
+      k.from.forEach(function (age) {
+        for (var d = 0; d < deps.length && left > 0; d++) {
+          if (deps[d].age !== age) continue;
+          left--;
+          if (k.to === null) deps.splice(d--, 1); else { deps[d].age = k.to; deps[d].student = false; }
+        }
+      });
+    });
+    return x;
+  }
+  // 29 KD2: a question shows only when its answer changes the tax by $100 or more: next year's tax with none against with everyone it can count.
+  var nxkMemo = { key: null, list: null };
+  function nxkList(X) {
+    var counts = nxkCounts(X), base = w4NextInput(X), E = root.TaxEngine;
+    if (!base) return NXK_KINDS.map(function (k) { return { id: k.id, on: false, max: 0, value: 0 }; });
+    base.dependents = JSON.parse(JSON.stringify(X.dependents || []));
+    base.spouses.forEach(function (s) { delete s.nextYear; });
+    var key = JSON.stringify([base, counts]);
+    if (nxkMemo.key === key) return nxkMemo.list;
+    // OS10: no calculation while typing; the buttons stay as they were until the pause ends.
+    if (nxDeferred) return NXK_KINDS.map(function (k, n) {
+      var c = counts[k.id];
+      return { id: k.id, on: c.value > 0 || (c.max > 0 && !!nxkMemo.list && nxkMemo.list[n].on), max: c.max, value: c.value, from: k.from };
+    });
+    var tax = function (id, n) { return E.computeTaxes(nxkApply(JSON.parse(JSON.stringify(base)), counts, id, n)).values.total_tax; };
+    var list = NXK_KINDS.map(function (k) {
+      var c = counts[k.id], on = c.value > 0;
+      if (!on && c.max > 0) { try { on = Math.abs(tax(k.id, 0) - tax(k.id, k.from ? c.max : 1)) >= NXK_MIN_TAX; } catch (e) { on = false; } }
+      return { id: k.id, on: on, max: c.max, value: c.value, from: k.from };
+    });
+    nxkMemo = { key: key, list: list };
+    return list;
   }
   var NXA_SPOUSE_KEY = { k401: 'k401', hfsa: 'healthFsa', hsa: 'hsa', sgo: 'scholarshipGift' };
   // Spec 20.8.9: one amount for the plan year. on: shown and sent; cur: this year's as X sends it; max: the <Y + 1> limit from
@@ -1743,6 +1836,11 @@
     var P1 = w4NextParams(X), people = w4People(X), s = i === null ? null : X.spouses[i], cur, max = null, on;
     var dcOwner = isOnePerson(X) ? 0 : X.dcfsa && X.dcfsa.spouse === 1 ? 1 : 0;
     if (key === 'don') { cur = num(X.donations); on = !!P1 && people.length > 0; }
+    // 28 IV2, IV3: this year's amounts; the qualified part is held to next year's dividends.
+    else if (NXA_BY_KEY[key].input) { cur = num(X[NXA_BY_KEY[key].input]); on = !!P1 && people.length > 0; if (key === 'qdiv') max = nxaState(X, 'odiv', null).value;
+      // 29 KD1: childcare only with someone it can count for, or an amount.
+      if (key === 'care') on = on && (cur > 0 || nxBoxRaw(nxaId(key, i)) !== '' || nxkCounts(X)['nxk-baby'].value > 0 || (X.dependents || []).some(function (d) { return d.age < P1.fed.care.childAgeLimit; }));
+    }
     // 24.7 SP1: shown with donations from the first year the credit exists, also for a spouse who does not work.
     else if (key === 'sgo') {
       cur = 0; max = P1 ? P1.fed.scholarshipCreditMax : null;
@@ -1770,6 +1868,7 @@
   function nxaList(X) { return NXA_IDS.map(function (id) { var a = nxaOf(id); return nxaState(X, a.key, a.i); }); }
   function nxaSet(x, s) {
     if (s.key === 'don') x.donations = s.value;
+    else if (NXA_BY_KEY[s.key].input) x[NXA_BY_KEY[s.key].input] = s.value;
     else if (s.key === 'dcfsa') {
       if (!s.ownerIn && s.typed === null) return;   // OS3d (2): untouched, this year's FSA stays as X sends it
       x.dcfsa = x.dcfsa || { spouse: 0 }; x.dcfsa.amount = s.value;
@@ -2284,6 +2383,8 @@
     if (bothName) bothName.hidden = people.length < 2;
     syncNxaFields(input, Y, Y1);
     syncSgoNote(input);
+    setText('nx-inv-grp', 'Investment income in ' + Y1);
+    syncFamily(input, Y1);
     if (both) both.hidden = !on;
   }
   // OS3b: the 401(k), health FSA, HSA, donations and dependent care FSA boxes, each from nxaState.
@@ -2292,15 +2393,31 @@
       var row = $(s.id + '-row');
       if (row) row.hidden = !s.on;
       if (!s.on) return;
-      var D = Math.round(s.def * 100);
+      var D = Math.round((s.key === 'qdiv' ? s.cur : s.def) * 100);   // 28 IV3: lowered with the dividends, the tag says so
       nxShowDefault(s.id, formatMoneyInput(s.def));
       nxSetTag(s.id, D, Math.round(s.value * 100), Y);
       if (s.key === 'sgo' && !(s.value > 0)) setText(s.id + '-tag', '');
-      setText(s.id + '-note', s.max === null ? '' : 'max ' + fmtMoney(s.max));
+      setText(s.id + '-note', s.max === null || s.key === 'qdiv' ? '' : 'max ' + fmtMoney(s.max));
       var over = nxaOver(s, Y1), overEl = $(s.id + '-over');
       setText(s.id + '-over', over);
       if (overEl) overEl.hidden = !over;
     });
+  }
+  // Spec 29: the questions that matter for this family.
+  function syncFamily(input, Y1) {
+    var care = nxaState(input, 'care', null).on, any = false, grp = $('nx-fam-grp'), box = $('nxk-row');
+    nxkList(input).forEach(function (q) {
+      var b = $(q.id + '-b'), k = NXK_KINDS[NXK_IDS.indexOf(q.id)];
+      any = any || q.on;
+      if (!b) return;
+      b.hidden = !q.on;
+      b.setAttribute('aria-pressed', String(q.value > 0));
+      setText(q.id + '-b', q.value > 1 ? q.value + ' ' + k.some : q.value === 1 && q.from && q.max > 1 ? k.one + ' (1 of ' + q.max + ')' : k.one);
+    });
+    if (box) box.hidden = !any;
+    setText('nxk-q', 'Any of these in ' + Y1 + '?');
+    setText('nx-fam-grp', 'Children and dependents in ' + Y1);
+    if (grp) grp.hidden = !any && !care;
   }
   // 24.7 SP2: what makes the scholarship donation count, only while one is entered.
   function syncSgoNote(input) {
@@ -2315,6 +2432,7 @@
     if (s.max === null) return '';
     var usual = ' is above the usual ' + Y1 + ' limit of ' + fmtMoney(s.max) + ' and is used as entered.';
     if (NXA_USED_AS_ENTERED[s.key] === true) return s.value > s.max ? fmtMoneyCents(s.value) + usual : '';
+    if (s.key === 'qdiv') return s.over ? 'More than your dividends, so ' + fmtMoneyCents(s.max) + ' is used.' : '';
     return s.over ? 'Up to ' + fmtMoney(s.max) + ' in ' + Y1 + ', so ' + fmtMoney(s.max) + ' is used.' : '';
   }
   // Helper boxes are per tax year: a copy from another year leaves them out.
@@ -2992,7 +3110,21 @@
     nxFlatFileFields('you', 0), nxFlatFileFields('spouse', 1),
     // Added with the one-screen plan (docs/spec.md 20.8.11 OS3b, still format 1): the typed health plans figure per paycheck, only while typed.
     [{ w4: true, path: 'you.nextYear.healthPerPaycheck', id: 's0-nx-hpp', type: 'money', label: 'Your health plans per paycheck next year' },
-      { w4: true, path: 'spouse.nextYear.healthPerPaycheck', id: 's1-nx-hpp', type: 'money', label: 'Your spouse\'s health plans per paycheck next year' }]);
+      { w4: true, path: 'spouse.nextYear.healthPerPaycheck', id: 's1-nx-hpp', type: 'money', label: 'Your spouse\'s health plans per paycheck next year' }],
+    // Added with next year's investment income (docs/spec.md 28 IV5, still format 1). Empty means this year's amount.
+    [{ w4: true, path: 'nextYear.interest', id: 'nxa-int', type: 'money', label: 'Interest next year' },
+      { w4: true, path: 'nextYear.ordDividends', id: 'nxa-odiv', type: 'money', label: 'Dividends next year' },
+      { w4: true, path: 'nextYear.qualDividends', id: 'nxa-qdiv', type: 'money', label: 'Qualified dividends next year' },
+      { w4: true, path: 'nextYear.stGains', id: 'nxa-stg', type: 'money', label: 'Short-term profits from sales next year' },
+      { w4: true, path: 'nextYear.ltGains', id: 'nxa-ltg', type: 'money', label: 'Long-term profits from sales next year' }],
+    // Added with next year's children (docs/spec.md 29 KD5, still format 1). Empty means this year's childcare and no change.
+    [{ w4: true, path: 'nextYear.childcare', id: 'nxa-care', type: 'money', label: 'Childcare next year' },
+      { w4: true, path: 'nextYear.family.turning4', id: 'nxk-4', type: 'whole', label: 'Children turning 4 next year' },
+      { w4: true, path: 'nextYear.family.turning6', id: 'nxk-6', type: 'whole', label: 'Children turning 6 next year' },
+      { w4: true, path: 'nextYear.family.turning13', id: 'nxk-13', type: 'whole', label: 'Children turning 13 next year' },
+      { w4: true, path: 'nextYear.family.turning17', id: 'nxk-17', type: 'whole', label: 'Children turning 17 next year' },
+      { w4: true, path: 'nextYear.family.noLongerDependents', id: 'nxk-gone', type: 'whole', label: 'No longer dependents next year' },
+      { w4: true, path: 'nextYear.family.newBabies', id: 'nxk-baby', type: 'whole', label: 'New babies next year' }]);
   // The percent is saved as typed; the file holds it as a number with the count of decimals typed, so "5.50" reads back as "5.50".
   // The decimals field has no box of its own: it is read from and written to the percent box (from).
   function nxFlatFileFields(who, i) {
@@ -6654,6 +6786,8 @@
       onNavClick(e);
       var t = e && e.target, id = t && t.getAttribute && t.getAttribute('data-step');
       if (id) stepCount(id, Number(t.getAttribute('data-delta')) || 0);
+      var pick = t && t.getAttribute && t.getAttribute('data-nxk');
+      if (pick) nxkTap(pick);
       // The plan's links to a box.
       var link = t && t.closest ? t.closest('[data-goto]') : null;
       if (link && link.getAttribute('data-goto')) { if (e.preventDefault) e.preventDefault(); goTo(link.getAttribute('data-goto')); }

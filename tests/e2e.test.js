@@ -1475,7 +1475,8 @@ function checkHsa(dom, input, eng, label) {
       const hsaMax = thisYear.hsaCoverage === 'self' ? P1.hsa.selfOnly : P1.hsa.family;
       const boxes = [['nxa-don', '4,000', ''], ['nxa-dcfsa', '0', 'max ' + money(P1.fed.dcfsaLimit)], ['s0-nxa-k401', '12,000', 'max ' + money(P1.limits.k401)],
         ['s0-nxa-hfsa', '2,000', 'max ' + money(P1.healthFsaLimit)], ['s0-nxa-hsa', '0', 'max ' + money(hsaMax)], ['s1-nxa-k401', '6,000', 'max ' + money(P1.limits.k401)],
-        ['s1-nxa-hfsa', '0', 'max ' + money(P1.healthFsaLimit)], ['s1-nxa-hsa', '0', 'max ' + money(hsaMax)]];
+        ['s1-nxa-hfsa', '0', 'max ' + money(P1.healthFsaLimit)], ['s1-nxa-hsa', '0', 'max ' + money(hsaMax)]]
+        .concat([['int', 'interest'], ['odiv', 'ordDividends'], ['qdiv', 'qualDividends'], ['stg', 'stGains'], ['ltg', 'ltGains']].map(([k, key]) => ['nxa-' + k, Number(thisYear[key]).toLocaleString('en-US'), '']));   // section 28
       for (const [id, v, note] of boxes) {
         assert.ok(await nxdInView(id), id + ' in view');
         assert.deepStrictEqual([await boxText(id), await tagText(id), await noteText(id)], [v, 'same as 2026', note], id);

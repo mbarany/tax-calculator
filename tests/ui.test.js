@@ -4209,13 +4209,15 @@ test('fixtures: format-1-plan-amounts.json uses every amount of 20.8.9 and gives
   const walk = (o, prefix) => { for (const [k, v] of Object.entries(o)) { const n = prefix ? prefix + '.' + k : k; if (v && typeof v === 'object') walk(v, n); else used.add(n); } };
   for (const y of Object.values(JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, 'format-1-plan-amounts.json'), 'utf8')).years)) walk(y, '');
   const fields = plain(loadPage().ui.FILE_FIELDS), all = fields.map(f => f.path);
-  const HPP = ['you.nextYear.healthPerPaycheck', 'spouse.nextYear.healthPerPaycheck'], SGO = ['you.nextYear.scholarshipGift', 'spouse.nextYear.scholarshipGift'], paths = all.filter(n => !/\.nyFlat\./.test(n) && !HPP.includes(n) && !SGO.includes(n));
+  const HPP = ['you.nextYear.healthPerPaycheck', 'spouse.nextYear.healthPerPaycheck'], SGO = ['you.nextYear.scholarshipGift', 'spouse.nextYear.scholarshipGift'],
+    INV = ['interest', 'ordDividends', 'qualDividends', 'stGains', 'ltGains', 'childcare', 'family.turning4', 'family.turning6', 'family.turning13', 'family.turning17', 'family.noLongerDependents', 'family.newBabies'].map(k => 'nextYear.' + k), paths = all.filter(n => !INV.includes(n) && !/\.nyFlat\./.test(n) && !HPP.includes(n) && !SGO.includes(n));
   assert.deepStrictEqual(all.slice(paths.length, paths.length + 2), SGO, 'the scholarship donations (24.7 SP5) come right after them');
   // Only the fixed-percent fields (22.8 P11, its own fixture) and then the health plans figure per paycheck (20.8.11 OS3b) come after them.
   assert.deepStrictEqual(paths.slice(-NXA_PATHS.length), NXA_PATHS, 'added last before the fixed-percent fields, in this order');
-  assert.deepStrictEqual(all.slice(paths.length + SGO.length, -HPP.length), all.filter(n => /\.nyFlat\./.test(n)), 'the fixed-percent fields come after them');
+  assert.deepStrictEqual(all.slice(paths.length + SGO.length, -HPP.length - INV.length), all.filter(n => /\.nyFlat\./.test(n)), 'the fixed-percent fields come after them');
   // OS3b: two money fields, the typed figure per paycheck from the health plans box, added last; nothing renamed or removed.
-  assert.deepStrictEqual(fields.slice(-HPP.length).map(f => [f.path, f.type]), [[HPP[0], 'money'], [HPP[1], 'money']]);
+  // Sections 28 IV5 and 29 KD5: the investment amounts, childcare and the family counts are the last ones.
+  assert.deepStrictEqual(fields.slice(-HPP.length - INV.length).map(f => [f.path, f.type]), HPP.concat(INV).map(n => [n, /family/.test(n) ? 'whole' : 'money']));
   // The spouse's HSA is the same field as yours under spouse.; the fixture's couple has health FSAs, so its HSA is on the single filer.
   for (const n of NXA_PATHS) assert.ok(used.has(n) || used.has(n.replace(/^spouse\./, 'you.')), 'fixture uses ' + n);
 });
@@ -5567,7 +5569,7 @@ test('NP11 (20.8.11 OS1): nothing optional, no slider, no button and no form box
     assert.ok(!/type="range"|id="nx-go"|data-nx-go|data-nx-step|Work it out for me/.test(view), label + ': no slider, no button');
     assert.ok(!/optional|provisional/i.test(ospWords(view)), label + ': no "optional" or "provisional" in view');
     const inView = [...view.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)].map(m => m[1]).filter(id => !/type="hidden"/.test(view.slice(view.indexOf('id="' + id + '"') - 120, view.indexOf('id="' + id + '"'))));
-    const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa|sgo)$|^nxa-(don|dcfsa)$|^s[01]-pp-(how|itst|oq)-\w+$/;
+    const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa|sgo)$|^nxa-(don|dcfsa|int|odiv|qdiv|stg|ltg|care)$|^nxk-(4|6|13|17|gone|baby)(-b)?$|^s[01]-pp-(how|itst|oq)-\w+$/;
     assert.deepStrictEqual(inView.filter(id => !allowed.test(id) && !/^s[01]-nx-(flat|flat-pct|flat-wh)$|^nx-mode$|^s[01]-ps-|^w4-p[01]$/.test(id)), [], label + ': only the OS2 boxes and OS6 controls are inputs in view');
     assert.ok(!/class="hint"/.test(panelHtml(p, 'next').split('id="nx-units"')[0]), label + ': no helper text under a box');
   }
@@ -6647,6 +6649,111 @@ test('DB1, DB4: the closed first section shows the money to spend; the pay secti
   for (const id of ['nx-money', 'nx-m-pay']) assert.ok(new RegExp('id="' + id + '"[^>]*><summary><svg class="icon nx-ico"[^>]*aria-hidden="true"').test(html), 'DB11: an icon, ' + id);
   assert.ok(html.indexOf('id="nx-m-pay"') > html.lastIndexOf('id="nx-m-aside"') && /<\/div><\/details><details class="nx-mrow nx-plain" id="nx-m-pay"/.test(html), 'the pay section stands beside the first one, not inside it');
 });
+test('IVT1 (section 28): next year\'s investment income: this year\'s until changed, only next year, the qualified part held to the dividends, saved and exported', () => {
+  const INV = [['nxa-int', 'interest', '1,000'], ['nxa-odiv', 'ordDividends', '5,000'], ['nxa-qdiv', 'qualDividends', '4,000'], ['nxa-stg', 'stGains', '2,000'], ['nxa-ltg', 'ltGains', '10,000']];
+  const f = Object.assign({}, SGO_COUPLE, { interest: '1,000', 'ord-div': '5,000', 'qual-div': '4,000', 'st-gains': '2,000', 'lt-gains': '10,000' }), five = x => INV.map(([, k]) => x[k]);
+  for (const o of [{}, { status: 'separate' }, { status: 'single' }]) {
+    const p = nextPage(f, o).p, label = JSON.stringify(o), this0 = plain(p.recalc()), nx0 = plain(p.ui.w4NextNow());
+    assert.strictEqual(p.el('nx-inv-grp').textContent, 'Investment income in 2027');
+    for (const [id, , v] of INV) assert.deepStrictEqual([p.el(id + '-row').hidden, p.el(id).value, p.el(id + '-tag').textContent, p.el(id + '-note').textContent, p.el(id + '-over').hidden], [false, v, 'same as 2026', '', true], label + id);
+    assert.deepStrictEqual(five(nx0.input), [1000, 5000, 4000, 2000, 10000], 'untouched: this year\'s');
+    p.type('nxa-int', '3,000'); p.type('nxa-ltg', '0'); p.type('nxa-stg', '2,500'); p.type('nxa-odiv', '6,000');
+    const run = plain(p.recalc()), nx = plain(p.ui.w4NextNow());
+    assert.deepStrictEqual([run.input, run.result.values], [this0.input, this0.result.values], label + ': this year is unchanged');
+    assert.deepStrictEqual(five(nx.input), [3000, 6000, 4000, 2500, 0], label);
+    assert.strictEqual(nx.household.investment_income, 11500, label);
+    const want = JSON.parse(JSON.stringify(nx0.input)); Object.assign(want, { interest: 3000, ordDividends: 6000, stGains: 2500, ltGains: 0 });
+    assert.strictEqual(nx.household.total_tax, p.engine.computeTaxes(want).values.total_tax, label + ': the tax of exactly these amounts');
+    assert.deepStrictEqual(['nxa-int', 'nxa-ltg', 'nxa-stg', 'nxa-odiv'].map(id => p.el(id + '-tag').textContent), ['+200.0%', '-100.0%', '+25.0%', '+20.0%'], label);
+    // IV3: lower dividends pull the untouched qualified part down; a typed one above them is held and says so.
+    p.type('nxa-odiv', '1,000'); p.recalc();
+    assert.deepStrictEqual([p.ui.w4NextNow().input.qualDividends, p.el('nxa-qdiv').value, p.el('nxa-qdiv-tag').textContent, p.el('nxa-qdiv-over').hidden], [1000, '1,000', '-75.0%', true], label);
+    p.type('nxa-qdiv', '3,000'); p.recalc();
+    assert.deepStrictEqual([p.ui.w4NextNow().input.qualDividends, p.el('nxa-qdiv-over').textContent, p.el('nxa-qdiv-over').hidden], [1000, 'More than your dividends, so $1,000 is used.', false], label);
+    p.type('nxa-qdiv', '500'); p.recalc();
+    const text = p.ui.exportText(2026, '2026-12-28'), y = JSON.parse(text).years['2026'].nextYear;
+    assert.deepStrictEqual([y.interest, y.ordDividends, y.qualDividends, y.stGains, y.ltGains], [3000, 1000, 500, 2500, 0], label);
+    const t = loadPage(null, { storage: memoryStorage() }), imp = t.ui.planImport(text);
+    assert.deepStrictEqual([imp.error, plain(imp.notes)], [undefined, []]);
+    t.ui.applyImport(imp, {}); t.ui.switchYear(2026); t.recalc();
+    assert.deepStrictEqual(plain(t.ui.w4NextNow().input), plain(p.ui.w4NextNow().input), label + ': read back');
+    assert.strictEqual(t.ui.exportText(2026, '2026-12-28'), text);
+    p.type('nxa-int', '1,000');
+    assert.ok(!('interest' in JSON.parse(p.ui.exportText(2026, '2026-12-28')).years['2026'].nextYear), 'this year\'s amount is not written');
+  }
+});
+test('KDT1 (section 29): next year\'s children: only the questions that change the tax, each answer the engine\'s tax for the family at next year\'s ages', () => {
+  const IDS = ['nxk-4', 'nxk-6', 'nxk-13', 'nxk-17', 'nxk-gone', 'nxk-baby'], shown = p => IDS.filter(id => !p.el(id + '-b').hidden), tap = (p, id) => p.el('inputs').dispatch('click', { getAttribute: k => k === 'data-nxk' ? id : null }), dep = (age, student = false) => ({ age, student });
+  const low = { 's0-work': 'NJ', 's0-salary': '60,000', 'wh-fed': '3,000', 'wh-nj': '1,000', 's0-nx-paychecks': '26', 's0-nx-other': 'no' };
+  // Which questions: by home, by childcare, and none of the ages at an income with no credit left.
+  const cases = [
+    [SGO_COUPLE, {}, ['nxk-baby'], false], [Object.assign({ 'dep-6-12': '1' }, SGO_COUPLE), {}, ['nxk-baby'], true],
+    [Object.assign({ 'dep-6-12': '1', childcare: '9,000' }, SGO_COUPLE), {}, ['nxk-13', 'nxk-baby'], true], [Object.assign({ 'dep-13-16': '2' }, SGO_COUPLE), {}, ['nxk-17', 'nxk-baby'], false],
+    [Object.assign({ 'dep-college': '1' }, SGO_COUPLE), {}, ['nxk-gone', 'nxk-baby'], false], [Object.assign({ 'dep-u6': '1' }, low), { status: 'single' }, ['nxk-6', 'nxk-baby'], true],
+    [Object.assign({ 'dep-u6': '1' }, low, { 's0-work': 'NY', 'wh-ny': '1,500' }), { status: 'single', home: 'NY' }, ['nxk-4', 'nxk-baby'], true], [Object.assign({ 'dep-u6': '1' }, SGO_COUPLE), {}, ['nxk-baby'], true],
+    [Object.assign({ 'dep-13-16': '1' }, SGO_COUPLE, { 's0-salary': '900,000', 's1-salary': '600,000' }), {}, null, false]];
+  for (const [f, o, want, care] of cases) {
+    const p = nextPage(f, o).p, label = JSON.stringify([f, o]), x = plain(p.ui.w4NextNow().input);
+    if (want) assert.deepStrictEqual(shown(p), want, label); else assert.ok(!shown(p).includes('nxk-17'), label + ': no credit left, no question');
+    assert.deepStrictEqual([!p.el('nxa-care-row').hidden, p.el('nx-fam-grp').hidden], [care, !care && !shown(p).length], label);
+    assert.deepStrictEqual(x.dependents, plain(p.recalc().input).dependents, label + ': nothing typed, this year\'s family');
+  }
+  // The $100 floor: each question is there exactly when the engine's tax with everyone it counts moved differs by $100 or more.
+  const floor = { 'nxk-17': [14, 17], 'nxk-13': [9, 14], 'nxk-6': [3, 9] };
+  for (const pay of ['60,000', '150,000', '350,000', '480,000', '700,000']) {
+    const p = nextPage(Object.assign({ 'dep-u6': '1', 'dep-6-12': '1', 'dep-13-16': '1', childcare: '9,000' }, SGO_COUPLE, { 's0-salary': pay })).p, x = plain(p.ui.w4NextNow().input);
+    for (const [id, [from, to]] of Object.entries(floor)) {
+      const y = JSON.parse(JSON.stringify(x)); y.dependents.forEach(d => { if (d.age === from) d.age = to; });
+      const tax = z => p.engine.computeTaxes(JSON.parse(JSON.stringify(z))).values.total_tax;
+      assert.strictEqual(shown(p).includes(id), Math.abs(tax(y) - tax(x)) >= 100, pay + ' ' + id);
+    }
+  }
+  // Every answer at once, oldest first, nobody moved twice; the tax is the engine's for exactly that family.
+  const all = Object.assign({ 'dep-u6': '2', 'dep-6-12': '2', 'dep-13-16': '2', 'dep-17-18': '1', 'dep-college-older': '1', childcare: '9,000' }, SGO_COUPLE, { 's0-salary': '60,000', 's1-salary': '30,000' });
+  for (const o of [{}, { status: 'separate' }]) {
+    const p = nextPage(all, o).p, label = JSON.stringify(o), this0 = plain(p.recalc()), nx0 = plain(p.ui.w4NextNow());
+    p.type('nxa-care', '12,000');
+    for (const [id, v] of [['nxk-6', '1'], ['nxk-13', '1'], ['nxk-17', '1'], ['nxk-gone', '1'], ['nxk-baby', '1']]) { tap(p, id); assert.strictEqual(p.el(id).value, v); }
+    const run = plain(p.recalc()), nx = plain(p.ui.w4NextNow());
+    assert.deepStrictEqual([run.input, run.result.values], [this0.input, this0.result.values], label + ': this year is unchanged');
+    assert.deepStrictEqual(nx.input.dependents.map(d => ({ age: d.age, student: d.student })), [dep(9), dep(3), dep(14), dep(9), dep(17), dep(14), dep(17), dep(3)], label);
+    assert.strictEqual(nx.input.childcare, 12000);
+    if (o.status) nx.input.dependents.slice(0, -1).forEach((d, i) => assert.strictEqual(d.claimedBy, nx0.input.dependents[i].claimedBy, 'the same parent claims'));
+    const want = JSON.parse(JSON.stringify(nx0.input)); want.dependents = nx.input.dependents; want.childcare = 12000;
+    assert.strictEqual(nx.household.total_tax, p.engine.computeTaxes(want).values.total_tax, label);
+    assert.deepStrictEqual(['nxk-17', 'nxk-gone', 'nxk-baby', 'nxk-13'].map(id => p.el(id + '-b').textContent), ['A child turns 17 (1 of 2)', 'No longer a dependent (1 of 2)', 'New baby', 'A child turns 13 (1 of 2)'], label);
+    const text = p.ui.exportText(2026, '2026-12-28'), y = JSON.parse(text).years['2026'].nextYear;
+    assert.deepStrictEqual([y.childcare, y.family], [12000, { turning6: 1, turning13: 1, turning17: 1, noLongerDependents: 1, newBabies: 1 }], label);
+    const t = loadPage(null, { storage: memoryStorage() }), imp = t.ui.planImport(text);
+    assert.deepStrictEqual([imp.error, plain(imp.notes)], [undefined, []]);
+    t.ui.applyImport(imp, {}); t.ui.switchYear(2026); t.recalc();
+    assert.deepStrictEqual(plain(t.ui.w4NextNow().input), nx.input, label + ': read back');
+    assert.strictEqual(t.ui.exportText(2026, '2026-12-28'), text);
+  }
+  // One child turning 17: the federal credit falls from 2027's $2,300 to $500, and Form W-4 Step 3 with it. Above the count, and not a number.
+  const p = nextPage(Object.assign({ 'dep-13-16': '1' }, SGO_COUPLE)).p, before = p.ui.w4NextNow().household.fed_total_tax, step3 = () => ['s0', 's1'].map(s => p.el(s + '-nx-w4-step3').value).join('|'), was = step3();
+  assert.deepStrictEqual([p.el('nxk-q').textContent, p.el('nxk-row').hidden, p.el('nxk-17-b').textContent], ['Any of these in 2027?', false, 'A child turns 17']);
+  tap(p, 'nxk-17');
+  const F = p.engine.PARAMS[2027].fed;
+  assert.deepStrictEqual([F.ctcPerChild, F.odcPerDependent], [2300, 500]);
+  assert.strictEqual(p.ui.w4NextNow().household.fed_total_tax - before, 1800);
+  assert.notStrictEqual(step3(), was, 'the W-4 follows');
+  assert.deepStrictEqual([p.el('nxk-17-b').textContent, p.el('nxk-17').value], ['A child turns 17', '1'], 'one child: no count');
+  tap(p, 'nxk-17');
+  assert.deepStrictEqual([p.el('nxk-17').value, p.ui.w4NextNow().household.fed_total_tax], ['', before], 'a second tap takes it back');
+  p.type('nxk-17', '3');
+  assert.deepStrictEqual(plain(p.ui.w4NextNow().input.dependents).map(d => d.age), [17], 'above how many there are: held');
+  // OS10: while typing the buttons stay as they were, and are worked out again after the pause.
+  const late = nextPage(Object.assign({ 'dep-13-16': '1' }, SGO_COUPLE)).p, timers = [];
+  late.ctx.setTimeout = f => { timers.push(f); return timers.length; }; late.ctx.clearTimeout = id => { timers[id - 1] = null; };
+  late.type('s0-nx-pay', '900,000');
+  assert.ok(shown(late).includes('nxk-17'), 'as it was while typing');
+  timers.filter(Boolean).forEach(f => f());
+  assert.ok(!shown(late).includes('nxk-17'), 'no credit left at that pay: gone after the pause');
+  // Two children: 1 of 2, 2, none.
+  const two = nextPage(Object.assign({ 'dep-13-16': '2' }, SGO_COUPLE)).p, seen = [0, 1, 2].map(() => { tap(two, 'nxk-17'); return [two.el('nxk-17-b').textContent, two.el('nxk-17').value, plain(two.ui.w4NextNow().input.dependents).filter(d => d.age === 17).length]; });
+  assert.deepStrictEqual(seen, [['A child turns 17 (1 of 2)', '1', 1], ['2 turn 17', '2', 2], ['A child turns 17', '', 0]]);
+});
 test('GVT1 (section 27): your giving as a share of take-home, FSAs and the 401(k) less the tax it would have cost, from a direct engine call; nothing given, no section', () => {
   const give = p => { const m = /<details class="nx-mrow nx-plain" id="nx-m-give"[^>]*>(.*?)<\/details>/.exec(p.el('nx-adds').innerHTML); return m && { tag: /<b>([^<]*)<\/b>of after-tax income/.exec(m[1])[1], html: m[1],
     rows: Object.fromEntries([...m[1].matchAll(/<th scope="row">([^<]*)<\/th><td>([^<]*)<\/td>/g)].map(x => [unescape(x[1]), /%$/.test(x[2]) ? x[2] : ppDollars(x[2])])) }; };
@@ -7142,7 +7249,7 @@ async function dcRowCheck() {
 // docs/spec.md 20.8.11 OS17 and NP19 (rewritten from 20.8.10 K8, which it supersedes): the audit household typed in as a person would,
 // no button, the other-state answers left blank, "Details" closed; measured from the top of the heading to the bottom of the "Details" line.
 const PLAN_STEP_BEFORE = { 1280: { step: 3707, big: 2600, doc: 4013 }, 390: { step: 5119, big: 3707, doc: 5524 } };   // measured on the page before 20.8.10
-const PLAN_STEP_LIMITS = { 1280: { step: 1100, big: 408 }, 390: { step: 2264, big: 1011 } };   // step 1,047 and 2,156 on 2026-12-28 with three closed sections in place of one (spec 26), plus 5%. Before, 922/389 and 2,025/963 on 2026-12-28 with the two scholarship rows (24.7), plus about 5%. Before, OS17: measured 892/363 and 1,903/845 on 2026-12-18 (One-screen plan 25), plus about 5%
+const PLAN_STEP_LIMITS = { 1280: { step: 1274, big: 582 }, 390: { step: 2590, big: 1313 } };   // 1,217/558 and 2,455/1,238 on 2026-12-28 with the investment boxes and the family questions (spec 28, 29), plus 5%. Before, step 1,047 and 2,156 on 2026-12-28 with three closed sections in place of one (spec 26), plus 5%. Before, 922/389 and 2,025/963 on 2026-12-28 with the two scholarship rows (24.7), plus about 5%. Before, OS17: measured 892/363 and 1,903/845 on 2026-12-18 (One-screen plan 25), plus about 5%
 async function planStepCheck() {
   const s = cdpSession(CHROME);
   const timer = setTimeout(() => s.close(), 90000);
@@ -7195,7 +7302,7 @@ async function planStepCheck() {
 
 // NP28 (20.8.12): the audit household (RY-B) with "Details" and the new "Advanced" open and filled. Nothing leaves the step or the
 // page, no two text boxes of the area's two columns touch, and the step with both open stays under the measured height.
-const AREA_OPEN_LIMITS = { 1280: 1917, 390: 3438 };   // 1,826 and 3,274 on 2026-12-28 with all three sections open, the pay tables too (spec 26), plus 5%. Before, 1,597 and 3,033 on 2026-12-28 with the bar (spec 26), plus 5%. Before, 1,957 and 3,642 on 2026-12-28 with the scholarship rows and the money to spend table (24.7, 25), plus 5%. Before, NP28: measured 1,817 and 3,366 on 2026-12-22 with the take-home table of 20.8.14 (1,596 and 3,042 before it), plus about 5%
+const AREA_OPEN_LIMITS = { 1280: 2092, 390: 3764 };   // 1,996 and 3,573 on 2026-12-28 with the investment boxes and the family questions (spec 28, 29), plus 5%. Before, 1,826 and 3,274 on 2026-12-28 with all three sections open, the pay tables too (spec 26), plus 5%. Before, 1,597 and 3,033 on 2026-12-28 with the bar (spec 26), plus 5%. Before, 1,957 and 3,642 on 2026-12-28 with the scholarship rows and the money to spend table (24.7, 25), plus 5%. Before, NP28: measured 1,817 and 3,366 on 2026-12-22 with the take-home table of 20.8.14 (1,596 and 3,042 before it), plus about 5%
 const AREA_PROBE = `(async () => { ${PAGE_HELPERS}
   set('year', '2026');
   for (const [id, v] of [['s0-work', 'NY'], ['s1-work', 'NY'], ['s0-salary', '115,000'], ['s1-salary', '105,000'], ['wh-fed', '14,000'], ['wh-ny', '5,200']]) set(id, v);
@@ -7407,7 +7514,7 @@ async function areaCheck(scheme) {
           assert.ok(m.waitLine, `${label}: the other-state answers are blank, so OS9a's line shows under the answer`);
           assert.ok(!m.optional, `${label}: no visible "optional" or "provisional" (NP11)`);
           assert.strictEqual(m.sliders, 0, `${label}: no slider in the step (NP11)`);
-          const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa|sgo)$|^nxa-(don|dcfsa)$|^$/;
+          const allowed = /^s[01]-nx-(pay|paychecks|hpp)$|^s[01]-nxa-(k401|hfsa|hsa|sgo)$|^nxa-(don|dcfsa|int|odiv|qdiv|stg|ltg|care)$|^nxk-(4|6|13|17|gone|baby)(-b)?$|^$/;
           assert.deepStrictEqual(m.inputs.filter(id => !allowed.test(id) && !/summary|details/.test(id)), [], `${label}: only the OS2 boxes and OS6 controls are inputs in view (NP11)`);
           if (W === 360) continue;
           assert.ok(m.step <= PLAN_STEP_LIMITS[W].step, `${label}: the step is ${m.step}px (OS17 limit ${PLAN_STEP_LIMITS[W].step}; before 20.8.10 ${PLAN_STEP_BEFORE[W].step})`);

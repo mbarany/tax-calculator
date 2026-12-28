@@ -29,6 +29,22 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-28: Next year's children and childcare
+
+The owner asked for as few questions as possible about the children, one childcare box, and nothing for the rest. Rules: `docs/spec.md` section 29.
+
+1. **One question.** "Any of these in <Y + 1>?", with a button per change that alters a tax rule, not a box per age and not a second list of the children ("can we consolidate those questions"). A tap is enough for one child; more taps count more.
+2. **The page tests whether a question matters.** It works out next year's tax both ways and leaves the question out when the tax changes by less than $100 (the owner: only "what ages of children actually matter significantly for taxes"), so no list of incomes and credits has to be kept by hand.
+3. **Not aged by itself.** The page knows age groups, not birthdays, so it cannot tell who turns 13 or 17.
+4. **"No longer dependents" is one question.** Which of the older ones leaves changes the tax only a little (New Jersey's college exemption, the earned income credit); the likeliest go first.
+
+## 2026-12-28: Next year's investment income
+
+The owner: "Can we add the investment income boxes to the next year rather than guessing from the previous year?" Rules: `docs/spec.md` section 28.
+
+1. **The boxes start at this year's amounts.** The same rule as every other next-year box; the amount used is now in view and can be changed.
+2. **Qualified dividends follow the dividends down.** They are a part of them; otherwise lowering the dividends alone would leave an impossible entry.
+
 ## 2026-12-28: Yearly total, icons, giving this year
 
 The owner: "the "your pay line by line" whole year is missing a totals line at the bottom. can we also add some icons to each folder section [...] can we add the donations percentage on the breakdown as well for the current tax year." Rules: `docs/spec.md` 26 DB10 and DB11, 27 GV5.
