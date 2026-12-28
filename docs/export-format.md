@@ -209,6 +209,16 @@ Added with the donations slider and the pre-tax amount sliders of the plan for n
 
 A file without them, and saved data from before them, load as empty: the plan uses this year's amounts (held to the limits). An amount above the next year's limit is kept as written, and the plan uses the limit.
 
+### Plan for next year, scholarship gift: `you.nextYear.scholarshipGift` and `spouse.nextYear.scholarshipGift`
+
+Added with the federal scholarship credit (`docs/spec.md` 24.7, 2026-12-28; format 1, added fields only).
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `you.nextYear.scholarshipGift` / `spouse.nextYear.scholarshipGift` | money | Cash that person expects to give in the next year to an approved scholarship organization for the federal credit; not part of `nextYear.donations`. Kept as written; at most the year's maximum ($1,700 for 2027) counts | empty (none) |
+
+A file without them, and saved data from before them, load as empty: no credit.
+
 ### Plan for next year, health plans per paycheck: `you.nextYear.healthPerPaycheck` and `spouse.nextYear.healthPerPaycheck`
 
 Added with the one-screen plan (`docs/spec.md` 20.8.11 OS3b, 2026-12-18; format 1, added fields only).

@@ -5349,6 +5349,37 @@ const hsaOver = r => r.warnings.some(w => /HSA .*above the|HSA contributions abo
   }
 }
 
+// ============================================================ federal scholarship credit (docs/spec.md section 24)
+{
+  const run = (year, status, a, b, gifts, o) => E.computeTaxes(Object.assign({ year, filingStatus: status, spouses: [a, b].map((pay, i) => Object.assign(
+    { workState: pay ? 'NY' : 'none', salary: pay }, gifts && gifts[i] !== undefined ? { scholarshipGift: gifts[i] } : {})), dependents: [] }, o || {}));
+  const kids = { dependents: [{ age: 5 }, { age: 7 }] }, STATE = /^(ny|nyc|yonkers|nj)_|^(ss|medicare)_|^payroll_total$/;
+  const over = i => `Spouse ${i} scholarship gift above $1,700; only $1,700 counts for the federal scholarship credit.`;
+  const CASES = [[1, 2027, 'joint', 150000, 100000, [1700, 1700], 3400, []], [2, 2027, 'joint', 150000, 100000, [3400, 0], 1700, [over(1)]], [3, 2027, 'joint', 250000, 0, [1700, 1700], 3400, []],
+    [4, 2027, 'single', 100000, 0, [1000.5], 1001, []], [6, 2027, 'separate', 150000, 100000, [1700, 500], 2200, []], [7, 2027, 'single', 22000, 0, [1700], 'tax', []],
+    [8, 2027, 'joint', 60000, 0, [1700, 1700], 0, [], kids],
+    [9, 2026, 'joint', 150000, 100000, [1700, 0], 0, ['Spouse 1 scholarship gift is not counted: the federal scholarship credit starts in 2027.']]];
+  for (const [n, year, status, a, b, gifts, credit, warn, o] of CASES) {
+    const x = run(year, status, a, b, gifts, o), y = run(year, status, a, b, null, o), want = credit === 'tax' ? y.values.fed_regular_tax : credit;
+    check(`SG case ${n} credit`, x.values.fed_scholarship_credit, want);
+    check(`SG case ${n} federal tax falls by the credit`, y.values.fed_total_tax - x.values.fed_total_tax, want);
+    check(`SG case ${n} total tax falls by the credit`, y.values.total_tax - x.values.total_tax, want);
+    check(`SG case ${n} take-home rises by the credit`, x.values.take_home - y.values.take_home, want);
+    check(`SG case ${n} warnings`, JSON.stringify(x.warnings.filter(w => /scholarship/.test(w))), JSON.stringify(warn));
+    for (const k of Object.keys(y.values).filter(q => STATE.test(q))) check(`SG case ${n} ${k} unchanged`, x.values[k], y.values[k]);
+  }
+  check('SG case 6 per return', JSON.stringify(run(2027, 'separate', 150000, 100000, [1700, 500]).returns.map(r => r.values.fed_scholarship_credit)), '[1700,500]');
+  check('SG case 7 tax below the credit', run(2027, 'single', 22000, 0, [1700]).values.fed_total_tax, 0);
+  const noGift = JSON.stringify(run(2027, 'single', 100000, 0, null));
+  check('SG case 5 single never reads Spouse 2', JSON.stringify(run(2027, 'single', 100000, 0, [undefined, 1700])), noGift);
+  for (const g of [0, null, '']) check(`SG blank ${JSON.stringify(g)} byte-identical`, JSON.stringify(run(2027, 'single', 100000, 0, [g])), noGift);
+  const neg = run(2027, 'joint', 150000, 100000, [-5, 0]);
+  check('SG case 10 negative', JSON.stringify([neg.warnings.filter(w => /scholarship/.test(w)), 'fed_scholarship_credit' in neg.values]), '[["Spouse 1 scholarship gift was negative; set to 0."],false]');
+  const m = run(2027, 'joint', 90000, 90000, [1700, 200]).values, w = run(2027, 'joint', 90000, 90000, [200, 1700]).values;
+  check('SG swap', JSON.stringify([m.fed_scholarship_credit, m.fed_total_tax, m.total_tax]), JSON.stringify([w.fed_scholarship_credit, w.fed_total_tax, w.total_tax]));
+  check('SG maximum by year', JSON.stringify([2025, 2026, 2027].map(y => P[y].fed.scholarshipCreditMax)), '[null,null,1700]');
+}
+
 // ============================================================ report
 const disputed = failures.filter(f => f.disputed), real = failures.filter(f => !f.disputed);
 for (const f of real) console.log(`FAIL  ${f.name}: got ${f.actual}, expected ${f.expected}`);

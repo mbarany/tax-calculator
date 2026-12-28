@@ -386,3 +386,17 @@ State in the repo on 2026-12-22. Rules: `docs/spec.md` 20.8.14 (TH1 to TH6, NP38
 | Not from a quoted per-paycheck rule | New Jersey unemployment, workforce, disability and family leave: the yearly amount spread evenly (Take-home 2); New York disability cap for semimonthly and monthly pay: 52 / 24 and 52 / 12 weeks a paycheck | `docs/spec.md` 20.8.14 TH3 (4) |
 
 Run state on 2026-12-22: `node tests/vectors.test.js` 13,924 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 9,250 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 310 passed, 0 failed (305 before); `node tests/e2e.test.js` 183 passed, 0 failed (183 before; the per-person test now also checks the take-home table).
+
+## Federal scholarship credit and money to spend
+
+State in the repo on 2026-12-28. Rules: `docs/spec.md` sections 24 and 25; choices: `docs/decisions.md` Scholarship credit and money to spend. Sources read: `research/11` section 1 (proposed § 1.25F-2) and 26 CFR 31.3402(m)-1(e)(1).
+
+| Check | Result | Source |
+|---|---|---|
+| Engine and reference written apart | the reference was written from the spec by a worker that did not open the engine; both give the ten cases of 24.8 | `tests/vectors.test.js`, `tests/reference/test_ref.py` |
+| Engine vs reference, sets `sgx-*` | 3,610 of 3,610 agree on every key and on the SG1 and SG2 warnings (all statuses and homes, 2025 to 2027, tax below the credit, gifts around the maximum and in odd cents). Every earlier scenario still agrees | `tests/diff/report.md` "Federal scholarship credit" |
+| Page | the two boxes, the maximum, the note, federal tax and Step 4(c) falling by about the credit, Step 3 rising when no extra is left with nothing owed after it and the condition shown, saved and exported; a spouse who does not work; each filing status | `tests/ui.test.js` "scholarship credit" |
+| Money to spend | both tables add up to take-home plus health FSA plus dependent care FSA less all donations; 401(k), premiums and HSA stay out; pre-tax amounts above the pay count only as far as the calculation kept them; the line under the table | `tests/ui.test.js` "money to spend" |
+| Not checked | outside tools (`tests/oracles/`): none was run for this credit. The rules are proposed regulations, which taxpayers may rely on until final ones are published. The 2027 Form 8525 is not published | |
+
+Run state on 2026-12-28: `node tests/vectors.test.js` 14,557 passed, 0 failed, 3 documented disputes; `python3 tests/reference/test_ref.py` 10,163 passed, 0 failed, 6 expected failures; `node tests/ui.test.js` 314 passed, 0 failed (310 before); `node tests/e2e.test.js` 183 passed, 0 failed.

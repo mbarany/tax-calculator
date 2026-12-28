@@ -37,6 +37,8 @@ How to read the rules:
 21. New forms worked out by the page (the "Work it out for me" button: plain new form entries per person, the plan's extra amounts written in, forms mode, result wording, notes, open points, invariant NY10, worked cases; page behavior, with the data group `paycheck.fed.w4Step3` for Form W-4 Step 3, New forms 16, and `paycheck.ny.it2104Worksheet` and `paycheck.nj.wageChart` for the state allowances and rate letter, State allowances 1)
 22. New York State tax as a fixed percent of pay (the plan for next year's per-person option: input `nextYear.nyFlat`, the pay the percent applies to, the percent to set rounded up, output keys, invariants NF1 to NF8, page rows, button changes, worked cases 19 to 30; since 2026-12-17 a visible switch per person, nothing has to be typed)
 23. Compare with this year: what your forms probably looked like (a closed section in the plan's result, page only: per tax, the Form W-4, IT-2104 and NJ-W4 setups that would have taken out this year's "Tax already taken out" amount, worked out with the section 19 functions and this year's tables, set beside the plan's <Y + 1> entries; rules CY1 to CY29, page tests NP7 to NP10, worked cases 31 to 35)
+24. Federal scholarship credit (a per-person gift that lowers federal tax from 2027: input, checks, credit, outputs, Form W-4, page, cases)
+25. Money to spend (a page total: take-home pay plus the health FSA and dependent care FSA, less donations)
 
 ## 1. Scope and what is not covered
 
@@ -157,6 +159,7 @@ Input is one JSON object. Spouses are A (index 0) and B (index 1); the page call
 | `spouses[i].withheld.nyc` | number or null | null | New York City income tax withheld (W-2 box 19, locality "NYC", `research/19` S27) |
 | `spouses[i].withheld.yonkers` | number or null | null | Yonkers income tax withheld (W-2 box 19, locality "Yonkers", `research/19` S27) |
 | `spouses[i].socialSecurityWithheld` | number or null | null (blank) | Social Security taken out of this person's pay for the year, all employers added (W-2 box 4 summed). Per person in every status. Section 17 |
+| `spouses[i].scholarshipGift` | number | 0 | Cash this person gives in the year to an approved scholarship granting organization, meant for the federal scholarship credit. Not part of `donations`. Per person in every status. Section 24 |
 | `hsaCoverage` | "family" or "self" | "family" | "family": couple on a family high-deductible plan. "self": each contributing spouse has self-only coverage. Any value other than "self" means "family" |
 | `dcfsa.amount` | number | 0 | Dependent care FSA |
 | `dcfsa.spouse` | 0 or 1 | 0 | Whose payroll the dependent care FSA runs through |
@@ -185,6 +188,7 @@ How each status reads the existing keys:
 | `spouses[1]` | Spouse 2 | ignored entirely: treated as absent, never validated, no warning about it (including `spouses[1].workInYonkers`) | Spouse 2, return B |
 | `spouses[i].withheld` (all five jurisdictions) | household (section 10) | `spouses[0].withheld` only | each spouse's own, on own return (`research/17` S3) |
 | `spouses[i].socialSecurityWithheld` | each spouse's own, both on the one return (section 17) | `spouses[0]` only | each spouse's own, on own return |
+| `spouses[i].scholarshipGift` | each spouse's own, both credits on the one return (section 24) | `spouses[0]` only | each spouse's own, on own return |
 | `home` | the household's | the filer's | both returns' |
 | `hsaCoverage` | as above | "self": the filer has self-only coverage; "family": the filer has family coverage (`research/14` Table 11) | as joint (filing separately does not change HSA limits, `research/14` S18, S31) |
 | `dcfsa.amount` | as above | the filer's | the `dcfsa.spouse` spouse's |
@@ -364,7 +368,7 @@ Forms: 1040, Schedules A, 8812, 2441, 8959, 8960, 6251, and the EIC worksheets. 
 | EIC | Verified table rule and Worksheet A lookup with the statutory percentages (`research/09`). Couples with no qualifying child can qualify. Earned income = line 1z |
 | Form 2441 Part III | Per `research/09` item 10. Lines 18 and 19 use each spouse's box 1 wages (line 26 not yet known). Line 14 = forfeited amount |
 | Form 2441 Part II lines 4 and 5 | Each spouse's share of line 1z: box 1 plus line 26 for the FSA spouse |
-| Total tax | `fed_total_tax` = regular tax + AMT - nonrefundable credits (floored at 0) + NIIT + Additional Medicare - ACTC - EIC. May be negative |
+| Total tax | (The nonrefundable credits include the scholarship credit of section 24, taken last.) `fed_total_tax` = regular tax + AMT - nonrefundable credits (floored at 0) + NIIT + Additional Medicare - ACTC - EIC. May be negative |
 
 With every jurisdiction's withholding entered as a number, federal results do not depend on `home` (home invariant 6).
 
@@ -3388,7 +3392,7 @@ Lines 3 to 6 add up as section 6's "Total tax" formula, except when nonrefundabl
 | OS14 | **Married filing separately**: one big answer line per return (OS4), the table per return (S28), one block per person in "What to enter in your payroll" from that person's own return, "Details" (a) one block per return, the routine per return as 21.3.1 and 21.3.3 say. Nothing is added across returns |
 | OS15 | **Phone** (Preview 3; the question columns are one column below 940 px wide and the payroll groups below 700 px, checked at 390 and 360): each box row is one line, label, box and tag (the label wraps; the muted note goes under the row when it does not fit). The "Both of you" rows one line each. The answer: the big answer above the table (the table as S33: tax names wrap, amounts never do). Payroll groups stacked, "You" first; a field row keeps its value on one line (never wrapped or cut) and wraps its label. Nothing past the right edge at 360 px |
 | OS16 | (Partly superseded by 20.8.12, Advanced removed: see its last paragraph.) **Keyboard and screen reader.** "Details" and "Advanced" are `details` with a `summary` (Enter and Space toggle; the summary reads its title and open state). The two- and three-answer controls of OS6 and the forms choice of OS8 are a `fieldset` with a `legend` (visually hidden where the group heading or the question shows) holding native radio inputs with visible labels (arrow keys move, Tab enters and leaves the group). Every box has a `label` whose accessible name includes the person ("You, pay, a year"); the tag and the muted note are its `aria-describedby`. The answer region has `role="status"` and `aria-live="polite"` and announces the big answer once after each finished run (not on each keystroke); `aria-busy` as OS10. The attention line's action is a `button` |
-| OS17 | **Heights** (Preview 3, measured on the built page 2026-12-18, One-screen plan 18). For the audit household of 20.8.10 (typed in, no button, other-state answers blank), with "Details" closed, the plan step from the top of its heading to the bottom of the "Details" summary is at most 940 px tall at 1280 px wide and at most 2,000 px at 390 px wide, and the big answer's top is at most 380 px and 885 px below the heading's top. These are the heights measured on the built page in headless Chrome (892 and 1,903 px; answer 363 and 845 px; with the band headings of One-screen plan 25, up from 882 and 1,866 px, answer 353 and 829 px; the mock measured 926 and 1,920 px) plus about 5% for font differences between machines. Row count at 1280 px: the heading; the two people's columns side by side, 8 lines each (name, pay, paychecks, the group line, four deductions), and "Both of you" with its one line; the answer (big answer beside a 4-line table); the payroll heading; per person a bar and a line of three groups (Federal 4 rows, New York State with its switch and 3 rows, New Jersey with the other-state question); the "Details" summary |
+| OS17 | **Heights** (limits raised by 24.7 SP6) (Preview 3, measured on the built page 2026-12-18, One-screen plan 18). For the audit household of 20.8.10 (typed in, no button, other-state answers blank), with "Details" closed, the plan step from the top of its heading to the bottom of the "Details" summary is at most 940 px tall at 1280 px wide and at most 2,000 px at 390 px wide, and the big answer's top is at most 380 px and 885 px below the heading's top. These are the heights measured on the built page in headless Chrome (892 and 1,903 px; answer 363 and 845 px; with the band headings of One-screen plan 25, up from 882 and 1,866 px, answer 353 and 829 px; the mock measured 926 and 1,920 px) plus about 5% for font differences between machines. Row count at 1280 px: the heading; the two people's columns side by side, 8 lines each (name, pay, paychecks, the group line, four deductions), and "Both of you" with its one line; the answer (big answer beside a 4-line table); the payroll heading; per person a bar and a line of three groups (Federal 4 rows, New York State with its switch and 3 rows, New Jersey with the other-state question); the "Details" summary |
 | OS18 | **The rest of the page.** The full breakdown, the other steps and their folds are unchanged. The divider "<Y> ends here" and S1 stay. The current-year health premiums, health FSA and HSA boxes on their own step are unchanged; the deductions of OS3b change only X' |
 
 **Page tests** (NP11 to NP22; NP1 to NP10 still hold, NP5 and NP6 as OS13 changes them):
@@ -3786,7 +3790,7 @@ Per return r of the next-year call (joint, single, head of household: the one re
    - Married filing separately: each person in `w4People` carries A_r of their own return, with the dependents on that return. The form supports this: the "only ONE" sentence covers "these jobs" of Step 2, which are the jobs of a person who "hold[s] more than one job at a time" or of a couple "married filing jointly" who both work (Q1 pages 2 and 4); a spouse filing separately with one job is in neither case. The form's limit for this status is $200,000 (only "married filing jointly" has $400,000), and its Credits Worksheet warns only that a separate filer "may not be eligible for certain credits"; the child tax credit and the credit for other dependents are not among the credits a separate return loses (section 6, "same, own claimed dependents").
    - Every person in `w4People` who does not carry A_r gets Step 3 = 0.
 7. **Printed amount**: A_r is the amount the form prints (steps 1 to 5). Until Near zero 1 it was written as it stands; since then step 11 decides what is written, and A_r is its lower end.
-8. **Expected credit** K_r (cents) = 100 x (`fed_ctc_nonrefundable` + `fed_actc`) of r in the next-year result (joint, single, head of household `values`; separate `returns[r].values`), both whole dollars (section 11): the child tax credit and credit for other dependents the return uses after the income phase-out of section 6 (Schedule 8812), the part that lowers the tax and the refundable part. By NY2 it does not depend on any `nextYear` key, so every next-year call for the household gives the same K_r. No other credit is counted (Near zero 2): not `fed_care_credit`, not `fed_eitc`, not `fed_excess_ss_credit`.
+8. (Extended by 24.6: plus `fed_scholarship_credit`.) **Expected credit** K_r (cents) = 100 x (`fed_ctc_nonrefundable` + `fed_actc`) of r in the next-year result (joint, single, head of household `values`; separate `returns[r].values`), both whole dollars (section 11): the child tax credit and credit for other dependents the return uses after the income phase-out of section 6 (Schedule 8812), the part that lowers the tax and the refundable part. By NY2 it does not depend on any `nextYear` key, so every next-year call for the household gives the same K_r. No other credit is counted (Near zero 2): not `fed_care_credit`, not `fed_eitc`, not `fed_excess_ss_credit`.
 9. **Extra Medicare kept back** M_r (whole dollars) = max(0, `fed_addl_medicare_withheld` - `fed_addl_medicare`) of r: the Additional Medicare Tax employers take out above what the return owes. 16.7.1 counts it in the federal T (`fed_total_tax` - `fed_addl_medicare_withheld`), so the federal `balance` already includes it as money back; step 11 keeps it out of Step 3 (Near zero 4).
 10. **Probe calls.** X'_0 = X' with every box as 21.4 B1 leaves it before Step 3 (the plain entries of 21.3, every change line 0, the percent boxes 100, the other-state answers of B10) (since State allowances 1, every IT-2104 allowance 0 and no NJ-W4 letter: 21.3.3 and 21.3.4 fill them after Step 3, and the federal balance does not read them, 21.3.3 "Order") and every Step 3 box at its A_r on the form that carries it (step 6), 0 on the others. For a whole number of dollars v, b_r(v) = `nextYearPlan.returns[r].fed.balance` of the next-year call on X'_0 with the carrier's `w4.step3` = v, every other box as in X'_0. b_r(v) reads only the Forms W-4 of the people on r (20.5.1, 20.5.2), so for married filing separately the other return's Step 3 does not change it. b_r is nondecreasing in v: Step 3 enters only `fedPaycheck` step 4, X = max(0, G - `step3` x 100) + ..., which does not rise when v rises; both readings round a value that does not rise, the plan takes the smaller of two values that do not rise, so C_j and `projected` do not rise and `balance` = T_j - `projected` does not fall (T_j is fixed, NY2).
 11. **Written amount** S_r (whole dollars), with U_r = max(A_r, K_r) / 100:
@@ -4577,3 +4581,97 @@ All Y = 2026, plan year 2027, invented households, pay unchanged in 2027 and no 
 **Case 34: a New Jersey rate letter.** Joint, NJ home; Spouse 1 New Jersey job 120,000, Spouse 2 New Jersey job 60,000, `paychecks` 26 each. Tax already taken out: New Jersey 5,929; federal blank. "Current" mode with both W-4 "joint" and both NJ-W4 box 2, Spouse 1 rate C, Spouse 2 no letter, lines 4 and 5 0 copied (2027 plan: New Jersey `INCREASE`, line 5 `write` 3,600 and 1,800, `balanceAfter` -38). Box 2: no letter is rate B. Carrier Spouse 1; τ = $52. Yearly amounts with Spouse 2 at rate B (45.39 a paycheck): no letter (B) 5,439.98 (gap -489.02), A 7,267.52 (+1,338.52), C 5,929.56 (+0.56), D 6,149.52 (+220.52), E 6,848.40 (+919.40). Row "Rate C on your form" (182.67 a paycheck) $5,930, about $1 more, matches; 2027 "rate C (you), no letter (your spouse); line 5 $36 (you), $18 (your spouse)"; changes "Line 5 goes from $0 to $36 on your form, and from $0 to $18 on your spouse's". Federal: CY29 (1).
 
 **Case 35: no setup comes close.** Single, NJ home, New Jersey job 70,000, `paychecks` 26. Tax already taken out: New Jersey 1,200; federal blank. "Current" mode, NJ-W4 box 1, no letter, lines 4 and 5 0 copied (2027 plan: New Jersey `OVER_WITHHELD` `NO_EXTRA_ON_FORM`, `projected` 2,637, `balance` -316). Box 1: no letter is rate A. τ = $26. Candidates: no letter (A) 101.41 a paycheck, 2,636.66 (+1,436.66); B 55.01, 1,430.26 (+230.26); C 74.98, 1,949.48 (+749.48); D 83.44, 2,169.44 (+969.44); E 101.09, 2,628.34 (+1,428.34). E is below every candidate, so no line 5 row. Row "Rate B" $1,430, about $230 more; 2027 "no letter (rate A)"; changes "The forms you copied for 2027 have no rate letter (rate A)". Line: "None of these comes within $26 of what you entered. The closest, Rate B, takes out about $230 more. Your forms probably had other entries, or changed during 2026." The page does not try line 4 (CY24). Federal: CY29 (1).
+
+## 24. Federal scholarship credit
+
+Law: IRC 25F; proposed 26 CFR 1.25F-2 (REG-117199-25, IRB 2026-48), which taxpayers "may rely on ... for qualified contributions made on or after January 1, 2027". Quotes: `research/11` section 1. "Scholarship n" names the entry of 2026-12-28 in `docs/decisions.md`.
+
+### 24.1 Parameter
+
+`PARAMS[year].fed.scholarshipCreditMax`: null for 2025 and 2026 (the law starts with taxable years ending after December 31, 2026), 1700 for 2027. It is final (statute, not indexed) and adds no provisional item.
+
+### 24.2 Input and checks
+
+`spouses[i].scholarshipGift`, dollars, default 0. Missing, null and "" are 0. Read by the general numeric rule of section 3 row 1 (negative: 0 with its usual warning, naming the amount `<Spouse tag> scholarship gift`). One-person statuses never read `spouses[1]`'s. A person with no job may have one. After cleaning, for each person read, in order Spouse 1, Spouse 2, when the amount is above 0:
+
+| # | Condition | Effect, exact warning |
+|---|---|---|
+| SG1 | `scholarshipCreditMax` is null | counted as 0. `<Spouse tag> scholarship gift is not counted: the federal scholarship credit starts in 2027.` |
+| SG2 | amount above `scholarshipCreditMax` | counted as the maximum. `<Spouse tag> scholarship gift above $1,700; only $1,700 counts for the federal scholarship credit.` (the maximum with thousands separators) |
+
+g_i is the amount counted, in exact cents. `<Spouse tag>` is "Spouse 1" or "Spouse 2" as in section 3. These warnings come after every existing warning of the input checks of section 3 and before any warning raised while the returns are computed.
+
+### 24.3 Credit
+
+Per return r, with the people on it: G_r = round(sum of g_i) in whole dollars (1.25F-2(a)(2): joint filers "are treated as separate taxpayers", so each has an own maximum and one spouse's gift never uses the other's).
+
+`fed_scholarship_credit` = min(G_r, max(0, line 18 - care credit allowed - child and dependent credit used)).
+
+- Line 18 is regular tax plus AMT (1.25F-2(a)(1): "against the tax imposed ... by sections 1 and 55(a)"). It never lowers the 3.8% tax or the Additional Medicare Tax.
+- It comes after the credits of sections 21 and 24 (1.25F-2(d)), so it never changes `fed_care_credit`, `fed_ctc_nonrefundable` or `fed_actc`.
+- Line 22 = max(0, line 18 - care credit allowed - child and dependent credit used - `fed_scholarship_credit`), and `fed_total_tax` follows by section 6.
+- Not refundable. What is left over carries forward up to five years; it is not computed.
+- No state credit is assumed for the gift (25F(b)(2) would lower the credit).
+- The gift is never a deduction: 1.25F-2(f), an amount that may be carried forward counts as allowed. It is not added to `donations`, federal, New York or New Jersey. Whether New York would allow it as an itemized deduction is open; not counting it is the cautious choice (Scholarship 4).
+- For the itemize-or-not choice of any status and the pair rule of separate returns, the credit is part of the tax compared, as the other credits are.
+- The donation rerun behind `donation_savings` keeps the gift.
+
+### 24.4 Outputs
+
+`fed_scholarship_credit` (whole dollars) in `values` and in each `returns[r].values`, only when at least one person read has a cleaned `scholarshipGift` above 0 (before SG1 and SG2). Then every return has the key, 0 where there is no credit. Household value for separate: the sum. With no such person the result is byte-identical to the result without the key. Nothing else is added; `take_home` keeps its formula, so it rises by the credit and does not subtract the gift (section 25 does).
+
+### 24.5 Invariants
+
+1. Blank, 0 or missing: result byte-identical to the input without the key.
+2. 2025 and 2026: every value identical, `fed_scholarship_credit` 0, only SG1 added.
+3. Without the itemize choice changing, `fed_total_tax` falls by exactly `fed_scholarship_credit`; `total_tax` by the same; every New York, New York City, Yonkers, New Jersey and payroll value is identical.
+4. 0 <= credit <= number of people on the return x maximum.
+5. Joint swap: swapping the spouses leaves every household value identical.
+6. The federal balance of `nextYearPlan` (section 20) and of `withholdingPlan` (section 16) moves only through `fed_total_tax`.
+
+### 24.6 Form W-4
+
+The plan's Step 4(c) amounts follow the lower federal tax with no new rule. Lowering a voluntary extra amount needs no entitlement. When Step 4(c) is already 0 and too much is still taken out, 21.3.1 step 8 changes: K_r = 100 x (`fed_ctc_nonrefundable` + `fed_actc` + `fed_scholarship_credit`), the last 0 when absent. Steps 9 to 11 stay, so Step 3 never goes past what brings the federal balance to minus the extra Medicare.
+
+This is one exception to "Other credits are not added" (Near zero 2). 26 CFR 31.3402(m)-1(e)(1) allows a credit not on last year's return only as a "determinable additional amount": "payments already made during the estimation year" or "binding obligations to make payments". The gift is one identifiable payment, so the page states that condition (24.7 SP4). The child credits are used first: the scholarship part of Step 3 is max(0, S_r - max(A_r, K0_r) / 100), K0_r being K_r without it.
+
+### 24.7 Page
+
+| # | Rule |
+|---|---|
+| SP1 | Two amounts more in 20.8.9: the scholarship gift a year, per person, `spouses[i].scholarshipGift`, default 0, clamped kind (A2) with L = `PARAMS[Y + 1].fed.scholarshipCreditMax`. In the household group after Donations and the dependent care FSA: "Your scholarship gift", then "Spouse's scholarship gift". No change tag at 0. Shown whenever Donations is and L is not null; the spouse's for joint and separate, whether or not that person works. X' gets the key only when V is above 0 |
+| SP2 | While a shown amount is above 0, under the rows: "For the federal scholarship credit. Counts only if the organization is on the IRS list of approved scholarship organizations when you give. Put anything above $1,700 under Donations, and do not enter the same dollars twice." With a spouse row also: "Each of you must make your own gift." |
+| SP3 | "How the <Y + 1> tax adds up" gets the row "Scholarship credit" after "For your dependents" |
+| SP4 | When a Step 3 entry holds a scholarship part above 0, under that person's Form W-4 rows: "The dependents amount (Step 3) counts $X of your scholarship credit. Hand in this form only after you have given the money or made a binding commitment to give it." |
+| SP6 | The two rows make the step taller, so the limits of OS17 are now 968 and 2,126 px (step) and 408 and 1,011 px (answer) at 1280 and 390 px wide, and those of NP28 are 2,055 and 3,824 px: measured on the built page 2026-12-28 (922, 2,025, 389, 963, 1,957, 3,642) plus about 5% |
+| SP5 | Saved and exported as every 20.8.9 amount: `you.nextYear.scholarshipGift`, `spouse.nextYear.scholarshipGift`; format stays 1, `STORAGE_VERSION` 3 |
+
+### 24.8 Cases
+
+All 2027, NJ home, New York jobs, no other entries unless given. "Falls by" compares with the same input without gifts.
+
+| # | Input | Result |
+|---|---|---|
+| 1 | joint, 150,000 and 100,000, gifts 1,700 and 1,700 | credit 3,400; `fed_total_tax` and `total_tax` fall by 3,400; state values identical |
+| 2 | joint, same pay, gifts 3,400 and 0 | SG2 for Spouse 1; credit 1,700 |
+| 3 | joint, 250,000 and no job, gifts 1,700 and 1,700 | credit 3,400 |
+| 4 | single, 100,000, gift 1,000.50 | credit 1,001 |
+| 5 | single, `spouses[1].scholarshipGift` 1,700 only | byte-identical to no gift |
+| 6 | separate, 150,000 and 100,000, gifts 1,700 and 500 | credits 1,700 and 500; household 2,200 |
+| 7 | single, 22,000, gift 1,700 | credit = `fed_regular_tax` (less than 1,700); `fed_total_tax` 0 |
+| 8 | joint, 60,000 and no job, two children under 17, gifts 1,700 and 1,700 | the child credit uses all the tax: credit 0; every other value identical |
+| 9 | 2026 joint, gift 1,700 | SG1; credit 0; every other value identical |
+| 10 | joint, gift -5 | the usual negative warning; no key |
+
+## 25. Money to spend
+
+A page total, worked out from existing outputs; neither build has it (Scholarship 5).
+
+Money to spend = `take_home` + health FSA + dependent care FSA - donations - scholarship gifts counted for the credit (24.2 g_i). This is the owner's formula: pay after every tax, plus the two spending accounts, counted as spent in full, less everything given away: `donations` as entered, and the scholarship gifts, whose credit is already in `take_home`. `take_home` (section 11) is already after the 401(k), health premiums and HSA; none of them is added back; the line of MS4 says so.
+
+| # | Rule |
+|---|---|
+| MS1 | Rows: "Take-home pay" ("Take-home, with investment income" when there is any), "Health FSA" and "Dependent care FSA" (each only when above 0), "Donations" and "Scholarship gifts" ("Scholarship gift" for one person; each negative, only when above 0), "Money to spend, a year". Whole dollars; the total is the sum of the rows shown |
+| MS2 | This year: in "Where the tax goes", after the total tax. Next year: in "Details", once for the household, after the take-home tables, from the next-year call. Married filing separately: household amounts |
+| MS3 | Amounts are the ones the calculation used. Health FSA is `health_fsa_total`. The dependent care FSA (at most `PARAMS[year].fed.dcfsaLimit`) is kept only as far as its person's pay reaches after the 401(k): the reverse of the cutting order of section 3 check 7 |
+| MS4 | One small line under the table, always: "Counted: pay and investment income after all taxes, health FSA and dependent care FSA, less donations. Not counted: 401(k), HSA and health premiums." |

@@ -95,6 +95,7 @@ Each phase followed the same routine: research with quoted sources, rules text, 
 
 | Idea | Why it is not built yet |
 |---|---|
+| Unused scholarship credit from an earlier year | It carries forward up to five years (`docs/spec.md` 24.3), but the page has no prior return; matters only when the federal tax is below the credit |
 | New Jersey NJ-W4 allowances in place of 0 | Not established what an allowance may stand for (each personal exemption?) or how a working couple divides them (`research/38` 6.1, `research/39` 5.2); 21.9 item 14. The button writes 0 and says so. Settles: an official New Jersey text (the NJ-W4 instructions, NJ-WT, or N.J.S.A. 54A:7-1 read at an official source) |
 | New York IT-2104 worksheet lines the page cannot fill | Lines 7, 9, 14, 16 and 17 are 0 (credits and adjustments the page does not compute, the employer compensation expense program), which claims fewer; whether credits the return computes but the worksheet does not list count on line 14 (21.9 items 16 to 18). Settles: a New York statement on line 14, or page inputs for those credits |
 | New York nonwage reduction and the worksheet for a nonresident | Applied as printed to a nonresident's investment income, which New York does not tax (21.9 items 15, 23). Settles: a New York statement for IT-203 filers |
