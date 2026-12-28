@@ -29,6 +29,16 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-28: Details bar
+
+The owner found the open "Details" of the plan hard to read and chose option C of three mocks (folding rows, cards, one bar): "go with option C . remove the "good to know" section as it doesn't really provide any value". Rules: `docs/spec.md` section 26.
+
+1. **The last piece is what is left of the income.** So the bar always adds up, also when the calculation cut a pre-tax amount to fit the pay. Inside it the health premiums take the difference, because the 401(k) is cut last.
+2. **State and city taxes share one piece.** Separate colors for New York, New York City, Yonkers and New Jersey were too close to tell apart in dark mode (checked with a color-blindness check); the row opens to show each tax.
+3. **General notes are gone; three household-specific ones stay.** They show only when they apply and say something no number does: why too much is taken out, the percent for a payroll that takes one decimal, and that New York gets a copy of the form. The mock's list did not show these to the owner, so he was told.
+4. **The page no longer says that some <Y + 1> figures are unpublished.** It was one of the removed notes. `docs/spec.md` 20.7 and the engine's `provisionalItems` still list them.
+5. **Whole dollars per paycheck that add up.** Rounding each line alone can be off by a dollar in the total; the leftover dollars go to the lines with the most cents.
+
 ## 2026-12-28: Scholarship credit and money to spend
 
 The owner asked for the new federal scholarship credit ($1,700 a person, $3,400 a couple) in the plan for next year so it changes the W-4 entries, and for the total money there is to spend, counting the health and dependent care accounts as spent in full.
