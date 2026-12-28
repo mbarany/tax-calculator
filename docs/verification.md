@@ -422,3 +422,15 @@ State in the repo on 2026-12-28. Rules: `docs/spec.md` section 26; choices: `doc
 "Your giving" (`docs/spec.md` section 27): `tests/ui.test.js` GVT1 checks every row and the share against a direct engine call with nothing in the 401(k), for joint, separate and single, with and without a 401(k).
 
 Run state on 2026-12-28: `node tests/ui.test.js` 318 passed, 0 failed; `node tests/e2e.test.js` 183 passed, 0 failed. The engine and the reference are unchanged.
+
+## Yearly total, icons, giving this year (page only)
+
+State in the repo on 2026-12-28. Rules: `docs/spec.md` 26 DB10 and DB11, 27 GV5. The engine and the reference are unchanged.
+
+| Check | Result | Source |
+|---|---|---|
+| Yearly take-home line | the pay less every line; with what is owed or comes back at filing it gives the household take-home; absent while a tax is not counted; the extra Medicare tax per person from each one's own wages, adding up to the return | `tests/ui.test.js` NP35, NP39 |
+| Giving this year | the share for 2025 and 2026 against a direct engine call with nothing in the 401(k); no section without donations; the rest of the breakdown as recorded | `tests/ui.test.js` GVT1 and the fixture test |
+| Icons and arrows | at the left and right edges at 1280, 390 and 360, light and dark | `tests/ui.test.js` NP37 |
+
+Run state on 2026-12-28: `node tests/ui.test.js` 318 passed, 0 failed; `node tests/e2e.test.js` 183 passed, 0 failed (two spacing rules added after, with the layout tests rerun).

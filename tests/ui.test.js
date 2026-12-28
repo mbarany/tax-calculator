@@ -3492,7 +3492,7 @@ test('plan for next year: its own step after Full breakdown, in the order of OS1
   // S3's button, Clear, the question blocks and their hints are gone (OS19); no slider anywhere in the step (OS3).
   for (const gone of ['id="nx-q1"', 'id="nx-q2"', 'id="nx-go"', 'id="nx-clear"', 'id="nx-amounts"', 'id="nx-q1-hint"', 'type="range"', 'Work it out for me']) assert.ok(!next.includes(gone), gone);
   assert.ok(!/nx-details|<summary>Details</.test(next + r.p.el('nx-adds').innerHTML), 'no outer "Details" (spec 26)');
-  assert.ok(/<details class="nx-mrow nx-plain nx-rest" id="nx-rest" data-open-key="nx-rest"><summary><span id="nx-rest-sum">/.test(next), 'the partway fold (RY1, spec 26 DB6)');
+  assert.ok(/<details class="nx-mrow nx-plain nx-rest" id="nx-rest" data-open-key="nx-rest"><summary><svg class="icon nx-ico"[^>]*>.*?<\/svg><span id="nx-rest-sum">/.test(next), 'the partway fold (RY1, spec 26 DB6)');
   assert.deepStrictEqual(restSum(r.p), ['Already partway through 2027?', '']);
   assert.strictEqual(r.p.ui.nxMode(), 'auto');
   // OS1: the heading alone, no provisional mark, no list, no sub-line. OS2 and OS3 word for word.
@@ -3834,10 +3834,12 @@ test('every existing export fixture gives what the page gave before the plan for
       const notes = [...(parts['res-full'] || '').matchAll(/data-payroll-note="(ny|nj)"/g)].map(m => m[1]);
       assert.deepStrictEqual(notes, ['ny', 'nj'].filter(k => works(k.toUpperCase())), `${f} ${y}: PN1 and PN2 by work state`);
       // Section 25: the breakdown gains the money to spend table; the part is the recorded one once it is taken off, and it is there once.
-      let spends = 0;
-      const sp = h => h.replace(/<h3 id="spend-h">Money to spend<\/h3><table class="nx-adds spend" id="spend">.*?<\/table><p class="nx-fine" id="spend-what">[^<]*<\/p>/g, () => { spends++; return ''; });
+      let spends = 0, gives = 0;
+      const sp = h => h.replace(/<h3 id="spend-h">Money to spend<\/h3><table class="nx-adds spend" id="spend">.*?<\/table><p class="nx-fine" id="spend-what">[^<]*<\/p>/g, () => { spends++; return ''; })
+        .replace(/<details class="nx-mrow nx-plain" id="give"[^>]*>.*?<\/details>/g, () => { gives++; return ''; });   // section 27 GV5
       for (const id of Object.keys(w.html)) if (id !== 'w4-plan') assert.strictEqual(sha(id === 'all-numbers' ? unfold(parts[id] || '') : id === 'res-full' ? sp(pn(parts[id] || '')) : parts[id] || ''), w.html[id], `${f} ${y}: ${id} unchanged`);
       assert.strictEqual(spends, 1, `${f} ${y}: money to spend shown once`);
+      assert.strictEqual(gives, Number(run.input.donations) > 0 && run.result.values.take_home > 0 ? 1 : 0, `${f} ${y}: your giving only with donations`);
       assert.deepStrictEqual(plain(run.checks.filter(c => c.source !== 'plan').map(c => [c.level, c.kind, c.field, c.text])), w.checks.filter(c => !isStubCheck(c)), `${f} ${y}: checks`);
     }
   }
@@ -6366,7 +6368,7 @@ test('NP34 (20.8.12 PL1, PN1, PN2; spec 26 DB3): the line in "Paycheck taxes" is
 console.log('20.8.13: per person on a joint return (NP35, NP36, fake DOM)');
 function ppDollars(s) { return Number(unescape(s).replace(/[$,]/g, '')); }
 // Spec 26 DB4: what is taken out shows with a minus; returns the amount taken out.
-function takenOut(key, s, plus = ['pay']) { const n = ppDollars(s); assert.ok(plus.includes(key) || n < 0 || unescape(s) === '$0', key + ' shows with a minus: ' + s); return plus.includes(key) ? n : -n || 0; }
+function takenOut(key, s, plus = ['pay', 'take']) { const n = ppDollars(s); assert.ok(plus.includes(key) || n < 0 || unescape(s) === '$0', key + ' shows with a minus: ' + s); return plus.includes(key) ? n : -n || 0; }
 // Spec 26: the rows of the bar as shown, { key: { label, amt, pct, lines: [[label, dollars]] } }.
 function moneyRows(p) {
   return Object.fromEntries([...p.el('nx-adds').innerHTML.matchAll(/<details class="nx-mrow" id="nx-m-([a-z]+)"[^>]*><summary><span class="nx-mdot [^"]*"><\/span><span>([^<]*)<\/span><span class="nx-amt"[^>]*>([^<]*)<\/span><span class="nx-pct">([^<]*)<\/span><\/summary>(.*?)<\/details>/g)]
@@ -6377,7 +6379,7 @@ function ppTable(p, r = 0) {
   const m = new RegExp('<table class="nx-adds nx-pp" data-nx-pp="' + r + '">([\\s\\S]*?)</table>').exec(p.el('nx-adds').innerHTML);
   if (!m) return null;
   assert.ok(/<thead><tr><th scope="col"><span class="sr">Amount<\/span><\/th><th scope="col">You<\/th><th scope="col">Spouse<\/th><\/tr><\/thead>/.test(m[1]), 'header row');
-  return Object.fromEntries([...m[1].matchAll(/data-nx-pp-row="([^"]+)"><th scope="row">([^<]*)<\/th><td>([^<]*)<\/td><td>([^<]*)<\/td>/g)]
+  return Object.fromEntries([...m[1].matchAll(/data-nx-pp-row="([^"]+)"[^>]*><th scope="row">([^<]*)<\/th><td>([^<]*)<\/td><td>([^<]*)<\/td>/g)]
     .map(x => [x[1], [unescape(x[2]), takenOut(x[1], x[3]), takenOut(x[1], x[4])]]));
 }
 // 20.5.1 written out here from the spec (not from the page): one person's paycheck amount for tax k at the entries of X', in cents.
@@ -6416,7 +6418,17 @@ test('NP35 (20.8.13 PP2, PP3): every per-person amount is a per-person value of 
     assert.strictEqual(new RegExp('data-nx-payroll="0"').test(p.el('nx-adds').innerHTML), false, name + ': PL1\'s line gives way to the table');
     // Income tax: one line per tax of the answer table, its two amounts the plan's own per-person cents rounded so they add up to the cell.
     const cells = ryCells(r), addl = n('fed_addl_medicare_withheld'), rp = nx.plan.returns[0];
-    assert.strictEqual(p.el('nx-adds').innerHTML.includes('of extra Medicare tax for the two of you together'), addl > 0, name + ': the extra Medicare line');
+    // DB10: the extra Medicare tax per person, from the engine's rule on each one's own wages, and the last line.
+    assert.ok(!p.el('nx-adds').innerHTML.includes('of extra Medicare tax for the two of you together'), name + ': split, no sentence');
+    const F = E.PARAMS[2027].fed, over = [0, 1].map(i => { const s = x.spouses[i]; return 0.009 * Math.max(0, s.salary - (s.healthPremiums || 0) - (s.healthFsa || 0) - (s.hsa || 0) - ((x.dcfsa && (x.dcfsa.spouse || 0) === i && x.dcfsa.amount) || 0) - 200000); });
+    assert.deepStrictEqual([F.addlMedicareRate, F.addlMedicareWithholdThreshold], [0.009, 200000]);
+    if (addl > 0) { assert.strictEqual(t.addl[1] + t.addl[2], addl, name + ': adds up to the return'); [0, 1].forEach(i => assert.ok(Math.abs(t.addl[1 + i] - over[i]) < 1, name + ': ' + t.addl)); } else assert.strictEqual(t.addl, undefined, name);
+    assert.strictEqual(t.take[0], 'Take-home pay');
+    [1, 2].forEach(i => assert.strictEqual(t.take[i], t.pay[i] - Object.keys(t).filter(k => !['pay', 'take'].includes(k)).reduce((a, k) => a + t[k][i], 0), name + ': the last line is the pay less every line'));
+    if (!rp.fed.people.some(q => q.flat) && !Object.values(rp).some(z => z && z.directPayment)) {
+      const balance = Object.values(rp).reduce((a, z) => a + (z && typeof z.balanceAfter === 'number' ? z.balanceAfter : 0), 0);
+      assert.ok(Math.abs(t.take[1] + t.take[2] - v.take_home - balance) <= 3 + Math.abs(n('fed_addl_medicare') - addl), `${name}: the paychecks less what is owed at filing are the household take-home: ${t.take[1] + t.take[2]} - ${balance} vs ${v.take_home}`);
+    }
     if (name === 'above $200,000') assert.ok(addl > 0, name + ': extra Medicare is taken out');
     const taxes = ['fed', 'ny', 'nyc', 'yonkers', 'nj'].filter(k => rp[k] && rp[k].status !== 'NOT_APPLICABLE');
     for (const k of taxes) {
@@ -6582,7 +6594,7 @@ test('NP39 (20.8.14 TH1, TH2; spec 26 DB4): where the table shows, none while a 
   // The other-state question unanswered: New Jersey tax is not counted yet, so only the yearly table and no switch.
   r = nextPage(NX_COUPLE); let html = r.p.el('nx-adds').innerHTML;
   assert.ok(r.text.includes('not counted yet'), 'the answer shows with a tax not counted yet');
-  assert.ok(thTable(r.p) === null && ppTable(r.p) && !/data-nx-view|take-home per paycheck/.test(html), 'no take-home table while a tax is not counted yet');
+  assert.ok(thTable(r.p) === null && ppTable(r.p) && !ppTable(r.p).take && !/data-nx-view|take-home per paycheck/.test(html), 'no take-home table while a tax is not counted yet');
   r = nextPage(Object.assign({}, NF_N1, { 's0-nx-paychecks': '' }), { status: 'single' }); html = r.p.el('nx-adds').innerHTML;
   assert.ok(moneyRows(r.p).mine && !/id="nx-m-pay"/.test(html), 'no paychecks: the bar, no pay fold');
 });
@@ -6632,6 +6644,7 @@ test('DB1, DB4: the closed first section shows the money to spend; the pay secti
   html = p.el('nx-adds').innerHTML;
   const sp = spendRows(html.slice(0, html.indexOf('</table>'))).slice(-1)[0][2], money = moneyRows(p);
   assert.ok(html.includes('<b>$' + sp.toLocaleString('en-US') + '</b>money to spend') && money, 'DB1: the closed section shows the money to spend');
+  for (const id of ['nx-money', 'nx-m-pay']) assert.ok(new RegExp('id="' + id + '"[^>]*><summary><svg class="icon nx-ico"[^>]*aria-hidden="true"').test(html), 'DB11: an icon, ' + id);
   assert.ok(html.indexOf('id="nx-m-pay"') > html.lastIndexOf('id="nx-m-aside"') && /<\/div><\/details><details class="nx-mrow nx-plain" id="nx-m-pay"/.test(html), 'the pay section stands beside the first one, not inside it');
 });
 test('GVT1 (section 27): your giving as a share of take-home, FSAs and the 401(k) less the tax it would have cost, from a direct engine call; nothing given, no section', () => {
@@ -6658,6 +6671,19 @@ test('GVT1 (section 27): your giving as a share of take-home, FSAs and the 401(k
     assert.ok(g.html.includes('Not counted: HSA and health premiums.') && g.html.includes('with nothing put in it') === k > 0, name + ': the small line');
   }
   assert.strictEqual(give(nextPage(SGO_COUPLE).p), null, 'nothing given: no section');
+  // GV5: the selected year in the full breakdown, from its own amounts; no scholarship gifts before 2027.
+  for (const y of [2025, 2026]) {
+    const q = nextPage(Object.assign({}, SGO_COUPLE, fsas)).p;
+    if (y === 2025) { q.ui.switchYear(2025); q.ui.copyFromYear(2026); }
+    q.type('s0-nxa-sgo', '1,700');
+    const run = q.recalc(), m = /<details class="nx-mrow nx-plain" id="give"[^>]*>(.*?)<\/details>/.exec(run.html), x0 = plain(run.input), v = run.result.values;
+    assert.strictEqual(run.input.year, y); assert.ok(m, y + ': shown');
+    x0.spouses.forEach(s => { s.k401 = 0; });
+    const base = q.engine.computeTaxes(x0).values.take_home + v.health_fsa_total + 5000;
+    assert.strictEqual(/<b>([^<]*)<\/b>/.exec(m[1])[1], (Math.round(1000 * 6000 / base) / 10).toFixed(1) + '%', y + ': this year\'s share');
+    assert.ok(m[1].includes('for ' + y + ' with nothing put in it') && !m[1].includes('Scholarship'), y + ': this year\'s words');
+  }
+  assert.ok(!/id="give"/.test(nextPage(SGO_COUPLE).p.recalc().html), 'no donations this year: no section');
 });
 console.log('Headless Chrome (optional)');
 // A GitHub Actions runner (CI set) or a root user cannot use Chrome's sandbox; locally the sandbox stays on.
@@ -7228,6 +7254,9 @@ const PP_PROBE = `(async () => { ${PAGE_HELPERS}
   document.querySelector('[data-nx-piece="nx-m-state"]').click(); await wait(50); const afterPiece = opened();
   document.querySelectorAll('#nx-adds details').forEach(d => { d.open = true; }); await wait(100);
   if (!document.querySelector('#nx-m-give #nx-give').getClientRects().length) bad.push('your giving not shown');
+  // DB11: each section's icon at the left edge, its main number up against the arrow at the right edge.
+  document.querySelectorAll('#nx-units .nx-plain > summary').forEach(m => { const b = m.getBoundingClientRect(), i = m.querySelector('.nx-ico').getBoundingClientRect(), g = m.querySelector('.nx-tag').getBoundingClientRect();
+    if (Math.abs(i.left - b.left) > 1 || !(i.width >= 19)) bad.push('icon out of place: ' + m.textContent); if (Math.abs(b.right - g.right - 24) > 1) bad.push('arrow not at the right edge: ' + m.textContent); });
   const panes = () => [...document.querySelectorAll('[data-nx-pane]')].map(e => e.getAttribute('data-nx-pane') + (e.getClientRects().length ? ' shown' : ' hidden')), firstPanes = panes();
   const inside = () => document.querySelectorAll('#nx-adds *').forEach(e => { if (!e.getClientRects().length || e.closest('.sr')) return; const b = e.getBoundingClientRect();
     if (b.right > sec.right + 0.5 || b.left < sec.left - 0.5) bad.push('outside the step: ' + (e.id || e.className || e.tagName) + ' ' + e.textContent.slice(0, 20)); });

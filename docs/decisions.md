@@ -29,6 +29,13 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-28: Yearly total, icons, giving this year
+
+The owner: "the "your pay line by line" whole year is missing a totals line at the bottom. can we also add some icons to each folder section [...] can we add the donations percentage on the breakdown as well for the current tax year." Rules: `docs/spec.md` 26 DB10 and DB11, 27 GV5.
+
+1. **The total is the paychecks' take-home, per person.** Income tax on a joint return has no true split, but what is taken out of each person's pay does.
+2. **Extra Medicare tax became a line per person.** Without it the total would be too high above $200,000. Each employer takes it out on its own worker's pay, so the split is exact.
+
 ## 2026-12-28: Your giving
 
 The owner asked what share of the after-tax income goes to donations and scholarship gifts, counting the 401(k) less the tax it would have cost. Rules: `docs/spec.md` section 27.
