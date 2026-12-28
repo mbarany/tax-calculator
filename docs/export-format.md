@@ -229,6 +229,33 @@ Added with the one-screen plan (`docs/spec.md` 20.8.11 OS3b, 2026-12-18; format 
 
 A file without them, and saved data from before them, load as empty, and the plan uses this year's health premiums unchanged.
 
+### Plan for next year, investment income: `nextYear`
+
+Added 2026-12-28 (`docs/spec.md` section 28; format 1, added fields only). For the household, each written only when it differs from this year's entry.
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `nextYear.interest` | money | Interest expected in the next year | empty (this year's `interest`) |
+| `nextYear.ordDividends` | money | Dividends expected in the next year | empty (this year's `ordDividends`) |
+| `nextYear.qualDividends` | money | The qualified part of them. Kept as written; the plan uses at most the dividends | empty (this year's `qualDividends`, at most the next year's dividends) |
+| `nextYear.stGains` | money | Short-term profits from sales expected in the next year | empty (this year's `stGains`) |
+| `nextYear.ltGains` | money | Long-term profits from sales expected in the next year | empty (this year's `ltGains`) |
+
+A file without them, and saved data from before them, load as empty: the plan uses this year's amounts, as before.
+
+### Plan for next year, children and childcare: `nextYear`
+
+Added 2026-12-28 (`docs/spec.md` section 29; format 1, added fields only).
+
+| Field | Type | Meaning | Default |
+|---|---|---|---|
+| `nextYear.childcare` | money | Childcare paid for in the next year, written only when it differs from this year's | empty (this year's `childcare`) |
+| `nextYear.family.turning4` / `nextYear.family.turning6` / `nextYear.family.turning13` / `nextYear.family.turning17` | whole number | How many of this year's children turn that age in the next year | empty (none) |
+| `nextYear.family.noLongerDependents` | whole number | How many of the dependents 17 or older are no longer dependents in the next year | empty (none) |
+| `nextYear.family.newBabies` | whole number | Babies expected in the next year | empty (none) |
+
+A file without them, and saved data from before them, load as empty: the plan uses this year's family and childcare, as before.
+
 ### Extra Social Security: `you.socialSecurityWithheld` and `spouse.socialSecurityWithheld`
 
 Added with the "Less common situations" section (format 1, added fields only). Each person's own in every filing status (unlike `withheld`, which is the household total). A file without them imports exactly as before. A page from before them skips them as unknown fields and lists them.
