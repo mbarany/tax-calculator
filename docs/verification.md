@@ -414,3 +414,11 @@ State in the repo on 2026-12-28. Rules: `docs/spec.md` section 26; choices: `doc
 | Bar colors | adjacent pieces tell apart with color blindness and have 3:1 contrast, light and dark; each row also has its name and amount | palette check run by hand on 2026-12-28 |
 
 Run state on 2026-12-28: `node tests/vectors.test.js` 14,557 passed, 0 failed, 3 documented disputes; `node tests/ui.test.js` 316 tests and `node tests/e2e.test.js` 183 tests, all passing (the last four after a change to the tests only, rerun by themselves).
+
+## Three sections in place of "Details" (page only)
+
+State in the repo on 2026-12-28. Rules: `docs/spec.md` section 26; choices: `docs/decisions.md` Three sections. No amount, input or saved field changed. New checks in `tests/ui.test.js`: no outer "Details"; the pay section stands beside the first one; the closed first section shows the money to spend; the three stay open while typing (NP28); heights by DB9. In `tests/e2e.test.js` the helper that opens every fold to fill boxes leaves the result sections alone, because an opened one is remembered.
+
+"Your giving" (`docs/spec.md` section 27): `tests/ui.test.js` GVT1 checks every row and the share against a direct engine call with nothing in the 401(k), for joint, separate and single, with and without a 401(k).
+
+Run state on 2026-12-28: `node tests/ui.test.js` 318 passed, 0 failed; `node tests/e2e.test.js` 183 passed, 0 failed. The engine and the reference are unchanged.

@@ -47,7 +47,7 @@ const NX_COUPLE = { 's0-work': 'NY', 's1-work': 'NJ', 's0-salary': '150,000', 's
 const NX_HOUSEHOLDS = [
   ['couple-simple', NX_COUPLE, null, []],
   ['couple-exact-raise', Object.assign({}, NX_COUPLE, { 's0-nx-pay': '160,000', 's0-nx-w4-status': 'joint', 's0-nx-it-status': 'married', 's0-nx-it-line1': '1',
-    's0-nx-other': 'no', 's1-nx-w4-status': 'joint', 's1-nx-nj-box': '2', 's1-nx-w4-step4c': '50', 'nx-mode': 'current' }), null, ['nx-details', 'nx-more', 'nx-forms']],
+    's0-nx-other': 'no', 's1-nx-w4-status': 'joint', 's1-nx-nj-box': '2', 's1-nx-w4-step4c': '50', 'nx-mode': 'current' }), null, ['nx-money', 'nx-m-pay']],
   ['single', { 's0-work': 'NJ', 's1-work': 'none', 's0-salary': '78,000', 'wh-fed': '8,000', 'wh-nj': '1,900', 's0-nx-paychecks': '26' }, 'single', []]
 ];
 
