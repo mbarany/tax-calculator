@@ -2091,7 +2091,7 @@ function checkHsa(dom, input, eng, label) {
         if (i !== 1) return 0;
         const j = ny.njw4, rt = j.rate || ([1, 3].includes(j.filingBox) ? 'A' : 'B'), one = w => I.njPaycheck(w, 26, rt, j.line4 || 0, c(j.line5), 2027).total;
         return b.P * (b.cafe > 0 ? Math.min(one(b.wNj), one(Math.max(0, b.wNj - b.cafe))) : one(b.wNj)); };
-      const names = { fed: 'Federal income tax taken out of pay', ny: 'New York State income tax taken out of pay', nj: 'New Jersey income tax taken out of pay' };
+      const names = { fed: 'Federal income tax', ny: 'New York State income tax', nj: 'New Jersey income tax' };
       for (const k of ['fed', 'ny', 'nj']) {
         const K = Number(dom.cells['0.' + k + '.taken'].replace(/[$,]/g, '')) - (k === 'fed' ? v.fed_addl_medicare_withheld : 0), cents = [yearly(0, k), yearly(1, k)];
         assert.strictEqual(Math.floor((cents[0] + cents[1] + 50) / 100), K, k + ': the engine\'s own functions give the cell');
@@ -2127,9 +2127,9 @@ function checkHsa(dom, input, eng, label) {
           : rhu(R6(Math.min(c(s.salary), PR.njUiBase * 100), PR.njUiRate) + R6(Math.min(c(s.salary), PR.njUiBase * 100), PR.njWfRate) +
             R6(Math.min(c(s.salary), PR.njTdiFliBase * 100), PR.njTdiRate) + R6(Math.min(c(s.salary), PR.njTdiFliBase * 100), PR.njFliRate), P);
         const tax = ['fed', 'ny', 'nj'].reduce((a, k) => a + yearly(i, k) / P, 0);
-        return { pay: g, pretax: pre, ssmed, leave, tax, take: g - pre - ssmed - leave - tax }; };
+        return { pay: g, pretax: pre, ssmed, leave, 'tax-fed': yearly(i, 'fed') / P, 'tax-ny': yearly(i, 'ny') / P, 'tax-nj': yearly(i, 'nj') / P, take: g - pre - ssmed - leave - tax }; };
       const tw = [per(0), per(1)];
-      const tlabels = { pay: 'Pay', pretax: 'Taken out before tax', ssmed: 'Social Security and Medicare', leave: 'Disability, family leave and unemployment', tax: 'Income tax', take: 'Take-home pay' };
+      const tlabels = { pay: 'Pay', pretax: 'Taken out before tax', ssmed: 'Social Security and Medicare', leave: 'Disability, family leave and unemployment', 'tax-fed': names.fed, 'tax-ny': names.ny, 'tax-nj': names.nj, take: 'Take-home pay' };
       for (const k of Object.keys(tlabels)) { assert.deepStrictEqual(tk.cents[k], [tw[0][k], tw[1][k]], 'take-home ' + k); assert.strictEqual(tk.rows[k][0], tlabels[k]); }
       // Spec 26 DB5: the dollars shown add up, pay and take-home rounded.
       const shownD = k => tk.rows[k].slice(1).map(s => Number(s.replace(/[$,]/g, '')));

@@ -29,6 +29,13 @@ Choices behind `docs/spec.md`, newest first. Research files are under `research/
 
 - **New forms worked out by the page: what is not established.** `docs/spec.md` 21.9 lists the eight items of `research/36` section 6 with what the page does about each (the IT-2104 box for married filing separately is left for the person to pick; New York and New Jersey say nothing on when a new form starts or that it replaces every line of the old one).
 
+## 2026-12-28: The two pay views stay in place
+
+The owner: "when I switch between "each paycheck" and "whole year" the text seems to jump awkwardly [...] make it consistent". Rules: `docs/spec.md` 26 DB12.
+
+1. **The same lines in both views.** One "Income tax" line against three moved everything below. A paycheck now names each tax, which a real pay stub does too.
+2. **The section keeps the taller view's height.** Only the extra Medicare tax can differ, and the sections below stay put even then.
+
 ## 2026-12-28: Next year's children and childcare
 
 The owner asked for as few questions as possible about the children, one childcare box, and nothing for the rest. Rules: `docs/spec.md` section 29.
