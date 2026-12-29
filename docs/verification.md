@@ -446,3 +446,14 @@ State in the repo on 2026-12-28. Rules: `docs/spec.md` sections 28 and 29. The e
 | Old files | every export fixture gives the same bytes, inputs and results | `tests/ui.test.js` fixture tests |
 
 Run state on 2026-12-28: `node tests/ui.test.js` 320 passed, 0 failed; `node tests/e2e.test.js` 183 passed, 0 failed.
+
+## The two pay views stay in place (page only)
+
+State in the repo on 2026-12-29. Rules: `docs/spec.md` 26 DB12. The engine and the reference are unchanged.
+
+| Check | Result | Source |
+|---|---|---|
+| Switching moves nothing | every shared line, the columns, the text style, the switch and the section below at the same place in both views, at 1280, 390 and 360, light and dark, with the extra Medicare tax in the year | `tests/ui.test.js` NP37 |
+| Each paycheck, per tax | every tax line in cents against a recomputation from the section 19 functions; the lines still add up to the take-home | `tests/ui.test.js` NP38, `tests/e2e.test.js` |
+
+Run state on 2026-12-29: `node tests/ui.test.js` 320 passed, 0 failed; `node tests/e2e.test.js` 183 passed, 0 failed.

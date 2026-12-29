@@ -6444,7 +6444,7 @@ test('NP35 (20.8.13 PP2, PP3): every per-person amount is a per-person value of 
       assert.strictEqual(Math.floor((cents[0] + cents[1] + 50) / 100), K, name + ' ' + k + ': the cents round to the cell (20.5.2)');
       if (K === 0 && cents[0] === 0 && cents[1] === 0) { assert.strictEqual(row, undefined, name + ' ' + k + ': nothing taken out, no line'); continue; }
       assert.ok(row, name + ': a line for ' + k);
-      assert.strictEqual(row[0], { fed: 'Federal income tax', ny: 'New York State income tax', nj: 'New Jersey income tax' }[k] + ' taken out of pay', name);
+      assert.strictEqual(row[0], { fed: 'Federal income tax', ny: 'New York State income tax', nj: 'New Jersey income tax' }[k], name);
       assert.strictEqual(row[1] + row[2], K, name + ' ' + k + ': the two add up to the table\'s cell' + (k === 'fed' ? ' less the extra Medicare' : ''));
       [0, 1].forEach(i => assert.ok(row[1 + i] === Math.floor(cents[i] / 100) || row[1 + i] === Math.ceil(cents[i] / 100), `${name} ${k} person ${i}: ${row[1 + i]} from ${cents[i]} cents`));
       if (name === 'fixed percent' && k === 'ny') assert.ok(rp.ny.people.some(q => q.flat && q.flat.takenOutAfter > 0), name + ': a fixed-percent person, counted by the engine\'s own takenOutAfter');
@@ -6514,21 +6514,22 @@ function thExpect(E, x, plan, r, i, lines = {}) {
   if (lines.ny !== undefined) ny.it2104.line3 = lines.ny;
   if (lines.nj !== undefined) ny.njw4.line5 = lines.nj;
   let tax = 0;
-  const rp = plan.returns[r];
+  const rp = plan.returns[r], each = { 'tax-fed': 0, 'tax-ny': 0, 'tax-nj': 0 }, add = (k, c) => { each['tax-' + k] = c; tax += c; };
   for (const k of ['fed', 'ny', 'nj']) {
     if (!rp[k] || rp[k].status === 'NOT_APPLICABLE') continue;
     const f = rp[k].people.find(q => q.spouse === i) || {};
-    if (f.flat) { tax += rhu((lines.q !== undefined ? lines.q : f.flat.percentWrite) * Math.max(0, g - pretax), 1e6); continue; }
+    if (f.flat) { add(k, rhu((lines.q !== undefined ? lines.q : f.flat.percentWrite) * Math.max(0, g - pretax), 1e6)); continue; }
     const role = s.workState === 'NY' ? (k === 'nj' ? 'O' : 'R') : s.workState === 'NJ' ? (k === 'ny' ? 'O' : 'R') : '-';
-    if (role === 'R') tax += ppPerCheck(E, xs, i, k);
+    if (role === 'R') add(k, ppPerCheck(E, xs, i, k));
   }
-  return { pay: g, pretax, ssmed, leave, tax, take: g - pretax - ssmed - leave - tax };
+  return Object.assign({ pay: g, pretax, ssmed, leave, take: g - pretax - ssmed - leave - tax }, each);
 }
+const TH_LINES = ['pretax', 'ssmed', 'leave', 'tax-fed', 'tax-ny', 'tax-nj'];
 function thCheck(name, p, nx, r, people, lines = {}) {
   const t = thTable(p, r), x = nx.input, E = p.ctx.TaxEngine;
   assert.ok(t, name + ': the take-home table of block ' + r + ' shows');
   const want = people.map(i => thExpect(E, x, nx.plan, r, i, lines[i] || {}));
-  for (const [k, label] of [['pay', 'Pay'], ['pretax', 'Taken out before tax'], ['ssmed', 'Social Security and Medicare'], ['leave', null], ['tax', 'Income tax'], ['take', 'Take-home pay']]) {
+  for (const [k, label] of [['pay', 'Pay'], ['pretax', 'Taken out before tax'], ['ssmed', 'Social Security and Medicare'], ['leave', null], ['tax-fed', 'Federal income tax'], ['tax-ny', 'New York State income tax'], ['tax-nj', 'New Jersey income tax'], ['take', 'Take-home pay']]) {
     const exp = want.map(w => w[k]);
     if (!['pay', 'take'].includes(k) && exp.every(v => v === 0)) { assert.strictEqual(t.rows[k], undefined, name + ' ' + k + ': all 0, no line'); continue; }
     assert.ok(t.rows[k], name + ': line ' + k);
@@ -6537,15 +6538,16 @@ function thCheck(name, p, nx, r, people, lines = {}) {
   }
   // TH3 (6): the figure is the pay less every line shown.
   people.forEach((i, n) => {
-    const shownLines = ['pretax', 'ssmed', 'leave', 'tax'].reduce((a, k) => a + (t.rows[k] ? t.rows[k][1 + n] : 0), 0);
+    const shownLines = TH_LINES.reduce((a, k) => a + (t.rows[k] ? t.rows[k][1 + n] : 0), 0);
     assert.strictEqual(t.rows.take[1 + n], t.rows.pay[1 + n] - shownLines, name + ' person ' + i + ': take-home = pay less the lines');
     assert.ok(t.rows.take[1 + n] > 0, name + ': a positive figure');
     // DBT2 (DB5): the whole dollars shown add up; pay and take-home are the cents rounded, every line within a dollar of its cents.
     const d = k => t.dollars[k] ? t.dollars[k][n] : 0;
-    assert.strictEqual(d('pay') - ['pretax', 'ssmed', 'leave', 'tax'].reduce((a, k) => a + d(k), 0), d('take'), name + ' person ' + i + ': the dollars add up');
+    assert.strictEqual(d('pay') - TH_LINES.reduce((a, k) => a + d(k), 0), d('take'), name + ' person ' + i + ': the dollars add up');
     for (const k of ['pay', 'take']) assert.strictEqual(d(k), Math.floor((t.rows[k][1 + n] + 50) / 100), name + ' ' + k + ' rounded');
     for (const k of Object.keys(t.rows)) assert.ok(Math.abs(d(k) * 100 - t.rows[k][1 + n]) < 100, name + ' ' + k + ': within a dollar');
   });
+  assert.ok(Object.keys(t.rows).every(k => ['pay', 'take'].concat(TH_LINES).includes(k)), name + ': no other line');
   return t;
 }
 test('NP38 (20.8.14 TH3): every line of each paycheck equals a recomputation from X\', PARAMS and the section 19 functions; take-home is pay less the lines', () => {
@@ -6555,8 +6557,11 @@ test('NP38 (20.8.14 TH3): every line of each paycheck equals a recomputation fro
   assert.strictEqual(t.rows.leave[0], 'Disability, family leave and unemployment', 'a New Jersey job: unemployment named');
   assert.ok(t.rows.pretax[1] > 0 && t.rows.pretax[2] > 0, 'pre-tax amounts counted');
   const pr = r.p.el('nx-adds').innerHTML;
-  assert.ok(/data-nx-view="c" aria-pressed="true"/.test(pr) && /<div data-nx-pane="c"><table class="nx-adds nx-tk"/.test(pr) && /<div data-nx-pane="y" hidden><table class="nx-adds nx-pp"/.test(pr), 'DB4: each paycheck first, the whole year behind the switch');
+  assert.ok(/data-nx-view="c" aria-pressed="true"/.test(pr) && /<div class="nx-panes"><div data-nx-pane="c"><table class="nx-adds nx-tk"/.test(pr) && /<div data-nx-pane="y" hidden><table class="nx-adds nx-pp"/.test(pr), 'DB4: each paycheck first, the whole year behind the switch');
   assert.ok(pr.includes('<b>' + t.dollars.take.map(d => '$' + d.toLocaleString('en-US')).join(' / ') + '</b>take-home per paycheck'), 'DB4: the closed fold shows the take-home');
+  // DB12: the same lines, in the same order and words, in both views.
+  const words = (h, a) => [...h.matchAll(new RegExp('<tr data-nx-' + a + '-row="[^"]+"[^>]*><th scope="row">([^<]*)<', 'g'))].map(m => m[1]);
+  assert.deepStrictEqual(words(pr, 'tk'), words(pr, 'pp'), 'DB12: the same lines in both views');
   // The two earners' New Jersey line is the yearly amount spread evenly (Take-home 2): 26 paychecks of it are within 13 cents of the year.
   const v = r.nx.values[0], yearNj = (v.nj_ui_b + v.nj_tdi_b + v.nj_fli_b) * 100, perNj = t.rows.leave[2] - 0;
   assert.ok(Math.abs(perNj * r.nx.input.spouses[1].nextYear.paychecks - yearNj) <= 300, 'NJ even spread ' + perNj + ' x paychecks vs ' + yearNj);
@@ -6588,7 +6593,8 @@ test('NP38 (20.8.14 TH3 (5)): with the "Advanced" area applied (RY-B), income ta
   // RY-B: Step 4(c) You $369, Spouse $365; line 3 $82 and $80 for the remaining paychecks.
   const t = thCheck('RY-B applied', p, r.nx, 0, [0, 1], { 0: { fed: 369, ny: 82 }, 1: { fed: 365, ny: 80 } });
   const before = thTable(nextPage(RY_B).p);
-  [1, 2].forEach(n => assert.ok(t.rows.tax[n] > before.rows.tax[n], 'more income tax a paycheck once behind: ' + t.rows.tax[n] + ' vs ' + before.rows.tax[n]));
+  const tax = (q, n) => ['tax-fed', 'tax-ny', 'tax-nj'].reduce((a, k) => a + (q.rows[k] ? q.rows[k][n] : 0), 0);
+  [1, 2].forEach(n => assert.ok(tax(t, n) > tax(before, n), 'more income tax a paycheck once behind: ' + tax(t, n) + ' vs ' + tax(before, n)));
 });
 test('NP39 (20.8.14 TH1, TH2; spec 26 DB4): where the table shows, none while a tax is not counted yet, no fold with neither table', () => {
   let r = nextPage(NX_SINGLE, { status: 'single' });
@@ -7364,7 +7370,7 @@ const PP_PROBE = `(async () => { ${PAGE_HELPERS}
   // DB11: each section's icon at the left edge, its main number up against the arrow at the right edge.
   document.querySelectorAll('#nx-units .nx-plain > summary').forEach(m => { const b = m.getBoundingClientRect(), i = m.querySelector('.nx-ico').getBoundingClientRect(), g = m.querySelector('.nx-tag').getBoundingClientRect();
     if (Math.abs(i.left - b.left) > 1 || !(i.width >= 19)) bad.push('icon out of place: ' + m.textContent); if (Math.abs(b.right - g.right - 24) > 1) bad.push('arrow not at the right edge: ' + m.textContent); });
-  const panes = () => [...document.querySelectorAll('[data-nx-pane]')].map(e => e.getAttribute('data-nx-pane') + (e.getClientRects().length ? ' shown' : ' hidden')), firstPanes = panes();
+  const panes = () => [...document.querySelectorAll('[data-nx-pane]')].map(e => e.getAttribute('data-nx-pane') + (e.getClientRects().length && getComputedStyle(e).visibility === 'visible' ? ' shown' : ' hidden')), firstPanes = panes();
   const inside = () => document.querySelectorAll('#nx-adds *').forEach(e => { if (!e.getClientRects().length || e.closest('.sr')) return; const b = e.getBoundingClientRect();
     if (b.right > sec.right + 0.5 || b.left < sec.left - 0.5) bad.push('outside the step: ' + (e.id || e.className || e.tagName) + ' ' + e.textContent.slice(0, 20)); });
   document.querySelectorAll('#nx-adds .nx-amt, #nx-adds .nx-pct, #nx-adds .nx-tag b').forEach(c => { const rg = document.createRange(); rg.selectNodeContents(c); if (rg.getClientRects().length > 1) bad.push('wrapped: ' + c.textContent); });
@@ -7373,7 +7379,15 @@ const PP_PROBE = `(async () => { ${PAGE_HELPERS}
   if (tk) tk.querySelectorAll('th, td').forEach(c => { const b = c.getBoundingClientRect(); if (!(b.width > 0)) bad.push('take-home cell not shown');
     if (c.scrollWidth > c.clientWidth + 1) bad.push('take-home cell cut: ' + c.textContent);
     if (c.tagName === 'TD' || (c.closest('thead') && c.cellIndex > 0)) { const rg = document.createRange(); rg.selectNodeContents(c); if (rg.getClientRects().length > 1) bad.push('take-home wrapped: ' + c.textContent); } });
+  // DB12: where everything stands in one view: each line, the columns, the switch, the text style and the section below.
+  const spots = cls => { const r = e => { const b = e.getBoundingClientRect(); return [b.left, b.right, b.top].map(n => Math.round(n * 2) / 2); }, tb = document.querySelector('#nx-adds table.' + cls), o = {};
+    tb.querySelectorAll('tr').forEach((w, n) => { const l = n ? w.cells[0].textContent : 'head'; if (l === 'Take-home pay' || l === 'Extra Medicare tax') return; const st = getComputedStyle(w.cells[0]), sd = getComputedStyle(w.cells[1]);
+      o[l] = [...w.cells].map(r).concat([st, sd].map(z => [z.fontSize, z.fontWeight, z.fontFamily, z.color, z.lineHeight].join(' '))); });
+    document.querySelectorAll('[data-nx-view]').forEach(b => { o['switch ' + b.textContent] = r(b); }); o.below = r(document.getElementById('nx-m-give')); return JSON.stringify(o); };
+  const spotsCheck = spots('nx-tk');
   document.querySelector('[data-nx-view="y"]').click(); await wait(50); const yearPanes = panes(); inside();
+  const spotsYear = spots('nx-pp'); if (spotsCheck !== spotsYear) { const A = JSON.parse(spotsCheck), B = JSON.parse(spotsYear);
+    bad.push('DB12: switching moved ' + [...new Set(Object.keys(A).concat(Object.keys(B)))].filter(k => JSON.stringify(A[k]) !== JSON.stringify(B[k])).join(', ')); }
   t.querySelectorAll('th, td').forEach(c => { const b = c.getBoundingClientRect();
     if (b.right > sec.right + 0.5 || b.left < sec.left - 0.5 || b.right > innerWidth + 0.5) bad.push('cell out: ' + c.textContent);
     if (c.scrollWidth > c.clientWidth + 1) bad.push('cell cut: ' + c.textContent);
@@ -7574,7 +7588,7 @@ async function areaCheck(scheme) {
           const label = `${m.W}px`;
           assert.ok(m.closed, label + ': "Details" starts closed');
           assert.deepStrictEqual(m.tkHeads, ['Each paycheck', 'You', 'Spouse'], label + ': header row');
-          assert.deepStrictEqual(m.tkRows, ['pay', 'pretax', 'ssmed', 'leave', 'tax', 'take'], label + ': rows');
+          assert.deepStrictEqual(m.tkRows, ['pay', 'pretax', 'ssmed', 'leave', 'tax-fed', 'tax-ny', 'tax-nj', 'take'], label + ': rows');
           assert.deepStrictEqual([m.atFirst, m.afterPiece], [['nx-money', 'nx-m-mine'], ['nx-money', 'nx-m-state']], label + ': DBT4: a piece of the bar opens its row and closes the others');
           assert.deepStrictEqual([m.firstPanes, m.yearPanes], [['c shown', 'y hidden'], ['c hidden', 'y shown']], label + ': DBT4: the switch');
           assert.ok(m.sw <= m.W, `${label}: the page is ${m.sw}px wide`);
